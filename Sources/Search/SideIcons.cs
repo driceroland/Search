@@ -21,7 +21,7 @@ internal sealed partial class BrowserWindow
         content.VerticalAlignment = VerticalAlignment.Center;
         host.Children.Add(content);
         var size = middle ? 18 : 13;
-        var close = Design.Button(Design.Icon("\uE711", "Ink", middle ? 9 : 7),
+        var close = Design.Button(Symbols.Draw("xmark", "Ink", middle ? 9 : 7),
             "Close " + tab.Label, () => CloseTab(tab), "Wash");
         close.DataContext = tileControl;
         close.Focusable = false;
@@ -85,7 +85,7 @@ internal sealed partial class BrowserWindow
             var text = tab.Muted ? "Unmute tab" : "Mute tab";
             button.ToolTip = text;
             AutomationProperties.SetName(button, text + " " + tab.Label);
-            button.Content = Design.Icon(tab.Muted ? "\uE74F" : "\uE767", "Ink", size * .57);
+            button.Content = Symbols.Draw(tab.Muted ? "speaker.slash.fill" : "speaker.wave.2.fill", "Ink", size * .57);
         }
         surface.Loaded += (_, _) => { tab.SoundChanged += Refresh; Refresh(); };
         surface.Unloaded += (_, _) => tab.SoundChanged -= Refresh;

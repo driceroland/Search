@@ -48,6 +48,7 @@ internal sealed class Fetches(App app) : IDisposable
 
     internal event Action<string>? Changed;
     internal Func<SaveFileDialog, string?>? ChooseForTest { get; set; }
+    internal Func<OpenFolderDialog, string?>? FolderForTest { get; set; }
     internal Func<Download, DownloadRepeat>? ConfirmRepeatForTest { get; set; }
     internal Action<string>? RevealForTest { get; set; }
     internal int ActiveCount => transfers.Count(item => item.IsRunning);
@@ -59,8 +60,44 @@ internal sealed class Fetches(App app) : IDisposable
     internal IEnumerable<Transfer> Running(string profile) =>
         transfers.Where(item => item.Profile == profile && item.IsRunning);
 
-    internal string DefaultFolder => string.IsNullOrWhiteSpace(app.Prefs.DownloadFolder)
-        ? WindowsFolders.Downloads : app.Prefs.DownloadFolder;
+    private DownloadScope Scope(string profile, Guid space) =>
+        new(profile, app.Prefs.UsesSpaces ? space : null);
+
+    internal string FolderFor(BrowserWindow window) =>
+        Scope(window.CurrentProfile, window.ActiveProfileSpace.Id).Folder(app.Prefs, WindowsFolders.Downloads);
+
+    internal bool SetDestination(BrowserWindow owner, bool perSpace, bool reset = false)
+    {
+        var prefs = app.Prefs;
+        if (owner.PrivateWindow || owner.IsClosed || perSpace && !prefs.UsesSpaces) return false;
+        var profile = owner.CurrentProfile;
+        var id = owner.ActiveProfileSpace.Id;
+        var scope = new DownloadScope(profile, perSpace ? id : null);
+        string? path = null;
+        if (!reset)
+        {
+            var picker = new OpenFolderDialog
+            {
+                Title = perSpace ? "Downloads in this space go here" : "Downloads in this profile go here",
+                InitialDirectory = scope.Folder(prefs, WindowsFolders.Downloads)
+            };
+            path = app.IsTest ? FolderForTest?.Invoke(picker) :
+                picker.ShowDialog(owner) == true ? picker.FolderName : null;
+            if (string.IsNullOrEmpty(path) || owner.IsClosed || !Directory.Exists(path)) return false;
+        }
+        if (perSpace)
+        {
+            if (reset) prefs.SpaceDownloadFolders?.Remove(id);
+            else (prefs.SpaceDownloadFolders ??= [])[id] = path!;
+        }
+        else
+        {
+            if (reset) prefs.ProfileDownloadFolders?.Remove(profile);
+            else (prefs.ProfileDownloadFolders ??= [])[profile] = path!;
+        }
+        app.Dirty();
+        return true;
+    }
 
     internal void PreferencesChanged()
     {
@@ -148,10 +185,13 @@ internal sealed class Fetches(App app) : IDisposable
         }
 
         string? path;
-        var automatic = !ask && Loot.CanWriteTo(DefaultFolder);
+        var scope = Scope(profile, space);
+        var destination = scope.Folder(app.Prefs, WindowsFolders.Downloads);
+        var remember = ask && app.Prefs.RememberDownloadFolder;
+        var automatic = !ask && Loot.CanWriteTo(destination);
         if (!automatic)
         {
-            var initial = folders.Initial(space, isPrivate, ask && app.Prefs.RememberDownloadFolder, DefaultFolder);
+            var initial = folders.Initial(scope, isPrivate, remember, destination);
             path = Pick(owner, name, initial);
             if (path == null || owner.IsClosed || disposed)
             {
@@ -164,12 +204,12 @@ internal sealed class Fetches(App app) : IDisposable
                 owner.Status("Another download is using that destination.");
                 return;
             }
-            if (!ask && !isPrivate) KeepFolder(path);
-            folders.Remember(space, isPrivate, ask && app.Prefs.RememberDownloadFolder, path);
+            if (!ask && !isPrivate) KeepFolder(scope, destination, path);
+            folders.Remember(scope, isPrivate, remember, path, destination);
             name = Path.GetFileName(path);
             path = Loot.AvailablePath(Path.GetDirectoryName(path)!, name, ReservedPath);
         }
-        else path = Loot.AvailablePath(DefaultFolder, name, ReservedPath);
+        else path = Loot.AvailablePath(destination, name, ReservedPath);
 
         var transfer = new Transfer(operation, profile, isPrivate, space, owner, request, name, automatic,
             new Download(Path.GetFileName(path), address, path, "Downloading", DateTimeOffset.UtcNow))
@@ -343,11 +383,10 @@ internal sealed class Fetches(App app) : IDisposable
         app.Dirty();
     }
 
-    private void KeepFolder(string path)
+    private void KeepFolder(DownloadScope scope, string refusedFolder, string path)
     {
         if (Path.GetDirectoryName(path) is not { } folder || !Loot.CanWriteTo(folder)) return;
-        app.Prefs.DownloadFolder = folder;
-        app.Dirty();
+        if (scope.ReplaceRefused(app.Prefs, WindowsFolders.Downloads, refusedFolder, folder)) app.Dirty();
     }
 
     // Some folders pass Search's own write check but reject the browser process.
@@ -362,20 +401,22 @@ internal sealed class Fetches(App app) : IDisposable
             {
                 if (!transfers.Contains(item) || !item.CanRetry || !item.Owner.TryGetTarget(out var owner) || owner.IsClosed)
                     continue;
-                if (string.Equals(Path.GetDirectoryName(item.Record.Path), DefaultFolder, StringComparison.OrdinalIgnoreCase) ||
-                    !Loot.CanWriteTo(DefaultFolder))
+                var scope = Scope(item.Profile, item.Space);
+                var destination = scope.Folder(app.Prefs, WindowsFolders.Downloads);
+                if (string.Equals(Path.GetDirectoryName(item.Record.Path), destination, StringComparison.OrdinalIgnoreCase) ||
+                    !Loot.CanWriteTo(destination))
                 {
-                    var path = Pick(owner, item.RetryName, DefaultFolder);
+                    var path = Pick(owner, item.RetryName, destination);
                     if (path == null || ReservedPath(path))
                     {
                         refused.Clear();
                         return;
                     }
-                    KeepFolder(path);
+                    KeepFolder(scope, destination, path);
                     item.RetryName = Path.GetFileName(path);
                     _ = Retry(owner, item, path);
                 }
-                else _ = Retry(owner, item, Loot.AvailablePath(DefaultFolder, item.RetryName, ReservedPath));
+                else _ = Retry(owner, item, Loot.AvailablePath(destination, item.RetryName, ReservedPath));
             }
         }
         catch (Exception error) when (TransferProblem(error)) { refused.Clear(); }
@@ -428,7 +469,8 @@ internal sealed class Fetches(App app) : IDisposable
         bool Current() => item.Pending == attempt && !attempt.IsCancellationRequested && transfers.Contains(item);
         try
         {
-            var folder = Path.GetDirectoryName(item.Record.Path) ?? DefaultFolder;
+            var folder = Path.GetDirectoryName(item.Record.Path) ??
+                Scope(item.Profile, item.Space).Folder(app.Prefs, WindowsFolders.Downloads);
             var path = picked ?? Loot.AvailablePath(folder, item.RetryName, candidate => ReservedPath(candidate, item));
             item.Record = item.Record with { Name = Path.GetFileName(path), Path = path };
             Refresh(item.Profile);

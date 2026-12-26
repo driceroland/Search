@@ -62,8 +62,19 @@ internal sealed partial class BrowserWindow
         IsVisibleChanged += (_, _) =>
         {
             if (IsVisible) UpdateDownloadDoor();
-            else CancelDownloadMotion();
+            else
+            {
+                CloseDownloadsPopup();
+                CancelDownloadMotion();
+            }
         };
+        StateChanged += (_, _) =>
+        {
+            if (WindowState != WindowState.Minimized) return;
+            CloseDownloadsPopup();
+            CancelDownloadMotion();
+        };
+        page.SizeChanged += (_, _) => SizeDownloadsSidePanel();
         Closed += (_, _) => CancelDownloadMotion();
     }
 
@@ -150,13 +161,17 @@ internal sealed partial class BrowserWindow
         checkMotion++;
         DownloadChecking = false;
         downloadDial?.Check(false, false);
-        if (closed || !IsVisible) downloadDial?.Spin(false);
+        if (downloadDial != null)
+        {
+            downloadDial.RenderTransform = Transform.Identity;
+            if (closed || !IsVisible || WindowState == WindowState.Minimized) downloadDial.Spin(false);
+        }
         SetDownloadEdge(false, animate: false);
     }
 
     private void UpdateDownloadMotion(bool active, bool completed)
     {
-        if (!Prefs.AnimatesDownloads || ReducedDownloads || !IsVisible ||
+        if (!Prefs.AnimatesDownloads || ReducedDownloads || !IsVisible || WindowState == WindowState.Minimized ||
             trip is { } current && current.Profile != CurrentProfile || edgeProfile != null && edgeProfile != CurrentProfile ||
             DownloadChecking && lastCompletedProfile != CurrentProfile)
         {
@@ -177,7 +192,7 @@ internal sealed partial class BrowserWindow
         }
         if (lastCompletedProfile == CurrentProfile) return;
         lastCompletedProfile = CurrentProfile;
-        if (!Prefs.AnimatesDownloads || ReducedDownloads || !IsVisible) return;
+        if (!Prefs.AnimatesDownloads || ReducedDownloads || !IsVisible || WindowState == WindowState.Minimized) return;
         DownloadChecking = true;
         downloadDial?.Check(true, true);
         _ = FinishCheck(++checkMotion);
@@ -222,6 +237,7 @@ internal sealed partial class BrowserWindow
         {
             if (ticket != edgeMotion) return;
             if (!show) downloadEdge.Visibility = Visibility.Collapsed;
+            downloadEdge.BeginAnimation(OpacityProperty, null);
             downloadEdge.RenderTransform = Transform.Identity;
         };
         move.BeginAnimation(TranslateTransform.XProperty, slide);
@@ -252,13 +268,14 @@ internal sealed partial class BrowserWindow
 
 internal sealed class DownloadDial : Grid
 {
-    private readonly Ellipse rest = new() { Width = 12, Height = 12, StrokeThickness = 1.2, Visibility = Visibility.Hidden };
+    private readonly FrameworkElement rest = Symbols.Draw("arrow.down.circle");
+    private readonly FrameworkElement restHover = Symbols.Draw("arrow.down.circle", "Ink");
     private readonly System.Windows.Shapes.Path arrow = new()
     {
-        Data = Geometry.Parse("M 6,1 L 6,11 M 2,7 L 6,11 L 10,7"),
+        Data = Geometry.Parse("M 6,1.5 L 6,10.5 M 2.5,7 L 6,10.5 L 9.5,7"),
         Width = 12, Height = 12, StrokeThickness = 1.35, StrokeLineJoin = PenLineJoin.Round,
         StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
-        RenderTransformOrigin = new Point(.5, .5)
+        Opacity = .75
     };
     private readonly TextBlock tick = Design.Icon("\uE73E", "Ink", 10);
     private readonly Ellipse track = new() { Width = 12, Height = 12, StrokeThickness = 1.5, Opacity = .3 };
@@ -271,19 +288,22 @@ internal sealed class DownloadDial : Grid
         "Progress", typeof(double), typeof(DownloadDial),
         new PropertyMetadata(0d, (target, args) => ((DownloadDial)target).DrawArc((double)args.NewValue)));
     private bool spinning;
+    private bool resting;
+    private bool hovered;
     private double? drawn;
 
     internal DownloadDial()
     {
         Width = Height = 12;
         IsHitTestVisible = false;
-        Design.Use(rest, Shape.StrokeProperty, "Muted");
         Design.Use(arrow, Shape.StrokeProperty, "Ink");
         Design.Use(track, Shape.StrokeProperty, "Muted");
         Design.Use(arc, Shape.StrokeProperty, "Ink");
         tick.Opacity = 0;
         tick.FontWeight = FontWeights.Bold;
+        restHover.Opacity = .7;
         Children.Add(rest);
+        Children.Add(restHover);
         Children.Add(track);
         Children.Add(arc);
         Children.Add(arrow);
@@ -292,29 +312,39 @@ internal sealed class DownloadDial : Grid
 
     internal void Check(bool shown, bool animated)
     {
-        var duration = TimeSpan.FromSeconds(animated ? Flight.CheckFade : 0);
-        tick.BeginAnimation(OpacityProperty, new DoubleAnimation(shown ? .75 : 0, duration));
-        arrow.BeginAnimation(OpacityProperty, new DoubleAnimation(shown ? 0 : 1, duration));
+        SetGlyphOpacity(tick, shown ? .75 : 0);
+        SetGlyphOpacity(arrow, shown ? 0 : .75);
+
+        void SetGlyphOpacity(UIElement glyph, double value)
+        {
+            var before = glyph.Opacity;
+            glyph.BeginAnimation(OpacityProperty, null);
+            glyph.Opacity = value;
+            if (!animated || before == value) return;
+            glyph.BeginAnimation(OpacityProperty, new DoubleAnimation(before, value, TimeSpan.FromSeconds(Flight.CheckFade))
+            {
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
+                FillBehavior = FillBehavior.Stop
+            });
+        }
     }
 
     internal void Show(bool active, bool completed, double? progress, bool reduced)
     {
-        var idle = !active && !completed;
-        if (idle != (rest.Visibility == Visibility.Visible))
-        {
-            rest.Visibility = idle ? Visibility.Visible : Visibility.Hidden;
-            arrow.RenderTransform = idle ? new ScaleTransform(.64, .64) : Transform.Identity;
-            Design.Use(arrow, Shape.StrokeProperty, idle ? "Muted" : "Ink");
-        }
-        arrow.Visibility = active ? Visibility.Hidden : Visibility.Visible;
-        track.Visibility = arc.Visibility = active ? Visibility.Visible : Visibility.Hidden;
+        resting = !active && !completed;
+        SetRestingGlyph();
+        tick.Visibility = arrow.Visibility = completed && !active ? Visibility.Visible : Visibility.Hidden;
+        track.Visibility = active && progress.HasValue ? Visibility.Visible : Visibility.Hidden;
+        arc.Visibility = active ? Visibility.Visible : Visibility.Hidden;
         Spin(active && !progress.HasValue && !reduced);
         if (!active)
         {
+            BeginAnimation(ProgressProperty, null);
             drawn = null;
             return;
         }
         var fraction = Math.Clamp(progress ?? .28, .02, 1);
+        if (reduced) BeginAnimation(ProgressProperty, null);
         if (drawn == fraction) return;
         var prior = (double)GetValue(ProgressProperty);
         BeginAnimation(ProgressProperty, null);
@@ -326,6 +356,18 @@ internal sealed class DownloadDial : Grid
                 FillBehavior = FillBehavior.Stop
             });
         drawn = fraction;
+    }
+
+    internal void Hover(bool over)
+    {
+        hovered = over;
+        SetRestingGlyph();
+    }
+
+    private void SetRestingGlyph()
+    {
+        rest.Visibility = resting && !hovered ? Visibility.Visible : Visibility.Hidden;
+        restHover.Visibility = resting && hovered ? Visibility.Visible : Visibility.Hidden;
     }
 
     internal void Spin(bool spin)

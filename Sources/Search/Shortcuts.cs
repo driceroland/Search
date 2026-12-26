@@ -127,10 +127,27 @@ internal sealed partial class BrowserWindow
         catch (Exception error) when (error is NotSupportedException or ArgumentException or FormatException) { return false; }
     }
 
+    private bool MatchesShortcut(Shortcut shortcut, Key key, ModifierKeys mods)
+    {
+        if (key == Key.None) return false;
+        if (Prefs.Shortcuts.TryGetValue(shortcut.Id, out var custom))
+        {
+            if (custom.Length == 0) return false;
+            if (ParseShortcut(custom, out var alternateKey, out var alternateMods))
+                return key == alternateKey && mods == alternateMods;
+        }
+        return key == shortcut.Key && mods == shortcut.Modifiers;
+    }
+
+    internal bool IsSwitcherGesture(Key key, ModifierKeys mods) =>
+        Shortcuts.Any(s => s.Id is "nextTab" or "previousTab" && MatchesShortcut(s, key, mods));
+
     internal bool RunShortcut(Key key, ModifierKeys mods)
     {
+        if (TakePeekKey(key, mods)) return true;
         if (key == Key.Escape && mods == ModifierKeys.None && CancelWebInspectorPick()) return true;
         if (TryWebInspectorKey(key, mods)) return true;
+        if (TakeLittleMenuKey(key, mods)) return true;
         if (SwitcherKey(key, mods)) return true;
         if (HandlePageFullScreenKey(key, mods)) return true;
         if (key == Key.Escape && CancelPageCapture()) return true;
@@ -160,7 +177,7 @@ internal sealed partial class BrowserWindow
             else if (extensionPanel != null) CloseExtensionPanel();
             else if (CloseSpacesSpread()) { }
             else if (CloseWebPanel()) { }
-            else if (LittlePreview) CloseRequested();
+            else if (LittlePreview && CloseLittleOnEscape(mods)) CloseRequested();
             else if (hiddenRevealed) { hiddenRevealed = false; DrawChrome(); }
             else if (browser.Selection.Count > 0) { browser.Selection.Clear(); DrawChrome(); }
             else if (Prefs.EscapeStopsLoading && (ActivePage?.Loading == true || MarkdownOpening)) StopLoading();
@@ -192,21 +209,14 @@ internal sealed partial class BrowserWindow
         if (RunZoomVariant(key, mods)) return true;
         foreach (var shortcut in Shortcuts)
         {
-            var desiredKey = shortcut.Key;
-            var desiredMods = shortcut.Modifiers;
-            if (Prefs.Shortcuts.TryGetValue(shortcut.Id, out var custom))
-            {
-                if (custom.Length == 0) continue;
-                if (ParseShortcut(custom, out var alternateKey, out var alternateMods))
-                    (desiredKey, desiredMods) = (alternateKey, alternateMods);
-            }
-            if (desiredKey == Key.None || key != desiredKey || mods != desiredMods) continue;
+            if (!MatchesShortcut(shortcut, key, mods)) continue;
             if (shortcut.Id is "nextTab" or "previousTab")
             {
                 CycleRecent(shortcut.Id == "nextTab" ? 1 : -1);
                 if (!mods.HasFlag(Ctrl)) AcceptSwitcher();
                 return true;
             }
+            if (LittlePreview && TakeLittleShortcut(shortcut.Id)) return true;
             if (shortcut.Id.StartsWith("spaces.", StringComparison.Ordinal) &&
                 int.TryParse(shortcut.Id.AsSpan(7), out var number))
             {
@@ -330,7 +340,11 @@ internal sealed partial class BrowserWindow
             case "view.inspectElement": InspectWebElement(); break;
             case "view.developerMode": ToggleDeveloperMode(); break;
             case "extensions": ShowExtensions(null); break;
-            case "openFile": if (LittlePreview) KeepLittlePage(); else OpenFile(); break;
+            case "openFile":
+                if (LittlePreview) KeepLittlePage();
+                else if (FrontPeek != null) KeepPeek(false);
+                else OpenFile();
+                break;
             case "print": (target?.Core ?? CurrentMarkdown?.PreviewCore)?.ShowPrintUI(CoreWebView2PrintDialogKind.System); break;
             case "zoomIn": case "zoomOut": case "zoomReset": ZoomCommand(id); break;
         }
@@ -485,6 +499,12 @@ internal sealed partial class BrowserWindow
         ]);
         AddHomeTileMenu(menu, tab);
         AddSplitTabMenu(menu, tab);
+        if (CanOpenInLittleWindow(tab))
+        {
+            var small = new MenuItem { Header = "Open in Small Window" };
+            small.Click += (_, _) => OpenInLittleWindow(tab);
+            menu.Items.Add(small);
+        }
         AddGroundCommand(menu, tab);
         if (CanShowWebPanel(tab))
         {
@@ -648,6 +668,9 @@ internal sealed partial class BrowserWindow
         }
         choices.Add(("", null));
         choices.Add(("New profile…", () => CreateSpace(true)));
+        choices.Add(("Download folder for this profile…", () => app.Fetches.SetDestination(this, false)));
+        if (Prefs.ProfileDownloadFolders?.ContainsKey(CurrentProfile) == true)
+            choices.Add(("Use the default download folder", () => app.Fetches.SetDestination(this, false, reset: true)));
         choices.Add(("Manage spaces and profiles", () => ShowSettingsCategory("Spaces & Pins")));
         Design.ShowMenu(anchor, Design.Menu(choices));
     }
@@ -663,6 +686,12 @@ internal sealed partial class BrowserWindow
         choices.Add(("Rename this space…", RenameSpace));
         choices.Add(("Change space color…", ColorSpace));
         choices.Add(("Change space icon…", PickSpaceIcon));
+        if (Prefs.UsesSpaces)
+        {
+            choices.Add(("Download folder for this space…", () => app.Fetches.SetDestination(this, true)));
+            if (Prefs.SpaceDownloadFolders?.ContainsKey(browser.Space.Id) == true)
+                choices.Add(("Use the profile download folder", () => app.Fetches.SetDestination(this, true, reset: true)));
+        }
         choices.Add(("Send links to this space…", EditSpaceRoutes));
         choices.Add(("Import Search spaces…", ImportSearchSpaces));
         choices.Add(("Export spaces…", ExportSpaces));

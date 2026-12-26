@@ -9,8 +9,10 @@ internal sealed class PageFindSession(CoreWebView2 core, CoreWebView2Environment
 {
     // Install the release engine once per document. The page cannot replace its RegExp,
     // Range or Selection functions. Search text is always a data argument, never script.
-    private const string Install = "globalThis.__searchFind = function({query,matchCase,wholeWords,center,steps,limit,generation}) {\n" +
-        PageFind.Script + "\n}; void 0";
+    private const string RendererMotion = """win.matchMedia("(prefers-reduced-motion: reduce)").matches""";
+    private static readonly string Install =
+        "globalThis.__searchFind = function({query,matchCase,wholeWords,center,reduceMotion,steps,limit,generation}) {\n" +
+        PageFind.Script.Replace(RendererMotion, "reduceMotion || " + RendererMotion, StringComparison.Ordinal) + "\n}; void 0";
     private int? context;
     private CoreWebView2Find? native;
     private long nativeGeneration;
@@ -41,12 +43,12 @@ internal sealed class PageFindSession(CoreWebView2 core, CoreWebView2Environment
         return true;
     }
 
-    private async Task<PageFind.Result> Evaluate(PageFind.Request request, bool center)
+    private async Task<PageFind.Result> Evaluate(PageFind.Request request, bool center, bool reduceMotion)
     {
         var spec = request.Search;
         var value = new
         {
-            query = spec.Query, matchCase = spec.MatchCase, wholeWords = spec.WholeWords, center,
+            query = spec.Query, matchCase = spec.MatchCase, wholeWords = spec.WholeWords, center, reduceMotion,
             steps = request.Steps, limit = PageFind.Limit, generation = request.Generation
         };
         using var response = await Call("Runtime.callFunctionOn", new
@@ -63,14 +65,14 @@ internal sealed class PageFindSession(CoreWebView2 core, CoreWebView2Environment
     private static bool Disconnected(Exception error) => error is InvalidOperationException or COMException
         or OperationCanceledException or ArgumentException or JsonException or KeyNotFoundException;
 
-    internal async Task<PageFind.Result> Update(PageFind.Request request, bool center)
+    internal async Task<PageFind.Result> Update(PageFind.Request request, bool center, bool reduceMotion)
     {
         try
         {
             if (request.Generation != nativeGeneration) StopNative();
             if (!await Prepare()) return released ? PageFind.Stale : PageFind.Unavailable;
             if (released || request.Generation != Requests.Generation) return PageFind.Stale;
-            var result = await Evaluate(request, center);
+            var result = await Evaluate(request, center, reduceMotion);
             if (released || request.Generation != Requests.Generation) return PageFind.Stale;
             if (!result.NativeFallback || request.Search.WholeWords)
             {
@@ -79,7 +81,8 @@ internal sealed class PageFindSession(CoreWebView2 core, CoreWebView2Environment
             }
 
             // Chromium can search beyond the script's walk budget and inside frames that
-            // this origin cannot inspect. It has no whole-word switch, so never fake one.
+            // this origin cannot inspect. Keep the release's whole-word behavior
+            // when the script cannot determine word boundaries in that document.
             if (native == null)
             {
                 native = core.Find;
@@ -120,7 +123,7 @@ internal sealed class PageFindSession(CoreWebView2 core, CoreWebView2Environment
         StopNative();
         if (context == null) return;
         Requests.Set(new(""));
-        try { await Evaluate(Requests.Take()!, false); }
+        try { await Evaluate(Requests.Take()!, center: false, reduceMotion: true); }
         catch (Exception error) when (Disconnected(error)) { } // The outgoing renderer may already be gone.
     }
 }

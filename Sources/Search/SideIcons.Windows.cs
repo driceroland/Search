@@ -81,7 +81,7 @@ internal sealed partial class BrowserWindow
                     var text = tab.Muted ? "Unmute tab" : "Mute tab";
                     AutomationProperties.SetName(speaker, text + " " + tab.Label);
                     speaker.ToolTip = text;
-                    ((Border)speaker.Content).Child = Design.Icon(tab.Muted ? "\uE74F" : "\uE767", "Ink", 10);
+                    ((Border)speaker.Content).Child = Symbols.Draw(tab.Muted ? "speaker.slash.fill" : "speaker.wave.2.fill", "Ink", 10);
                     speaker.Visibility = tab.ShowsSpeaker && web.GetValueOrDefault(tab.Id)?.Loading != true
                         ? Visibility.Visible : Visibility.Collapsed;
                 }
@@ -160,7 +160,7 @@ internal sealed partial class BrowserWindow
         var face = new Border
         {
             Width = Math.Min(15, width), Height = Math.Min(15, height), CornerRadius = new CornerRadius(8),
-            Child = Design.Icon(glyph, "Ink", 8), HorizontalAlignment = HorizontalAlignment.Center,
+            Child = Symbols.Draw(glyph, "Ink", 8), HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false
         };
         Design.Use(face, Border.BackgroundProperty, "Wash");

@@ -62,7 +62,7 @@ internal sealed partial class BrowserWindow
         var dialog = new SaveFileDialog
         {
             Filter = "Search history|*.json", Title = "Export History", DefaultExt = ".json",
-            InitialDirectory = app.Fetches.DefaultFolder, FileName = HistoryExport.FileName(name, several)
+            InitialDirectory = app.Fetches.FolderFor(this), FileName = HistoryExport.FileName(name, several)
         };
         if (dialog.ShowDialog(this) != true) return;
         var visits = library.History.ToArray();

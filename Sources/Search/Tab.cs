@@ -128,6 +128,7 @@ internal sealed partial class TabPage : IDisposable
             core.NavigationCompleted += NavigationCompleted;
             core.DOMContentLoaded += (_, _) =>
             {
+                owner.LittleNavigationCommitted(this);
                 if (heldPeek) ApplyPeekHold();
                 RefreshMediaSettings();
                 RefreshInputSettings();
@@ -296,7 +297,7 @@ internal sealed partial class TabPage : IDisposable
     internal void UpdatePinMode()
     {
         if (Core is not { } core) return;
-        var mode = IsPeek || !Tab.IsPin ? "off" : app.Prefs.PinLinksOpenTabs ? "tab" : "peek";
+        var mode = IsPeek || !Tab.IsPin ? "off" : app.Prefs.PinLinksOpenTabs ? "tab" : app.Prefs.PinsPeek ? "peek" : "off";
         var prefs = app.Prefs;
         var options = JsonSerializer.Serialize(new { type = "searchPinMode", mode,
             peek = prefs.PeekLinks, peekWindow = IsPeek, modifier = PageScripts.LinkModifier(prefs.PeekModifier),
@@ -362,6 +363,12 @@ internal sealed partial class TabPage : IDisposable
             args.Cancel = true;
             return;
         }
+        if (pending == null && !args.IsRedirected && !args.IsUserInitiated &&
+            args.NavigationKind == CoreWebView2NavigationKind.NewDocument && owner.FollowsPeek(this, url))
+        {
+            args.Cancel = true;
+            return;
+        }
         TrackHTTPSNavigation(url, args);
         pending = null;
         inputRevision++;
@@ -397,6 +404,7 @@ internal sealed partial class TabPage : IDisposable
         if (CompleteNetworkNavigation(args)) return;
         if (args.IsSuccess)
         {
+            owner.LittleNavigationCommitted(this);
             SyncAddress();
             CompletePullRequestNavigation(args.NavigationId, true);
             pinMode = null;
@@ -536,7 +544,7 @@ internal sealed partial class TabPage : IDisposable
             app.RouteLink(link, Tab, defer: true)) return;
         var small = !behind && app.Prefs.PopupWindows && args.WindowFeatures.HasSize;
         if (!small && Tab.IsPin && args.IsUserInitiated && Tab == owner.Active &&
-            Peek.Route(link, Source, true, true, app.Prefs.PinLinksOpenTabs) == PinWay.Peek)
+            Peek.Route(link, Source, true, app.Prefs.PinsPeek, app.Prefs.PinLinksOpenTabs) == PinWay.Peek)
         {
             _ = owner.Dispatcher.BeginInvoke(() => owner.PeekLink(this, Address.WithoutCredentials(link)));
             return;
@@ -544,7 +552,7 @@ internal sealed partial class TabPage : IDisposable
 
         // Only a matching link gesture can wait. A scripted child may need
         // its controller immediately for postMessage, form data or an opener.
-        if (!IsPeek && behind && app.Prefs.LazyTabs && owner.Active == Tab &&
+        if (!IsPeek && !owner.LittlePreview && behind && app.Prefs.LazyTabs && owner.Active == Tab &&
             link.Scheme is "http" or "https" && Gesture.Link?.AbsoluteUri == link.AbsoluteUri &&
             !args.WindowFeatures.HasSize && !args.WindowFeatures.HasPosition)
         {
@@ -554,9 +562,10 @@ internal sealed partial class TabPage : IDisposable
         using var deferral = args.GetDeferral();
         try
         {
-            var target = IsPeek ? owner.OpenPeekPopup(this, link, runtimeProfile) : small
-                ? owner.OpenWebsitePopup(this, link, runtimeProfile, args.WindowFeatures.Width, args.WindowFeatures.Height)
-                : owner.OpenPopup(this, link, runtimeProfile, foreground: !behind);
+            var target = IsPeek ? owner.OpenPeekPopup(this, link, runtimeProfile) : owner.LittlePreview
+                ? owner.OpenLittlePopup(this, link, runtimeProfile) : small
+                    ? owner.OpenWebsitePopup(this, link, runtimeProfile, args.WindowFeatures.Width, args.WindowFeatures.Height)
+                    : owner.OpenPopup(this, link, runtimeProfile, foreground: !behind);
             if (target == null) return;
             if (clicked) Gesture.Opened(target.Tab.Id);
             await target.StartAsync();
@@ -648,7 +657,7 @@ internal sealed partial class TabPage : IDisposable
             else if (kind.GetString() == "pinLink" && !IsPeek && Tab == owner.Active &&
                      Uri.TryCreate(value, UriKind.Absolute, out var pinned) && pinned.Scheme is "http" or "https" && pinned.UserInfo.Length == 0)
             {
-                var way = Tab.IsPin ? Peek.Route(pinned, from, false, true, app.Prefs.PinLinksOpenTabs) : PinWay.Stays;
+                var way = Tab.IsPin ? Peek.Route(pinned, from, false, app.Prefs.PinsPeek, app.Prefs.PinLinksOpenTabs) : PinWay.Stays;
                 if (way == PinWay.Tab)
                 {
                     if (!app.RouteLink(pinned, Tab)) owner.OpenTab(pinned.AbsoluteUri, Tab.Private);
@@ -736,12 +745,19 @@ internal sealed partial class TabPage : IDisposable
     // Copy the current composition surface while it is still attached to the visible pane.
     internal void RememberPreview(bool overview = false)
     {
-        if (disposed || Tab.Private || !visible || !(overview || app.Prefs.Previews(Tab)) || Loading ||
-            Core is not { IsSuspended: false } || control.ActualWidth < 1 || control.ActualHeight < 1) return;
+        var groupPreview = Tab.GroupId.HasValue && app.Prefs.PinPreviews && app.Prefs.TabPreviews;
+        if ((overview || app.Prefs.Previews(Tab) || groupPreview) && CaptureVisiblePreview(520) is { } preview)
+            lastPreview = preview;
+    }
+
+    private BitmapSource? CaptureVisiblePreview(int maxSide)
+    {
+        if (disposed || Tab.Private || !visible || Loading || Core is not { IsSuspended: false } ||
+            control.ActualWidth < 1 || control.ActualHeight < 1) return null;
         try
         {
-            var width = Math.Min(520, (int)control.ActualWidth);
-            var height = Math.Clamp((int)(width * control.ActualHeight / control.ActualWidth), 1, 520);
+            var width = Math.Min(maxSide, (int)control.ActualWidth);
+            var height = Math.Clamp((int)(width * control.ActualHeight / control.ActualWidth), 1, maxSide);
             var brush = new VisualBrush(control) { Stretch = Stretch.UniformToFill, AlignmentY = AlignmentY.Top };
             var drawing = new DrawingVisual();
             using (var context = drawing.RenderOpen())
@@ -749,9 +765,9 @@ internal sealed partial class TabPage : IDisposable
             var image = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
             image.Render(drawing);
             image.Freeze();
-            lastPreview = image;
+            return image;
         }
-        catch (Exception error) when (error is InvalidOperationException or COMException or ArgumentException) { }
+        catch (Exception error) when (error is InvalidOperationException or COMException or ArgumentException) { return null; }
     }
 
     internal async Task Screenshot(string file)

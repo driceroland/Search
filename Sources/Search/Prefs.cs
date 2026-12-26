@@ -112,6 +112,7 @@ public sealed partial class Preferences
     public bool PinCrossDeletes { get; set; }
     public bool DimWaitingPins { get; set; }
     public bool SwitcherLeavesOutPins { get; set; }
+    public bool SwitcherKeys { get; set; } = true;
     [System.Text.Json.Serialization.JsonPropertyName("tabs.switcherBehindFirst")] public bool SwitcherBehindFirst { get; set; }
     public bool TabNumberStays { get; set; }
     [System.Text.Json.Serialization.JsonPropertyName("tabs.shortcuts")] public bool ShowsTabShortcuts { get; set; }
@@ -140,6 +141,8 @@ public sealed partial class Preferences
     public bool PinSlash { get; set; }
     public bool PinControlNewTab { get; set; }
     public bool PinLinksOpenTabs { get; set; }
+    public bool PinsPeek { get; set; } = true;
+    public bool PinsGoHome { get; set; } = true;
     public bool ShowLoadingLine { get; set; } = true;
     public bool ShowBack { get; set; } = true;
     public bool ShowForward { get; set; } = true;
@@ -221,6 +224,9 @@ public sealed partial class Preferences
     public DownloadsOpening DownloadsOpening { get; set; }
     public bool PreviewMarkdown { get; set; } = true;
     public string DownloadFolder { get; set; } = "";
+    // Machine-local destinations stay out of exported spaces and folder sync.
+    public Dictionary<string, string> ProfileDownloadFolders { get; set; } = [];
+    public Dictionary<Guid, string> SpaceDownloadFolders { get; set; } = [];
     public string HomePage { get; set; } = "";
     public string HomeColor { get; set; } = "";
     public string HomeImage { get; set; } = "";

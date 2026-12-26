@@ -167,6 +167,11 @@ internal sealed partial class BrowserWindow : Window
             UpdateHints(Keyboard.Modifiers);
             HideHoverCards();
             if (args.IsRepeat && KeepFullScreenRepeat(args.Key)) { args.Handled = true; return; }
+            if (args.IsRepeat && IsSwitcherGesture(args.Key == Key.System ? args.SystemKey : args.Key, Keyboard.Modifiers))
+            {
+                args.Handled = true;
+                return;
+            }
             if (args.IsRepeat && args.Key is not (Key.Tab or Key.F3)) return;
             var key = args.Key == Key.System ? args.SystemKey : args.Key;
             if (WebInspectorKeepsKey(key, Keyboard.Modifiers)) return;
@@ -190,9 +195,10 @@ internal sealed partial class BrowserWindow : Window
     private void OnSystemPreferenceChanged(object sender, UserPreferenceChangedEventArgs args)
         => Dispatcher.BeginInvoke(() => { if (!closed && Prefs.Look == Look.System) RefreshPreferences(); });
 
-    internal WindowSession Capture()
+    internal WindowSession Capture(bool includeLifted = true)
     {
         var session = browser.Session.Snapshot();
+        if (includeLifted) app.CaptureLiftedLittleTabs(this, session);
         var bounds = RestoreBounds;
         if (bounds.Width > 0) session.Width = bounds.Width;
         if (bounds.Height > 0) session.Height = bounds.Height;
@@ -373,6 +379,8 @@ internal sealed partial class BrowserWindow : Window
 
     internal Tab OpenPageLink(Tab source, Uri address, bool foreground, bool controlClick)
     {
+        if (LittlePreview && !source.Private)
+            return app.OpenLittle(Address.WithoutCredentials(address).AbsoluteUri, CurrentProfile, ChosenLinkSpace).Active!;
         var tab = browser.OpenLink(source, address, controlClick, foreground);
         if (foreground) Draw();
         else
@@ -612,7 +620,10 @@ internal sealed partial class BrowserWindow : Window
         if (extensionPopup is { StillEnabled: false }) DismissOverlay();
         foreach (var pane in paneBorders)
             if (pane.Tag is Guid previous && !browser.Space.Panes.Contains(previous))
+            {
                 web.GetValueOrDefault(previous)?.RememberPreview();
+                RememberSwitcherDeparture(previous);
+            }
         DrawChrome();
         RenderPanes();
         UpdateTitle();

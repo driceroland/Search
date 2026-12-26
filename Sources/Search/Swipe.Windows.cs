@@ -43,6 +43,7 @@ internal sealed partial class BrowserWindow
     }
 
     internal bool CanSwipeClose(TabPage page) => !closed &&
+        (!LittlePreview || CloseLittleOnEscape(ModifierKeys.None)) &&
         browser.Space.Tabs.Contains(page.Tab) && web.GetValueOrDefault(page.Tab.Id) == page &&
         Swipe.CanClose(Prefs, page.Tab, auxiliaryPage: Transient || page.IsPeek);
 

@@ -239,6 +239,7 @@ internal sealed partial class App : Application
         }
         if (session != null)
         {
+            LeaveLiveLittleTabsParked(session);
             SpaceRoutes.Migrate(Prefs, session.Spaces);
             PageZoom.Migrate(session, Prefs, Library);
         }
@@ -247,7 +248,12 @@ internal sealed partial class App : Application
         windows.Add(window);
         if (Prefs.MirrorsTabs) Dispatcher.BeginInvoke(window.JoinTwins);
         window.IsVisibleChanged += (_, _) => { if (window.IsVisible) TryShowUpdateNote(window); };
-        window.Activated += (_, _) => front = window;
+        window.Activated += (_, _) =>
+        {
+            front = window;
+            window.MarkSwitcherActivation();
+            RegularWindowActivatedForLittle(window);
+        };
         window.Activated += (_, _) => Dispatcher.BeginInvoke(ConfigureLauncher);
         window.Deactivated += (_, _) => Dispatcher.BeginInvoke(ConfigureLauncher);
         front = window;
@@ -305,7 +311,7 @@ internal sealed partial class App : Application
             if (!windows.Any(other => other != window && !other.PrivateWindow && !other.Transient))
                 closedWindows = [window.Capture()];
             else if (Prefs.SaveHistory)
-                RecentlyClosedWindows.Remember(window.Capture(), window.CurrentProfile);
+                RecentlyClosedWindows.Remember(window.Capture(includeLifted: false), window.CurrentProfile);
         }
         windows.Remove(window);
         if (front == window) front = windows.LastOrDefault(other => !other.PrivateWindow && !other.Transient && !other.IsTucked);

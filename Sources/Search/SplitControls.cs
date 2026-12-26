@@ -5,7 +5,7 @@ namespace Search.Windows;
 
 internal sealed partial class BrowserWindow
 {
-    private sealed record PaneToolbar(Tab Tab, Button Back, Button Forward, Button Reload, Button Address, TextBlock Text);
+    private sealed record PaneToolbar(Tab Tab, Button Back, Button Forward, Button Reload, Button Address);
     private readonly Dictionary<Guid, PaneToolbar> paneToolbars = [];
     private readonly Dictionary<Guid, Border> splitCapsules = [];
 
@@ -114,19 +114,10 @@ internal sealed partial class BrowserWindow
         var reload = ActionButton("\uE72C", "Reload", () => Run("reload"), Dock.Left);
         reload.Margin = new Thickness(0, 0, 6, 0);
         reload.ContextMenu = Design.Menu([("Reload from origin", () => Run("reloadOrigin"))]);
-        var text = Design.Text("", "Muted", 12.5);
-        var field = Design.Button(text, "Address (Ctrl+L)", () =>
-        {
-            if (!browser.Space.Panes.Contains(tab.Id)) return;
-            FocusPane(tab);
-            FocusAddress(Prefs.FloatingAddressOnClick);
-        }, "Tile");
-        field.Height = 28;
-        field.HorizontalContentAlignment = HorizontalAlignment.Left;
-        field.Padding = new Thickness(8, 0, 8, 0);
+        var field = MakeRestingAddress(pane: tab);
         AutomationProperties.SetAutomationId(field, "PaneAddress-" + tab.Id);
         bar.Children.Add(field);
-        paneToolbars[tab.Id] = new(tab, back, forward, reload, field, text);
+        paneToolbars[tab.Id] = new(tab, back, forward, reload, field);
         bar.SizeChanged += (_, args) =>
         {
             // Leave room for the address and close action even in a narrow
@@ -164,9 +155,7 @@ internal sealed partial class BrowserWindow
                 row.Reload.Content = Design.Icon(busy ? "\uE711" : "\uE72C", "Muted", 12);
                 AutomationProperties.SetName(row.Reload, title);
             }
-            var shown = Uri.TryCreate(tab.Url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"
-                ? Address.Displayed(uri, siteOnly: !Prefs.ShowFullAddress) : Address.Display(tab.Url, Prefs.ShowFullAddress);
-            row.Text.Text = shown.Length == 0 ? "Search or enter an address" : shown;
+            RefreshRestingAddress(row.Address);
         }
     }
 

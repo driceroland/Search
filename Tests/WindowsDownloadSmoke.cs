@@ -17,9 +17,22 @@ internal static partial class SmokeTest
         await Idle(window, token);
         Check(VisualChildren(window).OfType<Button>().Any(item => item.IsVisible &&
             AutomationProperties.GetName(item) == "Downloads (Ctrl+Shift+J)"), "The always-show setting keeps Downloads visible when idle.");
+        var savedSpaces = app.Prefs.UsesSpaces;
+        app.Prefs.UsesSpaces = true;
+        var scoped = Directory.CreateDirectory(Path.Combine(app.DataPath, "scoped-downloads")).FullName;
+        var profile = Directory.CreateDirectory(Path.Combine(app.DataPath, "profile-downloads")).FullName;
+        app.Fetches.FolderForTest = chooser => chooser.InitialDirectory == app.Prefs.DownloadFolder ? profile : scoped;
+        Check(app.Fetches.SetDestination(window, false) && app.Fetches.FolderFor(window) == profile,
+            "The profile chooses its own destination starting at Settings.");
+        Check(app.Fetches.SetDestination(window, true) && app.Fetches.FolderFor(window) == scoped,
+            "The space chooses its own destination starting at the profile.");
+        app.Fetches.FolderForTest = null;
+        Check(!app.Fetches.SetDestination(window, true) && app.Fetches.FolderFor(window) == scoped,
+            "Cancelling a folder choice preserves the existing space destination.");
         StartDownload(page, origin, "/fixture-download");
         var first = await Poll(() => window.Library.Downloads.FirstOrDefault(item => item.Url == origin + "/fixture-download"),
             token, "The original fixture was not recorded.");
+        Check(Path.GetDirectoryName(first.Path) == scoped, "WebView2 saves in the originating space's folder.");
         Check(await File.ReadAllTextAsync(first.Path, token) == "Search download fixture", "A completed WebView2 transfer is saved and listed.");
         var prompt = new TaskCompletionSource<bool>();
         app.Fetches.ConfirmRepeatForTest = record =>
@@ -45,6 +58,10 @@ internal static partial class SmokeTest
         Check(File.Exists(first.Path), "A repeat never overwrites the original.");
         app.Fetches.ConfirmRepeatForTest = null;
 
+        Check(app.Fetches.SetDestination(window, true, reset: true) && app.Fetches.FolderFor(window) == profile,
+            "Resetting a space restores its profile's location.");
+        app.Prefs.UsesSpaces = savedSpaces;
+
         var chosenFolder = Directory.CreateDirectory(Path.Combine(app.DataPath, "remembered")).FullName;
         app.Prefs.AskToSaveDownloads = true;
         app.Prefs.RememberDownloadFolder = true;
@@ -60,7 +77,9 @@ internal static partial class SmokeTest
         StartDownload(page, origin, "/saved-two");
         await Poll(() => window.Library.Downloads.FirstOrDefault(item => item.Path == Path.Combine(chosenFolder, "saved-two.txt")),
             token, "The second save dialog destination was not honored.");
-        Check(choices.SequenceEqual([app.Prefs.DownloadFolder, chosenFolder]), "A space's second save dialog remembers its last directory.");
+        Check(choices.SequenceEqual([profile, chosenFolder]), "A space's second save dialog remembers its last directory.");
+        Check(app.Fetches.SetDestination(window, false, reset: true) && app.Fetches.FolderFor(window) == app.Prefs.DownloadFolder,
+            "Resetting a profile restores the global destination.");
         app.Prefs.AskToSaveDownloads = false;
         app.Fetches.ChooseForTest = null;
 

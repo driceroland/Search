@@ -48,7 +48,7 @@ internal sealed partial class BrowserWindow
         if (!OverPage) return;
         var ticket = ++edgeTicket;
         await Task.Delay(delay);
-        if (closed || ticket != edgeTicket || !OverPage || edgeColumn.IsMouseOver ||
+        if (closed || ticket != edgeTicket || !OverPage || HasFloatingDownloads || edgeColumn.IsMouseOver ||
             edgeColumn.IsMouseCaptureWithin || nameEditor?.IsKeyboardFocusWithin == true ||
             overlay.Visibility == Visibility.Visible || folderPopup != null) return;
         ShowEdgeColumn(false);

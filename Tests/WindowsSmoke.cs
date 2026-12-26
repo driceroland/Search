@@ -51,6 +51,7 @@ internal static partial class SmokeTest
             await ExerciseTabCommands(app, baseUrl, timeout.Token);
             await ExerciseShortcutHints(app, timeout.Token);
             await ExerciseBookmarkBar(app, baseUrl, timeout.Token);
+            await ExerciseBookmarksVisuals(app, baseUrl, timeout.Token);
             await ExerciseHomeTiles(app, baseUrl, timeout.Token);
             await ExerciseSidebarVisuals(app, timeout.Token);
             ExerciseCardEdge();
@@ -61,14 +62,17 @@ internal static partial class SmokeTest
             await ExerciseOpenedBehind(app, baseUrl, timeout.Token);
             await ExerciseFoldedColumn(app, baseUrl, timeout.Token);
             await ExercisePeekStacks(app, baseUrl, timeout.Token);
+            await ExercisePeekCards(app, baseUrl, timeout.Token);
             await ExerciseWebmail(app, window, timeout.Token);
             await ExerciseFind(window, baseUrl, timeout.Token);
+            await ExerciseFindBar(window, baseUrl, timeout.Token);
             await ExercisePageCapture(app, baseUrl, timeout.Token);
             await ExerciseFullScreen(app, baseUrl, timeout.Token);
             await ExerciseMenuBarOverPage(app, baseUrl, timeout.Token);
             await ExerciseSplitControls(app, baseUrl, timeout.Token);
             await ExerciseTabSleep(app, baseUrl, timeout.Token);
             await ExerciseReader(app, baseUrl, timeout.Token);
+            await ExerciseReaderControls(app, baseUrl, timeout.Token);
             await ExerciseHideElements(app, baseUrl, timeout.Token);
             await ExerciseFloatingVideo(app, baseUrl, timeout.Token);
             await ExerciseToolbarColours(app, baseUrl, timeout.Token);
@@ -126,6 +130,7 @@ internal static partial class SmokeTest
             await ExerciseExtensionPopup(app, window, profile!, timeout.Token);
 
             await ExerciseDownloads(window, normalPage, app, baseUrl, timeout.Token);
+            await ExerciseDownloadsVisuals(app, timeout.Token);
 
             var privateTab = window.OpenTab(baseUrl + "/private", isPrivate: true);
             var privatePage = window.GetPage(privateTab);
@@ -193,8 +198,10 @@ internal static partial class SmokeTest
             await WaitFor(window.GetPage(window.Active!), "/alternate?q=settings%20%26%20example.test", timeout.Token);
             await ExerciseSpaces(window, app, baseUrl, timeout.Token);
             await ExercisePins(window, app, baseUrl, timeout.Token);
+            await ExercisePreviewCards(window, app, baseUrl, timeout.Token);
             await ExerciseFeed(window, baseUrl, timeout.Token);
             await ExerciseTabPlacement(window, app, baseUrl, timeout.Token);
+            await ExerciseSwitcherVisuals(window, app, baseUrl, timeout.Token);
             await ExerciseFilters(window, app, baseUrl, timeout.Token);
             await ExercisePrivateWindow(window, app, baseUrl, timeout.Token);
             await ExerciseSpaceRoutes(window, app, baseUrl, timeout.Token);
@@ -203,7 +210,9 @@ internal static partial class SmokeTest
             await ExerciseAddressLineLaunch(window, app, baseUrl, timeout.Token);
             await ExerciseSuggestedPlaces(window, app, baseUrl, timeout.Token);
             await ExerciseLittleWindows(window, app, baseUrl, timeout.Token);
+            await ExerciseLittleWindowInteractions(window, app, baseUrl, timeout.Token);
             await ExerciseLauncher(window, app, baseUrl, timeout.Token);
+            await ExerciseLauncherVisuals(window, app, baseUrl, timeout.Token);
             File.WriteAllText(Path.Combine(app.DataPath, "smoke-test.txt"), "PASS space transfer, gradients, space buttons, shared pins and profiles.\n" +
                 "PASS website pop-ups, profile isolation, origin exceptions, permission cancellation and sizing.\n" +
                 "PASS narrow sidebar, icon close buttons, extension pins, action popup sizing and docked panels.\n" +

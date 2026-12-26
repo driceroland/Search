@@ -99,7 +99,6 @@ internal sealed partial class WpfSettings
                 new SolidColorBrush(Color.FromRgb(value, value, value));
         }
         Tone("SettingsRail", 0xf6, 0x23);
-        Tone("SettingsSelected", 0xe7, 0x32);
         Tone("SettingsIcon", 0xf2, 0x2d);
         Tone("Tile", 0xee, 0x30);
     }
@@ -134,7 +133,7 @@ internal sealed partial class WpfSettings
         if (query.Length == 0)
         {
             var line = new StackPanel { Orientation = Orientation.Horizontal };
-            line.Children.Add(Design.Icon(advancedGeneral ? "\uE70D" : "\uE76C", "Muted", 10));
+            line.Children.Add(Symbols.Draw(advancedGeneral ? "chevron.down" : "chevron.right", "Muted", 10));
             var title = Design.Text("ADVANCED", "Muted", 10.5);
             title.FontWeight = FontWeights.SemiBold;
             title.Margin = new Thickness(6, 0, 0, 0);

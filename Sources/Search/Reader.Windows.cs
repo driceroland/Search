@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows.Automation;
+using System.Windows.Media.Animation;
 using Microsoft.Web.WebView2.Core;
 
 namespace Search.Windows;
@@ -9,7 +11,7 @@ namespace Search.Windows;
 internal sealed partial class TabPage
 {
     private ReaderSession? reading;
-    private Border? readerControls;
+    private ReaderControls? readerControls;
     private Task? openingReader;
     private int readerGeneration;
     internal bool Reading => reading != null;
@@ -19,8 +21,10 @@ internal sealed partial class TabPage
         if (reading != null)
         {
             // Reload the actual document, including its event listeners.
+            var restoreFocus = readerControls?.IsKeyboardFocusWithin == true;
             ResetReader();
             Reload();
+            if (restoreFocus) FocusPage();
             return Task.CompletedTask;
         }
         if (openingReader != null) return openingReader;
@@ -68,64 +72,129 @@ internal sealed partial class TabPage
         if (reading is not { Attached: true } session || !visible) return;
         var prefs = app.Prefs;
         var size = Reader.TextSize(prefs.ReaderFontSize);
-        var look = prefs.ArticleLook;
-        _ = session.Apply(look, size);
-        if (readerControls != null) container.Children.Remove(readerControls);
-
-        void Choose(Action change)
+        _ = session.Apply(prefs.ArticleLook, size);
+        if (readerControls == null)
         {
-            if (reading != session) return;
-            change();
+            readerControls = new ReaderControls(prefs, Choose, () => _ = ToggleReader());
+            Panel.SetZIndex(readerControls, 4);
+            container.Children.Add(readerControls);
+        }
+        readerControls.Refresh(size);
+
+        void Choose(Action<Preferences> change)
+        {
+            if (reading != session || !visible) return;
+            change(prefs);
             app.Dirty();
             foreach (var window in app.Windows.OfType<BrowserWindow>()) window.RefreshVisibleArticles();
         }
+    }
 
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        void Add(string glyph, string title, Action run, bool icon = true, bool selected = false, bool enabled = true)
+    private sealed class ReaderControls : Border
+    {
+        private readonly Preferences prefs;
+        private readonly WrapPanel row = new();
+        private readonly (Look Look, Button Button)[] looks;
+        private readonly Border rule;
+        private readonly Button smaller;
+        private readonly Button reset;
+        private readonly Button larger;
+
+        internal ReaderControls(Preferences prefs, Action<Action<Preferences>> choose, Action exit)
         {
-            var button = Design.Button(icon ? Design.Icon(glyph, selected ? "Ink" : "Muted", 11) :
-                Design.Text(glyph, "Ink", 11), title, run, selected ? "Wash" : null);
+            this.prefs = prefs;
+            Child = row;
+            Padding = new Thickness(3);
+            CornerRadius = new CornerRadius(15);
+            BorderThickness = new Thickness(1);
+            Margin = new Thickness(14);
+            HorizontalAlignment = HorizontalAlignment.Right;
+            VerticalAlignment = VerticalAlignment.Top;
+            Opacity = .55;
+            AutomationProperties.SetAutomationId(this, "ReaderControls");
+            AutomationProperties.SetName(this, "Reading mode controls");
+            Design.Use(this, BackgroundProperty, "Ground");
+            Design.Use(this, BorderBrushProperty, "Hairline");
+
+            looks =
+            [
+                (Look.System, MakeButton(Design.Text("◐", "Muted", 13), "As the window is",
+                    () => choose(value => value.ReaderLook = Look.System))),
+                (Look.Light, MakeButton(Design.Icon("\uE793", "Muted", 11), "Light",
+                    () => choose(value => value.ReaderLook = Look.Light))),
+                (Look.Dark, MakeButton(Design.Icon("\uE708", "Muted", 11), "Dark",
+                    () => choose(value => value.ReaderLook = Look.Dark)))
+            ];
+            rule = new Border { Width = 1, Height = 16, Margin = new Thickness(4, 3, 4, 3) };
+            Design.Use(rule, Border.BackgroundProperty, "Hairline");
+            smaller = MakeButton(Design.Text("A−", size: 11), "Smaller text",
+                () => choose(value => value.ReaderFontSize = Reader.StepTextSize(value.ReaderFontSize, larger: false)));
+            reset = MakeButton(Design.Text("", size: 11), "Reset reading text size",
+                () => choose(value => value.ReaderFontSize = Reader.DefaultSize));
+            larger = MakeButton(Design.Text("A+", size: 11), "Larger text",
+                () => choose(value => value.ReaderFontSize = Reader.StepTextSize(value.ReaderFontSize, larger: true)));
+            row.Children.Add(smaller);
+            row.Children.Add(reset);
+            row.Children.Add(larger);
+            row.Children.Add(MakeButton(Design.Icon("\uE711", "Muted", 11), "Exit reading mode", exit));
+
+            MouseEnter += (_, _) => Highlight();
+            MouseLeave += (_, _) => Highlight();
+            IsKeyboardFocusWithinChanged += (_, _) => Highlight();
+        }
+
+        private static Button MakeButton(TextBlock label, string title, Action run)
+        {
+            var button = Design.Button(label, title, run);
             button.Width = 24;
             button.MinHeight = button.Height = 22;
             button.Padding = new Thickness(0);
             button.Tag = new CornerRadius(11);
-            button.Margin = new Thickness(row.Children.Count > 0 ? 2 : 0, 0, 0, 0);
-            button.IsEnabled = enabled;
-            row.Children.Add(button);
+            button.Margin = new Thickness(1, 0, 1, 0);
+            return button;
         }
-        if (prefs.ReaderFollowsLook)
+
+        internal void Refresh(double size)
         {
-            Add("\uE793", "Light", () => Choose(() => prefs.ReaderLook = Look.Light), selected: look == Look.Light);
-            Add("\uE790", "As the window is", () => Choose(() => prefs.ReaderLook = Look.System), selected: look == Look.System);
-            Add("\uE708", "Dark", () => Choose(() => prefs.ReaderLook = Look.Dark), selected: look == Look.Dark);
-            var rule = new Border { Width = 1, Margin = new Thickness(5, 3, 3, 3) };
-            Design.Use(rule, Border.BackgroundProperty, "Hairline");
-            row.Children.Add(rule);
+            var look = prefs.ArticleLook;
+            Design.Apply(this, look == Look.System ? prefs.Look : look);
+            if (prefs.ReaderFollowsLook && !row.Children.Contains(rule))
+            {
+                for (var index = 0; index < looks.Length; index++) row.Children.Insert(index, looks[index].Button);
+                row.Children.Insert(looks.Length, rule);
+            }
+            else if (!prefs.ReaderFollowsLook && row.Children.Contains(rule))
+                row.Children.RemoveRange(0, looks.Length + 1);
+            foreach (var (option, button) in looks)
+            {
+                var selected = option == look;
+                if (selected) Design.Use(button, Control.BackgroundProperty, "Wash");
+                else button.Background = Brushes.Transparent;
+                Design.Use((TextBlock)button.Content, TextBlock.ForegroundProperty, selected ? "Ink" : "Muted");
+                AutomationProperties.SetItemStatus(button, selected ? "Selected" : "");
+            }
+            smaller.IsEnabled = size > Reader.MinSize;
+            larger.IsEnabled = size < Reader.MaxSize;
+            var label = size.ToString("0.#", CultureInfo.CurrentCulture);
+            ((TextBlock)reset.Content).Text = label;
+            AutomationProperties.SetItemStatus(reset, label);
+            Highlight();
         }
-        Add("A−", "Smaller text", () => Choose(() => prefs.ReaderFontSize = Reader.TextSize(size - 1)),
-            icon: false, enabled: size > 12);
-        Add(size.ToString("0.#"), "Reset reading text size", () => Choose(() => prefs.ReaderFontSize = Reader.DefaultSize),
-            icon: false);
-        Add("A+", "Larger text", () => Choose(() => prefs.ReaderFontSize = Reader.TextSize(size + 1)),
-            icon: false, enabled: size < 32);
-        Add("\uE711", "Exit reading mode", () => _ = ToggleReader());
-        var pill = new Border
+
+        private void Highlight()
         {
-            Child = row, Padding = new Thickness(3), CornerRadius = new CornerRadius(15), BorderThickness = new Thickness(1),
-            Margin = new Thickness(14), HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Top, Opacity = .55
-        };
-        AutomationProperties.SetAutomationId(pill, "ReaderControls");
-        Design.Apply(pill, look == Look.System ? prefs.Look : look);
-        Design.Use(pill, Border.BackgroundProperty, "Ground");
-        Design.Use(pill, Border.BorderBrushProperty, "Hairline");
-        void Highlight() => pill.Opacity = pill.IsMouseOver || pill.IsKeyboardFocusWithin ? 1 : .55;
-        pill.MouseEnter += (_, _) => Highlight();
-        pill.MouseLeave += (_, _) => Highlight();
-        pill.IsKeyboardFocusWithinChanged += (_, _) => Highlight();
-        readerControls = pill;
-        Panel.SetZIndex(pill, 4);
-        container.Children.Add(pill);
+            var target = IsMouseOver || IsKeyboardFocusWithin || SystemParameters.HighContrast ? 1 : .55;
+            var animate = !prefs.InstantMotion && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
+            if (animate && (double)GetAnimationBaseValue(OpacityProperty) == target) return;
+            var previous = Opacity;
+            BeginAnimation(OpacityProperty, null);
+            Opacity = target;
+            if (animate && previous != target)
+                BeginAnimation(OpacityProperty, new DoubleAnimation(previous, target, TimeSpan.FromMilliseconds(140))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop
+                });
+        }
     }
 
     private sealed class ReaderSession(TabPage page, CoreWebView2 core, Uri source, string expected, int generation)
@@ -172,9 +241,32 @@ internal sealed partial class TabPage
                 catch (Exception error) when (ReaderError(error)) { }
             }
             if (!Current) return false;
-            var script = PageScripts.Reader(prefs.ArticleLook, Reader.TextSize(prefs.ReaderFontSize));
-            var answer = await Invoke("function(readerTwin, expected) { if (location.href !== expected || !document.body) return null; return (\n" +
-                script + "\n); }", prefs.ReadsTwins ? twin : null, expected);
+            var look = prefs.ArticleLook;
+            var size = Reader.TextSize(prefs.ReaderFontSize);
+            var script = PageScripts.Reader(look, size);
+            var answer = await Invoke($$"""
+                function(readerTwin, expected, look, size, scale, typography) {
+                  if (location.href !== expected || !document.body) return null;
+                  const outcome = (
+                    {{script}}
+                  );
+                  if (outcome !== 'read') return outcome;
+                  const sheet = document.getElementById('office-reader-sheet');
+                  if (sheet && !sheet.hasAttribute('data-search-windows-type')) {
+                    sheet.append(document.createTextNode(typography));
+                    sheet.setAttribute('data-search-windows-type', '');
+                    for (const table of document.querySelectorAll('#office-reader table')) {
+                      if (table.parentElement.classList.contains('office-wide')) continue;
+                      const wide = document.createElement('div');
+                      wide.className = 'office-wide';
+                      table.before(wide);
+                      wide.append(table);
+                    }
+                  }
+                  ({{ApplyStyle}})(look, size, scale);
+                  return outcome;
+                }
+                """, prefs.ReadsTwins ? twin : null, expected, LookName(look), size, size / Reader.DefaultSize, Typography);
             return answer.ValueKind == JsonValueKind.String && answer.GetString() == "read";
         }
 
@@ -214,7 +306,8 @@ internal sealed partial class TabPage
                 if (!Current) return null;
                 if (result.ValueKind != JsonValueKind.Object ||
                     !Uri.TryCreate(result.GetProperty("url").GetString(), UriKind.Absolute, out var address)) continue;
-                return await Render(request, address, result.GetProperty("type").GetString(), result.GetProperty("text").GetString());
+                var copy = await Render(request, address, result.GetProperty("type").GetString(), result.GetProperty("text").GetString());
+                if (copy != null) return copy;
             }
             return null;
 
@@ -261,19 +354,44 @@ internal sealed partial class TabPage
             }
             """;
 
+        // Keep the release proportions at 18px and scale the whole type hierarchy together.
+        private const string Typography = """
+            #office-reader { overflow-wrap: anywhere; --office-reader-sans: "Segoe UI", system-ui, sans-serif }
+            #office-reader :is(h1, h2, h3, h4, h5, h6, .office-from, .office-above, figcaption, table, .office-part) {
+              font-family: var(--office-reader-sans);
+              font-size: calc(var(--office-reader-base) * var(--office-reader-scale, 1));
+            }
+            #office-reader h1 { --office-reader-base: 30px }
+            #office-reader :is(h2, h3) { --office-reader-base: 20px }
+            #office-reader :is(h4, h5, h6, .office-part) { --office-reader-base: 16px }
+            #office-reader .office-from { --office-reader-base: 12px }
+            #office-reader figcaption { --office-reader-base: 13px }
+            #office-reader .office-above { --office-reader-base: 14px }
+            #office-reader table { --office-reader-base: 15px; overflow-wrap: normal }
+            #office-reader :is(pre, code, kbd) {
+              font-family: Consolas, ui-monospace, monospace;
+              font-size: calc(14px * var(--office-reader-scale, 1));
+            }
+            """;
+
+        private const string ApplyStyle = """
+            function(look, size, scale) {
+              const article = document.getElementById('office-reader');
+              if (!article) return;
+              if (look === 'system') document.documentElement.removeAttribute('data-office-look');
+              else document.documentElement.setAttribute('data-office-look', look);
+              article.style.fontSize = size + 'px';
+              article.style.setProperty('--office-reader-scale', scale);
+            }
+            """;
+
+        private static string LookName(Look look) => look.ToString().ToLowerInvariant();
+
         internal async Task Apply(Look look, double size)
         {
             try
             {
-                await Invoke("""
-                    function(look, size) {
-                      const article = document.getElementById('office-reader');
-                      if (!article) return;
-                      if (look === 'system') document.documentElement.removeAttribute('data-office-look');
-                      else document.documentElement.setAttribute('data-office-look', look);
-                      article.style.fontSize = size + 'px';
-                    }
-                    """, look.ToString().ToLowerInvariant(), size);
+                await Invoke(ApplyStyle, LookName(look), size, size / Reader.DefaultSize);
             }
             catch (Exception error) when (ReaderError(error)) { }
         }

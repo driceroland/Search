@@ -9,6 +9,8 @@ public record Bookmark(string Title, string Url, string Folder = "")
 {
     [JsonIgnore] public bool Unnamed => string.IsNullOrWhiteSpace(Title);
     [JsonIgnore] public string Label => Unnamed ? Address.Pretty(Url) : Title;
+    [JsonIgnore] public string Host => Uri.TryCreate(Url, UriKind.Absolute, out var address) && address.Host.Length != 0
+        ? address.Host : "•";
 }
 
 /// <summary>Position in the profile's list of sites. Consecutive empty folders can share a position.</summary>
@@ -207,6 +209,24 @@ public sealed partial class Library
 
     public IReadOnlyList<string> BookmarkFolderPaths() =>
         MenuTree().Descendants().Where(node => node.IsFolder).Select(node => node.Path).ToArray();
+
+    public IEnumerable<(string Path, string Label, int Depth)> BookmarkDestinations(BookmarkNode node)
+    {
+        var height = node.IsFolder ? node.Descendants().Where(child => child.IsFolder)
+            .Select(child => Depth(child.Path) - Depth(node.Path) + 1).DefaultIfEmpty(1).Max() : 0;
+        return Visit(BookmarkTree(), 0);
+
+        IEnumerable<(string Path, string Label, int Depth)> Visit(IReadOnlyList<BookmarkNode> nodes, int depth)
+        {
+            if (depth + 1 + height > FolderDepth) yield break;
+            foreach (var target in nodes)
+            {
+                if (!target.IsFolder || node.IsFolder && target.Path == node.Path) continue;
+                if (target.Path != node.Path) yield return (target.Path, target.Label, depth);
+                foreach (var child in Visit(target.Children, depth + 1)) yield return child;
+            }
+        }
+    }
 
     public IEnumerable<BookmarkNode> MatchBookmarks(string text)
     {

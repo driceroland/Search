@@ -213,7 +213,7 @@ internal sealed partial class BrowserWindow
         {
             if (!copyOnly)
             {
-                var folder = app.IsTest ? Path.Combine(app.DataPath, "captures") : app.Fetches.DefaultFolder;
+                var folder = app.IsTest ? Path.Combine(app.DataPath, "captures") : app.Fetches.FolderFor(this);
                 path = await CaptureGeometry.Save(page.Png, folder, DateTimeOffset.Now, copyOnly);
             }
         }

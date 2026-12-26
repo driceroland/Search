@@ -1,5 +1,6 @@
 using System.Windows.Automation;
 using System.Windows.Data;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 
@@ -24,11 +25,11 @@ internal static class Design
         Set("Ground", 0xff, 0x1c);
         Set("Frame", 0xf4, 0x13);
         Set("Ink", 0x17, 0xed);
-        Set("Muted", 0x75, 0xa2);
-        Set("Faint", 0xa0, 0x77);
-        Set("Hairline", 0xe7, 0x33);
-        Set("Wash", 0xe7, 0x2d);
-        Set("Hover", 0xeb, 0x25);
+        Set("Muted", 0x8c, 0x94);
+        Set("Faint", 0xd4, 0x52);
+        Set("Hairline", 0xe8, 0x33);
+        Set("Wash", 0xef, 0x2d);
+        Set("Hover", 0xf6, 0x26);
         Set("Tile", 0xee, 0x24);
 
         void Set(string key, byte light, byte dim)
@@ -129,29 +130,79 @@ internal static class Design
         return box;
     }
 
+    // Sample the response and damping used by Motion.settle and Motion.glide.
+    // The base value is always the destination, even if an animation is interrupted.
+    internal static void Slide(TranslateTransform offset, DependencyProperty axis, double destination,
+        bool glide = false, bool animate = true)
+    {
+        var from = (double)offset.GetValue(axis);
+        offset.BeginAnimation(axis, null);
+        offset.SetValue(axis, destination);
+        if (!animate || Math.Abs(destination - from) < .01 || !SystemParameters.ClientAreaAnimation ||
+            Application.Current is App { Prefs.InstantMotion: true }) return;
+        if (System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Offline)
+        {
+            offset.BeginAnimation(axis, new DoubleAnimation(from, destination, TimeSpan.FromSeconds(.16))
+            {
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop
+            });
+            return;
+        }
+        var response = glide ? .34 : .30;
+        var damping = glide ? .82 : .86;
+        var omega = Math.Tau / response;
+        var frequency = omega * Math.Sqrt(1 - damping * damping);
+        var animation = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+        for (var frame = 0; frame <= 60; frame++)
+        {
+            double t = frame / 120.0;
+            var x = Math.Exp(-damping * omega * t) *
+                (Math.Cos(frequency * t) + damping * omega / frequency * Math.Sin(frequency * t));
+            animation.KeyFrames.Add(new LinearDoubleKeyFrame(destination + (from - destination) * x,
+                KeyTime.FromTimeSpan(TimeSpan.FromSeconds(t))));
+        }
+        offset.BeginAnimation(axis, animation);
+    }
+
     internal static CheckBox Toggle(string label, bool isChecked)
     {
         var track = new FrameworkElementFactory(typeof(Border), "Track");
-        track.SetValue(FrameworkElement.WidthProperty, 31.0);
-        track.SetValue(FrameworkElement.HeightProperty, 17.0);
-        track.SetValue(Border.CornerRadiusProperty, new CornerRadius(8.5));
-        track.SetResourceReference(Border.BackgroundProperty, "Hairline");
+        track.SetValue(FrameworkElement.WidthProperty, 30.0);
+        track.SetValue(FrameworkElement.HeightProperty, 18.0);
+        track.SetValue(Border.CornerRadiusProperty, new CornerRadius(9));
+        track.SetResourceReference(Border.BackgroundProperty, "Faint");
         var knob = new FrameworkElementFactory(typeof(Border), "Knob");
-        knob.SetValue(FrameworkElement.WidthProperty, 11.0);
-        knob.SetValue(FrameworkElement.HeightProperty, 11.0);
-        knob.SetValue(FrameworkElement.MarginProperty, new Thickness(3));
+        knob.SetValue(FrameworkElement.WidthProperty, 14.0);
+        knob.SetValue(FrameworkElement.HeightProperty, 14.0);
+        knob.SetValue(FrameworkElement.MarginProperty, new Thickness(2));
         knob.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Left);
         knob.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        knob.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
-        knob.SetResourceReference(Border.BackgroundProperty, "Muted");
+        knob.SetValue(Border.CornerRadiusProperty, new CornerRadius(7));
+        knob.SetResourceReference(Border.BackgroundProperty, "Ground");
+        if (!SystemParameters.HighContrast)
+            knob.SetValue(UIElement.EffectProperty, new System.Windows.Media.Effects.DropShadowEffect
+            {
+                Color = Colors.Black, Opacity = .18, Direction = 270, BlurRadius = 1.5, ShadowDepth = 1
+            });
         track.AppendChild(knob);
         var template = new ControlTemplate(typeof(CheckBox)) { VisualTree = track };
         var active = new Trigger { Property = System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, Value = true };
         active.Setters.Add(new Setter(Border.BackgroundProperty, new DynamicResourceExtension("Ink"), "Track"));
-        active.Setters.Add(new Setter(Border.BackgroundProperty, new DynamicResourceExtension("Ground"), "Knob"));
-        active.Setters.Add(new Setter(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Right, "Knob"));
         template.Triggers.Add(active);
+        var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+        disabled.Setters.Add(new Setter(UIElement.OpacityProperty, .45, "Track"));
+        template.Triggers.Add(disabled);
         var toggle = new CheckBox { Template = template, IsChecked = isChecked, VerticalAlignment = VerticalAlignment.Center, ToolTip = label };
+        var transform = new TranslateTransform(isChecked ? 12 : 0, 0);
+        toggle.Loaded += (_, _) =>
+        {
+            if (template.FindName("Knob", toggle) is Border thumb) thumb.RenderTransform = transform;
+            Move(false);
+        };
+        toggle.Checked += (_, _) => Move(toggle.IsLoaded);
+        toggle.Unchecked += (_, _) => Move(toggle.IsLoaded);
+        void Move(bool animate) => Slide(transform, TranslateTransform.XProperty,
+            toggle.IsChecked == true ? 12 : 0, animate: animate);
         AutomationProperties.SetName(toggle, label);
         return toggle;
     }

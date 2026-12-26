@@ -153,7 +153,12 @@ internal sealed partial class BrowserWindow
         stack.Children.Add(offers);
         var barAnchor = PaneAddressAnchor ?? addressAnchor;
         var anchored = !addressFloating && barAnchor is { IsLoaded: true };
-        ShowCard(stack, anchored ? barAnchor : null, addressFloating ? Omnibox.FieldWidth : 345, addressFloating, overAnchor: anchored);
+        if (anchored)
+        {
+            stack.Children.Remove(box);
+            ShowInlineAddress(barAnchor!, box, stack);
+        }
+        else ShowCard(stack, null, addressFloating ? Omnibox.FieldWidth : 345, addressFloating);
         var editing = !switchMode && Active?.Url == Address.Blank ? Active : null;
         box.TextChanged += async (_, _) =>
         {
@@ -572,7 +577,7 @@ internal sealed partial class BrowserWindow
     }
 
     private void ShowCard(FrameworkElement content, FrameworkElement? anchor = null, double width = 400, bool dim = false,
-        bool overAnchor = false)
+        bool trailing = false)
     {
         bookmarkRead?.Cancel();
         bookmarkRead = null;
@@ -625,7 +630,8 @@ internal sealed partial class BrowserWindow
         }
         if (anchor?.IsLoaded == true && anchor.IsDescendantOf(root))
         {
-            var origin = anchor.TranslatePoint(new Point(0, overAnchor ? -3 : anchor.ActualHeight + 3), root);
+            var origin = anchor.TranslatePoint(new Point(trailing ? anchor.ActualWidth - card.Width : 0,
+                anchor.ActualHeight + 3), root);
             card.HorizontalAlignment = HorizontalAlignment.Left;
             card.Margin = new Thickness(Math.Clamp(origin.X, 5, Math.Max(5, ActualWidth - card.Width - 8)),
                 Math.Clamp(origin.Y, 5, Math.Max(5, ActualHeight - 185)), 0, 0);
@@ -640,6 +646,7 @@ internal sealed partial class BrowserWindow
 
     private void DismissOverlay()
     {
+        DismissInlineAddress();
         EndSwitcher();
         peekInField = null;
         bookmarkRead?.Cancel();

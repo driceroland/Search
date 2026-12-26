@@ -1,5 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Windows.Automation;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 
 namespace Search.Windows;
@@ -9,11 +12,11 @@ internal sealed partial class BrowserWindow
     // Each stack belongs to its opener, including private openers. Only the
     // foreground WebView is attached to the panel, and none are serialized.
     private readonly Dictionary<Guid, List<TabPage>> peekStacks = [];
-    private readonly Grid peekLayer = new() { Visibility = Visibility.Collapsed };
+    private readonly Grid peekLayer = new() { Visibility = Visibility.Collapsed, ClipToBounds = true };
     private TabPage? peekInField;
     private TabPage? displayedPeek;
     private TextBlock? peekTitle;
-    private bool peekFill;
+    private PeekFan? peekFan;
     private Guid? peekFrom;
     internal TabPage? FrontPeek => peek;
     internal IReadOnlyList<TabPage> PeeksFor(Tab tab) =>
@@ -22,11 +25,17 @@ internal sealed partial class BrowserWindow
     internal void PeekLink(TabPage source, Uri target)
     {
         if (source != peek && (source.Tab != Active || !browser.Space.Tabs.Contains(source.Tab))) return;
-        if (target.Scheme is not ("http" or "https") || target.UserInfo.Length != 0) return;
+        if (!Peek.IsWeb(target) || target.UserInfo.Length != 0) return;
         var page = new TabPage(this, app, new Tab { Url = target.AbsoluteUri, Private = source.Tab.Private },
             source.Profile, isPeek: true);
+        if (source.Tab.IsPin) source.PeekedLink = (target.IdnHost, DateTimeOffset.UtcNow);
         PushPeek(source, page);
     }
+
+    internal bool FollowsPeek(TabPage source, Uri target) =>
+        Prefs.PinsPeek && !Prefs.PinLinksOpenTabs && source.Tab.IsPin && Peek.IsWeb(target) &&
+        source.PeekedLink is { } recent && DateTimeOffset.UtcNow - recent.At < TimeSpan.FromSeconds(3) &&
+        Registrable.SameSite(recent.Host, target.IdnHost, Registrable.PublicSuffix);
 
     internal TabPage? OpenPeekPopup(TabPage source, Uri target, string profile)
     {
@@ -40,7 +49,11 @@ internal sealed partial class BrowserWindow
     private void PushPeek(TabPage source, TabPage page)
     {
         var owner = source == peek ? peekFrom!.Value : source.Tab.Id;
-        if (source != peek) CloseStack(owner);
+        if (source != peek)
+        {
+            if (!Prefs.KeepPeeksOpen) CloseAllPeeks();
+            else CloseStack(owner);
+        }
         if (!peekStacks.TryGetValue(owner, out var pages)) peekStacks[owner] = pages = [];
         pages.Add(page);
         DismissOverlay();
@@ -64,16 +77,16 @@ internal sealed partial class BrowserWindow
         if (findTerm != null) CloseFind();
         if (peek != null && !peek.IsDisposed)
         {
-            peek.RememberPreview(overview: true);
+            peek.RememberPeekPreview();
             peek.HoldPeek(true);
         }
         DetachPeek();
-        peekFill = false;
         peek = page;
         peekFrom = owner;
         if (page == null) return;
         page.HoldPeek(false);
         ShowPeekPanel(page);
+        if (!PeekMissionVisible) page.FocusPage();
     }
 
     private void DetachPeek()
@@ -81,18 +94,20 @@ internal sealed partial class BrowserWindow
         if (displayedPeek?.View.Parent is Panel old) old.Children.Remove(displayedPeek.View);
         displayedPeek = null;
         peekTitle = null;
+        peekFan = null;
         peekLayer.Children.Clear();
         peekLayer.Visibility = Visibility.Collapsed;
     }
 
     private void FollowPeeks()
     {
+        if (PeekMissionVisible && !Prefs.PeekOverview) ClosePeekMission(animate: false);
         if (peekStacks.Count == 0) return;
         var active = Active?.Id;
         foreach (var id in peekStacks.Keys.ToArray())
         {
             if (!browser.Space.Tabs.Any(tab => tab.Id == id) ||
-                !Prefs.KeepPeeksOpen && (id != peekFrom || !browser.Space.Panes.Contains(id))) CloseStack(id);
+                !Prefs.KeepPeeksOpen && id != active) CloseStack(id);
         }
         if (active is { } front && peekStacks.TryGetValue(front, out var pages)) Front(front, pages[^1]);
         else if (peekFrom is { } from && !browser.Space.Panes.Contains(from)) Front(null, null);
@@ -114,9 +129,9 @@ internal sealed partial class BrowserWindow
             DetachPeek();
             peek = null;
             peekFrom = null;
-            peekFill = false;
         }
         foreach (var page in pages) ForgetPeek(page);
+        RefreshPeekMission();
     }
 
     private void ClosePeek()
@@ -124,8 +139,9 @@ internal sealed partial class BrowserWindow
         if (peekFrom is { } owner) CloseStack(owner);
     }
 
-    private void CloseAllPeeks()
+    private void CloseAllPeeks(bool dismissMission = true)
     {
+        if (dismissMission && !closed && PeekMissionVisible) DismissOverlay();
         foreach (var id in peekStacks.Keys.ToArray()) CloseStack(id);
     }
 
@@ -142,10 +158,11 @@ internal sealed partial class BrowserWindow
             DetachPeek();
             peek = null;
             peekFrom = null;
-            peekFill = false;
             if (stack.Value.Count > 0) Front(stack.Key, stack.Value[^1]);
         }
+        else RefreshPeekFan();
         if (!keep) ForgetPeek(page);
+        RefreshPeekMission();
     }
 
     private void DismissPeek()
@@ -187,52 +204,257 @@ internal sealed partial class BrowserWindow
         DetachPeek();
         displayedPeek = target;
         peekLayer.Visibility = Visibility.Visible;
-        peekLayer.Background = new SolidColorBrush(Color.FromArgb(72, 0, 0, 0));
-        peekLayer.RowDefinitions.Clear();
-        peekLayer.ColumnDefinitions.Clear();
-        foreach (var height in new[] { peekFill ? 0 : 7, peekFill ? 100 : 86, peekFill ? 0 : 7 })
-            peekLayer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(height, GridUnitType.Star) });
-        foreach (var width in new[] { peekFill ? 0 : 9, peekFill ? 100 : 82, peekFill ? 0 : 9 })
-            peekLayer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width, GridUnitType.Star) });
+        peekLayer.Background = new SolidColorBrush(Color.FromArgb(56, 0, 0, 0));
         var panel = SidePanel();
-        var header = new DockPanel { Margin = new Thickness(5, 3, 5, 3) };
-        void Tool(string glyph, string title, Action run, Dock edge = Dock.Right)
-        {
-            var control = Design.Button(Design.Icon(glyph), title, run);
-            DockPanel.SetDock(control, edge);
-            header.Children.Add(control);
-        }
-        Tool("\uE711", "Close peek", DismissPeek, Dock.Left);
-        Tool("\uE8A7", "Open peek as tab", () => KeepPeek(false));
-        Tool("\uE89F", "Open peek in Split View", () => KeepPeek(true));
-        Tool(peekFill ? "\uE73F" : "\uE740", peekFill ? "Smaller peek" : "Fill page with peek", () =>
-        {
-            peekFill = !peekFill;
-            DetachPeek();
-            ShowPeekPanel(target);
-        });
-        if (Prefs.PeekOverview) Tool("\uE80A", "Show all peeks", ShowPeekOverview);
+        var knobs = new StackPanel();
+        knobs.Children.Add(PeekKnob("\uE711", "Close peek", DismissPeek));
+        knobs.Children.Add(PeekKnob("\uE8A7", "Open peek as tab", () =>
+            KeepPeek(Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))));
+        if (CanSplitPeek) knobs.Children.Add(PeekKnob("\uE89F", "Open peek in Split View", () => KeepPeek(true)));
+        if (Prefs.PeekOverview) knobs.Children.Add(PeekKnob("\uE80A", "Show all peeks", ShowPeekOverview));
+
         peekTitle = Design.Text(Address.Display(target.Tab.Url), "Muted", 12);
-        peekTitle.TextTrimming = TextTrimming.CharacterEllipsis;
-        peekTitle.VerticalAlignment = VerticalAlignment.Center;
         var field = Design.Button(peekTitle, "Peek address", () => FocusAddress(true));
-        header.Children.Add(field);
-        DockPanel.SetDock(header, Dock.Top);
-        panel.Children.Add(header);
+        field.Margin = new Thickness(4, 2, 4, 2);
+        DockPanel.SetDock(field, Dock.Top);
+        panel.Children.Add(field);
         if (target.View.Parent is Panel old) old.Children.Remove(target.View);
-        panel.Children.Add(target.View);
+        var content = new Grid { ClipToBounds = true };
+        content.Children.Add(target.View);
+        panel.Children.Add(content);
+        var surface = PeekSurface(panel, 13);
+        AutomationProperties.SetAutomationId(surface, "PeekCard");
+        AutomationProperties.SetName(surface, "Peek");
+        peekFan = new PeekFan(surface, knobs);
+        peekLayer.Children.Add(peekFan);
+        RefreshPeekFan();
+        WatchPeekLoad(target, content);
+        AttachPeekPinch(content, target, peekFan);
+    }
+
+    private bool CanSplitPeek =>
+        browser.Space.Tabs.Find(tab => tab.Id == peekFrom) is { } from &&
+        !Address.IsInternal(from.Url) &&
+        (browser.Space.Splits.Find(split => split.Contains(from.Id))?.Count ?? 1) < SplitLayout.Limit;
+
+    private void RefreshPeekFan()
+    {
+        if (peekFan is not { } fan || peekFrom is not { } from || !peekStacks.TryGetValue(from, out var pages)) return;
+        fan.SetBackCards(pages.Take(Math.Max(0, pages.Count - 1)).TakeLast(PeekFan.MaxDepth).Select(page =>
+        {
+            var card = PeekSurface(PeekPicture(page), 13);
+            card.IsHitTestVisible = false;
+            AutomationProperties.SetAutomationId(card, "PeekBehind");
+            return card;
+        }));
+    }
+
+    private static Button PeekKnob(string glyph, string label, Action click, double size = 28)
+    {
+        var button = Design.Button(Design.Icon(glyph, "Ink", 11), label, click, "Ground");
+        button.Width = button.Height = button.MinHeight = size;
+        button.Padding = new Thickness(0);
+        button.Margin = new Thickness(0, 0, 0, 8);
+        button.Tag = new CornerRadius(size / 2);
+        Design.Use(button, Control.BorderBrushProperty, "Hairline");
+        return button;
+    }
+
+    private static Border PeekSurface(FrameworkElement child, double radius)
+    {
         var surface = new Border
         {
-            CornerRadius = new CornerRadius(peekFill ? 0 : 13), BorderThickness = new Thickness(1),
-            Child = panel, Padding = new Thickness(3)
+            Child = child, CornerRadius = new CornerRadius(radius), BorderThickness = new Thickness(1),
+            ClipToBounds = true
         };
         Design.Use(surface, Border.BorderBrushProperty, "Hairline");
         Design.Use(surface, Border.BackgroundProperty, "Ground");
-        Grid.SetRow(surface, 1);
-        Grid.SetColumn(surface, 1);
-        AutomationProperties.SetName(surface, "Peek");
-        peekLayer.Children.Add(surface);
-        target.FocusPage();
+        surface.SizeChanged += (_, args) =>
+        {
+            var size = args.NewSize;
+            var corner = Math.Min(radius, Math.Min(size.Width, size.Height) / 2);
+            surface.Clip = new RectangleGeometry(new Rect(size), corner, corner);
+        };
+        return surface;
+    }
+
+    private void WatchPeekLoad(TabPage target, Grid content)
+    {
+        if (target.PeekReady) return;
+        var wait = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(150) };
+        Grid? skeleton = null;
+        wait.Tick += (_, _) =>
+        {
+            if (target != displayedPeek || target.IsDisposed || target.PeekReady)
+            {
+                wait.Stop();
+                if (skeleton != null) content.Children.Remove(skeleton);
+                if (target == displayedPeek && !target.IsDisposed) target.RememberPeekPreview();
+                return;
+            }
+            if (skeleton != null) return;
+            skeleton = PeekSkeleton();
+            content.Children.Add(skeleton);
+            if (AnimatePeeks) skeleton.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1,
+                TimeSpan.FromMilliseconds(150)) { FillBehavior = FillBehavior.Stop });
+            wait.Interval = TimeSpan.FromMilliseconds(40);
+        };
+        content.Unloaded += (_, _) => wait.Stop();
+        wait.Start();
+    }
+
+    private Grid PeekSkeleton()
+    {
+        var surface = new Grid { IsHitTestVisible = false, ClipToBounds = true };
+        AutomationProperties.SetAutomationId(surface, "PeekSkeleton");
+        Design.Use(surface, Panel.BackgroundProperty, "Ground");
+        var bones = new StackPanel { Margin = new Thickness(30, 25, 30, 0), MaxWidth = 640 };
+        surface.Children.Add(bones);
+        Brush? sheen = null;
+        if (AnimatePeeks && !SystemParameters.HighContrast && TryFindResource("Wash") is SolidColorBrush wash)
+        {
+            var light = Design.IsDark(Prefs.Look) ? (byte)0x39 : (byte)0xf8;
+            var offset = new TranslateTransform();
+            sheen = new LinearGradientBrush
+            {
+                MappingMode = BrushMappingMode.Absolute, StartPoint = new Point(-160, 0), EndPoint = new Point(0, 0),
+                Transform = offset,
+                GradientStops = { new GradientStop(wash.Color, 0),
+                    new GradientStop(Color.FromRgb(light, light, light), .5), new GradientStop(wash.Color, 1) }
+            };
+            offset.BeginAnimation(TranslateTransform.XProperty,
+                new DoubleAnimation(0, 800, TimeSpan.FromSeconds(1.45)) { RepeatBehavior = RepeatBehavior.Forever });
+            surface.Unloaded += (_, _) => offset.BeginAnimation(TranslateTransform.XProperty, null);
+        }
+        Bar(1, 10, 30);
+        Bar(.72, 20, 10);
+        Bar(.46, 18, 19);
+        Bar(.26, 10, 23);
+        Bar(1, 125, 22);
+        foreach (var width in new[] { 1, .97, .93, .98, .62 }) Bar(width, 8, 12);
+        return surface;
+
+        void Bar(double width, double height, double gap)
+        {
+            var row = new Grid { Margin = new Thickness(0, 0, 0, gap), Height = height };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1 - width, GridUnitType.Star) });
+            var bar = new Border { CornerRadius = new CornerRadius(Math.Min(height / 2, 9)) };
+            if (sheen == null) Design.Use(bar, Border.BackgroundProperty, "Wash");
+            else bar.Background = sheen;
+            row.Children.Add(bar);
+            bones.Children.Add(row);
+        }
+    }
+
+    private void AttachPeekPinch(Grid content, TabPage target, PeekFan fan)
+    {
+        const double opens = .30;
+        var spread = 0d;
+        content.IsManipulationEnabled = true;
+        content.ManipulationStarting += (_, args) =>
+        {
+            if (target != peek || target.PageScale > 1.001) { args.Cancel(); return; }
+            spread = 0;
+            args.Mode = ManipulationModes.Scale;
+            args.ManipulationContainer = peekLayer;
+        };
+        content.ManipulationDelta += (_, args) =>
+        {
+            var scale = args.CumulativeManipulation.Scale;
+            spread = (scale.X + scale.Y) / 2 - 1;
+            fan.Pinch = Math.Clamp(spread / opens, 0, 1);
+        };
+        content.ManipulationCompleted += (_, _) =>
+        {
+            fan.Pinch = 0;
+            if (target != peek || spread < opens) return;
+            if (!AnimatePeeks) { KeepPeek(false); return; }
+            var grow = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(240))
+            {
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+            };
+            grow.Completed += (_, _) =>
+            {
+                if (target == peek && peekFan == fan && !PeekMissionVisible) KeepPeek(false);
+            };
+            fan.BeginAnimation(PeekFan.ExpansionProperty, grow);
+        };
+    }
+}
+
+internal sealed class PeekFan(Border page, StackPanel knobs) : Grid
+{
+    internal const int MaxDepth = 4;
+    internal const double KnobLane = 38;
+    internal static readonly DependencyProperty ExpansionProperty = DependencyProperty.Register(
+        "Expansion", typeof(double), typeof(PeekFan),
+        new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsMeasure));
+    private double pinch;
+
+    internal double Pinch
+    {
+        get => pinch;
+        set { pinch = value; InvalidateMeasure(); }
+    }
+
+    internal void SetBackCards(IEnumerable<Border> cards)
+    {
+        if (Children.Count == 0)
+        {
+            Children.Add(page);
+            Children.Add(knobs);
+        }
+        Children.RemoveRange(0, Children.Count - 2);
+        var index = 0;
+        foreach (var card in cards) Children.Insert(index++, card);
+    }
+
+    internal static Rect Frame(Size size, int depth, double pinch = 0, double expansion = 0)
+    {
+        var step = Math.Clamp(depth, 0, MaxDepth);
+        var lane = Math.Min(KnobLane, size.Width * .2);
+        var scale = (1 + .04 * pinch) * (1 - .02 * step);
+        var width = Math.Clamp((size.Width * .82 - lane) * scale, 0, size.Width);
+        var height = Math.Min(size.Height * .86 * scale, size.Height);
+        var x = Math.Clamp(size.Width / 2 + lane * .55 - step * 15 - (width + lane * scale) / 2,
+            0, Math.Max(0, size.Width - width - (step == 0 ? lane : 0)));
+        var y = Math.Clamp((size.Height - height) / 2 + step * 15, 0, size.Height - height);
+        return new Rect(x * (1 - expansion), y * (1 - expansion),
+            width + (size.Width - width) * expansion, height + (size.Height - height) * expansion);
+    }
+
+    protected override Size MeasureOverride(Size size)
+    {
+        if (double.IsInfinity(size.Width) || double.IsInfinity(size.Height)) return new Size();
+        Place(size, arrange: false);
+        return size;
+    }
+
+    protected override Size ArrangeOverride(Size size)
+    {
+        Place(size, arrange: true);
+        return size;
+    }
+
+    private void Place(Size size, bool arrange)
+    {
+        var expansion = (double)GetValue(ExpansionProperty);
+        var top = Frame(size, 0, Pinch, expansion);
+        var count = Children.Count - 2;
+        for (var index = 0; index < count; index++)
+            Place(Children[index], Frame(size, count - index, Pinch));
+        Place(page, top);
+        Place(knobs, new Rect(Math.Min(size.Width, top.Right + 7), top.Top,
+            Math.Max(0, Math.Min(28, size.Width - top.Right - 7)), Math.Min(top.Height, 144)));
+        knobs.Opacity = 1 - expansion;
+        knobs.IsHitTestVisible = expansion == 0;
+
+        void Place(UIElement item, Rect frame)
+        {
+            if (arrange) item.Arrange(frame);
+            else item.Measure(frame.Size);
+        }
     }
 }
 
@@ -240,14 +462,53 @@ internal sealed partial class TabPage
 {
     private bool heldPeek;
     private bool mutedBeforeHold;
+    private Task? peekCapture;
+    internal (string Host, DateTimeOffset At)? PeekedLink { get; set; }
+    internal bool PeekReady => notice.Visibility == Visibility.Visible ||
+        !Loading && (currentNavigationId != 0 || popup && initialization?.IsCompletedSuccessfully == true);
+
+    internal void RememberPeekPreview()
+    {
+        if (PreviewImage == null) RememberPreview(overview: true);
+        _ = CapturePeekPreview();
+    }
+
+    internal Task CapturePeekPreview()
+    {
+        if (disposed || Tab.Private || !visible || !View.IsVisible || Loading || currentNavigationId == 0 ||
+            Core is not { IsSuspended: false } core) return Task.CompletedTask;
+        if (peekCapture is { IsCompleted: false }) return peekCapture;
+        return peekCapture = Capture(core, currentNavigationId, Source);
+    }
+
+    private async Task Capture(CoreWebView2 core, ulong navigation, Uri? source)
+    {
+        try
+        {
+            using var png = new MemoryStream();
+            await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, png);
+            if (disposed || !IsPeek || Tab.Private || currentNavigationId != navigation || Source != source ||
+                png.Length == 0) return;
+            png.Position = 0;
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.StreamSource = png;
+            image.DecodePixelWidth = 520;
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.EndInit();
+            image.Freeze();
+            lastPreview = image;
+        }
+        catch (Exception error) when (error is COMException or InvalidOperationException or IOException or
+            NotSupportedException or ArgumentException) { }
+    }
 
     internal void HoldPeek(bool hold)
     {
         if (disposed || !IsPeek || heldPeek == hold) return;
+        if (hold) mutedBeforeHold = Core?.IsMuted ?? Tab.Muted;
         heldPeek = hold;
         SetVisible(!hold);
-        if (Core is not { } core) return;
-        if (hold) mutedBeforeHold = core.IsMuted;
         ApplyPeekHold();
     }
 

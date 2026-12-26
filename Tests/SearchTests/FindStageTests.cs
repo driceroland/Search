@@ -70,6 +70,12 @@ internal static partial class SmokeTest
             window.ExecuteCommand("find");
             await Idle(window, token);
             var field = Field()!;
+            var pill = VisualChildren(window).OfType<Border>().Single(item =>
+                AutomationProperties.GetName(item) == "Find bar");
+            // Dispatcher idle can run before the first frame of the slide from above the pane.
+            for (var n = 0; n < 100 && !pill.RenderTransform.Value.IsIdentity; n++)
+                await Task.Delay(20, token);
+            Check(pill.RenderTransform.Value.IsIdentity && pill.Opacity == 1, "The Find bar settles after opening.");
             var viewport = page.FindView.TranslatePoint(new Point(), window);
             var close = Step("Close Find on Page");
             Check(close.TranslatePoint(new Point(), window).Y >= viewport.Y &&

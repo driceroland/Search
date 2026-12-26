@@ -68,6 +68,8 @@ internal static partial class SmokeTest
             Check(Math.Abs(controls[0].X - 26) < 1 && Math.Abs(controls[0].Y - 26) < 1 &&
                 Math.Abs(controls[1].X - 49) < 1 && Math.Abs(controls[2].X - 72) < 1,
                 "The three traffic lights match the 52-point Search title band.");
+            Check(controls.Skip(3).Select((point, index) => Math.Abs(point.X - (103 + 30 * index)) < 1).All(fits => fits),
+                "The fold control and three navigation buttons have four-point gaps after the lights.");
             var lights = (TrafficLights)Find("Close").Parent;
             lights.SetSnapHover(true);
             Check(lights.Colored && lights.Revealed && lights.Children.OfType<TrafficLightButton>().Select(b => b.Kind)

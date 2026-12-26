@@ -53,7 +53,13 @@ Enable developer tools in **About** and open the Search menu on a regular web pa
 
 Search stores Windows browser data in `%LOCALAPPDATA%\Search` by default. Launch with `--data-dir "D:\path\to\Search"` to use an independent data directory.
 
-On a fresh install, web links from other apps open in a small window. Press **Escape** to close it or **Ctrl+O** to open its address in Search. This reloads the URL in the regular window. Existing Windows profiles keep opening links in tabs. Change this under **Browsing** and enable **Go to a tab that has the page** to reuse matching pages.
+On a fresh install, web links from other apps open in a small window. Press **Escape** to close it or **Ctrl+O** to move its page into Search. Within a profile the live page keeps its history and form state. Moving to a different profile opens the address in a new browsing session. Change the default under **Browsing** and enable **Go to a tab that has the page** to reuse matching pages.
+
+Hold **Ctrl** and press **Tab** to show open tabs and small windows. While the switcher is open, use **Ctrl+W** to close a selection, **Ctrl+R** to reload, **Ctrl+M** to mute, or **Ctrl+O** to bring a small window into Search.
+
+Under **General → Downloads**, you can set a default folder for the current profile and override it for one space. Resetting the space folder restores the profile default. Private downloads leave your remembered save location alone.
+
+In **Spaces & Pins**, **Pins keep their site** opens links to other sites in a Peek and returns a closed pin to its original address. Turn it off to resume the last page in the pin. The separate option to open links from pins in a new tab takes precedence.
 
 To open the address field over another app, turn on **Open the address field from any app** under **Keyboard & Mouse**, then choose a **Launcher key**. Search suggests **Ctrl+Shift+Space**. Escape dismisses the field. Enter opens a page or selects its existing tab, and Shift+Enter uses your alternate engine if set. **Also with Search in front** keeps the shortcut active in the browser. **Open in a small window** also enables it there.
 

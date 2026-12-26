@@ -38,7 +38,7 @@
     ],
     "Sources/Search/Side.swift": [
       "Partial",
-      "SideBar.WindowsTests.cs checks 23-point light spacing, 26-point starting center, side changes and vertical fold, pin sizing, gutters and row selection. Remaining variants need visual review."
+      "SideBar.WindowsTests.cs and RestingLights.WindowsTests.cs verify light spacing, fold and navigation placement, gradients and icon states. Top layout gestures and mixed monitors need further work."
     ],
     "Sources/Search/SideIcons.swift": [
       "Partial",
@@ -50,11 +50,11 @@
     ],
     "Sources/Search/TabBar.swift": [
       "Partial",
-      "WindowsTabsSmoke.cs checks the 52 and 36 point heights, control centers and navigation alignment. Dragging and full tab styling remain."
+      "SideBar.WindowsTests.cs and RestingLights.WindowsTests.cs verify light spacing, fold and navigation placement, gradients and icon states. Top layout gestures and mixed monitors need further work."
     ],
     "Sources/Search/Design.swift": [
       "Partial",
-      "Design.cs, Symbols.Windows.cs, Scrollbars.Windows.cs and generated page metrics style the Settings and sidebar surfaces. Raster tests check icon scales. More icon and motion comparisons remain."
+      "Native palette, vector drawings, active and inactive traffic lights, rounded surfaces and animated switches have desktop checks. Complete screen comparisons remain."
     ],
     "Sources/Search/Address.swift": [
       "Partial",
@@ -62,7 +62,7 @@
     ],
     "Sources/Search/AddressLine.swift": [
       "Partial",
-      "AddressLine.cs and the WebView2 toolbar fixtures cover both widths, pane placement, display modes and page tint. Complete editing and focus behavior remains."
+      "AddressLauncher.Windows.cs and launcher fixtures exercise compact layout, Arc pills, host truncation and inline actions. Physical pointer and mixed-DPI checks remain."
     ],
     "Sources/Search/AtRest.swift": [
       "Partial",
@@ -150,7 +150,7 @@
     ],
     "Sources/Search/TabSwitcher.swift": [
       "Partial",
-      "TabSwitcher.cs and TabSwitcher.Windows.cs implement a delayed ten-card grid, last-visited and background-link order, small windows and card actions. Asynchronous preview scheduling and mixed window layouts remain."
+      "SwitcherVisuals.WindowsTests.cs exercises five-column and narrow grids, split clipping, small windows, card commands, privacy and focus. Live capture indicators remain untested."
     ],
     "Sources/Search/Split.swift": [
       "Partial",
@@ -198,7 +198,7 @@
     ],
     "Sources/Search/Launcher.swift": [
       "Partial",
-      "Launcher.cs provides a separate global field with drafts, open tabs, commands, history, completion, Shift+Enter and transient windows. Exact multi-monitor placement and full command coverage remain."
+      "LauncherVisuals.WindowsTests.cs checks the field, list geometry, autocomplete, draft selection, shortcuts and reduced motion. System hotkey and foreground handoff need physical checks."
     ],
     "Sources/Search/HotKey.swift": [
       "Verified",
@@ -214,7 +214,7 @@
     ],
     "Sources/Search/BookmarksBar.swift": [
       "Partial",
-      "The release width calculation runs in BookmarksBar.generated.cs. BookmarksBar.cs implements nested menus, sidebar expansion, measured overflow and icon-only display. Drag and icon caching remain."
+      "BookmarksVisuals.WindowsTests.cs checks wrapped tiles, overflow focus, subfolders, icons, new tabs and context actions. Other-browser integration remains."
     ],
     "Sources/Search/BookmarksFile.swift": [
       "Partial",
@@ -234,11 +234,11 @@
     ],
     "Sources/Search/Loot.swift": [
       "Partial",
-      "Loot.cs handles folder and name selection, duplicate reservations, address forgetting, safe retry eligibility and progress estimation. Full release file metadata and lifecycle coverage remains."
+      "WindowsDownloadSmoke.cs and DownloadsVisuals.WindowsTests.cs cover folder scope, save dialogs, progress, pause, retry and presentation. Some OS and server paths remain unverified."
     ],
     "Sources/Search/DownloadsFloat.swift": [
       "Partial",
-      "DownloadsFloat.cs and WindowsDownloadSmoke.cs exercise the floating list, actions, byte progress and dismissal. Detailed upstream anchor and drag tests remain."
+      "WindowsDownloadSmoke.cs and DownloadsVisuals.WindowsTests.cs cover folder scope, save dialogs, progress, pause, retry and presentation. Some OS and server paths remain unverified."
     ],
     "Sources/Search/DownloadFlight.swift": [
       "Verified",
@@ -286,11 +286,11 @@
     ],
     "Sources/Search/Reader.swift": [
       "Partial",
-      "Reader.cs, Reader.Windows.cs and Reader.js support reading view, per-session controls and same-origin Markdown alternatives, with local WebView2 regression coverage. Live sites and unusual media providers remain unverified."
+      "ReaderControls.WindowsTests.cs covers persistent controls, appearance, typography, table scrolling, reload and document fallback. External articles and physical hover remain unverified."
     ],
     "Sources/Search/Peek.swift": [
       "Partial",
-      "Peek.Windows.cs retains live WebView2 stacks by opener, parks inactive pages, supports a separate address field and promotes a page in place. Cross-window handoff, edge previews and some suspension behavior remain."
+      "PeekCards.WindowsTests.cs covers stacked cards and overview, Alt-click, preserving pages, keyboard actions and privacy. Full pointer and animation fidelity remains."
     ],
     "Sources/Search/PeekBeyond.swift": [
       "Partial",
@@ -298,7 +298,7 @@
     ],
     "Sources/Search/Little.swift": [
       "Partial",
-      "Little.cs and Side.cs implement a separate transient preview, saved bounds, native caption commands and Open in Search. Moving a live WebView2 instance between windows and multi-monitor focus restoration still need work."
+      "LittleWindow.WindowsTests.cs exercises profile-aware opening, moving a live WebView2 with history, reopening and navigation. Native desktop placement and SDK compatibility need further checks."
     ],
     "Sources/Search/PaneStage.swift": [
       "Partial",
@@ -550,11 +550,11 @@
     ],
     "Sources/Search/Fetching.swift": [
       "Partial",
-      "Fetching.cs covers process-local interruption, retry, pause and automatic WebView2 recovery, avoiding duplicate entries and preserving changed paths. Some profile deletion and shutdown cases still need coverage."
+      "WindowsDownloadSmoke.cs and DownloadsVisuals.WindowsTests.cs cover folder scope, save dialogs, progress, pause, retry and presentation. Some OS and server paths remain unverified."
     ],
     "Tests/SearchTests/DownloadFoldersTests.swift": [
       "Partial",
-      "The sibling C# suite covers safe Windows leaf names, collisions, per-space memory, and destination write probes. Preserving suggested nested download folders remains."
+      "DownloadFoldersTests.cs and WindowsDownloadSmoke.cs cover per-space, per-profile and global destinations, reset, invalidation and private isolation. Native dialog interaction is simulated."
     ],
     "Tests/SearchTests/DownloadTwiceTests.swift": [
       "Partial",
@@ -594,7 +594,7 @@
     ],
     "Tests/SearchTests/SharedPinsTests.swift": [
       "Partial",
-      "`SharedPinsTests.cs` covers page exchange, split selection, private tabs and profile boundaries. `WindowsSpacesSmoke.cs` checks live JavaScript state. Parked and swipe cases remain."
+      "SharedPinsTests.cs checks pin behavior with and without site retention. Additional cross-window interactions remain."
     ],
     "Tests/SearchTests/SpaceGradientTests.swift": [
       "Partial",
@@ -670,11 +670,11 @@
     ],
     "Sources/Search/FolderPeek.swift": [
       "Partial",
-      "`FolderPeek.cs` provides delayed lists, grace on pointer exit, nested group filtering and selection with the folder still folded. Pointer exit and dismissal scenarios need desktop tests."
+      "PreviewCard.WindowsTests.cs covers image crops, inactive windows, folder recency, scrolling and click-through. Physical pointer dwell across displays remains."
     ],
     "Sources/Search/PinPreview.swift": [
       "Partial",
-      "`PinPreview.cs` provides delayed cards, title counts and memory-only snapshots. `WindowsPinsSmoke.cs` verifies rendered pixels and sleep and privacy rules. Live hidden-page refresh remains."
+      "PreviewCard.WindowsTests.cs covers image crops, inactive windows, folder recency, scrolling and click-through. Physical pointer dwell across displays remains."
     ],
     "Tests/SearchTests/UnreadTests.swift": [
       "Verified",
@@ -842,7 +842,7 @@
     ],
     "Tests/SearchTests/LittleWindowFrameTests.swift": [
       "Partial",
-      "LittleWindowFrameTests.cs checks size, fallback placement, resize persistence, session exclusion, reuse, Ctrl+O and Escape. Multi-monitor and focus transfer remain."
+      "LittleWindowFrameTests.cs and LittleWindow.WindowsTests.cs exercise remembered size, navigation, transfer and reopen. Physical screen changes remain untested."
     ],
     "Tests/SearchTests/LittleLinksDefaultTests.swift": [
       "Verified",
@@ -1138,7 +1138,7 @@
     ],
     "Sources/Search/PeekMission.swift": [
       "Partial",
-      "PeekMission.cs lists pages by opener, restores a lower page without reload and closes individual pages or the whole overview. Full release grid geometry and transitions remain."
+      "PeekCards.WindowsTests.cs covers stacked cards and overview, Alt-click, preserving pages, keyboard actions and privacy. Full pointer and animation fidelity remains."
     ],
     "Sources/Search/Links.swift": [
       "Partial",
@@ -1150,7 +1150,7 @@
     ],
     "Sources/Search/FindIndicator.swift": [
       "Partial",
-      "FindIndicator.cs uses an in-memory WPF visual for the current match, zoom, dismissal and reduced motion. Precise animation and control rendering remain unverified."
+      "The active match uses a cropped noninteractive image. FindBar.WindowsTests.cs checks placement, reduced motion and scroll dismissal. PDF and sealed frame behavior remain."
     ],
     "Sources/Search/Snap.swift": [
       "Verified",
@@ -1274,7 +1274,7 @@
     ],
     "Tests/SearchTests/TabSwitcherTests.swift": [
       "Partial",
-      "TabSwitcherTests.cs checks ordering, recent visits, closed rows, limits and navigation. SpaceShortcutHintTests.cs tests Ctrl release, revealing and cancelling the WPF grid and live card commands. More preview scheduling tests remain."
+      "TabSwitcherTests.cs and SwitcherVisuals.WindowsTests.cs exercise ordering, focus, split and small windows, and actions. Live capture remains untested."
     ],
     "Tests/SearchTests/FullScreenLightsTests.swift": [
       "Partial",
@@ -1827,8 +1827,8 @@
       "BookmarksExportTests.cs checks atomic HTML export, profile naming, empty folders, nesting, duplicate names and reimport."
     ],
     "downloads.folder": [
-      "Partial",
-      "Windows uses the Downloads known folder or a configured directory. The desktop fixture verifies the configured folder. A per-profile destination picker remains."
+      "Verified",
+      "The desktop fixture changes and resets profile and space destinations, tests picker cancellation and saves a WebView2 download under the originating space."
     ],
     "downloads.ask": [
       "Verified",
@@ -1836,7 +1836,7 @@
     ],
     "downloads.rememberFolder": [
       "Verified",
-      "The C# folder tests cover private, per-space, and ephemeral behavior. The desktop fixture checks the next save dialog starts in the chosen directory."
+      "DownloadFoldersTests.cs and WindowsDownloadSmoke.cs check the next save location, destination changes, private isolation and independent space defaults."
     ],
     "downloads.extras": [
       "Partial",
@@ -2308,7 +2308,7 @@
     ],
     "pins.keep": [
       "Partial",
-      "Native tests verify returning pins home on close. `Peek.cs` uses registrable domains. End-to-end cross-site peek and help text remain."
+      "Session restore and close follow the pin retention choice. SharedPinsTests.cs exercises both settings. Cross-site redirect chains remain unverified."
     ],
     "pins.linksNewTab": [
       "Partial",
@@ -2324,15 +2324,15 @@
     ],
     "pins.preview": [
       "Partial",
-      "Pin previews default on. The desktop suite checks rendered pixels, unloaded and suspended pages, private tabs, title changes and keyword lookup. Hidden pages show the last visible frame."
+      "PreviewCard.WindowsTests.cs checks enablement, cropping, preserved focus and click-through in native windows. Physical pointer timing remains."
     ],
     "tabs.preview": [
       "Partial",
-      "The switch extends previews to loose tabs and folded lists. Automatic pointer transitions need coverage."
+      "The setting extends previews to loose tabs and folded lists. PreviewCard.WindowsTests.cs checks the gates. Mixed-monitor pointer transitions remain."
     ],
     "pins.folderPeek": [
       "Partial",
-      "`GroupPeekTests.cs` and `WindowsPinsSmoke.cs` verify recency, direct membership and keeping folders folded after a click. Live folders and pointer transitions remain."
+      "GroupPeekTests.cs and PreviewCard.WindowsTests.cs check direct child recency, scrolling and folded selection. Live folder pointer transitions remain."
     ],
     "tabs.groupCommandLinks": [
       "Verified",
@@ -2404,7 +2404,7 @@
     ],
     "field.extras": [
       "Partial",
-      "Spaces & Pins groups window centering, height, history order and open tabs. The Swift advanced group uses a separate detail view."
+      "The Windows field supports centering, height, history order and open tabs. LauncherVisuals.WindowsTests.cs checks layout and keyboard selection. The detail view differs."
     ],
     "links.little": [
       "Verified",
@@ -2540,7 +2540,7 @@
     ],
     "bookmarks.extras": [
       "Partial",
-      "The bar settings are grouped in Appearance. The presentation differs from the release detail view."
+      "The desktop suite checks icon-only mode, new-tab filtering, sidebar folders, toolbar overflow and native menus. Separate detail view remains."
     ],
     "bookmarks.fromMenu": [
       "Partial",
@@ -2579,8 +2579,8 @@
       "OptionClickSplitTests.cs verifies native Alt-click into Split View and modifier precedence for regular, background and peek links."
     ],
     "links.peek.mission": [
-      "Partial",
-      "PeekMission.cs adds the optional overview, stack ordering, individual actions and close all. Further layout cases remain."
+      "Verified",
+      "PeekCards.WindowsTests.cs checks the gated overview, ordering, activation with page state, dismissal and closing every card."
     ],
     "mail.default": [
       "Partial",
@@ -2615,8 +2615,8 @@
       "TabSwitcherTests.cs exercises both orders against the most recent tab and the newest link opened in the background."
     ],
     "note.switcher": [
-      "Partial",
-      "Settings search lists the four card actions. The desktop suite checks closing and muting. Reload and moving a small window from the grid still need direct tests."
+      "Verified",
+      "SwitcherVisuals.WindowsTests.cs and the shortcut fixture exercise Ctrl+W, Ctrl+R, Ctrl+M and Ctrl+O including live handoff from a small window."
     ],
     "layout.cardsFullScreen": [
       "Verified",
@@ -2688,7 +2688,7 @@
     ],
     "motion.instant": [
       "Partial",
-      "The switch covers folds, space changes, Find, player labels, downloads and smooth scrolling. Some native OS transitions are independent."
+      "The reduced-motion option covers switches, category selection, Find, Peek, the switcher, downloads, the launcher and fold transitions. Some OS transitions remain independent."
     ],
     "motion.extras": [
       "Partial",
@@ -2938,11 +2938,11 @@
     ],
     "Tab switching, naming, and moving": [
       "Partial",
-      "Ctrl+Tab, number hints, the visited trail and renaming are available. Moving a tab to a new window keeps the WebView2 page live and can hide pins. Physical cross-monitor drags and group moves need more work."
+      "The switcher supports grid navigation, separate small windows, split previews, close, mute, reload and live transfer. Cross-monitor drags and group moves need more work."
     ],
     "Pins, folders, and tab groups": [
       "Partial",
-      "Pin layouts, split pairs, nested folders, move and delete, RSS and Atom feeds, previews, speakers and grouped undo are implemented. Additional gesture and cross-window behavior remains."
+      "Pins can keep their site or resume the last page. Nested folders, previews, feeds, group actions and undo are available. Some cross-window gestures remain."
     ],
     "Split View with up to four pages": [
       "Partial",
@@ -2962,7 +2962,7 @@
     ],
     "Bookmarks and bookmark HTML export/import": [
       "Partial",
-      "Ordered profile folders, atomic HTML round trips, duplicate folder names, replacement recovery, bar placement and context actions work. Complete drag and icon behavior remains."
+      "HTML import and export, toolbar overflow, sidebar folders and tiles, menu actions and keyboard focus are tested. External browser workflows remain."
     ],
     "History and recently closed": [
       "Partial",
@@ -2982,7 +2982,7 @@
     ],
     "Downloads and progress controls": [
       "Partial",
-      "The suite covers retry, WebView2 recovery and pause, preserving changed files, duplicate checks, speed, private isolation, per-space folders and display modes. The remaining release lifecycle and drag cases need checking."
+      "Downloads support scoped folders, progress, pause, retry, floating views and animation. OS dialogs and more interrupted server paths remain."
     ],
     "Local Markdown editing and preview": [
       "Partial",
@@ -2994,7 +2994,7 @@
     ],
     "Reading mode": [
       "Partial",
-      "Reader controls, article heuristics and same-origin Markdown alternatives work in the desktop suite. Live site playback and the complete rendering corpus remain unverified."
+      "Typography, stable controls, per-site state, themes, scrollable tables, document fallback and reload have WebView2 tests. More article and pointer cases remain."
     ],
     "Picture-in-picture and video controls": [
       "Partial",
@@ -3038,7 +3038,7 @@
     ],
     "Find in page and screenshots": [
       "Partial",
-      "Find uses the release script, options, selection restoration and a pane-aware indicator. Native capture supports visible and full pages, elements and areas. PDF behavior, sealed frames and the system clipboard remain unverified."
+      "Find uses the release script, a pane-aware capsule and cropped match indicator. Capture supports full pages, elements and areas. PDF behavior, sealed frames and the system clipboard remain unverified."
     ],
     "WebView2 DevTools entry point": [
       "Partial",
@@ -3078,7 +3078,7 @@
     ],
     "Clipboard, sharing and quick-window workflows": [
       "Partial",
-      "Native clipboard and a small window are available. Full source workflows remain."
+      "Small windows retain the live same-profile WebView2 during transfer and isolate profiles. System clipboard and sharing workflows need further checks."
     ],
     "Browser registration for HTTP and HTTPS": [
       "Partial",

@@ -5,6 +5,32 @@ namespace Search.Tests;
 
 public sealed class SharedPinsTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PinsKeepTheirSiteGovernsRestorationAndClosing(bool keepSite)
+    {
+        var prefs = new Preferences { PinsPeek = keepSite, PinsGoHome = keepSite };
+        var session = new WindowSession();
+        var browser = new Browser(session, prefs);
+        browser.Restore();
+        const string home = "https://example.test/home";
+        const string article = "https://example.test/article";
+        var pin = browser.Open(home);
+        pin.SetPin(true);
+        pin.Url = article;
+        browser.Restore();
+        Assert.Equal(keepSite ? home : article, pin.Url);
+        pin.Url = article;
+        pin.ScrollY = 54;
+        browser.PutDownPin(pin);
+        Assert.True(pin.PutDown);
+        Assert.False(browser.CanClose(pin));
+        Assert.Equal(keepSite ? home : article, pin.Url);
+        Assert.Equal(keepSite ? 0 : 54, pin.ScrollY);
+        Assert.Equal(home, pin.PinHome);
+    }
+
     [Fact]
     public void SameTabFollowsTheProfileOnlyWhenEnabled()
     {

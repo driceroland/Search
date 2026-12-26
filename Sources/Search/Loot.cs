@@ -164,19 +164,55 @@ public static partial class Loot
     private static partial Regex DeviceName();
 }
 
+public readonly record struct DownloadScope(string Profile, Guid? Space)
+{
+    public string Folder(Preferences prefs, string systemFolder)
+    {
+        if (Space is Guid id && prefs.SpaceDownloadFolders?.GetValueOrDefault(id) is { Length: > 0 } local)
+            return local;
+        if (prefs.ProfileDownloadFolders?.GetValueOrDefault(Profile) is { Length: > 0 } shared)
+            return shared;
+        return string.IsNullOrWhiteSpace(prefs.DownloadFolder) ? systemFolder : prefs.DownloadFolder;
+    }
+
+    // An answer to a write refusal replaces only the setting that failed.
+    public bool ReplaceRefused(Preferences prefs, string systemFolder, string refused, string replacement)
+    {
+        if (!SameFolder(Folder(prefs, systemFolder), refused) || SameFolder(refused, replacement)) return false;
+        if (Space is Guid id && prefs.SpaceDownloadFolders?.GetValueOrDefault(id) is { Length: > 0 })
+            prefs.SpaceDownloadFolders[id] = replacement;
+        else if (prefs.ProfileDownloadFolders?.GetValueOrDefault(Profile) is { Length: > 0 })
+            prefs.ProfileDownloadFolders[Profile] = replacement;
+        else prefs.DownloadFolder = replacement;
+        return true;
+    }
+
+    internal static bool SameFolder(string a, string b) =>
+        string.Equals(Path.TrimEndingDirectorySeparator(a), Path.TrimEndingDirectorySeparator(b),
+            StringComparison.OrdinalIgnoreCase);
+}
+
 public sealed class DownloadFolders
 {
-    private readonly Dictionary<Guid, string> lastChosen = [];
+    private readonly Dictionary<DownloadScope, (string Base, string Choice)> lastChosen = [];
 
-    public string Initial(Guid space, bool isPrivate, bool remember, string fallback) =>
-        remember && !isPrivate && lastChosen.TryGetValue(space, out var chosen) && Directory.Exists(chosen) ? chosen : fallback;
+    public string Initial(DownloadScope scope, bool isPrivate, bool remember, string fallback)
+    {
+        if (isPrivate || !remember || !lastChosen.TryGetValue(scope, out var prior)) return fallback;
+        if (DownloadScope.SameFolder(prior.Base, fallback) && Directory.Exists(prior.Choice)) return prior.Choice;
+        lastChosen.Remove(scope);
+        return fallback;
+    }
 
-    public void Remember(Guid space, bool isPrivate, bool remember, string file)
+    public void Remember(DownloadScope scope, bool isPrivate, bool remember, string file, string fallback)
     {
         if (remember && !isPrivate && Path.GetDirectoryName(file) is { } folder)
-            lastChosen[space] = folder;
+            lastChosen[scope] = (fallback, folder);
     }
 
     public void Clear() => lastChosen.Clear();
-    public void Forget(Guid space) => lastChosen.Remove(space);
+    public void Forget(Guid space)
+    {
+        foreach (var key in lastChosen.Keys.Where(k => k.Space == space).ToArray()) lastChosen.Remove(key);
+    }
 }

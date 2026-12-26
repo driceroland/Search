@@ -16,7 +16,7 @@
     <Compile Include="../../Icon/IconSource.cs" Link="IconSource.cs" />
     <Compile Include="../../Tests/WindowsSmoke.cs" Link="WindowsSmoke.cs" />
     <Compile Include="ShieldSettings.cs;Windows.cs;SpaceRouteSettings.cs" />
-    <Compile Include="Little.cs;HotKey.cs" />
+    <Compile Include="Little.cs;HotKey.cs;AddressLauncher.Windows.cs" />
     <Compile Include="SpaceSwipe.cs" />
     <Compile Include="BlockedPopups.Views.cs" />
     <Compile Include="WebsitePopup.cs" />

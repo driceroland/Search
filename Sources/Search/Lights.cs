@@ -178,9 +178,9 @@ internal sealed class TrafficLightButton : Button
     // stacking the lights never rotates the highlight or the button signs.
     private static readonly Brush[] ActiveColors =
     [
-        Face(0xFF544B, 0xEB433A, 0xFF8173),
-        Face(0xFFBB00, 0xF5A900, 0xFFDA36),
-        Face(0x17C700, 0x09AD00, 0x64DD32)
+        Face(0xF04D43, 0xE94339, 0xF8796A),
+        Face(0xFFBF00, 0xF5AC00, 0xFFDB34),
+        Face(0x10C500, 0x07B000, 0x5ADC37)
     ];
 
     private static Brush Face(int core, int edge, int glow)
@@ -205,7 +205,7 @@ internal sealed class TrafficLightButton : Button
         StartPoint = new Point(.5, 0), EndPoint = new Point(.5, 1),
         GradientStops =
         {
-            new GradientStop(Color.FromArgb(180, 255, 255, 255), 0),
+            new GradientStop(Color.FromArgb(218, 255, 255, 255), 0),
             new GradientStop(Color.FromArgb(45, 255, 255, 255), .085),
             new GradientStop(Color.FromArgb(0, 255, 255, 255), .24),
             new GradientStop(Color.FromArgb(0, 255, 255, 255), .79),

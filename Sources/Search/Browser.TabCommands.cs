@@ -102,6 +102,7 @@ internal sealed partial class BrowserWindow
         TidyTitleClosed(item);
         CloseStack(item.Id);
         RemoveDocument(item);
+        ForgetSwitcherPreview(item.Id);
         if (web.Remove(item.Id, out var target)) target.Dispose();
         privateSites.Remove(item.Id);
         item.Popups.Close();

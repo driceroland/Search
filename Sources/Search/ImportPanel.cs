@@ -64,7 +64,7 @@ internal sealed partial class BrowserWindow
         var picker = new SaveFileDialog
         {
             Title = "Export spaces, pins, folders and open tabs", FileName = "Search Spaces",
-            InitialDirectory = app.Fetches.DefaultFolder, AddExtension = true,
+            InitialDirectory = app.Fetches.FolderFor(this), AddExtension = true,
             Filter = "Bookmarks file for any browser|*.html|Search spaces file with colors and icons|*.json"
         };
         if (picker.ShowDialog(this) != true) return;

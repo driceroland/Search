@@ -240,7 +240,9 @@ internal sealed partial class BrowserWindow
         catch (Exception error) when (BookmarkFileError(error)) { Status(error.Message); }
     }
 
-    private void ShowSiteCard()
+    private void ShowSiteCard() => ShowSiteCard(PaneAddressAnchor ?? addressAnchor, top || Prefs.Toolbar);
+
+    private void ShowSiteCard(FrameworkElement? anchor, bool trailing)
     {
         if ((peek ?? ActivePage) is not { Source: { } uri } target || uri.Scheme is not ("http" or "https")) return;
         DismissOverlay();
@@ -276,7 +278,7 @@ internal sealed partial class BrowserWindow
         panel.Children.Add(Design.Button("Hidden elements", "Hidden elements", ShowHidden));
         AddSiteStyleButton(panel, target);
         if (target.Tab.Popups.Requests.Count > 0) PopupChoices(panel, target);
-        ShowCard(panel, addressAnchor, 320);
+        ShowCard(panel, anchor, 320, trailing: trailing);
     }
 
     internal async Task<CoreWebView2Profile?> BrowserProfile()

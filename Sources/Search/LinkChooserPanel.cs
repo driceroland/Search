@@ -23,16 +23,21 @@ internal sealed partial class App
         if (NextRegularWindow() == null && SpaceRoutes.Destination(url, Prefs, LinkSpaces(), outside: true) is { } route)
             return OpenChosenLink(url, route.Id, little: false);
         if (!LinkChooser.ShouldAsk(url, Prefs, LinkSpaces())) return false;
+        ShowLinkChooser(url);
+        return true;
+    }
+
+    internal void ShowLinkChooser(Uri url)
+    {
         if (PendingLinkChooser == null)
         {
             PendingLinkChooser = new LinkChooserPanel(this);
             PendingLinkChooser.Closed += (_, _) => PendingLinkChooser = null;
         }
         PendingLinkChooser.Ask(url);
-        return true;
     }
 
-    internal bool OpenChosenLink(Uri url, Guid selected, bool little)
+    internal bool OpenChosenLink(Uri url, Guid selected, bool little, nint previous = 0)
     {
         // Re-resolve the id after the user picks it. A space can disappear
         // while the panel is open. Never open under a different profile.
@@ -40,17 +45,23 @@ internal sealed partial class App
         if (space == null) return false;
         if (little)
         {
-            OpenLittle(url.AbsoluteUri, space.Profile).ChosenLinkSpace = selected;
+            OpenLittle(url.AbsoluteUri, space.Profile, selected, previous);
             return true;
         }
+        if (FindChosenLinkWindow(selected) is not { } destination) return false;
+        destination.OpenTab(url.AbsoluteUri);
+        return true;
+    }
 
+    internal BrowserWindow? FindChosenLinkWindow(Guid selected)
+    {
         var window = windows.Where(item => !item.PrivateWindow && !item.Transient && !item.IsClosed &&
                 item.SpaceRows.Any(candidate => candidate.Id == selected))
             .OrderByDescending(item => item.CurrentLinkSpace == selected).ThenByDescending(item => item == front).FirstOrDefault();
         if (window == null)
         {
             var session = closedWindows.Find(saved => saved.Spaces.Any(candidate => candidate.Id == selected));
-            if (session == null || !Prefs.RestoreSession) return false;
+            if (session == null || !Prefs.RestoreSession) return null;
             var saved = closedWindows;
             closedWindows = [];
             foreach (var member in saved) member.FreshOnReopen = Prefs.StartsFresh;
@@ -58,12 +69,10 @@ internal sealed partial class App
             RestoreOneWindowSessions(saved, show: false);
             window = windows.FirstOrDefault(item => !item.PrivateWindow && !item.Transient && !item.IsClosed &&
                 item.SpaceRows.Any(space => space.Id == selected));
-            if (window == null) return false;
+            if (window == null) return null;
         }
-        if (window.SpaceRows.FirstOrDefault(candidate => candidate.Id == selected) is not { } target) return false;
-        if (ShowOneWindowSpace(window, target) is not { } destination) return false;
-        destination.OpenTab(url.AbsoluteUri);
-        return true;
+        return window.SpaceRows.FirstOrDefault(candidate => candidate.Id == selected) is { } target
+            ? ShowOneWindowSpace(window, target) : null;
     }
 }
 
@@ -328,7 +337,7 @@ internal sealed class LinkChooserPanel : Window
         advancing = true;
         try
         {
-            if (!app.OpenChosenLink(url, row.Space, little: !makesRule && prefs.OpenLinksInLittle))
+            if (!app.OpenChosenLink(url, row.Space, little: !makesRule && prefs.OpenLinksInLittle, previous: previous))
             {
                 gone.Visibility = Visibility.Visible;
                 ListSpaces();

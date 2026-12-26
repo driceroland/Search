@@ -76,6 +76,12 @@ public sealed partial class Browser
             closed.Remove(old);
     }
 
+    public void RememberLiftedTab(Workspace space, Tab tab)
+    {
+        if (Session.Spaces.Contains(space) && !tab.Private && !Address.IsInternal(tab.Url) && !space.Tabs.Contains(tab))
+            RememberClosed(space, tab, space.Tabs.Count);
+    }
+
     private void RememberClosed(Workspace space, Tab tab, int index)
     {
         var set = batch ?? new ClosedSet(space, TabCloseAction.Single, null);

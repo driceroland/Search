@@ -227,6 +227,7 @@ internal sealed partial class BrowserWindow
 
     private FrameworkElement MakeTopStrip()
     {
+        if (LittlePreview) return MakeLittleStrip();
         var strip = new DockPanel { Margin = new Thickness(8, 0, 8, 0), Height = Prefs.CompactTabStrip ? 36 : 52 };
         var controls = MakeWindowControls(false);
         if (controls.Children.Count != 0) controls.Margin = new Thickness(6.5, 0, 16.5, 0);
@@ -262,12 +263,6 @@ internal sealed partial class BrowserWindow
         }
         if (little)
         {
-            if (LittlePreview)
-            {
-                var keep = Design.Button(Design.Text("Open in Search"), "Open in Search (Ctrl+O)", KeepLittlePage, "Tile");
-                DockPanel.SetDock(keep, Dock.Right);
-                strip.Children.Add(keep);
-            }
             var label = DragArea();
             label.Children.Add(Design.Text(Active?.Label ?? "Search", "Muted"));
             strip.Children.Add(label);
@@ -276,6 +271,7 @@ internal sealed partial class BrowserWindow
         if (Prefs.AlwaysShowAddress)
         {
             var field = MakeRestingAddress();
+            field.Margin = new Thickness(0, 0, AddressLine.After, 0);
             field.Width = Prefs.AddressLineWidth;
             DockPanel.SetDock(field, Dock.Left);
             strip.Children.Add(field);
@@ -307,33 +303,50 @@ internal sealed partial class BrowserWindow
         DockPanel.SetDock(buttons, iconHeader ? Dock.Top : Dock.Left);
         header.Children.Add(buttons);
         const double controlWidth = 26;
-        const double controlGap = 3;
-        var captionWidth = buttons.Children.OfType<Button>()
-            .Sum(button => button.Width + button.Margin.Left + button.Margin.Right) + buttons.Margin.Left;
-        var room = LiveColumnWidth - sidebar.Margin.Left - sidebar.Margin.Right - 6 - captionWidth;
-        if (Prefs.ShowSidebarButton && !iconHeader && room >= controlWidth + controlGap)
+        const double controlGap = 4;
+        var navigation = MakeNav(false);
+        var doors = Prefs.Toolbar ? 0 : navigation.Children.Count;
+        var navWidth = doors * controlWidth + Math.Max(0, doors - 1) * controlGap;
+        var puzzleWidth = ExtensionButtonsVisible && !Prefs.HideExtensionsButton && AddressInColumn &&
+            Prefs.ExtensionsAtTop && !Prefs.ButtonsAtTop ? controlWidth : 0;
+        var hasLights = buttons.Children.Count > 0;
+        var available = LiveColumnWidth - 20;
+        var below = navWidth > 0 && available - navWidth - puzzleWidth < (hasLights ? 70 : 0);
+        var free = available - (below ? 0 : navWidth) - puzzleWidth;
+        var showFold = Prefs.ShowSidebarButton && !iconHeader &&
+            free - controlWidth - controlGap >= (hasLights ? 72 : 0);
+        var foldWidth = showFold ? controlWidth + controlGap : 0;
+        var captionWidth = hasLights ? Math.Clamp(free - foldWidth, 0, 80) : 0;
+        if (hasLights && !iconHeader)
+        {
+            var measured = buttons.Children.OfType<Button>()
+                .Sum(button => button.Width + button.Margin.Left + button.Margin.Right) + buttons.Margin.Left;
+            buttons.Margin = new Thickness(buttons.Margin.Left, 0, Math.Max(0, captionWidth + 1 - measured), 0);
+        }
+        var room = available - captionWidth - foldWidth;
+        if (showFold)
         {
             var fold = Design.Button(Symbols.Draw(Prefs.SidebarOnRight ? "sidebar.right" : "sidebar.left", size: 14), "Fold or show tabs (Ctrl+S)", Fold);
             SizeControl(fold);
-            fold.Margin = new Thickness(captionWidth > 0 ? controlGap : 0, 0, 0, 0);
+            fold.Margin = new Thickness(0, 0, controlGap, 0);
             DockPanel.SetDock(fold, Dock.Left);
             header.Children.Add(fold);
-            room -= controlWidth + fold.Margin.Left;
         }
         Panel? secondRow = null;
         if (!iconHeader && !Prefs.Toolbar)
         {
-            var navigation = MakeNav(false);
-            foreach (Button button in navigation.Children) SizeControl(button);
-            var gap = captionWidth > 0 || header.Children.Count > 1 ? controlGap : 0;
-            var needed = navigation.Children.Count == 0 ? 0 : gap + navigation.Children.Count * controlWidth;
-            if (needed <= room)
+            for (int i = 0; i < navigation.Children.Count; i++)
             {
-                navigation.Margin = new Thickness(needed > 0 ? gap : 0, 0, 0, 0);
+                var button = (Button)navigation.Children[i];
+                SizeControl(button);
+                button.Margin = new Thickness(i == 0 ? 0 : controlGap, 0, 0, 0);
+            }
+            if (!below)
+            {
                 navigation.VerticalAlignment = VerticalAlignment.Center;
                 DockPanel.SetDock(navigation, Dock.Left);
                 header.Children.Add(navigation);
-                room -= needed;
+                room -= navWidth;
             }
             else if (Prefs.EvenNavigation && navigation.Children.Count > 1)
             {
@@ -386,7 +399,7 @@ internal sealed partial class BrowserWindow
         }
         if (Prefs.AlwaysShowAddress && !Prefs.AddressAbovePage && !iconHeader)
         {
-            var field = WithExtensionPins(MakeRestingAddress());
+            var field = WithExtensionPins(MakeRestingAddress(inColumn: true, height: Prefs.RoomyTabs ? 36 : 28));
             field.Margin = new Thickness(1, 0, 1, 6);
             DockPanel.SetDock(field, Dock.Top);
             sidebar.Children.Add(field);
@@ -466,17 +479,6 @@ internal sealed partial class BrowserWindow
         if (Prefs.ShowForward) nav.Children.Add(forward);
         if (Prefs.ShowReload) nav.Children.Add(reload);
         return nav;
-    }
-
-    private Button MakeRestingAddress()
-    {
-        var shown = Uri.TryCreate(Active?.Url, UriKind.Absolute, out var target) && target.Scheme is "http" or "https"
-            ? Address.Displayed(target, siteOnly: !Prefs.ShowFullAddress) : Address.Display(Active?.Url, Prefs.ShowFullAddress);
-        var button = Design.Button(Design.Text(shown.Length == 0 ? "Search or enter an address" : shown, "Muted"),
-            "Address (Ctrl+L)", () => FocusAddress(Prefs.FloatingAddressOnClick), "Tile");
-        button.HorizontalContentAlignment = HorizontalAlignment.Left;
-        addressAnchor = button;
-        return button;
     }
 
     private FrameworkElement MakeTabList(bool horizontal)
@@ -746,13 +748,17 @@ internal sealed partial class BrowserWindow
             tile.Children.Add(sign);
             mark = tile;
         }
-        DockPanel.SetDock(mark, Dock.Left);
-        row.Children.Add(mark);
+        var plainNewTab = !compact && !openedIcon && !pinned && !top && !tab.Private && tab.Url == Address.Blank;
+        if (!plainNewTab)
+        {
+            DockPanel.SetDock(mark, Dock.Left);
+            row.Children.Add(mark);
+        }
         if (!pinned && PinIconHome.Wandered(tab))
         {
             badge.ToolTip = "Back to pinned page";
             var original = badge.Child;
-            badge.MouseEnter += (_, _) => badge.Child = Design.Icon("\uE7A7", "Muted", 11);
+            badge.MouseEnter += (_, _) => badge.Child = Symbols.Draw("arrow.uturn.backward", "Muted", 11);
             badge.MouseLeave += (_, _) => badge.Child = original;
             badge.PreviewMouseLeftButtonDown += (_, args) =>
             {
@@ -770,7 +776,7 @@ internal sealed partial class BrowserWindow
         if (!compact && !openedIcon)
         {
             var delete = tab.Pinned && Prefs.PinCrossDeletes;
-            var close = Design.Button(Design.Icon(tab.Pinned && !delete ? "\uE738" : "\uE711", "Muted", 8),
+            var close = Design.Button(Symbols.Draw(tab.Pinned && !delete ? "minus" : "xmark", "Muted", 8),
                 (delete ? "Delete pin " : "Close ") + tab.Label, () => CloseTab(tab, single: delete, deletePin: delete));
             if (!PinIconHome.ShowsClose(tab.Pinned, !CanCloseTab(tab), delete))
                 close.Visibility = Visibility.Collapsed;
@@ -782,7 +788,7 @@ internal sealed partial class BrowserWindow
             row.Children.Add(close);
             if (PeeksFor(tab).Count > 0)
             {
-                var peekBadge = Design.Button(Design.Icon("\uE890", "Muted", 11), "Peek on " + tab.Label, () =>
+                var peekBadge = Design.Button(Symbols.Draw("eye", "Muted", 11), "Peek on " + tab.Label, () =>
                 {
                     if (peekFrom == tab.Id && Prefs.PeekOverview) ShowPeekOverview();
                     else if (PeeksFor(tab).LastOrDefault() is { } page) BringPeekToFront(tab, page);
@@ -813,7 +819,7 @@ internal sealed partial class BrowserWindow
                 row.MouseEnter += (_, _) => { label.Text = tab.Label; ApplyTidyGlint(label, tab); };
                 row.MouseLeave += (_, _) => label.Text = Address.Display(tab.Url, Prefs.ShowFullAddress);
             }
-            label.Margin = new Thickness(top ? 7 : 8, 0, 2, 0);
+            label.Margin = new Thickness(plainNewTab ? 1 : top ? 7 : 8, 0, 2, 0);
             row.Children.Add(PullRequestTitle(tab, label, showAddress, row));
             WatchTabMemory(row, label, tab);
         }
@@ -822,6 +828,17 @@ internal sealed partial class BrowserWindow
         MarkKeptAwake(button, tab, selected);
         if (pinned && !selected && PinLooksAsleep(tab)) button.Opacity = .55;
         if (pinned && !listedTile) ColourPin(button, tab);
+        if (pinned && selected && !listedTile && Prefs.ArcSidebar && !top && !icons && !openedIcon &&
+            !SystemParameters.HighContrast)
+        {
+            var dark = Design.IsDark(Prefs.Look);
+            button.Effect = new System.Windows.Media.Effects.DropShadowEffect
+            {
+                BlurRadius = 4, ShadowDepth = 1, Direction = 270, Opacity = dark ? .25 : .08
+            };
+            if (!Prefs.PinColours)
+                button.BorderBrush = new SolidColorBrush(Color.FromArgb(dark ? (byte)41 : (byte)20, 255, 255, 255));
+        }
         button.HorizontalContentAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         button.Padding = compact ? new Thickness(4) : new Thickness(inGroup ? 14 : 8, 1, 2, 1);
         if (compact)
@@ -905,16 +922,24 @@ internal sealed partial class BrowserWindow
             badge.Child = Symbols.Draw("arrow.down.circle", "Muted", 14);
             return badge;
         }
-        if (tab.PinLetter is null && Prefs.SiteIcons && web.TryGetValue(tab.Id, out var target) && target.Favicon is { } icon)
+        if (tab.PinLetter is null && Prefs.SiteIcons)
         {
-            var size = tile ? 16 : 15;
-            badge.Child = new Image { Source = icon, Width = size, Height = size };
-            return badge;
+            var icon = web.GetValueOrDefault(tab.Id)?.Favicon;
+            if (icon == null && !tab.Private && !PrivateWindow &&
+                Uri.TryCreate(tab.Url, UriKind.Absolute, out var url) && url.Scheme is "http" or "https")
+                icon = app.TileIcons.Cached(CurrentProfile, url, Library);
+            if (icon != null)
+            {
+                var size = tile ? Prefs.RoomyTabs && Prefs.RoomySquares && !icons && !top ? 20 : 16 : 15;
+                badge.Width = badge.Height = Math.Max(16, size);
+                badge.Child = new Image { Source = icon, Width = size, Height = size };
+                return badge;
+            }
         }
-        Design.Use(badge, Border.BackgroundProperty, "Tile");
+        if (!tile) Design.Use(badge, Border.BackgroundProperty, "Tile");
         var first = tab.PinLetter ?? tab.Label.EnumerateRunes().FirstOrDefault().ToString();
-        badge.Child = tab.Private ? Design.Icon("\uE72E", "Muted", 9) :
-            Design.Text(string.IsNullOrWhiteSpace(first) || first == "\0" ? "+" : first.ToUpperInvariant(), "Muted", 10);
+        badge.Child = tab.Private ? Symbols.Draw("lock", "Muted", 9) :
+            Design.Text(string.IsNullOrWhiteSpace(first) || first == "\0" ? "+" : first.ToUpperInvariant(), "Muted", tile ? 13 : 10);
         if (badge.Child is TextBlock label)
             label.HorizontalAlignment = HorizontalAlignment.Center;
         return badge;
@@ -925,7 +950,7 @@ internal sealed partial class BrowserWindow
         var foot = new WrapPanel { Orientation = icons ? Orientation.Vertical : Orientation.Horizontal };
         FrameworkElement? spaceRow = null;
         if (!browser.HidesPins && !PrivateWindow && !top && Prefs.ShowsSpacesSpread)
-            foot.Children.Add(Design.Button(Design.Icon("\uE7F4"), "Every space side by side", ShowSpacesSpread));
+            foot.Children.Add(Design.Button(Symbols.Draw("rectangle.split.3x1", size: 14), "Every space side by side", ShowSpacesSpread));
         if (!browser.HidesPins && !PrivateWindow && Prefs.UsesSpaces && Prefs.SpaceButtons)
         {
             var spaces = MakeSpaceButtons();

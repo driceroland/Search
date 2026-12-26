@@ -37,7 +37,7 @@ public sealed partial class Browser
     }
 
     public bool CanClose(Tab tab, Func<Tab, bool>? suspended = null) =>
-        !tab.IsPin || PinUnit(tab).Any(member => PinIconHome.Away(member) ||
+        !tab.IsPin || PinUnit(tab).Any(member => (prefs.PinsGoHome || prefs.PinsPeek) && PinIconHome.Away(member) ||
             !member.PutDown && (Space.Panes.Contains(member.Id) || !member.Waiting && suspended?.Invoke(member) != true));
 
     public void PutDownPin(Tab tab)
@@ -46,9 +46,12 @@ public sealed partial class Browser
         var unit = PinUnit(tab);
         foreach (var member in unit)
         {
-            member.Url = member.SharedPinUrl ?? member.PinHome ?? member.Url;
-            member.Title = member.PinTitle ?? member.Title;
-            member.ScrollX = member.ScrollY = 0;
+            if (prefs.PinsGoHome || prefs.PinsPeek)
+            {
+                member.Url = member.SharedPinUrl ?? member.PinHome ?? member.Url;
+                member.Title = member.PinTitle ?? member.Title;
+                member.ScrollX = member.ScrollY = 0;
+            }
             member.PutDown = true;
             member.Waiting = false;
             Selection.Remove(member.Id);

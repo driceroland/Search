@@ -89,8 +89,8 @@ internal static partial class SmokeTest
             prefs.ShowFullAddress = full;
             window.RefreshPreferences();
             await Idle(window, token);
-            var label = (TextBlock)RestingAddress(window).Content;
-            Check(label.Text == (full ? active.Url : new Uri(active.Url).Host),
+            var label = AutomationProperties.GetHelpText(RestingAddress(window));
+            Check(label == (full ? active.Url : new Uri(active.Url).Host),
                 "The address bar can show just the site, hiding the port and path.");
         }
         window.RefreshPreferences();

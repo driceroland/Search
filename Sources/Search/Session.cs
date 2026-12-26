@@ -253,7 +253,7 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
         if (!Session.Spaces.Exists(space => space.Id == Session.SpaceId))
             Session.SpaceId = Session.Spaces[0].Id;
         foreach (var space in Session.Spaces)
-            space.Validate(resetPins);
+            space.Validate(resetPins && prefs.PinsGoHome);
         if (Session.FreshOnReopen)
         {
             Session.FreshOnReopen = false;

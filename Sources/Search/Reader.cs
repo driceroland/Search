@@ -17,10 +17,15 @@ public sealed partial class Preferences
 public static class Reader
 {
     public const int Limit = 4_000_000;
+    public const int MinSize = 12;
     public const int DefaultSize = 18;
+    public const int MaxSize = 32;
 
     public static double TextSize(double preferred) =>
-        double.IsFinite(preferred) ? Math.Clamp(preferred, 12, 32) : DefaultSize;
+        double.IsFinite(preferred) ? Math.Clamp(preferred, MinSize, MaxSize) : DefaultSize;
+
+    public static double StepTextSize(double preferred, bool larger) =>
+        TextSize(TextSize(preferred) + (larger ? 1 : -1));
 
     public sealed record Request(Uri Address, bool Named)
     {

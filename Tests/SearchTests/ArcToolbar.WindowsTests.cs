@@ -50,10 +50,12 @@ internal static partial class SmokeTest
                     for (var n = 0; n < 100 && page.PageColor != 0; n++) await Task.Delay(35, token);
                     Check(page.PageColor == 0 && Strip()?.Background is SolidColorBrush { Color: var color } && color == Colors.Black,
                         "The toolbar takes the dark page header when a background page attaches.");
-                    Check(Field().Content is TextBlock { Foreground: SolidColorBrush { Color: var ink } } && ink == Colors.White,
+                    var label = VisualChildren(Field()).OfType<Control>()
+                        .Single(c => AutomationProperties.GetAutomationId(c) == "AddressLineLabel");
+                    Check(label.Foreground is SolidColorBrush { Color: var ink } && ink == Colors.White,
                         "A dark header takes light ink.");
                 }
-                Check(Field().Content is TextBlock label && label.Text.Contains(path) == !siteOnly,
+                Check(AutomationProperties.GetHelpText(Field()).Contains(path) == !siteOnly,
                     "Using the page colour independently leaves the full address visible.");
                 window.Select(first);
             }

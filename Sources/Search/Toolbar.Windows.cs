@@ -116,7 +116,6 @@ internal sealed partial class BrowserWindow
         foreach (var button in PinnedExtensions()) Add(button, Dock.Right);
         var addressLine = MakeRestingAddress();
         addressLine.Margin = new Thickness(8, 0, 8, 0);
-        if (!Prefs.ShowFullAddress) addressLine.HorizontalContentAlignment = HorizontalAlignment.Center;
         row.Children.Add(addressLine);
         var strip = new Border
         {

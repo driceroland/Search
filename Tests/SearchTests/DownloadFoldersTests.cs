@@ -5,6 +5,40 @@ namespace Search.Tests;
 
 public sealed class DownloadFoldersTests
 {
+    [Fact]
+    public void DestinationRespectsSpaceProfileAndSettingsInOrder()
+    {
+        var prefs = new Preferences();
+        var space = Guid.NewGuid();
+        var active = new DownloadScope("Work", space);
+        var profile = active with { Space = null };
+        Assert.Equal("system", active.Folder(prefs, "system"));
+        prefs.DownloadFolder = "settings";
+        prefs.ProfileDownloadFolders["Work"] = "work";
+        prefs.SpaceDownloadFolders[space] = "project";
+        Assert.Equal("project", active.Folder(prefs, "system"));
+        Assert.Equal("work", profile.Folder(prefs, "system"));
+        Assert.Equal("settings", new DownloadScope("Personal", null).Folder(prefs, "system"));
+        Assert.False(active.ReplaceRefused(prefs, "system", "work", "other"));
+        Assert.True(active.ReplaceRefused(prefs, "system", "project", "new"));
+        Assert.Equal("new", active.Folder(prefs, "system"));
+        Assert.Equal("work", profile.Folder(prefs, "system"));
+        prefs.SpaceDownloadFolders.Clear();
+        Assert.True(active.ReplaceRefused(prefs, "system", "work", "docs"));
+        Assert.Equal("docs", profile.Folder(prefs, "system"));
+        Assert.Equal("settings", prefs.DownloadFolder);
+    }
+
+    [Fact]
+    public void ChangingTheDefaultForgetsThePriorSaveDialogChoice()
+    {
+        var choices = new DownloadFolders();
+        var profile = new DownloadScope("Personal", null);
+        choices.Remember(profile, false, true, Path.Combine(Path.GetTempPath(), "example.pdf"), "old");
+        Assert.Equal("new", choices.Initial(profile, false, true, "new"));
+        Assert.Equal("old", choices.Initial(profile, false, true, "old"));
+    }
+
     [Theory]
     [InlineData(@"..\CON.txt", "_CON.txt")]
     [InlineData("folders/photo.png", "photo.png")]
@@ -50,14 +84,16 @@ public sealed class DownloadFoldersTests
     public void FolderChoicesAreEphemeralPerSpaceAndIgnorePrivateSelections()
     {
         var choices = new DownloadFolders();
-        var space = Guid.NewGuid();
+        var space = new DownloadScope("Default", Guid.NewGuid());
         var home = Path.GetTempPath();
         var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(home))!;
-        choices.Remember(space, false, true, Path.Combine(home, "report.pdf"));
+        choices.Remember(space, false, true, Path.Combine(home, "report.pdf"), parent);
         Assert.Equal(Path.GetDirectoryName(Path.Combine(home, "report.pdf")), choices.Initial(space, false, true, parent));
-        choices.Remember(space, true, true, Path.Combine(parent, "private.pdf"));
+        choices.Remember(space, true, true, Path.Combine(parent, "private.pdf"), parent);
         Assert.Equal(parent, choices.Initial(space, true, true, parent));
-        Assert.Equal(parent, choices.Initial(Guid.NewGuid(), false, true, parent));
+        Assert.Equal(parent, choices.Initial(space with { Space = Guid.NewGuid() }, false, true, parent));
+        Assert.Equal(parent, choices.Initial(space with { Profile = "Work" }, false, true, parent));
+        Assert.Equal(parent, choices.Initial(space with { Space = null }, false, true, parent));
         Assert.Equal(parent, choices.Initial(space, false, false, parent));
         choices.Clear();
         Assert.Equal(parent, choices.Initial(space, false, true, parent));
