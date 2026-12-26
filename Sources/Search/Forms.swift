@@ -141,6 +141,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
                     break
                 }
                 tab?.fieldFrame = card != nil ? message.frameInfo : nil
+                tab?.fieldVisit = body["visit"] as? String
                 if let rect = body["rect"] as? [String: Double],
                    let x = rect["x"], let y = rect["y"], let w = rect["w"], let h = rect["h"] {
                     // `wide`: a box that is clearly a sign-in's, offered the
@@ -1723,6 +1724,10 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // filled, not under every box after it on the page. Within one form,
       // from the name to the password, it stays away.
       var hungFrom = null;
+      // The caret's stay in that box: a new one each time it comes to a box,
+      // the same through scrolls, clicks and a focus said again. What Escape
+      // put away stays away for that long.
+      var visit = '';
       // A box the page says takes a passkey: autocomplete="username webauthn".
       function forPasskeys(el) {
         return !!(el && (el.tagName || '').toLowerCase() === 'input' &&
@@ -1852,6 +1857,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           if (sameSiteFrame) clearMsg.ancestors = frameAncestors;
           window.webkit.messageHandlers.officeForms.postMessage(clearMsg);
         }
+        if (rect && hungFrom !== el) visit = Math.random().toString(36).slice(2);
         hungFrom = rect ? el : null;
         var msg = {
           kind: 'focus',
@@ -1867,7 +1873,8 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           contact: contact,
           card: card,
           box: card ? cards.idOf(el) : contact ? boxId(el) : null,
-          typed: typed
+          typed: typed,
+          visit: visit
         };
         if (sameSiteFrame) msg.ancestors = frameAncestors;
         else if (!framed && !rect && isFrame(el)) msg.inChildFrame = true;

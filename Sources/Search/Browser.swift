@@ -1318,8 +1318,18 @@ final class Browser: NSObject, ObservableObject {
 
     /// The list as it is drawn: none while what is typed leaves it no row,
     /// so it comes back as a letter is taken away rather than going for good.
+    /// None either while Escape has put it away (`accountsAway`).
     var suggestionShown: Suggesting? {
-        suggesting.flatMap { $0.choices.isEmpty ? nil : $0 }
+        suggesting.flatMap { $0.choices.isEmpty || $0.tab == accountsAway?.tab ? nil : $0 }
+    }
+    /// Escape put the list away: for this tab, while the caret stays in the
+    /// box it was in (`Tab.fieldVisit`). `suggesting` is kept, and goes on
+    /// following the box and taking late answers, only not drawn: a scroll or
+    /// Apple Passwords' answer doesn't bring it back, and ↓ does, as it now is.
+    @Published private(set) var accountsAway: AccountsAway?
+    struct AccountsAway: Equatable {
+        let tab: Tab.ID
+        let visit: String?
     }
     /// Set once you have picked, so the list doesn't come straight back for
     /// the box you are still in. Cleared when the caret leaves the boxes.
@@ -1572,6 +1582,11 @@ final class Browser: NSObject, ObservableObject {
             if field?.tab == tab.id { field = nil; appleAsk += 1 }
             if looked?.tab == tab.id { looked = nil }
             if pickedInto == tab.id { pickedInto = nil }
+            if accountsAway?.tab == tab.id {
+                // Out of sight already: gone now, not drawn for a last beat.
+                if suggesting?.tab == tab.id { suggesting = nil }
+                accountsAway = nil
+            }
             guard suggesting?.tab == tab.id else { return }
             lowering?.cancel()
             let work = DispatchWorkItem { [weak self] in
@@ -1584,6 +1599,12 @@ final class Browser: NSObject, ObservableObject {
         }
         lowering?.cancel()
         field = (tab.id, spot, passwords, name, code)
+        // Escape was for the box the caret was in; this is another, or the
+        // same one come back to. The half second starts again.
+        if let away = accountsAway, away.tab == tab.id, away.visit != tab.fieldVisit {
+            if suggesting?.tab == tab.id { suggesting?.shown = Date() }
+            accountsAway = nil
+        }
         // Picking the current password must not suppress a different
         // action when the caret moves to the new-password field.
         if case .generate = fill, pickedInto == tab.id { pickedInto = nil }
@@ -2194,20 +2215,30 @@ final class Browser: NSObject, ObservableObject {
         Passkeys.shared.sign(in: web, with: passkey.id)
     }
 
+    /// Escape: the list goes, and stays away while the caret stays in the
+    /// box, a lookup still underway included.
     func dropChoice() {
-        appleAsk += 1 // A lookup still underway must not reopen a dismissed list.
-        suggesting = nil
+        guard let id = suggesting?.tab ?? field?.tab else { return }
+        if suggesting?.lit != nil { suggesting?.lit = nil }
+        accountsAway = AccountsAway(tab: id, visit: tabs.first { $0.id == id }?.fieldVisit)
     }
 
     /// ↓ or ↑ while the list hangs from the box the caret is in: the row lit
     /// moves, as in Safari. ↓ from the box lights the first; ↑ from the first
-    /// goes back to the box, nothing lit; ↓ on the last stays there. False
-    /// when the key isn't the list's: no list, or ↑ with nothing lit, which
-    /// stays the page's.
+    /// goes back to the box, nothing lit; ↓ on the last stays there. Put
+    /// away with Escape, ↓ brings the list back, nothing lit. False when the
+    /// key isn't the list's: no list, or ↑ with nothing lit, which stays the
+    /// page's.
     func moveChoice(by step: Int) -> Bool {
         guard var list = suggesting, list.tab == activeID else { return false }
         let count = list.choices.count
         guard count > 0 else { return false }
+        if accountsAway?.tab == list.tab {
+            guard step > 0 else { return false }
+            suggesting?.shown = Date()
+            accountsAway = nil
+            return true
+        }
         switch (list.lit, step > 0) {
         case (nil, true): list.lit = 0
         case (nil, false): return false

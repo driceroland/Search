@@ -4391,6 +4391,8 @@ final class Bench {
             // (none: the list stepped aside), Search's own and Apple's by
             // name, for the narrowing as you type.
             out["typed"] = list.typed
+            // Put away with Escape, the caret still in the box.
+            out["away"] = browser.accountsAway?.tab == list.tab
             out["drawn"] = (browser.suggestionShown?.choices ?? []).compactMap { choice -> String? in
                 switch choice {
                 case .login(let login): login.user

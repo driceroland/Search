@@ -1,4 +1,5 @@
 import AppKit
+import WebKit
 import XCTest
 @testable import Search
 
@@ -311,6 +312,158 @@ final class AccountListKeysTests: XCTestCase {
         gone.typed = "a"
         browser.testSuggest(gone)
         XCTAssertNil(browser.suggesting?.lit, "the lit row narrowed away: nothing lit, Return is the page's")
+    }
+
+    // Escape puts the list away, as in Safari and Chrome, and only that.
+
+    /// A browser with a page in a window (never shown), the keys in the page
+    /// and `list` hanging from a box of it, the caret there for `visit` "a".
+    private func page(offer: Bool = false) -> (Browser, Tab, PageView, NSWindow) {
+        let browser = browser()
+        let tab = browser.newTab()
+        browser.activeID = tab.id
+        let web = tab.web
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView?.addSubview(web)
+        window.makeFirstResponder(web)
+        tab.fieldVisit = "a"
+        browser.testSuggest(list(on: tab.id, offer: offer))
+        return (browser, tab, web, window)
+    }
+
+    private func press(_ code: UInt16, in window: NSWindow, flags: NSEvent.ModifierFlags = [], held: Bool = false) -> NSEvent {
+        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 1, windowNumber: window.windowNumber,
+                         context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: held, keyCode: code)!
+    }
+
+    private let box = CGRect(x: 40, y: 120, width: 280, height: 30)
+
+    func testEscapePutsTheListAwayAndTheNextIsThePages() {
+        let (browser, _, web, window) = page()
+        defer { browser.closeAll(); window.close() }
+        XCTAssertTrue(window.firstResponder === web)
+        _ = browser.moveChoice(by: 1)
+        XCTAssertEqual(ContentView.accountKeys(press(53, in: window), in: browser), true)
+        XCTAssertNil(browser.suggestionShown)
+        XCTAssertTrue(web.escapeKept, "nor is the page told of its release")
+        XCTAssertEqual(ContentView.accountKeys(press(53, in: window, held: true), in: browser), true,
+                       "held down, still the same press")
+        XCTAssertNil(ContentView.accountKeys(press(36, in: window), in: browser), "Return is the page's: nothing is lit")
+        XCTAssertNil(ContentView.accountKeys(press(126, in: window), in: browser), "so is ↑")
+        XCTAssertNil(ContentView.accountKeys(press(53, in: window), in: browser), "the next Escape is the page's")
+        XCTAssertFalse(web.escapeKept)
+        XCTAssertNil(ContentView.accountKeys(press(53, in: window, held: true), in: browser))
+    }
+
+    func testDownBringsTheListBackAndNothingLit() {
+        let (browser, _, _, window) = page()
+        defer { browser.closeAll(); window.close() }
+        _ = ContentView.accountKeys(press(53, in: window), in: browser)
+        XCTAssertEqual(ContentView.accountKeys(press(125, in: window), in: browser), true)
+        XCTAssertNotNil(browser.suggestionShown)
+        XCTAssertNil(browser.suggesting?.lit)
+        XCTAssertLessThan(Date().timeIntervalSince(browser.suggesting?.shown ?? .distantPast), 0.5,
+                          "a click already on its way is refused again")
+        XCTAssertEqual(ContentView.accountKeys(press(125, in: window), in: browser), true)
+        XCTAssertEqual(browser.suggesting?.lit, 0)
+    }
+
+    func testDownIsThePagesWithNoAccountToOffer() {
+        let (browser, tab, _, window) = page()
+        defer { browser.closeAll(); window.close() }
+        var up = list(on: tab.id)
+        up.typed = "zed"
+        browser.testSuggest(up)
+        XCTAssertNil(ContentView.accountKeys(press(53, in: window), in: browser), "nothing drawn: Escape is the page's")
+        XCTAssertNil(ContentView.accountKeys(press(125, in: window), in: browser))
+        up.typed = ""
+        browser.testSuggest(up)
+        _ = ContentView.accountKeys(press(53, in: window), in: browser)
+        up.typed = "zed"
+        browser.testSuggest(up)
+        XCTAssertNil(ContentView.accountKeys(press(125, in: window), in: browser), "put away, then typed past every account")
+        browser.testOffer(on: nil)
+        XCTAssertNil(ContentView.accountKeys(press(125, in: window), in: browser))
+    }
+
+    func testItStaysAwayInTheSameBoxAndComesBackInAnother() {
+        let (browser, tab, _, window) = page()
+        defer { browser.closeAll(); window.close() }
+        _ = ContentView.accountKeys(press(53, in: window), in: browser)
+        // A scroll, a mouse-up, a focus said again.
+        tab.fieldFocused(box.offsetBy(dx: 0, dy: -20))
+        XCTAssertNil(browser.suggestionShown)
+        // Apple Passwords, codes or passkeys answering late, with a list of
+        // their own or more rows in this one.
+        var late = list(on: tab.id)
+        late.apple = [AppleLogin(user: "cat", sites: ["mail.example.com"])]
+        late.appleHost = "mail.example.com"
+        browser.testSuggest(late)
+        XCTAssertNil(browser.suggestionShown)
+        // Straight to another box, the form not saying the caret left.
+        tab.fieldVisit = "b"
+        tab.fieldFocused(box)
+        XCTAssertEqual(browser.suggestionShown?.apple.count, 1)
+    }
+
+    func testLeavingTheBoxForgetsTheEscapeAndNeverFlashesTheList() {
+        let (browser, tab, _, window) = page()
+        defer { browser.closeAll(); window.close() }
+        _ = ContentView.accountKeys(press(53, in: window), in: browser)
+        tab.fieldFocused(nil)
+        XCTAssertNil(browser.suggesting)
+        XCTAssertNil(browser.accountsAway)
+        browser.testSuggest(list(on: tab.id))
+        XCTAssertNotNil(browser.suggestionShown)
+    }
+
+    func testEveryKindOfListGoesOnEscape() {
+        let (browser, tab, _, window) = page()
+        defer { browser.closeAll(); window.close() }
+        func bare() -> Browser.Suggesting { .init(tab: tab.id, spot: box, logins: [], host: "example.com", clear: false) }
+        var kinds: [String: Browser.Suggesting] = [:]
+        var one = bare(); one.appleConnect = true; kinds["connect"] = one
+        one = bare(); one.appleOpen = true; kinds["open app"] = one
+        one = bare(); one.appleOffer = "example.com"; kinds["offer"] = one
+        one = bare(); one.generation = "g"; kinds["strong password"] = one
+        one = bare(); one.codes = [AppleCode(user: "ann", domain: "example.com")]; kinds["code"] = one
+        one = bare(); one.passkeys = [Passkeys.Offered(id: Data([1]), name: "ann", provider: nil)]; kinds["passkey"] = one
+        for (kind, list) in kinds {
+            browser.testSuggest(list)
+            XCTAssertNotNil(browser.suggestionShown, kind)
+            XCTAssertEqual(ContentView.accountKeys(press(53, in: window), in: browser), true, kind)
+            XCTAssertNil(browser.suggestionShown, kind)
+            XCTAssertEqual(ContentView.accountKeys(press(125, in: window), in: browser), true, kind)
+            XCTAssertNotNil(browser.suggestionShown, kind)
+        }
+    }
+
+    /// Under a peek, or with the keys elsewhere, Escape isn't this list's.
+    func testOnlyWithTheKeysInThePageOfTheList() {
+        let (browser, _, _, window) = page()
+        defer { browser.closeAll(); window.close() }
+        XCTAssertNil(ContentView.accountKeys(press(53, in: window, flags: .command), in: browser))
+        let other = PageView(frame: .zero, configuration: WKWebViewConfiguration())
+        window.contentView?.addSubview(other)
+        window.makeFirstResponder(other)
+        XCTAssertNil(ContentView.accountKeys(press(53, in: window), in: browser))
+        XCTAssertNil(ContentView.accountKeys(press(125, in: window), in: browser))
+        XCTAssertNotNil(browser.suggestionShown)
+    }
+
+    /// Japanese, Chinese or Korean input under way: Escape is its own.
+    func testEscapeWhileComposingIsTheInputMethods() {
+        let (browser, _, web, window) = page()
+        defer { browser.closeAll(); window.close() }
+        for code: UInt16 in [53, 125, 36] {
+            let taken = ContentView.accountKeys(press(code, in: window), in: browser, composes: { _ in true })
+            XCTAssertEqual(taken, code == 53 ? false : nil, "\(code)")
+        }
+        XCTAssertNotNil(browser.suggestionShown)
+        XCTAssertNil(browser.suggesting?.lit)
+        XCTAssertFalse(web.escapeKept)
     }
 }
 

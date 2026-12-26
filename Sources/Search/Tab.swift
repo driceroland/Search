@@ -2324,6 +2324,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// isn't the page itself: an offer is only made from the page's own site
     /// (ApplePasswordsOffer). Set before `fieldFocused` by FormRelay.
     var fieldFrameHost: String?
+    /// The caret's stay in the box it is in, a new one each time it comes to
+    /// a box (Forms.swift's `visit`): a scroll or a click there says the same.
+    /// Set before `fieldFocused`, as the frame is.
+    var fieldVisit: String?
 
     // MARK: cards (Cards.swift)
 
@@ -2407,6 +2411,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                 let place = at as? [String: Double]
                 self.fieldFrameHost = origin.host
                 self.fieldFrame = frame
+                self.fieldVisit = body["visit"] as? String
                 self.fieldFocused(CGRect(x: x + (place?["x"] ?? 0), y: y + (place?["y"] ?? 0), width: w, height: h),
                                   passwords: passwords, name: name, wide: wide, code: code, typed: typed)
             }
@@ -2446,6 +2451,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                 let place = at as? [String: Double]
                 self.fieldFrameHost = origin.host
                 self.fieldFrame = frame
+                // A payment frame says when the caret leaves; its box's number
+                // tells one from the next.
+                self.fieldVisit = "card \(origin.host) \(box)"
                 self.fieldFocused(CGRect(x: x + (place?["x"] ?? 0), y: y + (place?["y"] ?? 0), width: w, height: h),
                                   passwords: false, wide: false, fill: .card(kind, box: box))
             }
@@ -5082,6 +5090,18 @@ final class PageView: WKWebView, NSTextContent {
                          arguments: ["keys": mode.keys, "revision": navigationRevision])
         }
         super.keyDown(with: event)
+    }
+
+    /// Escape went to the accounts under a box (ContentView.accountKeys):
+    /// the page isn't told of its release either, which some dialogs close on.
+    var escapeKept = false
+
+    override func keyUp(with event: NSEvent) {
+        if event.keyCode == 53, escapeKept {
+            escapeKept = false
+            return
+        }
+        super.keyUp(with: event)
     }
 
     /// The same key press: the event WebKit sends back is the one it was
