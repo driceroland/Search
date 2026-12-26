@@ -281,9 +281,9 @@ internal sealed partial class WpfSettings
                 divider.Margin = new Thickness(0);
                 notes.Children.Add(divider);
             }
-            var badge = new Border
+            var badge = new CapsuleBorder
             {
-                CornerRadius = new CornerRadius(12), Padding = new Thickness(8, 3, 8, 3),
+                Padding = new Thickness(8, 3, 8, 3),
                 Child = Design.Text("Always on", "Muted", 11)
             };
             Design.Use(badge, Border.BackgroundProperty, "Wash");
@@ -477,7 +477,7 @@ internal sealed partial class WpfSettings
                 results.Children.Add(card);
             }
             if (filter.Length != 0 || Prefs.Shortcuts.Count == 0 && Prefs.PeekModifier == LinkPeekKey.Shift) return;
-            var reset = Design.Button(Design.Text("Reset All to Defaults", "Ink", 11.5), "Reset all keyboard shortcuts", () =>
+            var reset = Design.ActionPill("Reset All to Defaults", "Reset all keyboard shortcuts", () =>
             {
                 Prefs.Shortcuts.Clear();
                 Prefs.PeekModifier = LinkPeekKey.Shift;
@@ -485,12 +485,8 @@ internal sealed partial class WpfSettings
                 Render();
                 FocusSearch();
             });
-            reset.MinHeight = 24;
-            reset.Tag = new CornerRadius(12);
-            reset.Padding = new Thickness(9, 2, 9, 2);
             reset.HorizontalAlignment = HorizontalAlignment.Left;
             reset.Margin = new Thickness(0, 18, 0, 0);
-            Design.Use(reset, Control.BorderBrushProperty, "Hairline");
             results.Children.Add(reset);
         }
 

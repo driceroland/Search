@@ -553,7 +553,7 @@ internal sealed partial class BrowserWindow
         bool OpenFromCommand()
         {
             if (!panel.IsVisible || !IsCurrent()) return false;
-            if (spreadSurface != null && CanShowSpacesSpread && Prefs.SpacesSpreadPages && spreadOwnPage?.Child != panel)
+            if (spreadSurface != null && CanShowSpacesSpread && Prefs.SpacesSpreadPages && spreadOwnPage?.IsAncestorOf(panel) != true)
                 return false;
             OpenClearing();
             return true;
@@ -878,14 +878,9 @@ internal sealed partial class BrowserWindow
 
     private static Button HistoryPill(string title, string name, Action click, bool destructive = false)
     {
-        var label = Design.Text(title, "Ink", 11.5);
-        if (destructive && !SystemParameters.HighContrast) label.Foreground = Brushes.IndianRed;
-        var button = Design.Button(label, name, click, "Ground");
-        button.Tag = new CornerRadius(20);
-        button.MinHeight = 0;
-        button.Padding = new Thickness(10, 5, 10, 5);
-        button.Margin = new Thickness(3, 0, 0, 0);
-        Design.Use(button, Control.BorderBrushProperty, "Hairline");
+        var button = Design.ActionPill(title, name, click);
+        if (destructive && !SystemParameters.HighContrast) ((TextBlock)button.Content).Foreground = Brushes.IndianRed;
+        button.Margin = new Thickness(8, 0, 0, 0);
         return button;
     }
 
@@ -1122,10 +1117,7 @@ internal sealed partial class BrowserWindow
             clock.HorizontalAlignment = HorizontalAlignment.Right;
             var removeText = Design.Text("Remove", "Ink", 11.5);
             if (!SystemParameters.HighContrast) removeText.Foreground = Brushes.IndianRed;
-            remove = Design.Button(removeText, "Remove " + title, forget, "Wash");
-            remove.Tag = new CornerRadius(20);
-            remove.MinHeight = 0;
-            remove.Padding = new Thickness(8, 4, 8, 4);
+            remove = Design.Quick(removeText, "Remove " + title, forget);
             remove.HorizontalAlignment = HorizontalAlignment.Right;
             remove.VerticalAlignment = VerticalAlignment.Center;
             trailing = new Grid { Margin = new Thickness(8, 0, 0, 0) };

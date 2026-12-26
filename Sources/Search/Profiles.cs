@@ -36,11 +36,7 @@ internal sealed partial class WpfSettings
 
             void Pill(string label, string help, Action run)
             {
-                var button = Design.Button(Design.Text(label, "Ink", 12), help, run);
-                button.Padding = new Thickness(9, 1, 9, 1);
-                button.MinHeight = 23;
-                button.Tag = new CornerRadius(12);
-                Design.Use(button, Control.BorderBrushProperty, "Hairline");
+                var button = Design.ActionPill(label, help, run);
                 button.Margin = new Thickness(6, 0, 0, 0);
                 actions.Children.Add(button);
             }

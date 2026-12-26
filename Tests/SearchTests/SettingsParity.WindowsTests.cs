@@ -55,6 +55,17 @@ internal static partial class SmokeTest
                 VisualChildren(card).OfType<Grid>().Count(row => AutomationProperties.GetAutomationId(row) == "SettingsRow") > 1,
                 "Adjacent settings share a rounded card, and their icons sit in 26-point tiles.");
 
+            if (DefaultBrowser.IsBrowserDefault)
+                Check(Named<Border>("Search is the default browser").Width == 24,
+                    "The current default uses a checkmark in a compact frame.");
+            else
+            {
+                var makeDefault = Named<Button>("Make Search the default browser");
+                CheckActionPill(makeDefault);
+                Check(makeDefault.Content is TextBlock { Text: "Make default" } caption &&
+                    caption.Foreground == view.FindResource("Ground") && makeDefault.Background == view.FindResource("Ink"),
+                    "Make default uses an ink-filled capsule with a compact caption.");
+            }
             foreach (var (mode, shade) in new[] { (Look.Light, (byte)0xff), (Look.Dark, (byte)0x19) })
             {
                 prefs.Look = mode;
@@ -112,6 +123,9 @@ internal static partial class SmokeTest
             await WaitForSettingsSearch(window, view, search.Text, token);
             await Idle(window, token);
             var notes = WithId<StackPanel>("AlwaysOnNotes");
+            var badge = WithId<Border>("note.split");
+            Check(badge.ActualHeight > 0 && HasCircularEnds(badge, badge.ActualHeight / 2),
+                "Always-on badges use the measured height for their ends.");
             Check(Shows("ALWAYS ON, NOTHING TO SET") && VisualChildren(notes).OfType<Border>()
                 .Select(AutomationProperties.GetAutomationId).Where(id => id.StartsWith("note.", StringComparison.Ordinal))
                 .SequenceEqual(["note.split", "note.groups", "note.panel", "note.translate", "note.awake", "note.sitesearch",
@@ -303,6 +317,8 @@ internal static partial class SmokeTest
 
             search.Text = "clear cache";
             await WaitForSettingsSearch(window, view, search.Text, token);
+            await Idle(window, token);
+            CheckActionPill(Named<Button>("Clear cache"));
             Check(Named<Button>("Clear cache").IsEnabled && Shows("Only the saved copies of pages' pictures and files"),
                 "Privacy offers a searchable action whose scope is the cache.");
             Named<Button>("Clear settings search").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

@@ -15,7 +15,7 @@ internal sealed partial class BrowserWindow
     private ScrollViewer? spreadScroller;
     private readonly Dictionary<Guid, double> spreadVerticalOffsets = [];
     private double spreadHorizontalOffset;
-    private double spreadZoom = 1;
+    private readonly ScaleTransform spreadZoom = new();
     private SpreadDrag? spreadDrag;
 
     private sealed record SpreadDrag(Workspace Space, Tab? Tab = null, TabGroup? Group = null);
@@ -214,12 +214,12 @@ internal sealed partial class BrowserWindow
             SpreadPlace.Archive => BuildArchivePanel(back, () => CloseSpacesSpread()),
             _ => throw new InvalidOperationException("Spaces uses the space panels.")
         };
-        var panel = new Border
-        {
-            Child = content, Tag = spreadPlace,
-            CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), ClipToBounds = true,
-            LayoutTransform = new ScaleTransform(spreadZoom, spreadZoom)
-        };
+        // Scale the page inside the fixed ten-point frame. The unscaled
+        // wrapper keeps the clipping path in the same coordinates as the rim.
+        content.LayoutTransform = spreadZoom;
+        var viewport = new Grid { Children = { content } };
+        var panel = new CardEdge { Child = viewport, Tag = spreadPlace, UseHairline = true };
+        panel.SetCard(10);
         Design.Use(panel, Border.BackgroundProperty, "Ground");
         Design.Use(panel, Border.BorderBrushProperty, "Hairline");
         AutomationProperties.SetName(panel, spreadPlace == SpreadPlace.Archive ? "Archived Tabs page" : $"{spreadPlace} page");
@@ -234,10 +234,9 @@ internal sealed partial class BrowserWindow
     private bool ZoomSpacesSpread(double? factor)
     {
         if (spreadSurface == null || spreadPlace == SpreadPlace.Spaces || spreadOwnPage == null) return false;
-        var wanted = factor == null ? 1 : PageZoom.Limit(spreadZoom * factor.Value);
-        if (Math.Abs(spreadZoom - wanted) <= PageZoom.Epsilon) return true;
-        spreadZoom = wanted;
-        spreadOwnPage.LayoutTransform = new ScaleTransform(wanted, wanted);
+        var wanted = factor == null ? 1 : PageZoom.Limit(spreadZoom.ScaleX * factor.Value);
+        if (Math.Abs(spreadZoom.ScaleX - wanted) <= PageZoom.Epsilon) return true;
+        spreadZoom.ScaleX = spreadZoom.ScaleY = wanted;
         Status("Zoom " + PageZoom.Percent(wanted));
         return true;
     }

@@ -206,9 +206,9 @@ internal sealed partial class BrowserWindow
         Add("\uE76C", "Move Right", () => ChangeSplit(() => browser.MoveInSplit(tab, 1)), index + 1 < count);
         Add("\uE8A7", "Remove from Split View", () => ChangeSplit(() => browser.LeaveSplit(tab)));
         Add("\uE711", "Close Tab", () => CloseSplitPane(tab));
-        var pill = new Border
+        var pill = new CapsuleBorder
         {
-            Child = row, CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(1),
+            Child = row, BorderThickness = new Thickness(1),
             Padding = new Thickness(3, 1, 3, 1), Margin = new Thickness(0, 8, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
             Visibility = Visibility.Collapsed, Effect = new System.Windows.Media.Effects.DropShadowEffect

@@ -12,6 +12,7 @@ internal sealed class CardEdge : Border
     private readonly EdgeVisual edge = new();
     private StreamGeometry? outline;
     private bool softShadow;
+    internal bool UseHairline { get; init; }
 
     internal CardEdge()
     {
@@ -59,7 +60,7 @@ internal sealed class CardEdge : Border
         if (outline is not null && BorderBrush is { } ink)
         {
             // Stroke inside the clipping path so it changes no layout or WebView2 viewport size.
-            var pixel = 1 / VisualTreeHelper.GetDpi(this).DpiScaleX;
+            var pixel = UseHairline ? 1 : 1 / VisualTreeHelper.GetDpi(this).DpiScaleX;
             var keyline = new StreamGeometry();
             using (var path = keyline.Open())
             {
@@ -71,7 +72,7 @@ internal sealed class CardEdge : Border
                 }
             }
             keyline.Freeze();
-            drawing.PushOpacity(EdgeOpacity);
+            drawing.PushOpacity(UseHairline ? 1 : EdgeOpacity);
             drawing.DrawGeometry(ink, null, keyline);
             drawing.Pop();
         }

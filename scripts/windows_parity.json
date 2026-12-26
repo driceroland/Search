@@ -54,7 +54,7 @@
     ],
     "Sources/Search/Design.swift": [
       "Partial",
-      "Design.cs supplies captured dark neutrals, rim colors and motion policies. Platform typography and material rendering differ."
+      "Design.cs supplies dark neutrals, edge colors, motion and capsule geometry. Design.WindowsTests.cs checks rendered arcs and changes in size. Platform typography and material rendering differ."
     ],
     "Sources/Search/Address.swift": [
       "Partial",
@@ -3078,7 +3078,7 @@
     ],
     "Visual layout and layout preferences": [
       "Partial",
-      "Welcome, SideBar, Glass and WindowCorners desktop tests cover palettes, layout, page cards, real blur, four-sided outlines, resize targets and the exterior shadow. Liquid uses a different Windows renderer. Full visual equivalence remains unverified."
+      "Desktop tests cover Welcome, sidebar layout, page cards, blur, window outlines, resize targets and exterior shadows. Design.WindowsTests.cs tests light and dark capsules at 100%, 125%, 150% and 200% in WPF. Liquid uses a Windows approximation. Full visual equivalence remains unverified."
     ],
     "Tab switching, naming, and moving": [
       "Partial",

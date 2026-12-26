@@ -105,6 +105,8 @@ internal static partial class SmokeTest
             Invoke(editor, "Clear history");
             await Idle(editor, token);
             range.SelectedIndex = (int)HistorySpan.LastHour;
+            CheckActionPill(Named<Button>(editor, "Clear cache"));
+            CheckActionPill(Named<Button>(editor, "Confirm clear history"));
             Invoke(editor, "Confirm clear history");
             await WaitForText(observer, "80 tabs");
             using (var redraw = CancellationTokenSource.CreateLinkedTokenSource(token))

@@ -6,6 +6,28 @@ using Microsoft.Win32;
 
 namespace Search.Windows;
 
+// Match SwiftUI's Capsule even when the content, font or display scale changes.
+// A fixed large WPF radius gets clamped independently on each axis, forming an oval.
+internal class CapsuleBorder : Border
+{
+    protected override void OnRender(DrawingContext drawing)
+    {
+        // Compute the arc at paint time. Changing Border.CornerRadius during
+        // arrange invalidates measure and can leave the previous size on screen.
+        var bounds = new Rect(RenderSize);
+        var stroke = BorderThickness.Left;
+        Pen? pen = null;
+        if (stroke > 0 && BorderBrush != null)
+        {
+            pen = new Pen(BorderBrush, stroke);
+            bounds.Inflate(-stroke / 2, -stroke / 2);
+        }
+        if (bounds.IsEmpty) return;
+        var radius = Math.Min(bounds.Width, bounds.Height) / 2;
+        drawing.DrawRoundedRectangle(Background, pen, bounds, radius, radius);
+    }
+}
+
 internal static class Design
 {
     internal static readonly double IconColumn = Metrics.iconColumn;
@@ -120,6 +142,47 @@ internal static class Design
     internal static readonly Lazy<ControlTemplate> SidebarPin = new(() => ButtonTemplate(false, "PinHover", sidebar: true));
     internal static readonly Lazy<ControlTemplate> SidebarSelection = new(() => ButtonTemplate(false, null, sidebar: true));
 
+    private static readonly Lazy<ControlTemplate> ActionTemplate = new(() => ButtonTemplate(false, sidebar: true, capsule: true));
+    private static readonly Lazy<ControlTemplate> PrimaryTemplate = new(() => ButtonTemplate(false, null, sidebar: true, capsule: true));
+    private static readonly Lazy<ControlTemplate> QuickIconTemplate = new(() => ButtonTemplate(false, "Wash", sidebar: true, capsule: true));
+
+    // Settings.Pill is the compact outlined action used throughout Search.
+    // The larger Welcome controls have their own typography and focus treatment.
+    internal static Button ActionPill(string title, string name, Action click, bool filled = false)
+    {
+        var button = Button(Text(title), name, click);
+        StyleActionPill(button, filled);
+        return button;
+    }
+
+    internal static void StyleActionPill(Button button, bool filled = false)
+    {
+        button.Template = (filled ? PrimaryTemplate : ActionTemplate).Value;
+        button.MinHeight = 0;
+        button.Padding = new Thickness(10, 5, 10, 5);
+        button.FontSize = 11.5;
+        Use(button, Control.BackgroundProperty, filled ? "Ink" : "Ground");
+        Use(button, Control.ForegroundProperty, filled ? "Ground" : "Ink");
+        if (filled) button.BorderBrush = Brushes.Transparent;
+        else Use(button, Control.BorderBrushProperty, "Hairline");
+        if (button.Content is TextBlock label)
+        {
+            label.FontSize = 11.5;
+            if (filled) Use(label, TextBlock.ForegroundProperty, "Ground");
+        }
+    }
+
+    internal static Button Quick(object content, string name, Action click, bool icon = false)
+    {
+        var button = Button(content, name, click, icon ? null : "Wash");
+        button.Template = (icon ? QuickIconTemplate : ActionTemplate).Value;
+        button.MinHeight = 0;
+        button.FontSize = 11.5;
+        button.Padding = icon ? new Thickness(0) : new Thickness(8, 4, 8, 4);
+        if (icon) { button.Width = 24; button.Height = 22; }
+        return button;
+    }
+
     internal static Button Pill(string title, Action run, bool filled = false)
     {
         var label = Text(title, filled ? "Ground" : "Ink");
@@ -140,14 +203,21 @@ internal static class Design
     internal static readonly Lazy<ControlTemplate> FilledPill = new(() => ButtonTemplate(false, null, sidebar: true, pill: true));
     internal static readonly Lazy<ControlTemplate> QuietPill = new(() => ButtonTemplate(false, "Hover", sidebar: true, pill: true));
 
-    internal static ControlTemplate ButtonTemplate(bool close, string? hoverKey = "Hover", bool sidebar = false, bool pill = false)
+    internal static ControlTemplate ButtonTemplate(bool close, string? hoverKey = "Hover", bool sidebar = false, bool pill = false, bool capsule = false)
     {
-        var border = new FrameworkElementFactory(typeof(Border), "Surface");
-        border.SetBinding(Border.CornerRadiusProperty, new Binding(nameof(FrameworkElement.Tag)) { RelativeSource = RelativeSource.TemplatedParent });
+        FrameworkElementFactory Shape(string name)
+        {
+            var part = new FrameworkElementFactory(capsule ? typeof(CapsuleBorder) : typeof(Border), name);
+            if (!capsule)
+                part.SetBinding(Border.CornerRadiusProperty, new Binding(nameof(FrameworkElement.Tag)) { RelativeSource = RelativeSource.TemplatedParent });
+            return part;
+        }
+
+        var border = Shape("Surface");
         border.SetBinding(Border.BackgroundProperty, new Binding(nameof(Control.Background)) { RelativeSource = RelativeSource.TemplatedParent });
         // Draw the edge over the fill. A transparent WPF border otherwise takes
         // a point from every side, opening six-point seams between four-point tiles.
-        var edge = sidebar ? new FrameworkElementFactory(typeof(Border), "Edge") : border;
+        var edge = sidebar ? Shape("Edge") : border;
         edge.SetValue(Border.BorderThicknessProperty, new Thickness(1));
         edge.SetBinding(Border.BorderBrushProperty, new Binding(nameof(Control.BorderBrush)) { RelativeSource = RelativeSource.TemplatedParent });
         var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
@@ -158,7 +228,6 @@ internal static class Design
         if (sidebar)
         {
             root = new FrameworkElementFactory(typeof(Grid));
-            edge.SetBinding(Border.CornerRadiusProperty, new Binding(nameof(FrameworkElement.Tag)) { RelativeSource = RelativeSource.TemplatedParent });
             edge.SetValue(UIElement.IsHitTestVisibleProperty, false);
             root.AppendChild(border);
             root.AppendChild(edge);
@@ -177,7 +246,9 @@ internal static class Design
         // A keyboard focus ring should not darken the rim of the default action.
         if (!pill || SystemParameters.HighContrast) template.Triggers.Add(focus);
         var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
-        disabled.Setters.Add(new Setter(UIElement.OpacityProperty, pill ? .55 : .45, "Surface"));
+        disabled.Setters.Add(capsule
+            ? new Setter(UIElement.OpacityProperty, .45)
+            : new Setter(UIElement.OpacityProperty, pill ? .55 : .45, "Surface"));
         template.Triggers.Add(disabled);
         return template;
     }

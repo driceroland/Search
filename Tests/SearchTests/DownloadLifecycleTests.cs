@@ -103,6 +103,13 @@ internal static partial class SmokeTest
             app.Fetches.Pause(paused);
             app.Fetches.Pause(paused);
             await Poll(() => paused.IsPaused ? paused : null, token, "A repeated pause should still stop the original row.");
+            var panel = new DownloadsPanel(app, window, profile, () => { });
+            panel.Measure(new Size(400, 480));
+            panel.Arrange(new Rect(0, 0, 400, 480));
+            var meter = VisualChildren(panel).OfType<Border>().Single(border => border.Width == 68 && border.Height == 3);
+            Check(meter is CapsuleBorder && meter.Child is CapsuleBorder fill && fill.RenderTransform.Value.IsIdentity &&
+                paused.Fraction is > 0 and < 1 && Math.Abs(fill.Width - 68 * paused.Fraction.Value) < .001,
+                "A paused download resizes its fill instead of stretching the round ends.");
             var partial = paused.Operation.ResultFilePath;
             Check(partial != paused.Record.Path && File.Exists(partial) && !File.Exists(paused.Record.Path),
                 "The browser can cancel its own partial file without touching the chosen destination.");

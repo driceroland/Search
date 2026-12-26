@@ -21,8 +21,9 @@ internal sealed partial class BrowserWindow
             text.FontWeight = FontWeights.Medium;
             text.TextAlignment = TextAlignment.Center;
             text.VerticalAlignment = VerticalAlignment.Center;
-            badge = new Border { Child = text, CornerRadius = new CornerRadius(4) };
-            Design.Use(badge, Border.BackgroundProperty, "Ground");
+            Typography.SetNumeralAlignment(text, FontNumeralAlignment.Tabular);
+            if (!SystemParameters.HighContrast) text.Opacity = .65;
+            badge = new Border { Child = text };
             AutomationProperties.SetName(badge, (modifiers == Ctrl ? "Ctrl+" : "Ctrl+Alt+") + number);
             AddVisualChild(badge);
         }

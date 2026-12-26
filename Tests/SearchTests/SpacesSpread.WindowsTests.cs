@@ -65,6 +65,18 @@ internal static partial class SmokeTest
             await Layout();
             Check(Find("Bookmarks page", Spread()) != null && Find("Spread bookmark", Spread()) != null && window.Active == front,
                 "The Bookmarks command uses the native panel within the spread.");
+            CheckActionPill((Button)Find("Add bookmark", Spread())!);
+            var bookmarks = (Border)Find("Bookmarks page", Spread())!;
+            var originalSize = bookmarks.RenderSize;
+            window.ExecuteCommand("zoomIn");
+            await Layout();
+            Check(bookmarks.CornerRadius == new CornerRadius(10) && bookmarks.RenderSize == originalSize &&
+                bookmarks.LayoutTransform.Value.IsIdentity && bookmarks.Child.Clip is { } clip &&
+                !clip.FillContains(new Point(.5, .5)) && clip.FillContains(new Point(10, 10)) &&
+                VisualChildren(bookmarks).OfType<DockPanel>().Any(item => item.LayoutTransform.Value.M11 > 1),
+                "Zoom scales the Library inside a fixed, continuously rounded ten-point clip.");
+            window.ExecuteCommand("zoomReset");
+            await Layout();
             window.ShowDownloads();
             await Layout();
             Check(Find("Downloads page", Spread()) != null && window.Active == front, "Downloads opens beside the tray without opening a tab.");

@@ -34,17 +34,18 @@ internal sealed partial class BrowserWindow
         var rows = new StackPanel();
         panel.Children.Add(new ScrollViewer { Content = rows, MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         var footer = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 8, 4, 4) };
-        footer.Children.Add(Design.Button("Hide something…", "Hide something", () =>
+        footer.Children.Add(Design.ActionPill("Hide something…", "Hide something", () =>
         {
             DismissOverlay();
             ExecuteCommand("hide");
-        }));
-        var restoreAll = Design.Button("Restore all", "Restore all hidden elements", () =>
+        }, filled: true));
+        var restoreAll = Design.ActionPill("Restore all", "Restore all hidden elements", () =>
         {
             _ = page.RestoreHidden(host);
             DismissOverlay();
             Status("Everything is back");
         });
+        restoreAll.Margin = new Thickness(8, 0, 0, 0);
         footer.Children.Add(restoreAll);
         panel.Children.Add(footer);
 

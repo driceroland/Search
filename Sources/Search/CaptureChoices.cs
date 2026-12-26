@@ -30,7 +30,7 @@ internal sealed partial class WpfSettings
                 var origin = record.PermissionOrigin;
                 var state = record.PermissionState == CoreWebView2PermissionState.Allow ? "Allowed" : "Denied";
                 var line = new DockPanel { Margin = new Thickness(7, 4, 7, 4) };
-                var reset = Design.Button("Reset", $"Reset {name} for {origin}", async () =>
+                var reset = Design.ActionPill("Reset", $"Reset {name} for {origin}", async () =>
                 {
                     if (!host.IsDescendantOf(contentRows)) return;
                     try
@@ -42,7 +42,8 @@ internal sealed partial class WpfSettings
                     {
                         message.Text = error.Message;
                     }
-                }, "Tile");
+                });
+                reset.VerticalAlignment = VerticalAlignment.Center;
                 DockPanel.SetDock(reset, Dock.Right);
                 line.Children.Add(reset);
                 var info = new StackPanel();

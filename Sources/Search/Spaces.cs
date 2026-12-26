@@ -476,7 +476,7 @@ internal sealed partial class BrowserWindow
             IsHitTestVisible = false;
             var text = Design.Text(name, "Ground", 11);
             text.FontWeight = FontWeights.SemiBold;
-            badge = new Border { Child = text, Padding = new Thickness(7, 3, 7, 3), CornerRadius = new CornerRadius(12), RenderTransform = offset };
+            badge = new CapsuleBorder { Child = text, Padding = new Thickness(7, 3, 7, 3), RenderTransform = offset };
             Design.Use(badge, Border.BackgroundProperty, "Ink");
             AddVisualChild(badge);
         }

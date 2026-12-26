@@ -123,13 +123,14 @@ internal sealed partial class BrowserWindow
         };
         foot.Children.Add(grip);
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-        var done = Design.Button("Done", "Done editing site style", () =>
+        var done = Design.ActionPill("Done", "Done editing site style", () =>
         {
             if (Save()) DismissOverlay();
-        }, "Tile");
+        }, filled: true);
         DockPanel.SetDock(done, Dock.Right);
         foot.Children.Add(done);
-        var clear = Design.Button("Clear", "Clear site style", () => { editor.Clear(); Save(); });
+        var clear = Design.ActionPill("Clear", "Clear site style", () => { editor.Clear(); Save(); });
+        clear.Margin = new Thickness(0, 0, 8, 0);
         DockPanel.SetDock(clear, Dock.Right);
         foot.Children.Add(clear);
         content.Children.Add(foot);

@@ -73,6 +73,10 @@ internal static partial class SmokeTest
                 AutomationProperties.GetName(button) == "Reload page scripts"); n++) await Task.Delay(25, token);
             Check(prefs.UserScripts && scripts.Loaded.Count == 2 && scripts.Skipped.Single().Id == "ignored.js",
                 "Enabling scans the local folder and reports invalid files.");
+            await Idle(window, token);
+            foreach (var name in new[] { "Open Scripts folder", "Reload page scripts" })
+                CheckActionPill(VisualChildren(settings).OfType<Button>().Single(button =>
+                    AutomationProperties.GetName(button) == name));
             window.Select(tab);
             await Idle(window, token);
             Check(await page.Execute(absent) == "true", "Enabling scripts leaves a loaded document alone.");

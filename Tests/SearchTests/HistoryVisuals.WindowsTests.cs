@@ -51,6 +51,8 @@ internal static partial class SmokeTest
             window.ShowLibrary(LibraryPage.History);
             await Layout();
             var historyTab = window.Active;
+            foreach (var name in new[] { "Select history", "Import History", "Export History", "Clear history" })
+                CheckActionPill(Named<Button>(name));
             var search = Named<TextBox>("Search history");
             var visitsList = Named<ItemsControl>("History visits");
             var scroll = VisualChildren(visitsList).OfType<ScrollViewer>().Single();
@@ -73,9 +75,14 @@ internal static partial class SmokeTest
             var selected = Named<Button>(visits[0].Title);
             Invoke(window, "Select history");
             await Layout();
+            foreach (var name in new[] { "Select all history", "Remove selected history", "Cancel history selection" })
+                CheckActionPill(Named<Button>(name));
+            Check(Named<Button>("Remove selected history") is { IsEnabled: false, Opacity: < 1 },
+                "Remove dims both its label and rim when no visits are selected.");
             Invoke(window, visits[0].Title);
             await Layout();
-            Check(ReferenceEquals(selected, Named<Button>(visits[0].Title)) &&
+            Check(Named<Button>("Remove selected history") is { IsEnabled: true, Opacity: 1 } &&
+                ReferenceEquals(selected, Named<Button>(visits[0].Title)) &&
                 AutomationProperties.GetItemStatus(selected) == "Selected" && HasText("1 selected"),
                 "Selection exposes the picked row and count without replacing the row.");
             search.Text = "history fixture 000";
@@ -99,6 +106,7 @@ internal static partial class SmokeTest
 
             window.ShowArchive();
             await Layout();
+            CheckActionPill(Named<Button>("Clear archived tabs"));
             var archive = Named<TextBox>("Search the tabs Search closed");
             Check(archive.IsKeyboardFocused && HasText("3 tabs") && HasText("· kept for 30 days") &&
                 Named<Button>("Reopen " + remove.Title).Padding == new Thickness(14, 9, 14, 9),

@@ -31,6 +31,8 @@ internal static partial class SmokeTest
             var stop = VisualChildren(note).OfType<CheckBox>().Single(item => Equals(item.Content, WhatsNew.StopLabel));
             stop.IsChecked = true;
             Click(stop);
+            CheckActionPill(Button(note, WpfSettings.WhatsNewPage));
+            CheckActionPill(Button(note, "Close"));
             Click(Button(note, "Close"));
             Check(!app.Prefs.UpdateNote && window.OwnedWindows.Count == 0 && window.Active == page,
                 "Opting out on the note updates the preference, and Close leaves the browser page selected.");

@@ -410,14 +410,11 @@ internal sealed partial class WpfSettings : UserControl
                 break;
             case "General":
                 Section("Your browser", "\uE774");
-                Button("Open links from other apps", DefaultBrowser.IsBrowserDefault
-                    ? "Search is the default browser" : "Make Search the default browser", () => OpenDefaultApps(false));
+                DefaultAction("Open links from other apps", mail: false);
                 Choice("Email links open in", Prefs.EmailLinks, value => Prefs.EmailLinks = value,
                     "mailto webmail default mail app Gmail Outlook Fastmail Proton Mail");
                 if (Prefs.EmailLinks != Webmail.WindowsDefault)
-                    Button("Make Search open email links", DefaultBrowser.IsMailDefault
-                        ? "Search is the default" : DefaultBrowser.MailHandlerName ?? "Open default apps",
-                        () => OpenDefaultApps(true));
+                    DefaultAction("Make Search open email links", mail: true);
                 Button("Bring things over", "Bring Things Over…", () => { search.Text = "import"; FocusSearch(); });
                 Section("Sync and other devices", "\uE753");
                 if (Found("Sync devices through a folder shared folder bookmarks spaces pins settings"))
@@ -459,21 +456,22 @@ internal sealed partial class WpfSettings : UserControl
                     {
                         var folder = app.ScreenshotDownloadsFolder(Prefs.ScreenshotFolder);
                         var choices = new StackPanel { Orientation = Orientation.Horizontal };
-                        choices.Children.Add(Design.Button("Change…", "Change Screenshots folder", () =>
+                        choices.Children.Add(Design.ActionPill("Change…", "Change Screenshots folder", () =>
                         {
                             using var picker = new Forms.FolderBrowserDialog { Description = "Screenshots folder", SelectedPath = folder };
                             if (picker.ShowDialog() != Forms.DialogResult.OK) return;
                             Prefs.ScreenshotFolder = picker.SelectedPath;
                             Changed();
                             Render();
-                        }, "Tile"));
+                        }));
                         if (!string.IsNullOrEmpty(Prefs.ScreenshotFolder))
-                            choices.Children.Add(Design.Button("Reset", "Use the Windows Screenshots folder", () =>
+                            choices.Children.Add(Design.ActionPill("Reset", "Use the Windows Screenshots folder", () =>
                             {
                                 Prefs.ScreenshotFolder = "";
                                 Changed();
                                 Render();
                             }));
+                        if (choices.Children.Count > 1) ((Button)choices.Children[1]).Margin = new Thickness(8, 0, 0, 0);
                         Row("Screenshots folder", choices, subrow: app.ScreenshotWatchError ?? folder);
                     }
                     Choice("Open Downloads", Prefs.DownloadsOpening, value => Prefs.DownloadsOpening = value);
@@ -1050,6 +1048,28 @@ internal sealed partial class WpfSettings : UserControl
             Row(title, picker);
         }
 
+        void DefaultAction(string title, bool mail)
+        {
+            var name = mail ? "Make Search the default email handler" : "Make Search the default browser";
+            if (!MatchRow(title, name + " Make default Windows Default apps " + (mail ? DefaultBrowser.MailHandlerName : ""))) return;
+            bool IsDefault() => mail ? DefaultBrowser.IsMailDefault : DefaultBrowser.IsBrowserDefault;
+            var assigned = IsDefault();
+            FrameworkElement control = assigned
+                ? new Border { Width = 24, Child = Symbols.Draw("checkmark", "Ink", 12) }
+                : Design.Button(Design.Text("Make default"), name, () => OpenDefaultApps(mail));
+            if (assigned)
+                AutomationProperties.SetName(control, mail ? "Search is the default email handler" : "Search is the default browser");
+            // Windows owns the chooser. Re-read the association on return,
+            // including when the user closed Settings without making a change.
+            void Activated(object? sender, EventArgs args)
+            {
+                if (control.IsVisible && assigned != IsDefault()) Render();
+            }
+            control.Loaded += (_, _) => browser.Activated += Activated;
+            control.Unloaded += (_, _) => browser.Activated -= Activated;
+            Row(title, control, primary: !assigned);
+        }
+
         void Button(string title, string name, Action action)
         {
             if (MatchRow(title, name)) Row(title, Design.Button(Design.Text(name), name, action, "Tile"));
@@ -1068,7 +1088,9 @@ internal sealed partial class WpfSettings : UserControl
                 args.Handled = true;
             };
             var editor = new DockPanel();
-            var button = Design.Button("Save", "Save " + title, () => { if (save(input.Text.Trim())) Changed(); }, "Tile");
+            var button = Design.ActionPill("Save", "Save " + title, () => { if (save(input.Text.Trim())) Changed(); }, filled: true);
+            button.Margin = new Thickness(8, 0, 0, 0);
+            button.VerticalAlignment = VerticalAlignment.Center;
             DockPanel.SetDock(button, Dock.Right);
             editor.Children.Add(button);
             editor.Children.Add(input);
@@ -1318,16 +1340,12 @@ internal sealed partial class WpfSettings : UserControl
         panel.Children.Add(actions);
         void Offer(string label, Func<Task<bool>> action)
         {
-            var button = Design.Button(Design.Text(label), label, async () =>
+            var button = Design.ActionPill(label, label, async () =>
             {
                 actions.IsEnabled = false;
                 try { await action(); }
                 finally { actions.IsEnabled = true; RefreshStatus(); }
             });
-            button.MinHeight = 23;
-            button.Padding = new Thickness(9, 1, 9, 1);
-            button.Tag = new CornerRadius(12);
-            Design.Use(button, Control.BorderBrushProperty, "Hairline");
             button.Margin = new Thickness(3, 2, 0, 2);
             actions.Children.Add(button);
         }
@@ -1421,23 +1439,11 @@ internal sealed partial class WpfSettings : UserControl
             button.MaxWidth = Math.Min(217, button.MaxWidth);
             if (button.Tag is not CornerRadius { TopLeft: 7 })
             {
-                button.Tag = new CornerRadius(button.Content is DockPanel ? 7 : 12);
-                button.Padding = new Thickness(9, 2, 9, 2);
-            }
-            if (button.Content is TextBlock caption)
-            {
-                caption.FontSize = 11.5;
-                if (primary)
+                if (button.Content is TextBlock or string) Design.StyleActionPill(button, primary);
+                else if (button.Content is DockPanel)
                 {
-                    Design.Use(button, Control.BackgroundProperty, "Ink");
-                    Design.Use(caption, TextBlock.ForegroundProperty, "Ground");
-                    button.MouseEnter += (_, _) => Design.Use(caption, TextBlock.ForegroundProperty, "Ink");
-                    button.MouseLeave += (_, _) => Design.Use(caption, TextBlock.ForegroundProperty, "Ground");
-                }
-                else
-                {
-                    Design.Use(button, Control.BackgroundProperty, "Ground");
-                    Design.Use(button, Control.BorderBrushProperty, "Hairline");
+                    button.Tag = new CornerRadius(7);
+                    button.Padding = new Thickness(9, 2, 9, 2);
                 }
             }
         }
@@ -1711,9 +1717,10 @@ internal sealed partial class WpfSettings : UserControl
             foreach (var extension in installed)
             {
                 var line = new DockPanel { Margin = new Thickness(0, 2, 0, 4) };
-                var remove = Design.Button("Remove", "Remove extension", () => _ = ChangeExtension(extension, true, host, library));
-                var enable = Design.Button(extension.IsEnabled ? "Disable" : "Enable", "Toggle " + extension.Name,
-                    () => _ = ChangeExtension(extension, false, host, library), "Tile");
+                var remove = Design.ActionPill("Remove", "Remove extension", () => _ = ChangeExtension(extension, true, host, library));
+                remove.Margin = new Thickness(8, 0, 0, 0);
+                var enable = Design.ActionPill(extension.IsEnabled ? "Disable" : "Enable", "Toggle " + extension.Name,
+                    () => _ = ChangeExtension(extension, false, host, library));
                 DockPanel.SetDock(remove, Dock.Right);
                 DockPanel.SetDock(enable, Dock.Right);
                 line.Children.Add(remove);

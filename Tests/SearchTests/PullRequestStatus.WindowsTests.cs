@@ -204,6 +204,22 @@ internal static partial class SmokeTest
                 "The split fixture includes the real shortcut number adorner.");
         }
 
+        foreach (var across in new[] { false, true })
+        {
+            window.Prefs.SplitsSideBySide = across;
+            window.RefreshPreferences();
+            await Idle(window, token);
+            var pair = ((Panel)SplitRow().Child).Children.OfType<Grid>()
+                .Select(cell => cell.Children.OfType<Button>().Single()).ToArray();
+            Hover(pair[1], true);
+            window.UpdateLayout();
+            Check(pair[0].Tag.Equals(across ? new CornerRadius(9, 0, 0, 9) : new CornerRadius(9, 9, 0, 0)) &&
+                pair[1].Tag.Equals(across ? new CornerRadius(0, 9, 9, 0) : new CornerRadius(0, 0, 9, 9)),
+                "Adjacent split highlights meet without rounded notches along the shared side.");
+            Hover(pair[1], false);
+            Check(pair[0].Tag.Equals(new CornerRadius(9)), "Leaving a split restores the exposed corners.");
+        }
+
         var first = Part();
         SplitRow().Width = 186;
         window.UpdateLayout();

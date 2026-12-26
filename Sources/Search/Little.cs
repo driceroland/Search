@@ -538,13 +538,13 @@ internal sealed partial class BrowserWindow
         strip.Children.Add(controls);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
-        var keepText = Design.Text(label, size: 12);
-        keepText.MaxWidth = 160;
+        var keepText = Design.Text(label, size: 11.5);
+        keepText.MaxWidth = 180;
         var keep = Design.Button(keepText, "Open in Search (Ctrl+O)", KeepLittlePage);
         keep.ToolTip = $"{label} (Ctrl+O)";
-        keep.MinHeight = 24;
-        keep.Padding = new Thickness(9, 0, 9, 0);
-        keep.Tag = others.Count == 0 ? new CornerRadius(12) : new CornerRadius(12, 0, 0, 12);
+        keep.MinHeight = 0;
+        keep.Padding = new Thickness(8, 3, others.Count == 0 ? 8 : 6, 3);
+        keep.Tag = new CornerRadius(0);
         AutomationProperties.SetAcceleratorKey(keep, "Ctrl+O");
         AutomationProperties.SetHelpText(keep, label);
         actions.Children.Add(keep);
@@ -558,15 +558,21 @@ internal sealed partial class BrowserWindow
                 "Open in Another Space", ToggleLittleMenu);
             more.ToolTip = LittleMenuBindingAvailable ? "Open in Another Space (Ctrl+Shift+O)" : "Open in Another Space";
             if (LittleMenuBindingAvailable) AutomationProperties.SetAcceleratorKey(more, "Ctrl+Shift+O");
-            more.MinHeight = 24;
-            more.Padding = new Thickness(8, 0, 8, 0);
-            more.Tag = new CornerRadius(0, 12, 12, 0);
+            more.MinHeight = 0;
+            more.Padding = new Thickness(5, 0, 5, 0);
+            more.Tag = new CornerRadius(0);
             littleMenuToggle = more;
             actions.Children.Add(more);
         }
-        var pill = new Border
+        // Both halves share the same clip, including their hover backgrounds.
+        actions.SizeChanged += (_, e) =>
         {
-            Child = actions, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(13),
+            var radius = Math.Min(e.NewSize.Width, e.NewSize.Height) / 2;
+            actions.Clip = new RectangleGeometry(new Rect(e.NewSize), radius, radius);
+        };
+        var pill = new CapsuleBorder
+        {
+            Child = actions, BorderThickness = new Thickness(1),
             VerticalAlignment = VerticalAlignment.Center
         };
         Design.Use(pill, Border.BackgroundProperty, "Ground");

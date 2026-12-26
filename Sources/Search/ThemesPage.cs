@@ -456,12 +456,8 @@ internal sealed partial class WpfSettings
 
     private static Button ThemePill(string caption, string label, Action click)
     {
-        var button = Design.Button(Design.Text(caption, "Ink", 11.5), label, click, "Ground");
-        Design.Use(button, Control.BorderBrushProperty, "Hairline");
+        var button = Design.ActionPill(caption, label, click);
         button.HorizontalAlignment = HorizontalAlignment.Left;
-        button.MinHeight = 24;
-        button.Padding = new Thickness(10, 4, 10, 4);
-        button.Tag = new CornerRadius(12);
         return button;
     }
 

@@ -164,7 +164,7 @@ internal sealed partial class WpfSettings
             await Reload();
         };
         controls.Children.Add(toggle);
-        var open = Design.Button("Open Folder", "Open Scripts folder", () =>
+        var open = Design.ActionPill("Open Folder", "Open Scripts folder", () =>
         {
             try
             {
@@ -177,12 +177,12 @@ internal sealed partial class WpfSettings
             {
                 message.Text = "Couldn't open the Scripts folder.";
             }
-        }, "Tile");
+        });
         open.Margin = new Thickness(10, 0, 0, 0);
         controls.Children.Add(open);
         if (Prefs.UserScripts)
         {
-            var reload = Design.Button("Reload", "Reload page scripts", () => _ = Reload(), "Tile");
+            var reload = Design.ActionPill("Reload", "Reload page scripts", () => _ = Reload());
             reload.Margin = new Thickness(6, 0, 0, 0);
             controls.Children.Add(reload);
         }

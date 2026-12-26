@@ -28,6 +28,11 @@ internal static class CaptivePortalWindowsTests
             monitor.CheckNow();
             Check(reads == 1 && listener?.GetInvocationList().Length == 1 && bar.Visibility == Visibility.Visible,
                 "Enabling detection takes one local reading and shows the bar for a constrained network.");
+            bar.Measure(new Size(580, 120));
+            bar.Arrange(new Rect(bar.DesiredSize));
+            Check(bar is CapsuleBorder && bar.OpenButton.Padding == new Thickness(11, 5, 11, 5) &&
+                bar.DismissButton.RenderSize == new Size(18, 18),
+                "The Wi-Fi banner wraps the login capsule and its compact dismiss target.");
             Check(opened.Count == 0, "Showing the portal does not open a destination.");
             Click(bar.OpenButton);
             Check(opened.SequenceEqual([CaptivePortal.LoginPage]), "Open Login Page opens the Windows portal URL.");

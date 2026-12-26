@@ -81,16 +81,16 @@ internal sealed partial class App
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(0, 18, 0, 0) };
-        var details = Design.Button(WpfSettings.WhatsNewPage, WpfSettings.WhatsNewPage, () =>
+        var details = Design.ActionPill(WpfSettings.WhatsNewPage, WpfSettings.WhatsNewPage, () =>
         {
             dialog.Close();
             owner.Activate();
             owner.OpenWhatsNew();
-        }, "Wash");
+        });
         details.Margin = new Thickness(0, 0, 8, 0);
         details.IsDefault = true;
         buttons.Children.Add(details);
-        buttons.Children.Add(Design.Button("Close", "Close", dialog.Close));
+        buttons.Children.Add(Design.ActionPill("Close", "Close", dialog.Close, filled: true));
         panel.Children.Add(buttons);
         dialog.Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         updateNoteWindow = dialog;
@@ -111,7 +111,7 @@ internal sealed partial class App
         dialog.MinWidth = 340;
         dialog.MinHeight = 250;
         var frame = new DockPanel { Margin = new Thickness(22) };
-        var close = Design.Button("Close", "Close", dialog.Close);
+        var close = Design.ActionPill("Close", "Close", dialog.Close, filled: true);
         close.HorizontalAlignment = HorizontalAlignment.Right;
         close.Margin = new Thickness(0, 12, 0, 0);
         DockPanel.SetDock(close, Dock.Bottom);

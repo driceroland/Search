@@ -133,18 +133,15 @@ internal sealed class OptInSettingsField : Border
         var complete = false;
         Button? submit = null;
         submit = Design.Button(action, action, () => _ = Submit(), "Tile");
+        Design.StyleActionPill(submit, filled: true);
+        submit.VerticalAlignment = VerticalAlignment.Center;
         submit.IsEnabled = false;
         submit.Margin = new Thickness(welcome ? 8 : 7, 0, 0, 0);
         if (welcome)
         {
-            submit.Template = Design.FilledPill.Value;
             submit.SetResourceReference(FocusVisualStyleProperty, SystemParameters.FocusVisualStyleKey);
-            submit.Tag = new CornerRadius(12);
             submit.Height = submit.MinHeight = 24;
-            submit.FontSize = 11.5;
             submit.Padding = new Thickness(10, 0, 10, 0);
-            Design.Use(submit, Control.ForegroundProperty, "Ground");
-            Design.Use(submit, Control.BackgroundProperty, "Ink");
             email.PreviewKeyDown += (_, e) =>
             {
                 if (e.Key != Key.Enter) return;

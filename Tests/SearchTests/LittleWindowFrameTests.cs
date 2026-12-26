@@ -26,8 +26,12 @@ internal static partial class SmokeTest
         Check(preview.Topmost && window.Active == normal && app.SavedWindows().Count == count &&
             !app.SavedWindows().SelectMany(item => item.Spaces).SelectMany(space => space.Tabs).Any(tab => tab.Url == url),
             "A preview leaves the browser alone and stays out of session capture.");
-        Check(VisualChildren(preview).OfType<Button>().Any(item => AutomationProperties.GetName(item) == "Open in Search (Ctrl+O)"),
-            "The preview provides an Open in Search control.");
+        var keep = VisualChildren(preview).OfType<Button>().Single(item =>
+            AutomationProperties.GetName(item) == "Open in Search (Ctrl+O)");
+        Check(keep.Parent is StackPanel { Parent: CapsuleBorder rim, Clip: RectangleGeometry clip } actions &&
+            clip.RadiusX == clip.RadiusY && clip.RadiusX == actions.ActualHeight / 2 &&
+            HasCircularEnds(rim, (rim.ActualHeight - 1) / 2),
+            "The Little window clips its Open in Search controls to the shared capsule.");
         app.OpenExternal(url);
         Check(app.Windows.OfType<BrowserWindow>().Count(item => item.LittlePreview) == 1, "The same small window can be reused.");
         preview.Width = Math.Max(preview.MinWidth, preview.Width - 40);

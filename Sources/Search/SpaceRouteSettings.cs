@@ -247,15 +247,8 @@ internal sealed partial class WpfSettings
         return line;
     }
 
-    private static Button RoutingPill(string title, string label, Action click)
-    {
-        var button = Design.Button(Design.Text(title, "Ink", 11.5), label, click);
-        button.MinHeight = 23;
-        button.Padding = new Thickness(10, 1, 10, 1);
-        button.Tag = new CornerRadius(12);
-        Design.Use(button, Control.BorderBrushProperty, "Hairline");
-        return button;
-    }
+    private static Button RoutingPill(string title, string label, Action click) =>
+        Design.ActionPill(title, label, click);
 
     private static Button RoutingPicker(string label, string id, Func<string> value,
         Func<IEnumerable<(string Name, bool Checked, Action? Choose)>> options)

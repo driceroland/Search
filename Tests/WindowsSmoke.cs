@@ -50,6 +50,7 @@ internal static partial class SmokeTest
             await ExerciseNarrowStrip(app, timeout.Token);
             await ExercisePlayerRows(app, baseUrl, timeout.Token);
             await ExerciseHistory(app, baseUrl, timeout.Token);
+            CheckCapsuleRendering();
             await ExerciseHistoryVisuals(app, baseUrl, timeout.Token);
             await ExerciseHistoryRefresh(app, baseUrl, timeout.Token);
             await ExerciseBookmarkNativeMenu(app, baseUrl, timeout.Token);

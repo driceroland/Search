@@ -16,7 +16,7 @@ internal sealed class DownloadsPanel : DockPanel
     private readonly StackPanel rows = new();
     private readonly ScrollViewer scroll;
     private readonly StackPanel footer;
-    private readonly List<(Transfer Transfer, TextBlock Detail, TextBlock Speed, Border Bar, ScaleTransform Fill, DockPanel Row)> meters = [];
+    private readonly List<(Transfer Transfer, TextBlock Detail, TextBlock Speed, Border Bar, Border Fill, DockPanel Row)> meters = [];
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(400) };
 
     internal string Profile { get; }
@@ -56,12 +56,13 @@ internal sealed class DownloadsPanel : DockPanel
 
         footer = new StackPanel();
         AddRule(footer);
-        clear = SmallButton("Clear list", "Clear finished downloads", () =>
+        clear = Design.ActionPill("Clear list", "Clear finished downloads", () =>
         {
             app.Library(Profile).Downloads.Clear();
             app.Dirty();
             app.Fetches.Refresh(Profile);
-        }, fill: "Tile");
+        });
+        clear.Focusable = !floating;
         clear.HorizontalAlignment = HorizontalAlignment.Right;
         var footerActions = new DockPanel { Margin = new Thickness(12, 8, 12, 8) };
         DockPanel.SetDock(clear, Dock.Right);
@@ -221,13 +222,12 @@ internal sealed class DownloadsPanel : DockPanel
         status.Children.Add(detail);
         content.Children.Add(status);
 
-        var fraction = new ScaleTransform(0, 1);
-        var fill = new Border { CornerRadius = new CornerRadius(1.5), Opacity = .6, RenderTransform = fraction };
+        var fill = new CapsuleBorder { HorizontalAlignment = HorizontalAlignment.Left, Opacity = .6 };
         Design.Use(fill, Border.BackgroundProperty, "Ink");
-        var bar = new Border
+        var bar = new CapsuleBorder
         {
             Width = 68, Height = 3, HorizontalAlignment = HorizontalAlignment.Left,
-            CornerRadius = new CornerRadius(1.5), Margin = new Thickness(0, 5, 0, 0), Child = fill
+            Margin = new Thickness(0, 5, 0, 0), Child = fill
         };
         Design.Use(bar, Border.BackgroundProperty, "Hairline");
         content.Children.Add(bar);
@@ -240,7 +240,7 @@ internal sealed class DownloadsPanel : DockPanel
         }
         if (transfer.CanRetry)
         {
-            var retry = SmallButton("Retry", "Retry", () => _ = app.Fetches.Retry(owner, transfer), fill: "Tile");
+            var retry = SmallButton("Retry", "Retry", () => _ = app.Fetches.Retry(owner, transfer));
             retry.ToolTip = "Start the download again from the beginning";
             tools.Children.Add(retry);
         }
@@ -250,7 +250,7 @@ internal sealed class DownloadsPanel : DockPanel
             Design.Use(row, BackgroundProperty, "Wash");
             row.Loaded += (_, _) => row.BringIntoView();
         }
-        meters.Add((transfer, detail, rate, bar, fraction, row));
+        meters.Add((transfer, detail, rate, bar, fill, row));
         AddAddressMenu(row, transfer.Record.Url);
         return row;
     }
@@ -376,14 +376,10 @@ internal sealed class DownloadsPanel : DockPanel
         return label;
     }
 
-    private Button SmallButton(object content, string label, Action click, bool icon = false, string? fill = null)
+    private Button SmallButton(object content, string label, Action click, bool icon = false)
     {
-        var button = Design.Button(content, label, click, fill);
-        button.MinHeight = button.Height = icon ? 22 : 23;
-        if (icon) button.Width = 22;
-        button.Padding = new Thickness(icon ? 0 : 6, 0, icon ? 0 : 6, 0);
-        button.Tag = new CornerRadius(6);
-        button.FontSize = 11.5;
+        var button = Design.Quick(content, label, click, icon);
+        button.Margin = new Thickness(4, 0, 0, 0);
         button.Focusable = !floating;
         return button;
     }
@@ -428,7 +424,8 @@ internal sealed class DownloadsPanel : DockPanel
             speed.Visibility = showsRate ? Visibility.Visible : Visibility.Collapsed;
             var fraction = transfer.Fraction;
             bar.Visibility = fraction.HasValue ? Visibility.Visible : Visibility.Collapsed;
-            fill.ScaleX = fraction ?? 0;
+            // Resize the fill itself so the round ends are never stretched.
+            fill.Width = bar.Width * Math.Clamp(fraction ?? 0, 0, 1);
         }
         if (!watch) timer.Stop();
     }

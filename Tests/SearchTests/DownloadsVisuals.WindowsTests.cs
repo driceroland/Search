@@ -77,6 +77,8 @@ internal static partial class SmokeTest
             for (var index = 0; index < 3; index++) Keep(index);
             app.Fetches.Refresh(window.CurrentProfile);
             await LayoutDownloads();
+            CheckActionPill(VisualChildren(list).OfType<Button>().Single(button =>
+                AutomationProperties.GetName(button) == "Clear finished downloads"));
             var grown = Bounds(card);
             Check(grown.Height > empty.Height && Math.Abs(grown.Top - empty.Top) <= 1 &&
                 VisualChildren(list).OfType<TextBlock>().Any(label => label.Text == "Completed") &&

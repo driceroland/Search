@@ -253,13 +253,34 @@ internal sealed partial class BrowserWindow
         }
 
         var buttons = new List<Button>();
+        var dividers = new List<Border>();
+        Button? hovered = null;
+        void UpdateJoins()
+        {
+            bool Lit(int index) => members[index] == Active || buttons[index] == hovered ||
+                browser.Selection.Contains(members[index].Id);
+            for (var index = 0; index < buttons.Count; index++)
+            {
+                var before = index > 0 && Lit(index - 1);
+                var after = index + 1 < buttons.Count && Lit(index + 1);
+                // Square only the side facing a lit neighbour. The two fills
+                // then meet without cutting a notch in the shared highlight.
+                var start = before ? 0 : 9;
+                var end = after ? 0 : 9;
+                buttons[index].Tag = across ? new CornerRadius(start, end, end, start)
+                    : new CornerRadius(start, start, end, end);
+                if (index > 0) dividers[index - 1].Opacity = before || Lit(index) ? 0 : 1;
+            }
+        }
+
         foreach (var member in members)
         {
             var button = MakeTabRow(member, compact: icons, pinned: false, splitMember: true);
             buttons.Add(button);
             button.Width = double.NaN;
             button.Margin = new Thickness(0);
-            button.Tag = new CornerRadius(7);
+            button.MouseEnter += (_, _) => { hovered = button; UpdateJoins(); };
+            button.MouseLeave += (_, _) => { if (hovered == button) { hovered = null; UpdateJoins(); } };
             button.ClipToBounds = true;
             if (across)
             {
@@ -294,7 +315,6 @@ internal sealed partial class BrowserWindow
             part.Children.Add(button);
             if (buttons.Count > 1)
             {
-                var before = buttons[^2];
                 var divider = new Border
                 {
                     IsHitTestVisible = false,
@@ -305,17 +325,12 @@ internal sealed partial class BrowserWindow
                 if (across) divider.Width = 1;
                 else divider.Height = 1;
                 Design.Use(divider, Border.BackgroundProperty, "Hairline");
-                var selected = Active == member || Active == members[buttons.Count - 2];
-                void Line() => divider.Opacity = selected || before.IsMouseOver || button.IsMouseOver ? 0 : 1;
-                button.MouseEnter += (_, _) => Line();
-                button.MouseLeave += (_, _) => Line();
-                before.MouseEnter += (_, _) => Line();
-                before.MouseLeave += (_, _) => Line();
-                Line();
+                dividers.Add(divider);
                 part.Children.Add(divider);
             }
             run.Children.Add(part);
         }
+        UpdateJoins();
         list.Children.Add(shell);
         return true;
     }
