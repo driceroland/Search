@@ -74,6 +74,21 @@ internal static class PageScripts
             } catch { }
           }
           const send = chrome.webview.postMessage.bind(chrome.webview);
+          let pinMode = 'off';
+          chrome.webview.addEventListener('message', event => {
+            if (event.data?.type === 'searchPinMode') pinMode = event.data.mode;
+          });
+          addEventListener('click', event => {
+            if (pinMode === 'off' || !event.isTrusted || event.defaultPrevented || event.button !== 0 ||
+                event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+            const link = event.composedPath().find(part => part instanceof HTMLAnchorElement);
+            if (!link || link.hasAttribute('download') || !/^https?:/.test(link.href) ||
+                link.username || link.password || !['', '_self', '_top', '_parent'].includes(link.target.toLowerCase())) return;
+            if (pinMode === 'peek' && link.hostname === location.hostname) return;
+            if (link.href.split('#')[0] === location.href.split('#')[0]) return;
+            event.preventDefault();
+            send({ channel: config.channel, kind: 'pinLink', value: link.href });
+          });
           if (config.peek) addEventListener('click', event => {
             if (!event.isTrusted || event.defaultPrevented || event.button !== 0 || !event[config.modifier]) return;
             const link = event.composedPath().find(part => part instanceof HTMLAnchorElement);

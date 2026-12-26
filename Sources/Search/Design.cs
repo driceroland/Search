@@ -77,7 +77,7 @@ internal static class Design
             Content = content, MinHeight = 28, Padding = new Thickness(8, 2, 8, 2),
             BorderThickness = new Thickness(0), Background = Brushes.Transparent,
             HorizontalContentAlignment = HorizontalAlignment.Center, ToolTip = label,
-            FocusVisualStyle = null, Template = (close ? CloseButton : StandardButton).Value
+            FocusVisualStyle = null, Template = (close ? CloseButton : StandardButton).Value, Tag = new CornerRadius(8)
         };
         AutomationProperties.SetName(button, label);
         if (fill is not null) Use(button, Control.BackgroundProperty, fill);
@@ -89,7 +89,7 @@ internal static class Design
     private static ControlTemplate ButtonTemplate(bool close)
     {
         var border = new FrameworkElementFactory(typeof(Border), "Surface");
-        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
+        border.SetBinding(Border.CornerRadiusProperty, new Binding(nameof(FrameworkElement.Tag)) { RelativeSource = RelativeSource.TemplatedParent });
         border.SetBinding(Border.BackgroundProperty, new Binding(nameof(Control.Background)) { RelativeSource = RelativeSource.TemplatedParent });
         border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
         border.SetBinding(Border.BorderBrushProperty, new Binding(nameof(Control.BorderBrush)) { RelativeSource = RelativeSource.TemplatedParent });

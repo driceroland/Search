@@ -85,7 +85,7 @@ public static class SpacesExport
             if (tab.Pinned)
             {
                 var folder = tab.GroupId is Guid id && usedFolders.Contains(id) ? id.ToString() : null;
-                pinned.Add(new Pin(tab.Label, address, tab.PinnedAsRow || folder is not null, folder));
+                pinned.Add(new Pin(tab.Name ?? tab.PinTitle ?? tab.Label, address, tab.PinnedAsRow || folder is not null, folder));
             }
             else
             {

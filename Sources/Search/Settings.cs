@@ -173,6 +173,10 @@ internal sealed class WpfSettings : UserControl
                 if (Found("The page as a rounded card edge to edge")) AddPageCards();
                 Toggle("Loading line along the page's top", Prefs.ShowLoadingLine, value => Prefs.ShowLoadingLine = value);
                 Toggle("Roomier tabs", Prefs.RoomyTabs, value => Prefs.RoomyTabs = value);
+                Toggle("Bigger pinned squares", Prefs.RoomySquares, value => Prefs.RoomySquares = value,
+                    "small smaller favorites arc laptop", Prefs.ShowsPinSquares && Prefs.RoomyTabs);
+                Choice("Pinned square corners", Prefs.PinCorner, value => Prefs.PinCorner = value, "boxy sharp round pin corners", Prefs.ShowsPinSquares);
+                Choice("Pinned square size", Prefs.PinSize, value => Prefs.PinSize = value, "large compact zen tiles essentials", Prefs.ShowsPinSquares);
                 Toggle("High contrast tab titles", Prefs.HighContrastTabs, value => Prefs.HighContrastTabs = value);
                 Toggle("Arc sidebar layout", Prefs.ArcSidebar, value => Prefs.ArcSidebar = value);
                 Toggle("Show site icons on tabs", Prefs.SiteIcons, value => Prefs.SiteIcons = value);
@@ -212,6 +216,11 @@ internal sealed class WpfSettings : UserControl
                 Toggle("Close grouped tabs together", Prefs.CloseGroupedTabs, value => Prefs.CloseGroupedTabs = value);
                 Toggle("Closing a tab goes back to the one before", Prefs.CloseToPreviousTab, value => Prefs.CloseToPreviousTab = value);
                 Toggle("Dim sleeping tabs", Prefs.DimSleepingTabs, value => Prefs.DimSleepingTabs = value);
+                Toggle("Dim pins not opened since launch", Prefs.DimWaitingPins, value => Prefs.DimWaitingPins = value);
+                Toggle("The Ctrl+Tab switcher leaves out pinned tabs", Prefs.SwitcherLeavesOutPins, value => Prefs.SwitcherLeavesOutPins = value);
+                Choice("Pins counted by Next Tab, Previous Tab and number shortcuts", Prefs.TabKeyPins, value => Prefs.TabKeyPins = value);
+                Toggle("Number shortcuts always stay on the tab", Prefs.TabNumberStays, value => Prefs.TabNumberStays = value,
+                    "Ctrl 1 toggle pin number again goes back");
                 Toggle("Show the address on the tab you're on", Prefs.ShowAddressOnActiveTab, value => Prefs.ShowAddressOnActiveTab = value);
                 Toggle("Let background tabs sleep", Prefs.SleepTabs, value => Prefs.SleepTabs = value);
                 Edit("Sleep after this many minutes", Prefs.SleepAfterMinutes.ToString(CultureInfo.InvariantCulture),
@@ -273,14 +282,20 @@ internal sealed class WpfSettings : UserControl
                 Button("Space icon", "Change icon", browser.PickSpaceIcon);
                 Toggle("Ctrl+1–9 switch spaces and Ctrl+Alt+1–9 switch tabs", Prefs.SpacesOnControl, value => Prefs.SpacesOnControl = value);
                 Toggle("One button per space", Prefs.SpaceButtons, value => Prefs.SpaceButtons = value);
-                Toggle("Other spaces as dots", Prefs.SpaceDots, value => Prefs.SpaceDots = value);
-                Toggle("A + after the last space", Prefs.SpacePlus, value => Prefs.SpacePlus = value);
+                Toggle("Other spaces as dots", Prefs.SpaceDots, value => Prefs.SpaceDots = value, enabled: Prefs.SpaceButtons);
+                Toggle("A + after the last space", Prefs.SpacePlus, value => Prefs.SpacePlus = value, enabled: Prefs.SpaceButtons);
                 Toggle("Spaces of every profile", Prefs.SpaceButtonsEveryProfile, value => Prefs.SpaceButtonsEveryProfile = value);
                 Toggle("Space name above the tabs", Prefs.SpaceHeading, value => Prefs.SpaceHeading = value);
                 Toggle("Wrap spaces at the ends", Prefs.WrapSpaces, value => Prefs.WrapSpaces = value);
                 Toggle("Use the same tab across spaces", Prefs.PinsSameTab, value => Prefs.PinsSameTab = value);
-                Toggle("A slash on a pinned row away from its page", Prefs.PinSlash, value => Prefs.PinSlash = value);
+                Toggle("Pinned rows", Prefs.ListPins, value => Prefs.ListPins = value);
+                Toggle("Listed pins as tiles", Prefs.ListedPinTiles, value => Prefs.ListedPinTiles = value, "zen essentials bare tile", Prefs.ShowsPinRows);
+                Toggle("Folders in pinned rows", Prefs.PinFolders, value => Prefs.PinFolders = value, enabled: Prefs.ShowsPinRows);
+                Toggle("Open pins stay under a folded folder", Prefs.PinFolderKeepsOpen, value => Prefs.PinFolderKeepsOpen = value, enabled: Prefs.ShowsPinRows);
+                Toggle("A pinned row's cross deletes the pin", Prefs.PinCrossDeletes, value => Prefs.PinCrossDeletes = value);
+                Toggle("A slash on a pinned row away from its page", Prefs.PinSlash, value => Prefs.PinSlash = value, "arc pinned row", Prefs.ShowsPinRows);
                 Toggle("Ctrl-click on a pin opens a new tab", Prefs.PinControlNewTab, value => Prefs.PinControlNewTab = value);
+                Toggle("Links from pinned tabs open in a new tab", Prefs.PinLinksOpenTabs, value => Prefs.PinLinksOpenTabs = value);
                 Button("Pins in every space", "Manage shared pins", browser.ShowSharedPins);
                 Toggle("Address bar commands", Prefs.AddressBarCommands, value => Prefs.AddressBarCommands = value);
                 Button("Set up like Arc", "Use Arc layout", () =>
@@ -289,6 +304,7 @@ internal sealed class WpfSettings : UserControl
                     Prefs.Sidebar = SidebarState.Full;
                     Prefs.SidebarOnRight = false;
                     Prefs.ArcSidebar = true;
+                    Prefs.ListPins = true;
                     Prefs.RoomyTabs = true;
                     Prefs.SiteIcons = true;
                     Prefs.CloseAfterHours = 12;
@@ -321,7 +337,7 @@ internal sealed class WpfSettings : UserControl
                 Toggle("Zoom with Ctrl and the mouse wheel", Prefs.WheelZoom, value => Prefs.WheelZoom = value);
                 Toggle("Go back with the Backspace key", Prefs.BackspaceGoesBack, value => Prefs.BackspaceGoesBack = value);
                 Toggle("Open a new tab from anywhere with Ctrl+Alt+Space", Prefs.GlobalLauncher, value => Prefs.GlobalLauncher = value);
-                foreach (var shortcut in BrowserWindow.Shortcuts)
+                foreach (var shortcut in browser.Shortcuts)
                 {
                     if (!Found(shortcut.Title + " shortcut " + shortcut.Default)) continue;
                     var value = Prefs.Shortcuts.GetValueOrDefault(shortcut.Id, shortcut.Default);
@@ -348,19 +364,22 @@ internal sealed class WpfSettings : UserControl
                 break;
         }
 
-        void Toggle(string title, bool value, Action<bool> set)
+        void Toggle(string title, bool value, Action<bool> set, string keywords = "", bool enabled = true)
         {
-            if (!Found(title)) return;
+            if (!Found(title + " " + keywords)) return;
             var control = Design.Toggle(title, value);
+            control.IsEnabled = enabled;
             control.Click += (_, _) => { set(control.IsChecked == true); Changed(); };
             Row(title, control);
         }
 
-        void Choice<T>(string title, T value, Action<T> set) where T : struct, Enum
+        void Choice<T>(string title, T value, Action<T> set, string keywords = "", bool enabled = true) where T : struct, Enum
         {
-            if (!Found(title)) return;
-            Row(title, Picker(title, Label(value), Enum.GetValues<T>().Select<T, (string, Action?)>(item =>
-                (Label(item), () => { set(item); Changed(); Render(); }))));
+            if (!Found(title + " " + keywords)) return;
+            var picker = Picker(title, Label(value), Enum.GetValues<T>().Select<T, (string, Action?)>(item =>
+                (Label(item), () => { set(item); Changed(); Render(); })));
+            picker.IsEnabled = enabled;
+            Row(title, picker);
         }
 
         void Button(string title, string name, Action action)
@@ -544,6 +563,7 @@ internal sealed class WpfSettings : UserControl
         DownloadsOpening.Tab => "In a tab", DownloadsOpening.Floating => "Floating by the button",
         DownloadsOpening.SidePanel => "In the side panel",
         Webmail.WindowsDefault => "Windows default",
+        TabKeyPins.All => "All pinned tabs", TabKeyPins.Squares => "Pinned squares only", TabKeyPins.None => "No pinned tabs",
         _ => value?.ToString() ?? ""
     };
 
@@ -663,7 +683,9 @@ internal sealed class WpfSettings : UserControl
             {
                 if (!BrowserWindow.ParseShortcut(gesture, out var key, out var modifiers))
                 { message.Text = "Enter a shortcut such as Ctrl+Shift+K, or leave it blank to disable it."; return; }
-                foreach (var other in BrowserWindow.Shortcuts.Where(other => other.Id != shortcut.Id))
+                if (key is >= Key.D1 and <= Key.D9 && modifiers == (Prefs.SpacesOnControl ? ModifierKeys.Control | ModifierKeys.Alt : ModifierKeys.Control))
+                { message.Text = "This number shortcut is assigned to tabs."; return; }
+                foreach (var other in browser.Shortcuts.Where(other => other.Id != shortcut.Id))
                 {
                     var conflict = Prefs.Shortcuts.TryGetValue(other.Id, out var custom)
                         ? BrowserWindow.ParseShortcut(custom, out var otherKey, out var otherMods) && otherKey == key && otherMods == modifiers

@@ -3,7 +3,9 @@
     <TargetFramework>net8.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="ImportSidebars.cs;SpaceGradient.cs;SpacesExport.cs" />
+    <Compile Include="Peek.cs;Registrable.cs" />
+    <EmbeddedResource Include="public_suffix_list.dat" LogicalName="Search.Core.public_suffix_list.dat" />
+    <Compile Include="ImportSidebars.cs;PinDrop.cs;PinIconHome.cs;SpaceGradient.cs;SpacesExport.cs" />
     <Compile Include="Address.cs;AddressCommands.cs;Crx.cs;Fuzzy.cs;ImportArc.cs;ImportZen.cs;Library.cs;LocalText.cs;Loot.cs;MarkdownDocument.cs;Prefs.cs;Session.cs;SettingsTransfer.cs;Shield.cs;Store.cs;WheelZoom.cs" />
     <EmbeddedResource Include="Shield.json" LogicalName="Search.Core.Shield.json" />
     <PackageReference Include="Markdig" Version="1.8.0" />

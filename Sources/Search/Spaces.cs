@@ -7,7 +7,11 @@ namespace Search.Windows;
 internal sealed partial class BrowserWindow
 {
     internal IReadOnlyList<Workspace> SpaceRows => browser.Session.Spaces;
-    internal void RefreshSpaceChrome() => DrawChrome();
+    internal void RefreshSpaceChrome()
+    {
+        foreach (var id in browser.Space.Panes) web.GetValueOrDefault(id)?.UpdatePinMode();
+        DrawChrome();
+    }
 
     private static readonly (string Symbol, string Name, string Glyph)[] SpaceIcons =
     [

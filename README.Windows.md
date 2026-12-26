@@ -45,6 +45,8 @@ The checked-in `*.candidate.cs` files sit beside their Swift originals and are o
 
 ## Port coverage
 
+Pinned links use an offline copy of the [Public Suffix List](https://publicsuffix.org/list/public_suffix_list.dat) to distinguish sites. The Windows archive includes the list in source form under the [Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/).
+
 The [Swift parity audit](WINDOWS-PARITY.md) tracks every v1.0.30 Swift file and setting alongside the user-facing feature register.
 
 - Sidebar and top tabs, native caption commands, icons-only controls, tab groups, pins and pin folders, private tabs, spaces and profiles, up to four split panes, tab suspension, and session restoration.
@@ -56,6 +58,8 @@ The [Swift parity audit](WINDOWS-PARITY.md) tracks every v1.0.30 Swift file and 
 - **General** imports Search spaces from v1 JSON and exports spaces as Search JSON or nested bookmarks HTML. The first imported profile merges into the current profile. Other profiles are matched by name or created with separate WebView2 storage. Imported pages wait for selection.
 - **Spaces & Pins** has a space icon picker, six gradient presets, custom colors, eight directions, four strengths, and grain. Escape cancels a preview. Turn on individual space buttons, colored dots, a heading, or the option to swap the space and tab number shortcuts.
 - Right-click a regular web tab and choose **Pin in every space** to share it within that profile. **Use the same tab across spaces** carries its live page between spaces in one window.
+- Drag a tab into the pin grid or onto a folder, or choose **Pin as row** from its menu. Dragging a split onto the grid keeps its panes together. **Appearance** controls square size and corners. **Spaces & Pins** has listed tiles, a slash for rows away from home, and options for opening links and closing rows.
+- **Ctrl+W** closes a pinned page and keeps its home. **Delete pin** removes it. With **Ctrl-click on a pin opens a new tab** enabled, Ctrl-clicking a pin away from home moves its running page to a loose tab and restores the pin. At home, the copy opens in the background. Press a pin's number twice to return to the last tab unless **Number shortcuts always stay on the tab** is on.
 - WebView2 profile password saving and form fill, signed Chrome Web Store package installation, and unpacked extension management. Extension compatibility depends on WebView2's supported Chromium APIs. Picture-in-picture uses Chromium's available video support.
 - Remaining v1.0.30 parity includes the complete upstream test suite, legacy browser import formats, Search's custom credential and passkey workflows, extension action and side-panel UI, the standalone agent tools, Search's separate developer packages, translation and other advanced browser settings, and a Windows update and signing service. Windows uses local profiles in place of iCloud, and WPF renders the frame and tabs.
 

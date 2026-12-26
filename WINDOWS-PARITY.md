@@ -10,10 +10,10 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
-| Swift application, build, and plugin files | 2 | 111 | 363 | 11 | 23.7% | 0.4% |
-| Swift regression and test support files | 2 | 14 | 507 | 10 | 3.1% | 0.4% |
-| All v1.0.30 Swift files | 4 | 125 | 870 | 21 | 12.9% | 0.4% |
-| v1.0.30 Settings index | 13 | 101 | 163 | 14 | 41.2% | 4.7% |
+| Swift application, build, and plugin files | 4 | 112 | 360 | 11 | 24.4% | 0.8% |
+| Swift regression and test support files | 9 | 19 | 495 | 10 | 5.4% | 1.7% |
+| All v1.0.30 Swift files | 13 | 131 | 855 | 21 | 14.4% | 1.3% |
+| v1.0.30 Settings index | 22 | 105 | 150 | 14 | 45.8% | 7.9% |
 | User-facing features | 8 | 32 | 9 | 1 | 81.6% | 16.3% |
 
 ## Swift file coverage by target
@@ -27,17 +27,17 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Sources/DevToolsFull | 0 | 0 | 158 | 0 | 0.0% | 0.0% |
 | Sources/DevToolsLite | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Sources/DevToolsShared | 0 | 0 | 9 | 0 | 0.0% | 0.0% |
-| Sources/Search | 2 | 109 | 191 | 11 | 36.8% | 0.7% |
+| Sources/Search | 4 | 110 | 188 | 11 | 37.7% | 1.3% |
 | Sources/SearchPluginAPI | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests | 0 | 0 | 4 | 0 | 0.0% | 0.0% |
 | Tests/AddressRegression | 0 | 1 | 0 | 0 | 100.0% | 0.0% |
 | Tests/DevToolsFullUnitTests | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests/HistoryRegression | 0 | 1 | 1 | 0 | 50.0% | 0.0% |
 | Tests/NavPlain | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
-| Tests/RegistrableRegression | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
+| Tests/RegistrableRegression | 1 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Tests/RelaunchProbe | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests/ScrollPlain | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
-| Tests/SearchTests | 2 | 12 | 497 | 10 | 2.7% | 0.4% |
+| Tests/SearchTests | 8 | 17 | 486 | 10 | 4.9% | 1.6% |
 | scripts | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 
 ## User-facing features
@@ -53,7 +53,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Search settings and shortcut editing | Partial | 0% | `Settings.cs` supports searchable controls and individual commands. The settings audit lists each upstream row. |
 | Visual layout and layout preferences | Partial | 0% | Native C# chrome includes side/top/icon layouts, page cards, and appearance controls. The Swift layout suite remains. |
 | Tab switching, naming, and moving | Partial | 0% | Searchable switches, relative keyboard commands, reorder and move-to-window are available. Advanced selection and switcher modes remain. |
-| Pins, folders, and tab groups | Partial | 0% | Local and shared pins, nested folders, tab groups and optional WebView2 reuse across spaces work. Preview, live feeds and advanced pin behavior remain. |
+| Pins, folders, and tab groups | Partial | 0% | Local and shared pins, row and grid layouts, split pairs, nested folders, WebView2 retention and number shortcuts work. Hover previews, live feeds and more gestures remain. |
 | Split View with up to four pages | Partial | 0% | The session model and WPF host implement four panes and dividers. Exact drop zones, resizing persistence, and full focus/keyboard workflows remain. |
 | Tab suspension and inactive-tab closure | Partial | 0% | Engine suspension, keep-awake and delayed closure work. Scroll/screenshot restoration and resource-pressure rules remain. |
 | Spaces, profiles and routing | Partial | 0% | Settings include the space picker, OKLab gradients, profile-aware buttons and shared pages. Gesture navigation, link prompting and the space overview remain. |
@@ -100,15 +100,15 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
 | about | 0 | 3 | 8 | 0 | 27.3% | 0.0% |
-| appearance | 0 | 19 | 50 | 7 | 27.5% | 0.0% |
+| appearance | 3 | 19 | 47 | 7 | 31.9% | 4.3% |
 | browsing | 1 | 12 | 23 | 0 | 36.1% | 2.8% |
 | extensions | 0 | 0 | 1 | 1 | 0.0% | 0.0% |
 | general | 8 | 9 | 2 | 3 | 89.5% | 42.1% |
 | keyboard | 0 | 9 | 16 | 0 | 36.0% | 0.0% |
 | passwords | 0 | 6 | 3 | 3 | 66.7% | 0.0% |
 | privacy | 0 | 7 | 4 | 0 | 63.6% | 0.0% |
-| spaces | 4 | 19 | 22 | 0 | 51.1% | 8.9% |
-| tabs | 0 | 16 | 34 | 0 | 32.0% | 0.0% |
+| spaces | 9 | 20 | 16 | 0 | 64.4% | 20.0% |
+| tabs | 1 | 19 | 30 | 0 | 40.0% | 2.0% |
 | themes | 0 | 1 | 0 | 0 | 100.0% | 0.0% |
 
 ## Settings inventory
@@ -183,9 +183,9 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Liquid Glass tab | appearance | `tabs.liquid` | macOS only | — | This setting controls an Apple-specific platform exclusion. |
 | Glass on pinned squares | appearance | `tabs.liquid.pins` | macOS only | — | This setting controls an Apple-specific platform exclusion. |
 | Roomier tabs | appearance | `sidebar.roomy` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
-| Bigger pinned squares | appearance | `sidebar.roomy.squares` | Open | 0% | — |
-| Pinned square corners | appearance | `pins.corner` | Open | 0% | — |
-| Pinned square size | appearance | `pins.size` | Open | 0% | — |
+| Bigger pinned squares | appearance | `sidebar.roomy.squares` | Verified | 100% | `PinLookTests.cs` checks compact, roomy and Arc heights. `Settings.cs` gates the control on sidebar layout and roomier tabs. |
+| Pinned square corners | appearance | `pins.corner` | Verified | 100% | `PinLookTests.cs` checks all corner ratios. `WindowsPinsSmoke.cs` verifies the rounded native tile and keyword search. |
+| Pinned square size | appearance | `pins.size` | Verified | 100% | `PinLookTests.cs` measures compact and large layouts. The desktop suite checks keywords and placement restrictions. |
 | Buttons at the top | appearance | `sidebar.doorsUp` | Open | 0% | — |
 | Space out back, forward and reload | appearance | `sidebar.evenHelm` | Open | 0% | — |
 | Move the window by its top only | appearance | `sidebar.still` | Open | 0% | — |
@@ -233,16 +233,16 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | ⌘Z reopens a closed tab | tabs | `tabs.undoReopens` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
 | The ⌃Tab switcher | tabs | `tabs.switcher` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
 | ⌃Tab goes to a link opened behind | tabs | `tabs.switcherBehindFirst` | Open | 0% | — |
-| The ⌃Tab switcher leaves out pinned tabs | tabs | `tabs.switcherLeavesOutPins` | Open | 0% | — |
-| Pins counted by Next Tab, Previous Tab and ⌘1–9 | tabs | `tabs.keysLeaveOutPins` | Open | 0% | — |
-| ⌘1–9 always stay on the tab | tabs | `tabs.numberStays` | Open | 0% | — |
+| The ⌃Tab switcher leaves out pinned tabs | tabs | `tabs.switcherLeavesOutPins` | Partial | 0% | `Omnibox.cs` filters the switcher. Full Ctrl+Tab switching behavior remains. |
+| Pins counted by Next Tab, Previous Tab and ⌘1–9 | tabs | `tabs.keysLeaveOutPins` | Partial | 0% | Pin counting choices apply to numbered tabs and cycling. Legacy migration and cycling unloaded shared pins remain. |
+| ⌘1–9 always stay on the tab | tabs | `tabs.numberStays` | Verified | 100% | `WindowsPinsSmoke.cs` presses Ctrl+1 twice both with and without the option. |
 | Load background tabs when you go to them | tabs | `tabs.lazy` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
 | Open sized pop-ups in small windows | tabs | `tabs.popupWindows` | Open | 0% | — |
 | Sleep tabs you aren't using | tabs | `tabs.sleep` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
 | Sleep pages that save by themselves, like Google Docs | tabs | `tabs.sleep.selfSaving` | Open | 0% | — |
 | Tab titles and indicators | tabs | `tabs.marks` | Open | 0% | — |
 | Dim sleeping tabs | tabs | `tabs.sleep.dim` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
-| Dim pins not opened since launch | tabs | `tabs.sleep.dimWaitingPins` | Open | 0% | — |
+| Dim pins not opened since launch | tabs | `tabs.sleep.dimWaitingPins` | Partial | 0% | `PinLooksAwakeTests.cs` verifies waiting pin rules. A native suspension and restore check remains. |
 | Ring kept-awake tabs in their icon's colours | tabs | `tabs.keepAwakeRing` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
 | Pinned squares in colour | tabs | `pins.colours` | Open | 0% | — |
 | Show tab memory on hover | tabs | `tabs.memory` | Open | 0% | — |
@@ -294,7 +294,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Bring Arc's spaces and pins over | spaces | `arc.import` | Partial | 0% | Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present. |
 | Spaces | spaces | `spaces` | Partial | 0% | Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present. |
 | More for spaces | spaces | `spaces.extras` | Partial | 0% | Spaces & Pins exposes number swapping, buttons, dots, the heading, wrapping and shared tabs. Link prompting remains. |
-| ⌘1–⌘9 switch spaces | spaces | `spaces.commandNumbers` | Partial | 0% | `WindowsSpacesSmoke.cs` switches spaces with Ctrl+number. Per-space shortcut overrides remain. |
+| ⌘1–⌘9 switch spaces | spaces | `spaces.commandNumbers` | Verified | 100% | `WindowsSpacesSmoke.cs` and `WindowsPinsSmoke.cs` exercise Ctrl and Ctrl+Alt numbers, swapped mappings and a persistent per-space override. |
 | One button per space | spaces | `spaces.buttons` | Partial | 0% | The native footer changes spaces and supports reordering. `WindowsSpacesSmoke.cs` checks buttons and profile filtering. Overflow behavior remains. |
 | Other spaces as dots | spaces | `spaces.dots` | Verified | 100% | `WindowsSpacesSmoke.cs` verifies an inactive space is a dot while the current space retains its icon. `SpaceButtonsDragTests.cs` checks dot spacing. |
 | A + after the last space | spaces | `spaces.plus` | Verified | 100% | `WindowsSpacesSmoke.cs` toggles the new-space control. `SpaceButtonsDragTests.cs` covers the footer slot count. |
@@ -308,19 +308,19 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Send links to a space | spaces | `spaces.links` | Partial | 0% | Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present. |
 | Ask which space for links from other apps | spaces | `links.ask` | Open | 0% | — |
 | Use the same tab across spaces | spaces | `pins.sameTab` | Partial | 0% | `SharedPinsTests.cs` checks selected and split pins. `WindowsSpacesSmoke.cs` checks a live WebView2 instance across spaces. Displaced page sleep and parked page cases remain. |
-| Pins keep their site | spaces | `pins.keep` | Open | 0% | — |
-| Pinned rows | spaces | `pins.list` | Partial | 0% | Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present. |
-| Listed pins as tiles | spaces | `pins.listedTiles` | Open | 0% | — |
+| Pins keep their site | spaces | `pins.keep` | Partial | 0% | Native tests verify returning pins home on close. `Peek.cs` uses registrable domains. End-to-end cross-site peek and help text remain. |
+| Pinned rows | spaces | `pins.list` | Partial | 0% | `Side.cs` and `Pins.cs` provide listed rows, a divider, Clear and a reset icon. More pointer and multi-selection cases remain. |
+| Listed pins as tiles | spaces | `pins.listedTiles` | Verified | 100% | `ListedPinsTilesTests.cs` and `WindowsPinsSmoke.cs` cover default, eligibility, uniform tile layout and settings discovery. |
 | Preview pins on hover | spaces | `pins.preview` | Open | 0% | — |
-| Folders in pinned rows | spaces | `pins.folders` | Partial | 0% | Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present. |
-| Clicks on pins | spaces | `pins.clicks` | Open | 0% | — |
+| Folders in pinned rows | spaces | `pins.folders` | Partial | 0% | Nested pin folders, moving into folders and folded rows are implemented. Live folders and additional folder actions remain. |
+| Clicks on pins | spaces | `pins.clicks` | Partial | 0% | Settings exposes both Ctrl-click and link handling. The full grouped presentation remains. |
 | Peek into folded folders and groups | spaces | `pins.folderPeek` | Open | 0% | — |
 | Preview every tab on hover | spaces | `tabs.preview` | Open | 0% | — |
-| Open pins stay under a folded folder | spaces | `pins.folderKeepsOpen` | Open | 0% | — |
-| A slash on a pinned row away from its page | spaces | `pins.slash` | Partial | 0% | `Side.cs` shows a slash for a pinned row away from home. Equivalence and replacement cases remain. |
-| ⌘-click on a pin opens a new tab | spaces | `pins.commandNewTab` | Partial | 0% | Ctrl-click can duplicate a pin at home. Keeping the current page as a loose tab remains. |
-| Links from pinned tabs open in a new tab | spaces | `pins.linksNewTab` | Open | 0% | — |
-| A pinned row's cross deletes the pin | spaces | `pins.crossDeletes` | Open | 0% | — |
+| Open pins stay under a folded folder | spaces | `pins.folderKeepsOpen` | Partial | 0% | `Side.cs` retains open nested pins below collapsed folders. More live-page cases remain. |
+| A slash on a pinned row away from its page | spaces | `pins.slash` | Verified | 100% | `PinSlashTests.cs` checks the default, equivalent URLs, changes to home and the row restriction. The desktop suite finds the setting and shows the slash. |
+| ⌘-click on a pin opens a new tab | spaces | `pins.commandNewTab` | Verified | 100% | `PinCommandClickTests.cs` covers home and away behavior. `WindowsPinsSmoke.cs` verifies that the page moved out of the pin stays live. |
+| Links from pinned tabs open in a new tab | spaces | `pins.linksNewTab` | Partial | 0% | `PinLinkWayTests.cs` covers routing and `WindowsPinsSmoke.cs` clicks a trusted web link. Scripted windows and real redirect chains still need integration coverage. |
+| A pinned row's cross deletes the pin | spaces | `pins.crossDeletes` | Verified | 100% | `PinRowCrossTests.cs` checks visibility, sleeping pairs and deletion with reopen. `Side.cs` maps the cross to deletion and the minus to releasing the page. |
 | New tab in a floating field | spaces | `newtab.floating` | Partial | 0% | The Windows address field has engines, search suggestions, site keywords, and explicit command mode. |
 | The ⌘T field | spaces | `field.extras` | Open | 0% | — |
 | The field in the middle of the window | spaces | `field.window` | Open | 0% | — |
@@ -401,8 +401,8 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Keep selected sites awake | tabs | `note.awake` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
 | Search a site from the address field | browsing | `note.sitesearch` | Partial | 0% | The Windows address field has engines, search suggestions, site keywords, and explicit command mode. |
 | A space's colour or gradient | spaces | `note.spaceGradient` | Verified | 100% | `WindowsSpacesSmoke.cs` opens the picker through Spaces & Pins and verifies preset, direction, strength, grain and rollback. |
-| Pins in every space | spaces | `note.sharedpins` | Partial | 0% | A tab menu shares pins, and Settings offers management. `WindowsSpacesSmoke.cs` checks profile boundaries and removal. |
-| A pin's number again goes back | spaces | `note.pinback` | Partial | 0% | Numbering includes shared pins and returns to a previous tab. Configurable pin counting remains. |
+| Pins in every space | spaces | `note.sharedpins` | Partial | 0% | `WindowsSpacesSmoke.cs` checks live page exchange, profile separation and removal across two windows. The matching help entry remains. |
+| A pin's number again goes back | spaces | `note.pinback` | Partial | 0% | The pin number returns to the previous tab, with configurable counting. A matching help entry remains. |
 | Keys in the tab switcher | keyboard | `note.switcher` | Open | 0% | — |
 | Show where links go | browsing | `note.links` | Open | 0% | — |
 | Flick the floating video to a corner | browsing | `note.flick` | Open | 0% | — |
@@ -772,17 +772,17 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/PaneStage.swift](Sources/Search/PaneStage.swift) | Partial | 0% | Side-panel link previews and a small native window. Upstream peek policies, controls and gestures remain open. |
 | [Sources/Search/Passkeys.swift](Sources/Search/Passkeys.swift) | Partial | 0% | WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified. |
 | [Sources/Search/Passwords.swift](Sources/Search/Passwords.swift) | Partial | 0% | WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified. |
-| [Sources/Search/Peek.swift](Sources/Search/Peek.swift) | Partial | 0% | Side-panel link previews and a small native window. Upstream peek policies, controls and gestures remain open. |
+| [Sources/Search/Peek.swift](Sources/Search/Peek.swift) | Partial | 0% | `Peek.cs` and `PinLinkWayTests.cs` cover pin link routing, sign-in exceptions and same-site checks. Full peek controls and gestures remain. |
 | [Sources/Search/PeekBeyond.swift](Sources/Search/PeekBeyond.swift) | Partial | 0% | Side-panel link previews and a small native window. Upstream peek policies, controls and gestures remain open. |
 | [Sources/Search/PeekMission.swift](Sources/Search/PeekMission.swift) | Open | 0% | — |
 | [Sources/Search/PerfLog.swift](Sources/Search/PerfLog.swift) | Open | 0% | — |
-| [Sources/Search/PinDrop.swift](Sources/Search/PinDrop.swift) | Open | 0% | — |
+| [Sources/Search/PinDrop.swift](Sources/Search/PinDrop.swift) | Verified | 100% | `PinDrop.cs` and `PinDragTests.cs` cover zone boundaries, nearest cell, ghost row offsets and loose slot conversion. The window gesture suite is tracked separately. |
 | [Sources/Search/PinFolderViews.swift](Sources/Search/PinFolderViews.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
 | [Sources/Search/PinFolders.swift](Sources/Search/PinFolders.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
-| [Sources/Search/PinIconHome.swift](Sources/Search/PinIconHome.swift) | Open | 0% | — |
+| [Sources/Search/PinIconHome.swift](Sources/Search/PinIconHome.swift) | Partial | 0% | `Side.cs` wires home reset to a wandered row icon and `PinIconHome.cs` handles press counts. Native double-click and drag cancellation still need coverage. |
 | [Sources/Search/PinPreview.swift](Sources/Search/PinPreview.swift) | Open | 0% | — |
 | [Sources/Search/Pinless.swift](Sources/Search/Pinless.swift) | Open | 0% | — |
-| [Sources/Search/Pins.swift](Sources/Search/Pins.swift) | Partial | 0% | `Pins.cs` and `SharedPinsTests.cs` cover per-profile shared pins and live page exchange. Cross-window pin updates and the complete pin lifecycle remain. |
+| [Sources/Search/Pins.swift](Sources/Search/Pins.swift) | Partial | 0% | The native suite covers live pins, tab numbering, returning home, link targets and cross-window removal. More pin gestures and preview behavior remain. |
 | [Sources/Search/Plate.swift](Sources/Search/Plate.swift) | Open | 0% | — |
 | [Sources/Search/Player.swift](Sources/Search/Player.swift) | Partial | 0% | A page command requests Chromium picture-in-picture. Search's separate video window and media controls remain open. |
 | [Sources/Search/PointerLock.swift](Sources/Search/PointerLock.swift) | Open | 0% | — |
@@ -797,7 +797,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/Reader.swift](Sources/Search/Reader.swift) | Partial | 0% | The v1.0.30 prose reader runs in WebView2 and is exercised by the desktop smoke test. Markdown twins and the full reader settings remain. |
 | [Sources/Search/Recall.swift](Sources/Search/Recall.swift) | Open | 0% | — |
 | [Sources/Search/RecordingIndicator.swift](Sources/Search/RecordingIndicator.swift) | Open | 0% | — |
-| [Sources/Search/Registrable.swift](Sources/Search/Registrable.swift) | Open | 0% | — |
+| [Sources/Search/Registrable.swift](Sources/Search/Registrable.swift) | Verified | 100% | `Registrable.cs` resolves domains with the bundled Public Suffix List. `Tests/RegistrableRegression/main.cs` covers missing suffix data, wildcard exceptions, IP literals and private suffixes. |
 | [Sources/Search/Relaunch.swift](Sources/Search/Relaunch.swift) | Partial | 0% | Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain. |
 | [Sources/Search/RemoteMarkdown.swift](Sources/Search/RemoteMarkdown.swift) | Partial | 0% | WebView2 renders text/plain Markdown in its original tab. text/markdown MIME, remote images, and Reader twins remain open. |
 | [Sources/Search/RowPlacement.swift](Sources/Search/RowPlacement.swift) | Open | 0% | — |
@@ -905,7 +905,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/HistoryRegression/main.swift](Tests/HistoryRegression/main.swift) | Partial | 0% | `Tests/HistoryRegression/LibraryTests.cs` covers history and privacy basics. The full history identity and migration suite remains. |
 | [Tests/NavPlain/main.swift](Tests/NavPlain/main.swift) | Open | 0% | — |
 | [Tests/PageFindHarness.swift](Tests/PageFindHarness.swift) | Open | 0% | — |
-| [Tests/RegistrableRegression/main.swift](Tests/RegistrableRegression/main.swift) | Open | 0% | — |
+| [Tests/RegistrableRegression/main.swift](Tests/RegistrableRegression/main.swift) | Verified | 100% | The sibling `main.cs` covers the Swift host pairs, multi-label public suffixes, wildcard exceptions and the exact-host fallback. |
 | [Tests/RelaunchProbe/main.swift](Tests/RelaunchProbe/main.swift) | Open | 0% | — |
 | [Tests/ScrollPlain/main.swift](Tests/ScrollPlain/main.swift) | Open | 0% | — |
 | [Tests/SearchTests/AccountListKeysTests.swift](Tests/SearchTests/AccountListKeysTests.swift) | Open | 0% | — |
@@ -1148,7 +1148,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/LinkChooserTests.swift](Tests/SearchTests/LinkChooserTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/LiquidLensTests.swift](Tests/SearchTests/LiquidLensTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/LiquidPinTests.swift](Tests/SearchTests/LiquidPinTests.swift) | macOS only | — | Test for an Apple-specific platform exclusion. |
-| [Tests/SearchTests/ListedPinsTilesTests.swift](Tests/SearchTests/ListedPinsTilesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ListedPinsTilesTests.swift](Tests/SearchTests/ListedPinsTilesTests.swift) | Verified | 100% | `ListedPinsTilesTests.cs` covers defaults, uniform cells and nearest placement. `WindowsPinsSmoke.cs` exercises settings search and layout conditions. |
 | [Tests/SearchTests/LittleKeepTests.swift](Tests/SearchTests/LittleKeepTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/LittleLinksDefaultTests.swift](Tests/SearchTests/LittleLinksDefaultTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/LittleTitleBarTests.swift](Tests/SearchTests/LittleTitleBarTests.swift) | Open | 0% | — |
@@ -1225,21 +1225,21 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/PictureMenuTests.swift](Tests/SearchTests/PictureMenuTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/PinAwakeRingTests.swift](Tests/SearchTests/PinAwakeRingTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/PinCarriedTests.swift](Tests/SearchTests/PinCarriedTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/PinCommandClickTests.swift](Tests/SearchTests/PinCommandClickTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinCommandClickTests.swift](Tests/SearchTests/PinCommandClickTests.swift) | Verified | 100% | `PinCommandClickTests.cs` covers active and background pins, names, folders and selection. `WindowsPinsSmoke.cs` checks the detached WebView2 retains JavaScript state. |
 | [Tests/SearchTests/PinCrossTests.swift](Tests/SearchTests/PinCrossTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/PinDoubleTests.swift](Tests/SearchTests/PinDoubleTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/PinDragTests.swift](Tests/SearchTests/PinDragTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinDoubleTests.swift](Tests/SearchTests/PinDoubleTests.swift) | Partial | 0% | `PinDoubleTests.cs` exercises second-press decisions. Driving an actual WPF double-click is pending. |
+| [Tests/SearchTests/PinDragTests.swift](Tests/SearchTests/PinDragTests.swift) | Partial | 0% | Zones, row and grid slots, shared order, reordering and split pairs pass in `PinDragTests.cs`. Real pointer drags remain. |
 | [Tests/SearchTests/PinFolderColumnTests.swift](Tests/SearchTests/PinFolderColumnTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/PinFoldersTests.swift](Tests/SearchTests/PinFoldersTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/PinKeyTests.swift](Tests/SearchTests/PinKeyTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/PinLinkWayTests.swift](Tests/SearchTests/PinLinkWayTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinLinkWayTests.swift](Tests/SearchTests/PinLinkWayTests.swift) | Verified | 100% | `PinLinkWayTests.cs` checks ordinary links, redirect hosts, new windows, blank pages, same-site navigation and tab precedence. A trusted click runs in `WindowsPinsSmoke.cs`. |
 | [Tests/SearchTests/PinLoadingCloseTests.swift](Tests/SearchTests/PinLoadingCloseTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/PinLookTests.swift](Tests/SearchTests/PinLookTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/PinLooksAwakeTests.swift](Tests/SearchTests/PinLooksAwakeTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/PinNumberBackTests.swift](Tests/SearchTests/PinNumberBackTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinLookTests.swift](Tests/SearchTests/PinLookTests.swift) | Verified | 100% | `PinLookTests.cs` covers defaults, corner ratios, layout and sizes. `WindowsPinsSmoke.cs` checks settings lookup, availability and rendered corners. |
+| [Tests/SearchTests/PinLooksAwakeTests.swift](Tests/SearchTests/PinLooksAwakeTests.swift) | Partial | 0% | `PinLooksAwakeTests.cs` covers dimming decisions. Suspended and restored page rendering needs desktop checks. |
+| [Tests/SearchTests/PinNumberBackTests.swift](Tests/SearchTests/PinNumberBackTests.swift) | Verified | 100% | `PinNumberBackTests.cs` covers the default, pin return and stay option. `WindowsPinsSmoke.cs` exercises repeated number keys in the browser. |
 | [Tests/SearchTests/PinPreviewTests.swift](Tests/SearchTests/PinPreviewTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/PinRowCrossTests.swift](Tests/SearchTests/PinRowCrossTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/PinSlashTests.swift](Tests/SearchTests/PinSlashTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinRowCrossTests.swift](Tests/SearchTests/PinRowCrossTests.swift) | Verified | 100% | `PinRowCrossTests.cs` covers marks, close eligibility, sleeping split partners, deletion, reopening and session restore. `WindowsPinsSmoke.cs` checks page disposal on Ctrl+W. |
+| [Tests/SearchTests/PinSlashTests.swift](Tests/SearchTests/PinSlashTests.swift) | Partial | 0% | `PinSlashTests.cs` checks home replacement and away detection. `WindowsPinsSmoke.cs` verifies lookup and the rendered slash. Home-change announcements remain. |
 | [Tests/SearchTests/PinSleepTests.swift](Tests/SearchTests/PinSleepTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/PinSpeakerClickTests.swift](Tests/SearchTests/PinSpeakerClickTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/PinSpeakerTests.swift](Tests/SearchTests/PinSpeakerTests.swift) | Open | 0% | — |
@@ -1377,7 +1377,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/TabGroupDropTests.swift](Tests/SearchTests/TabGroupDropTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/TabGroupWindowShimTests.swift](Tests/SearchTests/TabGroupWindowShimTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/TabJumpsTests.swift](Tests/SearchTests/TabJumpsTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/TabKeysPinsTests.swift](Tests/SearchTests/TabKeysPinsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabKeysPinsTests.swift](Tests/SearchTests/TabKeysPinsTests.swift) | Partial | 0% | `TabKeysPinsTests.cs` covers inclusion choices and next/previous navigation. Legacy key migration remains. |
 | [Tests/SearchTests/TabLinksTests.swift](Tests/SearchTests/TabLinksTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/TabListeningTests.swift](Tests/SearchTests/TabListeningTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/TabNavigationTests.swift](Tests/SearchTests/TabNavigationTests.swift) | Open | 0% | — |

@@ -62,7 +62,7 @@ internal sealed partial class BrowserWindow : Window
     {
         this.app = app;
         browser = new Browser(session, Prefs);
-        browser.Restore();
+        browser.Restore(resetPins: !session.MovingTab);
         Title = "Search";
         Icon = IconSource.Window();
         Width = Math.Clamp(session.Width, 520, Math.Max(520, SystemParameters.WorkArea.Width));
@@ -237,6 +237,7 @@ internal sealed partial class BrowserWindow : Window
 
     internal TabPage GetPage(Tab tab)
     {
+        tab.Waiting = tab.PutDown = false;
         if (web.TryGetValue(tab.Id, out var existing)) return existing;
         var space = browser.Session.Spaces.First(space => space.Tabs.Contains(tab));
         var target = new TabPage(this, app, tab, space.Profile);
@@ -283,7 +284,11 @@ internal sealed partial class BrowserWindow : Window
 
     internal void Select(Tab tab, bool focus = true)
     {
-        if (tab == Active) return;
+        if (tab == Active)
+        {
+            if (browser.Selection.Count > 0) { browser.Selection.Clear(); DrawChrome(); }
+            return;
+        }
         DismissOverlay();
         ReleaseFind();
         browser.Select(tab);
@@ -366,15 +371,23 @@ internal sealed partial class BrowserWindow : Window
         Status("Pop-up blocked. Open the site card to view it.");
     }
 
-    private void CloseTab(Tab tab, bool single = false, bool remember = true)
+    private bool CanCloseTab(Tab tab) => browser.CanClose(tab, member =>
+        web.GetValueOrDefault(member.Id)?.Core?.IsSuspended == true);
+
+    private void CloseTab(Tab tab, bool single = false, bool remember = true, bool deletePin = false)
     {
-        var candidates = !single && Prefs.CloseGroupedTabs && tab.GroupId is Guid group
-            ? browser.Space.Tabs.Where(candidate => candidate.GroupId == group) : [tab];
+        var keepPin = tab.IsPin && remember && !deletePin;
+        if (keepPin && !CanCloseTab(tab)) return;
+        var candidates = !tab.IsPin && !single && Prefs.CloseGroupedTabs && tab.GroupId is Guid group
+            ? browser.Space.Tabs.Where(candidate => candidate.GroupId == group).ToArray()
+            : keepPin || deletePin ? browser.PinUnit(tab).ToArray() : [tab];
         if (!candidates.All(CanCloseDocument)) return;
         DismissOverlay();
         ReleaseFind();
-        if (single) browser.CloseOne(tab, remember);
-        var removed = single ? new[] { tab } : browser.Close(tab);
+        if (keepPin) browser.PutDownPin(tab);
+        else if (deletePin && tab.Pinned) browser.DeletePin(tab);
+        else if (single) browser.CloseOne(tab, remember);
+        var removed = single || keepPin || deletePin ? candidates : browser.Close(tab);
         foreach (var item in removed)
         {
             RemoveDocument(item);
@@ -507,6 +520,7 @@ internal sealed partial class BrowserWindow : Window
         foreach (var target in web.Values.ToArray())
         {
             if (browser.Space.Panes.Contains(target.Tab.Id) || target.Tab.Awake ||
+                target.Tab.IsPin && browser.Space.Tabs.Contains(target.Tab) ||
                 DateTimeOffset.UtcNow - target.Tab.LastUsed < TimeSpan.FromMinutes(Math.Clamp(Prefs.SleepAfterMinutes, 1, 1440)))
                 continue;
             try { await target.Suspend(); }

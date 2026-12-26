@@ -128,7 +128,9 @@ internal static partial class SmokeTest
                 "The alternate engine receives a correctly encoded query instead of an address alias.");
             await WaitFor(window.GetPage(window.Active!), "/alternate?q=settings%20%26%20example.test", timeout.Token);
             await ExerciseSpaces(window, app, baseUrl, timeout.Token);
+            await ExercisePins(window, app, baseUrl, timeout.Token);
             File.WriteAllText(Path.Combine(app.DataPath, "smoke-test.txt"), "PASS space transfer, gradients, space buttons, shared pins and profiles.\n" +
+                "PASS pin shortcuts, live page retention, trusted link clicks and closing pinned pages.\n" +
                 "PASS tray Settings, native captions, WebView2 navigation, wheel zoom, manual scroll restoration, ad hiding, download presentation, duplicate protection, pause/resume, private transfers, screenshot watching, unpacked extensions, private cookies, session privacy, reading mode, Markdown, and address commands.");
         }
         finally

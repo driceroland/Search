@@ -12,6 +12,11 @@ public sealed class Tab
     public bool Pinned { get; set; }
     public bool PinnedAsRow { get; set; }
     public string? PinHome { get; set; }
+    public string? PinLetter { get; set; }
+    public string? PinTitle { get; set; }
+    [JsonIgnore] public bool IsPin => Pinned || SharedPinUrl is not null;
+    [JsonIgnore] public bool PutDown { get; set; }
+    [JsonIgnore] public bool Waiting { get; set; } = true;
     public string? SharedPinUrl { get; set; }
     public Guid? GroupId { get; set; }
     public bool Awake { get; set; }
@@ -23,6 +28,12 @@ public sealed class Tab
 
     public void SetPin(bool pinned, bool row = false, Guid? group = null)
     {
+        PinTitle = pinned ? PinTitle ?? Title : null;
+        if (!pinned)
+        {
+            PinLetter = null;
+            PutDown = false;
+        }
         PinHome = pinned ? PinHome ?? SharedPinUrl ?? Url : null;
         SharedPinUrl = null;
         Pinned = pinned;
@@ -75,10 +86,19 @@ public sealed class Workspace
         };
     }
 
-    public void Validate()
+    public void Validate(bool resetPins = true)
     {
         Tabs = Tabs.Where(tab => Uri.TryCreate(tab.Url, UriKind.Absolute, out var uri) && Address.IsPage(uri))
             .DistinctBy(tab => tab.Id).ToList();
+        foreach (var tab in Tabs.Where(tab => tab.IsPin))
+        {
+            if (tab.Pinned) tab.PinHome ??= tab.Url;
+            if (resetPins && Uri.TryCreate(tab.SharedPinUrl ?? tab.PinHome, UriKind.Absolute, out var home) && Address.IsWebContent(home))
+            {
+                if (PinIconHome.Away(tab)) tab.Title = tab.PinTitle;
+                tab.Url = home.AbsoluteUri;
+            }
+        }
         if (Active is null)
             ActiveId = Tabs.FirstOrDefault()?.Id;
         var ids = Tabs.Select(tab => tab.Id).ToHashSet();
@@ -98,6 +118,7 @@ public sealed class Workspace
 
 public sealed class WindowSession
 {
+    [JsonIgnore] public bool MovingTab { get; set; }
     public List<Workspace> Spaces { get; set; } = [];
     public Guid? SpaceId { get; set; }
     public double Width { get; set; } = 1180;
@@ -141,21 +162,21 @@ public static class SpaceButtons
             widths.GetValueOrDefault(space.Id, dots && space.Id != current ? 14.0 : 26.0)).ToArray();
 }
 
-public sealed class Browser(WindowSession session, Preferences prefs)
+public sealed partial class Browser(WindowSession session, Preferences prefs)
 {
     private readonly Stack<(Workspace Space, Tab Tab, int Index)> closed = new();
     public WindowSession Session { get; } = session;
     public Workspace Space => Session.Spaces.First(space => space.Id == Session.SpaceId);
     public Tab? Active => Space.Active;
 
-    public void Restore()
+    public void Restore(bool resetPins = true)
     {
         if (Session.Spaces.Count == 0)
             Session.Spaces.Add(new Workspace());
         if (!Session.Spaces.Exists(space => space.Id == Session.SpaceId))
             Session.SpaceId = Session.Spaces[0].Id;
         foreach (var space in Session.Spaces)
-            space.Validate();
+            space.Validate(resetPins);
         if (Active is null)
             Open();
     }
@@ -180,7 +201,10 @@ public sealed class Browser(WindowSession session, Preferences prefs)
     {
         if (!Space.Tabs.Contains(tab))
             throw new ArgumentException("The tab belongs to a different space.", nameof(tab));
+        Selection.Clear();
+        if (tab != Active) RememberLeaving(Active);
         Space.ActiveId = tab.Id;
+        foreach (var member in PinUnit(tab)) member.PutDown = false;
         tab.LastUsed = DateTimeOffset.UtcNow;
         var seen = new HashSet<Guid>();
         for (var id = tab.GroupId; id is Guid groupId && seen.Add(groupId) &&
@@ -211,13 +235,17 @@ public sealed class Browser(WindowSession session, Preferences prefs)
         if (split?.Count < 2)
             space.Splits.Remove(split);
         space.Tabs.RemoveAt(index);
+        Selection.Remove(tab.Id);
         if (remember && !tab.Private && !Address.IsInternal(tab.Url))
             closed.Push((space, tab, index));
         if (space.ActiveId == tab.Id)
+        {
+            var available = space.Tabs.Where(candidate => !candidate.IsPin || !candidate.PutDown && !candidate.Waiting).ToList();
             space.ActiveId = split?.FirstOrDefault() is Guid sibling && sibling != Guid.Empty
                 ? sibling : prefs.CloseToPreviousTab
-                    ? space.Tabs.MaxBy(candidate => candidate.LastUsed)?.Id
-                    : space.Tabs.ElementAtOrDefault(Math.Min(index, space.Tabs.Count - 1))?.Id;
+                    ? available.MaxBy(candidate => candidate.LastUsed)?.Id
+                    : available.ElementAtOrDefault(Math.Min(index, available.Count - 1))?.Id;
+        }
     }
 
     public Tab? Reopen()
@@ -260,6 +288,7 @@ public sealed class Browser(WindowSession session, Preferences prefs)
 
     public void SwitchSpace(Workspace space)
     {
+        Selection.Clear();
         if (!Session.Spaces.Contains(space))
             throw new ArgumentException("The space belongs to another window.", nameof(space));
         if (prefs.PinsSameTab && space.Id != Session.SpaceId && Session.Spaces.Any(row => row.Id == Session.SpaceId))

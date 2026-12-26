@@ -13,13 +13,15 @@ internal sealed partial class BrowserWindow
     private const ModifierKeys Shift = ModifierKeys.Shift;
     private const ModifierKeys Alt = ModifierKeys.Alt;
 
-    internal static readonly Shortcut[] Shortcuts =
+    private static readonly Shortcut[] Commands =
     [
         new("window", "New window", Key.N, Ctrl, "Ctrl+N"),
         new("spaces.next", "Next space", Key.None, ModifierKeys.None, ""),
         new("spaces.previous", "Previous space", Key.None, ModifierKeys.None, ""),
         new("spaces.new", "New space", Key.None, ModifierKeys.None, ""),
         new("spaces.export", "Export spaces", Key.None, ModifierKeys.None, ""),
+        new("profiles.next", "Next profile", Key.None, ModifierKeys.None, ""),
+        new("profiles.previous", "Previous profile", Key.None, ModifierKeys.None, ""),
         new("closeWindow", "Close window", Key.W, Ctrl | Shift, "Ctrl+Shift+W"),
         new("quit", "Exit Search", Key.Q, Ctrl, "Ctrl+Q"),
         new("private", "New private tab", Key.N, Ctrl | Shift, "Ctrl+Shift+N"),
@@ -67,6 +69,21 @@ internal sealed partial class BrowserWindow
         new("zoomReset", "Actual size", Key.D0, Ctrl, "Ctrl+0")
     ];
 
+    internal IEnumerable<Shortcut> Shortcuts
+    {
+        get
+        {
+            foreach (var command in Commands) yield return command;
+            for (var n = 1; n <= 9; n++)
+            {
+                var key = Key.D0 + n;
+                yield return new($"spaces.{n}", $"Space {n}", key, Prefs.SpacesOnControl ? Ctrl : Ctrl | Alt,
+                    Prefs.SpacesOnControl ? $"Ctrl+{n}" : $"Ctrl+Alt+{n}");
+                yield return new($"profiles.{n}", $"Profile {n}", Key.None, ModifierKeys.None, "");
+            }
+        }
+    }
+
     internal static bool ParseShortcut(string text, out Key key, out ModifierKeys mods)
     {
         key = Key.None;
@@ -98,6 +115,7 @@ internal sealed partial class BrowserWindow
             else if (peek is not null) ClosePeek();
             else if (fullScreen) ToggleFullScreen();
             else if (hiddenRevealed) { hiddenRevealed = false; DrawChrome(); }
+            else if (browser.Selection.Count > 0) { browser.Selection.Clear(); DrawChrome(); }
             else if (ActivePage?.Loading == true) ActivePage.Core?.Stop();
             else return false;
             return true;
@@ -112,8 +130,6 @@ internal sealed partial class BrowserWindow
         {
             var index = key - Key.D1;
             if (mods == (Prefs.SpacesOnControl ? Ctrl | Alt : Ctrl) && SelectNumberedTab(index)) return true;
-            if (mods == (Prefs.SpacesOnControl ? Ctrl : Ctrl | Alt) && browser.Session.Spaces.ElementAtOrDefault(index) is { } space)
-            { ChangeSpace(space); return true; }
         }
         if (key == Key.F3 && findTerm is not null)
         {
@@ -141,6 +157,13 @@ internal sealed partial class BrowserWindow
                     (desiredKey, desiredMods) = (alternateKey, alternateMods);
             }
             if (desiredKey == Key.None || key != desiredKey || mods != desiredMods) continue;
+            if (shortcut.Id.StartsWith("spaces.", StringComparison.Ordinal) &&
+                int.TryParse(shortcut.Id.AsSpan(7), out var number))
+            {
+                if (SpaceRows.ElementAtOrDefault(number - 1) is not { } space) return false;
+                ChangeSpace(space);
+                return true;
+            }
             if (address?.IsKeyboardFocusWithin == true && shortcut.Id is "back" or "forward" or "zoomIn" or "zoomOut" or "zoomReset")
                 return false;
             // WebView2 can forward PreviewKeyDown from its accelerator callback.
@@ -154,6 +177,25 @@ internal sealed partial class BrowserWindow
     {
         if (closed) return;
         var target = peek ?? ActivePage;
+        if (id.StartsWith("profiles.", StringComparison.Ordinal))
+        {
+            var profiles = SpaceRows.GroupBy(space => space.Profile).ToArray();
+            var current = Array.FindIndex(profiles, group => group.Key == browser.Space.Profile);
+            var index = id switch
+            {
+                "profiles.next" => (current + 1) % profiles.Length,
+                "profiles.previous" => (current + profiles.Length - 1) % profiles.Length,
+                _ => int.TryParse(id.AsSpan(9), out var n) ? n - 1 : -1,
+            };
+            if (index != current && profiles.ElementAtOrDefault(index) is { } profile)
+                ChangeSpace(profile.MaxBy(space => space.Active?.LastUsed ?? DateTimeOffset.MinValue)!);
+            return;
+        }
+        if (id.StartsWith("spaces.", StringComparison.Ordinal) && int.TryParse(id.AsSpan(7), out var number))
+        {
+            if (SpaceRows.ElementAtOrDefault(number - 1) is { } numbered) ChangeSpace(numbered);
+            return;
+        }
         switch (id)
         {
             case "window": app.OpenWindow(); break;
@@ -175,6 +217,7 @@ internal sealed partial class BrowserWindow
             case "closeTab":
                 if (overlay.Visibility == Visibility.Visible) DismissOverlay();
                 else if (peek is not null) ClosePeek();
+                else if (browser.Selection.Count > 0) CloseSelected();
                 else if (Active is { } tab) CloseTab(tab);
                 break;
             case "reopen": if (browser.Reopen() is not null) { Draw(); app.Dirty(); } break;
@@ -240,10 +283,7 @@ internal sealed partial class BrowserWindow
 
     private void CycleTab(int step)
     {
-        var tabs = browser.Space.Tabs;
-        if (tabs.Count < 2) return;
-        var index = Active is null ? 0 : tabs.IndexOf(Active);
-        Select(tabs[(index + step + tabs.Count) % tabs.Count]);
+        if (browser.StepTab(step) is { } tab) Select(tab);
     }
 
     private void Fold()
@@ -369,40 +409,68 @@ internal sealed partial class BrowserWindow
         app.Dirty();
     }
 
-    private ContextMenu TabMenu(Tab tab) => Design.Menu([
-        (tab.Pinned ? "Unpin tab" : "Pin tab", () =>
+    private ContextMenu TabMenu(Tab tab)
+    {
+        var menu = Design.Menu([
+            (tab.Pinned ? "Unpin tab" : "Pin tab", () =>
+            {
+                if (tab.Private || Address.IsInternal(tab.Url)) return;
+                tab.SetPin(!tab.Pinned);
+                Draw();
+                app.Dirty();
+            }),
+            ("Pin as row", () =>
+            {
+                if (tab.Private || Address.IsInternal(tab.Url)) return;
+                tab.SetPin(true, row: true);
+                Prefs.ListPins = true;
+                Draw();
+                app.Dirty();
+            }),
+            ("Pin in folder…", () => GroupTab(tab, pinned: true)),
+            ("Pin in every space", () => SharePin(tab)),
+            ("Rename tab", () => { if (AskText("Rename tab", tab.Name ?? tab.Label) is { } name) { tab.Name = name.Length == 0 ? null : name; Draw(); app.Dirty(); } }),
+            ("Duplicate tab", () => OpenTab(tab.Url, tab.Private)),
+            ("Move to new window", () => MoveToWindow(tab)),
+            ("Group tab…", () => GroupTab(tab)),
+            (tab.Awake ? "Let this tab sleep" : "Keep this tab awake", () => { tab.Awake = !tab.Awake; app.Dirty(); }),
+            ("Add page to Split View", () => SplitWithNewPage(tab)),
+            ("Copy clean address", () => CopyAddress(tab.Url, true)),
+            ("", null),
+            ("Close other tabs", () => { Select(tab); foreach (var other in browser.Space.Tabs.Where(other => other != tab && !other.IsPin).ToArray()) CloseTab(other, true); }),
+            ("Close tab", () => CloseTab(tab))
+        ]);
+        if (tab.IsPin && menu.Items[^1] is MenuItem close) close.IsEnabled = CanCloseTab(tab);
+        if (tab.Pinned)
         {
-            if (tab.Private || Address.IsInternal(tab.Url)) return;
-            tab.SetPin(!tab.Pinned);
-            Draw();
-            app.Dirty();
-        }),
-        ("Pin as row", () =>
-        {
-            if (tab.Private || Address.IsInternal(tab.Url)) return;
-            tab.SetPin(true, row: true);
-            Draw();
-            app.Dirty();
-        }),
-        ("Pin in folder…", () => GroupTab(tab, pinned: true)),
-        ("Pin in every space", () => SharePin(tab)),
-        ("Rename tab", () => { if (AskText("Rename tab", tab.Name ?? tab.Label) is { } name) { tab.Name = name.Length == 0 ? null : name; Draw(); app.Dirty(); } }),
-        ("Duplicate tab", () => OpenTab(tab.Url, tab.Private)),
-        ("Move to new window", () => MoveToWindow(tab)),
-        ("Group tab…", () => GroupTab(tab)),
-        (tab.Awake ? "Let this tab sleep" : "Keep this tab awake", () => { tab.Awake = !tab.Awake; app.Dirty(); }),
-        ("Add page to Split View", () => SplitWithNewPage(tab)),
-        ("Copy clean address", () => CopyAddress(tab.Url, true)),
-        ("", null),
-        ("Close other tabs", () => { Select(tab); foreach (var other in browser.Space.Tabs.Where(other => other != tab && !other.Pinned).ToArray()) CloseTab(other, true); }),
-        ("Close tab", () => CloseTab(tab))
-    ]);
+            void Add(string name, Action run)
+            {
+                var item = new MenuItem { Header = name };
+                item.Click += (_, _) => run();
+                menu.Items.Insert(0, item);
+            }
+            Add("Delete pin", () => CloseTab(tab, single: true, deletePin: true));
+            Add("Change letter…", () => EditPinLetter(tab));
+            if (PinIconHome.Away(tab))
+            {
+                Add("Replace pinned page with current URL", () =>
+                {
+                    tab.PinHome = tab.Url;
+                    tab.PinTitle = tab.Title;
+                    DrawChrome();
+                    app.Dirty();
+                });
+                Add("Back to pinned page", () => GoToPinHome(tab));
+            }
+        }
+        return menu;
+    }
 
     private void MoveToWindow(Tab tab)
     {
         if (!CanCloseDocument(tab)) return;
         RemoveDocument(tab);
-        var window = app.OpenWindow(new WindowSession { Spaces = [new Workspace
+        var window = app.OpenWindow(new WindowSession { MovingTab = true, Spaces = [new Workspace
         {
             Id = browser.Space.Id, Name = browser.Space.Name, Profile = browser.Space.Profile, Color = browser.Space.Color,
             Icon = browser.Space.Icon, Gradient = browser.Space.Gradient, Strength = browser.Space.Strength,
@@ -425,6 +493,7 @@ internal sealed partial class BrowserWindow
             var group = browser.Space.Groups.Find(item => item.PinFolder == pinned && item.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
             if (group is null) browser.Space.Groups.Add(group = new TabGroup { Name = name, PinFolder = pinned });
             tab.SetPin(pinned, pinned, group.Id);
+            if (pinned) Prefs.ListPins = true;
         }
         Draw();
         app.Dirty();

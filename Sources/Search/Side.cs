@@ -197,6 +197,15 @@ internal sealed partial class BrowserWindow
         if (icons) sidebar.Margin = new Thickness(7, 6, 3, 6);
 
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
+        header.AllowDrop = true;
+        header.Background = Brushes.Transparent;
+        header.Drop += (_, args) =>
+        {
+            if (DraggedTab(args) is not { } tab || !browser.DropTab(tab, DropZone.Squares, 0)) return;
+            args.Handled = true;
+            Draw();
+            app.Dirty();
+        };
         var buttons = MakeWindowControls(icons);
         DockPanel.SetDock(buttons, icons ? Dock.Top : Dock.Left);
         header.Children.Add(buttons);
@@ -285,8 +294,10 @@ internal sealed partial class BrowserWindow
     private FrameworkElement MakeTabList(bool horizontal)
     {
         var list = new StackPanel { Orientation = horizontal ? Orientation.Horizontal : Orientation.Vertical };
-        var tabs = LocalTabs().ToArray();
-        var pinned = tabs.Where(tab => tab.Pinned && (horizontal || !tab.PinnedAsRow && tab.GroupId is null)).ToArray();
+        var tabs = LocalTabs().Where(item => !item.Pinned || browser.PinUnit(item)[0] == item).ToArray();
+        var pinned = tabs.Where(tab => tab.Pinned && (!Prefs.ShowsPinRows || !tab.PinnedAsRow)).ToArray();
+        var listed = tabs.Where(tab => tab.Pinned && tab.PinnedAsRow && Prefs.ShowsListedPinTiles &&
+            (!Prefs.PinFolders || tab.GroupId is null)).ToArray();
         if (horizontal)
         {
             foreach (var pin in Library.SharedPins) list.Children.Add(SharedPinButton(pin));
@@ -294,28 +305,44 @@ internal sealed partial class BrowserWindow
         }
         else
         {
-            Panel pins = Prefs.ArcSidebar && !icons ? new UniformGrid { Columns = 3 } : new WrapPanel();
-            pins.Margin = new Thickness(0, 0, 0, 5);
-            foreach (var pin in Library.SharedPins) pins.Children.Add(SharedPinButton(pin));
-            foreach (var tab in pinned) pins.Children.Add(MakeTabRow(tab, compact: true, pinned: true));
-            if (pins.Children.Count > 0) list.Children.Add(pins);
+            var pins = Library.SharedPins.Select(SharedPinButton).Concat(pinned.Select(tab => MakeTabRow(tab, true, true))).ToList();
+            if (pins.Count > 0) AddSquares(pins, false);
             if (Prefs.SpaceHeading && !icons) list.Children.Add(SpaceHeading());
+            if (listed.Length > 0) AddSquares(listed.Select(tab => MakeTabRow(tab, true, true, listedTile: true)).ToList(), true);
         }
+
+        void AddSquares(List<Button> buttons, bool bare)
+        {
+            if (!icons) list.Children.Add(PinGrid(buttons, bare));
+            else foreach (var button in buttons) list.Children.Add(button);
+        }
+
         var renderedGroups = new HashSet<Guid>();
-        var rows = tabs.Except(pinned).OrderByDescending(tab => tab.Pinned).ToArray();
+        var rows = tabs.Except(pinned).Except(listed).OrderByDescending(tab => tab.Pinned).ToArray();
         var groups = browser.Space.Groups.DistinctBy(group => group.Id).ToDictionary(group => group.Id);
         var childrenByGroup = groups.Values.ToLookup(group => group.ParentId);
         var tabsByGroup = rows.ToLookup(tab => tab.GroupId);
-        var showingPinned = pinned.Length != 0 || Library.SharedPins.Count != 0;
+        var showingPinned = pinned.Length != 0 || Library.SharedPins.Count != 0 || Prefs.ShowsPinRows;
         foreach (var tab in rows)
         {
             if (!tab.Pinned && showingPinned && !horizontal && !icons)
             {
-                list.Children.Add(Design.Line());
+                if (Prefs.ShowsPinRows)
+                {
+                    var separator = new DockPanel();
+                    var clear = Design.Button(Design.Text("Clear", "Muted", 11), "Clear loose tabs", ClearLooseTabs);
+                    DockPanel.SetDock(clear, Dock.Right);
+                    separator.Children.Add(clear);
+                    var line = Design.Line();
+                    line.VerticalAlignment = VerticalAlignment.Center;
+                    separator.Children.Add(line);
+                    list.Children.Add(separator);
+                }
+                else list.Children.Add(Design.Line());
                 showingPinned = false;
             }
             else if (tab.Pinned) showingPinned = true;
-            if (tab.GroupId is Guid id && groups.TryGetValue(id, out var group))
+            if ((!tab.Pinned || Prefs.PinFolders) && tab.GroupId is Guid id && groups.TryGetValue(id, out var group))
             {
                 var parents = new HashSet<Guid> { group.Id };
                 while (group.ParentId is Guid parentId && parents.Add(parentId) && groups.TryGetValue(parentId, out var parent))
@@ -330,8 +357,10 @@ internal sealed partial class BrowserWindow
                 isPrivate: Active?.Private == true, focus: true));
         add.HorizontalContentAlignment = icons || horizontal ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         if (icons) add.Width = 33;
+        AllowEndDrop(add);
         list.Children.Add(add);
         var grab = DragArea();
+        AllowEndDrop(grab);
         if (horizontal) grab.MinWidth = 32; else grab.MinHeight = 36;
         list.Children.Add(grab);
 
@@ -355,12 +384,27 @@ internal sealed partial class BrowserWindow
         tabScroller = scroller;
         return scroller;
 
+        void AllowEndDrop(FrameworkElement target, TabGroup? group = null)
+        {
+            target.AllowDrop = true;
+            target.Drop += (_, args) =>
+            {
+                if (DraggedTab(args) is not { } moved) return;
+                var zone = group?.PinFolder == true ? DropZone.Listed : DropZone.Loose;
+                if (!browser.DropTab(moved, zone, int.MaxValue, group?.Id)) return;
+                args.Handled = true;
+                Draw();
+                app.Dirty();
+            };
+        }
+
         void AddGroup(TabGroup group, int depth)
         {
             if (depth >= 64 || !renderedGroups.Add(group.Id)) return;
             var groupRow = Design.Button(Design.Text(icons ? "▸" : (group.Collapsed ? "▸  " : "▾  ") + group.Name, "Muted"),
                 group.Name, () => { group.Collapsed = !group.Collapsed; DrawChrome(); app.Dirty(); });
             groupRow.HorizontalContentAlignment = HorizontalAlignment.Left;
+            AllowEndDrop(groupRow, group);
             if (group.FolderColour is int color && ParseColor(SpacePalette.Colour(color)) is { } swatch)
             {
                 groupRow.BorderBrush = new SolidColorBrush(swatch);
@@ -385,7 +429,22 @@ internal sealed partial class BrowserWindow
                 })
             ]);
             list.Children.Add(groupRow);
-            if (group.Collapsed) return;
+            if (group.Collapsed)
+            {
+                if (group.PinFolder)
+                {
+                    var folded = new HashSet<Guid> { group.Id };
+                    var pending = new Stack<Guid>();
+                    pending.Push(group.Id);
+                    while (pending.TryPop(out var folder))
+                        foreach (var child in childrenByGroup[folder])
+                            if (folded.Add(child.Id)) pending.Push(child.Id);
+                    foreach (var member in rows.Where(row => row.Pinned && row.GroupId is Guid key && folded.Contains(key) &&
+                                 (row == Active || Prefs.PinFolderKeepsOpen && HasLivePage(row))))
+                        list.Children.Add(MakeTabRow(member, compact: icons, pinned: false, inGroup: true));
+                }
+                return;
+            }
             foreach (var member in tabsByGroup[group.Id])
             {
                 var row = MakeTabRow(member, compact: icons, pinned: false, inGroup: true);
@@ -396,22 +455,25 @@ internal sealed partial class BrowserWindow
         }
     }
 
-    private FrameworkElement MakeTabRow(Tab tab, bool compact, bool pinned, bool inGroup = false)
+    private Button MakeTabRow(Tab tab, bool compact, bool pinned, bool inGroup = false, bool listedTile = false)
     {
-        var selected = tab == Active;
+        var selected = tab == Active || browser.Selection.Contains(tab.Id) ||
+            tab.Pinned && Active is { } current && browser.PinUnit(tab).Contains(current);
         var row = new DockPanel { LastChildFill = true };
         var badge = MakeTabBadge(tab);
         DockPanel.SetDock(badge, Dock.Left);
         row.Children.Add(badge);
-        if (tab.Pinned && tab.PinHome is { } home && home != tab.Url)
+        if (!pinned && PinIconHome.Wandered(tab))
         {
-            badge.ToolTip = "Return to " + home;
+            badge.ToolTip = "Back to pinned page";
+            var original = badge.Child;
+            badge.MouseEnter += (_, _) => badge.Child = Design.Icon("\uE7A7", "Muted", 11);
+            badge.MouseLeave += (_, _) => badge.Child = original;
             badge.PreviewMouseLeftButtonDown += (_, args) =>
             {
                 if (Keyboard.Modifiers != ModifierKeys.None) return;
                 args.Handled = true;
-                Select(tab);
-                Navigate(home);
+                GoToPinHome(tab);
             };
             if (Prefs.PinSlash && !compact)
             {
@@ -422,7 +484,11 @@ internal sealed partial class BrowserWindow
         }
         if (!compact)
         {
-            var close = Design.Button(Design.Icon("\uE711", "Muted", 8), "Close " + tab.Label, () => CloseTab(tab));
+            var delete = tab.Pinned && Prefs.PinCrossDeletes;
+            var close = Design.Button(Design.Icon(tab.Pinned && !delete ? "\uE738" : "\uE711", "Muted", 8),
+                (delete ? "Delete pin " : "Close ") + tab.Label, () => CloseTab(tab, single: delete, deletePin: delete));
+            if (!PinIconHome.ShowsClose(tab.Pinned, !CanCloseTab(tab), delete))
+                close.Visibility = Visibility.Collapsed;
             close.Width = 20;
             close.MinHeight = 19;
             close.Padding = new Thickness(0);
@@ -434,7 +500,7 @@ internal sealed partial class BrowserWindow
             close.IsKeyboardFocusedChanged += (_, _) => close.Opacity = close.IsKeyboardFocused || row.IsMouseOver ? 1 : 0;
             var showAddress = selected && Prefs.ShowAddressOnActiveTab && Address.IsBookmark(tab.Url);
             var brush = selected || Prefs.HighContrastTabs ? "Ink" : "Muted";
-            var sleeping = web.TryGetValue(tab.Id, out var target) && target.Core?.IsSuspended == true;
+            var sleeping = tab.Pinned ? PinLooksAsleep(tab) : web.TryGetValue(tab.Id, out var target) && target.Core?.IsSuspended == true;
             if (Prefs.DimSleepingTabs && sleeping && !selected) brush = "Faint";
             var label = Design.Text(showAddress ? Address.Display(tab.Url, Prefs.ShowFullAddress) : tab.Label,
                 brush, Prefs.RoomyTabs ? 14 : 12.5);
@@ -446,12 +512,8 @@ internal sealed partial class BrowserWindow
             label.Margin = new Thickness(7, 0, 2, 0);
             row.Children.Add(label);
         }
-        var button = Design.Button(row, tab.Label, () =>
-        {
-            if (tab.Pinned && Prefs.PinControlNewTab && Keyboard.Modifiers.HasFlag(Ctrl)) OpenTab(tab.PinHome ?? tab.Url);
-            else if (tab == Active && tab.Url == Address.Blank) FocusAddress(false);
-            else Select(tab);
-        }, selected ? "Wash" : pinned ? "Tile" : null);
+        var button = Design.Button(row, tab.Label, () => PickTab(tab), selected ? "Wash" : pinned && !listedTile ? "Tile" : null);
+        if (pinned && !selected && PinLooksAsleep(tab)) button.Opacity = .55;
         button.HorizontalContentAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         button.Padding = compact ? new Thickness(4) : new Thickness(inGroup ? 13 : 7, 1, 2, 1);
         if (compact)
@@ -467,12 +529,14 @@ internal sealed partial class BrowserWindow
         if (selected && addressAnchor is null) addressAnchor = button;
         button.PreviewMouseDoubleClick += (_, args) =>
         {
+            if (pinned) return;
             if (tab != Active) Select(tab, false);
             FocusAddress(false);
             args.Handled = true;
         };
         button.PreviewMouseDown += (_, args) =>
         {
+            if (pinned && args.ChangedButton == MouseButton.Left) PinPress(tab, args);
             if (args.ChangedButton == MouseButton.Middle) { CloseTab(tab); args.Handled = true; }
             if (args.ChangedButton == MouseButton.Left) dragOrigin = args.GetPosition(button);
         };
@@ -488,9 +552,13 @@ internal sealed partial class BrowserWindow
         button.Drop += (_, args) =>
         {
             if (DraggedTab(args) is not { } moved || moved == tab) return;
-            browser.Space.Tabs.Remove(moved);
-            moved.SetPin(tab.Pinned && !moved.Private && !Address.IsInternal(moved.Url), tab.PinnedAsRow, tab.GroupId);
-            browser.Space.Tabs.Insert(browser.Space.Tabs.IndexOf(tab), moved);
+            var zone = !tab.Pinned ? DropZone.Loose : tab.PinnedAsRow ? DropZone.Listed : DropZone.Squares;
+            var candidates = browser.Space.Tabs.Where(item => item != moved && item.SharedPinUrl is null &&
+                item.Pinned == tab.Pinned && item.PinnedAsRow == tab.PinnedAsRow && item.GroupId == tab.GroupId &&
+                (!item.Pinned || browser.PinUnit(item)[0] == item)).ToList();
+            var position = args.GetPosition(button);
+            var after = top ? position.X > button.ActualWidth / 2 : position.Y > button.ActualHeight / 2;
+            if (!browser.DropTab(moved, zone, candidates.IndexOf(tab) + (after ? 1 : 0), tab.GroupId)) return;
             args.Handled = true;
             Draw();
             app.Dirty();
@@ -498,7 +566,7 @@ internal sealed partial class BrowserWindow
         return button;
     }
 
-    private FrameworkElement MakeTabBadge(Tab tab)
+    private Border MakeTabBadge(Tab tab)
     {
         var badge = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(4) };
         if (tab.Url == Address.Settings)
@@ -511,13 +579,13 @@ internal sealed partial class BrowserWindow
             badge.Child = Design.Icon("\uE896", "Muted", 11);
             return badge;
         }
-        if (Prefs.SiteIcons && web.TryGetValue(tab.Id, out var target) && target.Favicon is { } icon)
+        if (tab.PinLetter is null && Prefs.SiteIcons && web.TryGetValue(tab.Id, out var target) && target.Favicon is { } icon)
         {
             badge.Child = new Image { Source = icon, Width = 14, Height = 14 };
             return badge;
         }
         Design.Use(badge, Border.BackgroundProperty, "Tile");
-        var first = tab.Label.EnumerateRunes().FirstOrDefault().ToString();
+        var first = tab.PinLetter ?? tab.Label.EnumerateRunes().FirstOrDefault().ToString();
         badge.Child = tab.Private ? Design.Icon("\uE72E", "Muted", 9) :
             Design.Text(string.IsNullOrWhiteSpace(first) || first == "\0" ? "+" : first.ToUpperInvariant(), "Muted", 10);
         if (badge.Child is TextBlock label)

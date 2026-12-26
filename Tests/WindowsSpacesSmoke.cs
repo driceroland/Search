@@ -109,7 +109,22 @@ internal static partial class SmokeTest
         Check(Library.ImportBookmarks(await File.ReadAllTextAsync(html, token)).Any(row =>
             row.Folder == "Studio / Projects" && row.Title == "Studio inbox"), "HTML export preserves pin folders.");
         window.ChangeSpace(studio);
-        window.RemoveSharedPin(shared);
+        var sibling = app.OpenWindow(new WindowSession { Spaces = [new Workspace { Name = "Other", Profile = studio.Profile }] });
+        try
+        {
+            bool SharedButton() => VisualChildren(sibling).OfType<Button>().Any(button =>
+                button.IsVisible && AutomationProperties.GetName(button) == "Shared calendar");
+            await Idle(sibling, token);
+            Check(SharedButton(), "A second window in the same profile shares the pin.");
+            var other = sibling.OpenSharedPin(shared);
+            var otherPage = sibling.GetPage(other);
+            await WaitFor(otherPage, "/calendar", token);
+            window.RemoveSharedPin(shared);
+            await Idle(sibling, token);
+            Check(!SharedButton() && other.SharedPinUrl is null && !otherPage.IsDisposed,
+                "Unpinning in one window preserves the other window's running page.");
+        }
+        finally { sibling.Close(); }
         await Idle(window, token);
         Check(!HasButton("Shared calendar") && live.SharedPinUrl is null && !page.IsDisposed,
             "Removing a shared pin leaves its running page as an ordinary tab.");

@@ -5,7 +5,8 @@ import Foundation
 // Keep the Windows sources beside their Swift counterparts without adding
 // the WPF projects and assets to the Swift package's macOS target.
 let windowsSourceFiles = [
-    "ImportSidebars.cs", "Pins.cs", "SpaceGradient.cs", "Spaces.cs", "SpacesExport.cs",
+    "Peek.cs", "Registrable.cs", "public_suffix_list.dat",
+    "ImportSidebars.cs", "PinDrop.cs", "PinIconHome.cs", "Pins.cs", "SpaceGradient.cs", "Spaces.cs", "SpacesExport.cs",
     "Address.cs", "AddressCommands.cs", "App.cs", "Browser.cs", "BrowserPanels.cs", "Crx.cs",
     "DefaultBrowser.cs", "Design.cs", "DownloadsFloat.cs", "DownloadsPanel.cs", "Extensions.cs", "Fetching.cs",
     "Fuzzy.cs", "GlobalUsings.cs", "ImportArc.cs", "ImportPanel.cs", "ImportZen.cs", "KeptScroll.cs",
@@ -93,6 +94,9 @@ let package = Package(
             exclude: ["AddressCommandTests.cs", "DownloadFoldersTests.cs", "DownloadTwiceTests.cs",
                       "ExtensionPackageTests.cs", "ImportSidebarTests.cs", "SpacesExportTests.cs", "SpaceGradientTests.cs",
                       "SpaceButtonsDragTests.cs", "SpaceButtonsEveryProfileTests.cs", "SharedPinsTests.cs",
+                      "PinLinkWayTests.cs", "PinLookTests.cs", "ListedPinsTilesTests.cs", "PinLooksAwakeTests.cs",
+                      "PinDragTests.cs", "PinDoubleTests.cs", "PinSlashTests.cs", "PinCommandClickTests.cs", "PinNumberBackTests.cs",
+                      "TabKeysPinsTests.cs", "PinRowCrossTests.cs",
                       "LocalMarkdownPreviewTests.cs", "SessionTests.cs", "SettingsTransferTests.cs", "WheelZoomTests.cs"]
                 + windowsCandidates(in: "Tests/SearchTests"),
             swiftSettings: [.swiftLanguageMode(.v5)]

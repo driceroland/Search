@@ -8,6 +8,9 @@ public enum DownloadsOpening { Tab, Floating, SidePanel }
 public enum NewTabPlacement { End, BesideCurrent, Top }
 public enum LinkPeekKey { Alt, Shift, Control }
 public enum Webmail { WindowsDefault, Gmail, Outlook }
+public enum PinCorner { Sharp, Boxy, Rounded, Round }
+public enum PinSize { Compact, Large }
+public enum TabKeyPins { All, Squares, None }
 
 public sealed class Preferences
 {
@@ -22,6 +25,23 @@ public sealed class Preferences
     public bool PageCard { get; set; } = true;
     public bool SiteIcons { get; set; }
     public bool RoomyTabs { get; set; }
+    public bool RoomySquares { get; set; } = true;
+    public PinCorner PinCorner { get; set; } = PinCorner.Rounded;
+    public PinSize PinSize { get; set; }
+    public bool ListPins { get; set; }
+    public bool ListedPinTiles { get; set; }
+    public bool PinFolders { get; set; } = true;
+    public bool PinFolderKeepsOpen { get; set; }
+    public bool PinCrossDeletes { get; set; }
+    public bool DimWaitingPins { get; set; }
+    public bool SwitcherLeavesOutPins { get; set; }
+    public bool TabNumberStays { get; set; }
+    public TabKeyPins TabKeyPins { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool ShowsPinSquares => Layout == TabLayout.Sidebar && Sidebar != SidebarState.Icons;
+    [System.Text.Json.Serialization.JsonIgnore] public bool ShowsPinRows => ListPins && Layout == TabLayout.Sidebar;
+    [System.Text.Json.Serialization.JsonIgnore] public bool ShowsListedPinTiles => ShowsPinRows && ListedPinTiles;
+    public bool CountsForTabKeys(Tab tab) => !tab.IsPin || TabKeyPins == TabKeyPins.All ||
+        TabKeyPins == TabKeyPins.Squares && !(ShowsPinRows && tab.PinnedAsRow);
     public bool HighContrastTabs { get; set; }
     public bool ArcSidebar { get; set; }
     public bool SpaceButtons { get; set; }
@@ -34,6 +54,7 @@ public sealed class Preferences
     public bool PinsSameTab { get; set; }
     public bool PinSlash { get; set; }
     public bool PinControlNewTab { get; set; }
+    public bool PinLinksOpenTabs { get; set; }
     public bool ShowLoadingLine { get; set; } = true;
     public bool ShowBack { get; set; } = true;
     public bool ShowForward { get; set; } = true;

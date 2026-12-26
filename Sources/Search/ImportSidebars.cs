@@ -147,7 +147,7 @@ public static class ImportSidebars
             var folderId = item.Listed && item.Folder is { } key ? folders.GetValueOrDefault(key)?.Id : null;
             target.Tabs.Add(new Tab
             {
-                Title = Label(item.Title, address), PinHome = address.AbsoluteUri, Url = address.AbsoluteUri,
+                Title = Label(item.Title, address), PinTitle = Label(item.Title, address), PinHome = address.AbsoluteUri, Url = address.AbsoluteUri,
                 Pinned = true, PinnedAsRow = item.Listed, GroupId = folderId,
             });
             tabAddresses.Add(address.AbsoluteUri);

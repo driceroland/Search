@@ -118,7 +118,7 @@
     ],
     "Sources/Search/Pins.swift": [
       "Partial",
-      "`Pins.cs` and `SharedPinsTests.cs` cover per-profile shared pins and live page exchange. Cross-window pin updates and the complete pin lifecycle remain."
+      "The native suite covers live pins, tab numbering, returning home, link targets and cross-window removal. More pin gestures and preview behavior remain."
     ],
     "Sources/Search/TabGroup.swift": [
       "Partial",
@@ -290,7 +290,7 @@
     ],
     "Sources/Search/Peek.swift": [
       "Partial",
-      "Side-panel link previews and a small native window. Upstream peek policies, controls and gestures remain open."
+      "`Peek.cs` and `PinLinkWayTests.cs` cover pin link routing, sign-in exceptions and same-site checks. Full peek controls and gestures remain."
     ],
     "Sources/Search/PeekBeyond.swift": [
       "Partial",
@@ -603,6 +603,66 @@
     "Tests/SearchTests/SpaceButtonsDragTests.swift": [
       "Verified",
       "`SpaceButtonsDragTests.cs` exercises all five Swift scenarios for measured widths, center crossings, dots, edge clamping and the optional plus."
+    ],
+    "Sources/Search/Registrable.swift": [
+      "Verified",
+      "`Registrable.cs` resolves domains with the bundled Public Suffix List. `Tests/RegistrableRegression/main.cs` covers missing suffix data, wildcard exceptions, IP literals and private suffixes."
+    ],
+    "Tests/RegistrableRegression/main.swift": [
+      "Verified",
+      "The sibling `main.cs` covers the Swift host pairs, multi-label public suffixes, wildcard exceptions and the exact-host fallback."
+    ],
+    "Sources/Search/PinDrop.swift": [
+      "Verified",
+      "`PinDrop.cs` and `PinDragTests.cs` cover zone boundaries, nearest cell, ghost row offsets and loose slot conversion. The window gesture suite is tracked separately."
+    ],
+    "Sources/Search/PinIconHome.swift": [
+      "Partial",
+      "`Side.cs` wires home reset to a wandered row icon and `PinIconHome.cs` handles press counts. Native double-click and drag cancellation still need coverage."
+    ],
+    "Tests/SearchTests/PinDragTests.swift": [
+      "Partial",
+      "Zones, row and grid slots, shared order, reordering and split pairs pass in `PinDragTests.cs`. Real pointer drags remain."
+    ],
+    "Tests/SearchTests/PinLookTests.swift": [
+      "Verified",
+      "`PinLookTests.cs` covers defaults, corner ratios, layout and sizes. `WindowsPinsSmoke.cs` checks settings lookup, availability and rendered corners."
+    ],
+    "Tests/SearchTests/ListedPinsTilesTests.swift": [
+      "Verified",
+      "`ListedPinsTilesTests.cs` covers defaults, uniform cells and nearest placement. `WindowsPinsSmoke.cs` exercises settings search and layout conditions."
+    ],
+    "Tests/SearchTests/PinCommandClickTests.swift": [
+      "Verified",
+      "`PinCommandClickTests.cs` covers active and background pins, names, folders and selection. `WindowsPinsSmoke.cs` checks the detached WebView2 retains JavaScript state."
+    ],
+    "Tests/SearchTests/PinLinkWayTests.swift": [
+      "Verified",
+      "`PinLinkWayTests.cs` checks ordinary links, redirect hosts, new windows, blank pages, same-site navigation and tab precedence. A trusted click runs in `WindowsPinsSmoke.cs`."
+    ],
+    "Tests/SearchTests/PinDoubleTests.swift": [
+      "Partial",
+      "`PinDoubleTests.cs` exercises second-press decisions. Driving an actual WPF double-click is pending."
+    ],
+    "Tests/SearchTests/PinRowCrossTests.swift": [
+      "Verified",
+      "`PinRowCrossTests.cs` covers marks, close eligibility, sleeping split partners, deletion, reopening and session restore. `WindowsPinsSmoke.cs` checks page disposal on Ctrl+W."
+    ],
+    "Tests/SearchTests/PinNumberBackTests.swift": [
+      "Verified",
+      "`PinNumberBackTests.cs` covers the default, pin return and stay option. `WindowsPinsSmoke.cs` exercises repeated number keys in the browser."
+    ],
+    "Tests/SearchTests/PinSlashTests.swift": [
+      "Partial",
+      "`PinSlashTests.cs` checks home replacement and away detection. `WindowsPinsSmoke.cs` verifies lookup and the rendered slash. Home-change announcements remain."
+    ],
+    "Tests/SearchTests/PinLooksAwakeTests.swift": [
+      "Partial",
+      "`PinLooksAwakeTests.cs` covers dimming decisions. Suspended and restored page rendering needs desktop checks."
+    ],
+    "Tests/SearchTests/TabKeysPinsTests.swift": [
+      "Partial",
+      "`TabKeysPinsTests.cs` covers inclusion choices and next/previous navigation. Legacy key migration remains."
     ]
   },
   "settings": {
@@ -964,11 +1024,11 @@
     ],
     "pins.list": [
       "Partial",
-      "Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present."
+      "`Side.cs` and `Pins.cs` provide listed rows, a divider, Clear and a reset icon. More pointer and multi-selection cases remain."
     ],
     "pins.folders": [
       "Partial",
-      "Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present."
+      "Nested pin folders, moving into folders and folded rows are implemented. Live folders and additional folder actions remain."
     ],
     "note.spaceGradient": [
       "Verified",
@@ -1095,28 +1155,80 @@
       "`SpaceButtonsEveryProfileTests.cs` checks optional wrap at both ends. Gesture and mouse-button navigation remain."
     ],
     "spaces.commandNumbers": [
-      "Partial",
-      "`WindowsSpacesSmoke.cs` switches spaces with Ctrl+number. Per-space shortcut overrides remain."
+      "Verified",
+      "`WindowsSpacesSmoke.cs` and `WindowsPinsSmoke.cs` exercise Ctrl and Ctrl+Alt numbers, swapped mappings and a persistent per-space override."
     ],
     "pins.sameTab": [
       "Partial",
       "`SharedPinsTests.cs` checks selected and split pins. `WindowsSpacesSmoke.cs` checks a live WebView2 instance across spaces. Displaced page sleep and parked page cases remain."
     ],
     "pins.slash": [
-      "Partial",
-      "`Side.cs` shows a slash for a pinned row away from home. Equivalence and replacement cases remain."
+      "Verified",
+      "`PinSlashTests.cs` checks the default, equivalent URLs, changes to home and the row restriction. The desktop suite finds the setting and shows the slash."
     ],
     "pins.commandNewTab": [
-      "Partial",
-      "Ctrl-click can duplicate a pin at home. Keeping the current page as a loose tab remains."
+      "Verified",
+      "`PinCommandClickTests.cs` covers home and away behavior. `WindowsPinsSmoke.cs` verifies that the page moved out of the pin stays live."
     ],
     "note.sharedpins": [
       "Partial",
-      "A tab menu shares pins, and Settings offers management. `WindowsSpacesSmoke.cs` checks profile boundaries and removal."
+      "`WindowsSpacesSmoke.cs` checks live page exchange, profile separation and removal across two windows. The matching help entry remains."
     ],
     "note.pinback": [
       "Partial",
-      "Numbering includes shared pins and returns to a previous tab. Configurable pin counting remains."
+      "The pin number returns to the previous tab, with configurable counting. A matching help entry remains."
+    ],
+    "tabs.numberStays": [
+      "Verified",
+      "`WindowsPinsSmoke.cs` presses Ctrl+1 twice both with and without the option."
+    ],
+    "pins.size": [
+      "Verified",
+      "`PinLookTests.cs` measures compact and large layouts. The desktop suite checks keywords and placement restrictions."
+    ],
+    "pins.corner": [
+      "Verified",
+      "`PinLookTests.cs` checks all corner ratios. `WindowsPinsSmoke.cs` verifies the rounded native tile and keyword search."
+    ],
+    "sidebar.roomy.squares": [
+      "Verified",
+      "`PinLookTests.cs` checks compact, roomy and Arc heights. `Settings.cs` gates the control on sidebar layout and roomier tabs."
+    ],
+    "pins.listedTiles": [
+      "Verified",
+      "`ListedPinsTilesTests.cs` and `WindowsPinsSmoke.cs` cover default, eligibility, uniform tile layout and settings discovery."
+    ],
+    "pins.crossDeletes": [
+      "Verified",
+      "`PinRowCrossTests.cs` checks visibility, sleeping pairs and deletion with reopen. `Side.cs` maps the cross to deletion and the minus to releasing the page."
+    ],
+    "tabs.keysLeaveOutPins": [
+      "Partial",
+      "Pin counting choices apply to numbered tabs and cycling. Legacy migration and cycling unloaded shared pins remain."
+    ],
+    "tabs.switcherLeavesOutPins": [
+      "Partial",
+      "`Omnibox.cs` filters the switcher. Full Ctrl+Tab switching behavior remains."
+    ],
+    "tabs.sleep.dimWaitingPins": [
+      "Partial",
+      "`PinLooksAwakeTests.cs` verifies waiting pin rules. A native suspension and restore check remains."
+    ],
+    "pins.folderKeepsOpen": [
+      "Partial",
+      "`Side.cs` retains open nested pins below collapsed folders. More live-page cases remain."
+    ],
+    "pins.keep": [
+      "Partial",
+      "Native tests verify returning pins home on close. `Peek.cs` uses registrable domains. End-to-end cross-site peek and help text remain."
+    ],
+    "pins.linksNewTab": [
+      "Partial",
+      "`PinLinkWayTests.cs` covers routing and `WindowsPinsSmoke.cs` clicks a trusted web link. Scripted windows and real redirect chains still need integration coverage."
+    ],
+    "pins.clicks": [
+      "Partial",
+      "Settings exposes both Ctrl-click and link handling. The full grouped presentation remains."
     ]
   },
   "features": {
@@ -1158,7 +1270,7 @@
     ],
     "Pins, folders, and tab groups": [
       "Partial",
-      "Local and shared pins, nested folders, tab groups and optional WebView2 reuse across spaces work. Preview, live feeds and advanced pin behavior remain."
+      "Local and shared pins, row and grid layouts, split pairs, nested folders, WebView2 retention and number shortcuts work. Hover previews, live feeds and more gestures remain."
     ],
     "Split View with up to four pages": [
       "Partial",

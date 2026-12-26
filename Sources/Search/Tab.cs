@@ -31,6 +31,7 @@ internal sealed class TabPage : IDisposable
     private bool picking;
     private bool navigateWhenReady;
     private bool pendingRestore;
+    private string? pinMode;
 
     internal Tab Tab { get; }
     internal bool IsDisposed => disposed;
@@ -178,9 +179,23 @@ internal sealed class TabPage : IDisposable
     internal void SetVisible(bool show)
     {
         visible = show;
+        if (show) UpdatePinMode();
         control.Visibility = show ? Visibility.Visible : Visibility.Hidden;
         if (show && Core is { IsSuspended: true } core)
             core.Resume();
+    }
+
+    internal void UpdatePinMode()
+    {
+        if (Core is not { } core || IsPeek) return;
+        var mode = !Tab.IsPin ? "off" : app.Prefs.PinLinksOpenTabs ? "tab" : "peek";
+        if (mode == pinMode) return;
+        try
+        {
+            core.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "searchPinMode", mode }));
+            pinMode = mode;
+        }
+        catch (Exception error) when (error is InvalidOperationException or COMException) { }
     }
 
     internal void FocusPage()
@@ -245,6 +260,8 @@ internal sealed class TabPage : IDisposable
         if (args.IsSuccess)
         {
             SyncAddress();
+            pinMode = null;
+            UpdatePinMode();
             if (app.Prefs.PreviewMarkdown && Source is { } source && args.HttpStatusCode is >= 200 and < 300)
                 await RemoteMarkdown.Display(this, source, Design.IsDark(app.Prefs.Look));
             if (disposed || args.NavigationId != currentNavigationId) return;
@@ -299,6 +316,12 @@ internal sealed class TabPage : IDisposable
         if (IsPeek)
         {
             _ = owner.Dispatcher.BeginInvoke(() => owner.OpenPeekPopup(link, Tab.Private));
+            return;
+        }
+        if (Tab.IsPin && args.IsUserInitiated && Tab == owner.Active &&
+            Peek.Route(link, Source, true, true, app.Prefs.PinLinksOpenTabs) == PinWay.Peek)
+        {
+            _ = owner.Dispatcher.BeginInvoke(() => owner.PeekLink(this, Address.WithoutCredentials(link)));
             return;
         }
 
@@ -373,6 +396,14 @@ internal sealed class TabPage : IDisposable
             if (kind.GetString() == "peek" && app.Prefs.PeekLinks && !IsPeek &&
                 Uri.TryCreate(value, UriKind.Absolute, out var link) && link.Scheme is "http" or "https" && link.UserInfo.Length == 0)
                 owner.PeekLink(this, link);
+            else if (kind.GetString() == "pinLink" && !IsPeek && Tab == owner.Active &&
+                     Uri.TryCreate(value, UriKind.Absolute, out var pinned) && pinned.Scheme is "http" or "https" && pinned.UserInfo.Length == 0)
+            {
+                var way = Tab.IsPin ? Peek.Route(pinned, from, false, true, app.Prefs.PinLinksOpenTabs) : PinWay.Stays;
+                if (way == PinWay.Tab) owner.OpenTab(pinned.AbsoluteUri, Tab.Private);
+                else if (way == PinWay.Peek) owner.PeekLink(this, pinned);
+                else owner.Navigate(pinned.AbsoluteUri);
+            }
             else if (kind.GetString() == "hide" && picking && value.Length is > 0 and < 1024 &&
                 !value.Any(ch => ch is '{' or '}' or ';' or '\n' or '\r'))
             {
