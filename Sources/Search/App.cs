@@ -70,6 +70,8 @@ internal sealed partial class App : Application
             }
             else if (args[index] == "--smoke-test")
                 test = true;
+            else if (Address.LocalFile(args[index]) is { } file)
+                target = file.AbsoluteUri;
             else if (Address.TryNavigate(args[index], out var url))
                 target = url.AbsoluteUri;
         }
@@ -422,6 +424,22 @@ internal sealed partial class App : Application
             catch (OperationCanceledException) { }
             catch (IOException) when (!stop.IsCancellationRequested) { }
         }
+    }
+
+    internal static async Task<bool> OpenTypedProtocol(Uri link)
+    {
+        try
+        {
+            var supported = await global::Windows.System.Launcher.QueryUriSupportAsync(link,
+                global::Windows.System.LaunchQuerySupportType.Uri);
+            if (supported != global::Windows.System.LaunchQuerySupportStatus.Available) return false;
+            // A cancellation after handing the URI to Windows must not send it to the search engine.
+            await global::Windows.System.Launcher.LaunchUriAsync(link);
+            return true;
+        }
+        catch (OperationCanceledException) { return true; }
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException or
+            System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { return false; }
     }
 
     internal static void OpenSystem(string target) =>

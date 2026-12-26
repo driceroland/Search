@@ -58,7 +58,7 @@
     ],
     "Sources/Search/Address.swift": [
       "Partial",
-      "Address.cs implements parsing, local host selection and display, editing and copying of international hosts. Other-app destinations and committed local paths remain."
+      "Address.cs parses Windows paths at submission, routes other-app schemes through Windows and handles Unicode display and copying. WebView2 navigation still restricts data: and about: pages."
     ],
     "Sources/Search/AddressLine.swift": [
       "Partial",
@@ -806,7 +806,7 @@
     ],
     "Tests/SearchTests/AddressTests.swift": [
       "Partial",
-      "AddressTests.cs covers Unicode, escaped queries, selection-aware copying, credentials, local schemes and lookalikes. Local file resolution and handing links to installed apps still need coverage."
+      "AddressTests.cs, WindowsSmoke.cs and ReturnTakesTopTests.cs check typed files, rejection rules, chip priority, protocol filtering, Unicode display and copying. A real symlink needs Windows link privileges. Handler selection uses test doubles."
     ],
     "Sources/Search/SiteSearch.swift": [
       "Partial",

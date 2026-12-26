@@ -255,9 +255,20 @@ internal sealed class Launcher : Window
     private void SubmitWords()
     {
         var value = input.Text.Trim();
-        if (Keyword.Match(value, Library.SiteSearches) is { } keyword &&
-            SearchEngine.Expand(keyword.Template, keyword.Words) is { } site) Go(site.AbsoluteUri);
-        else Go(Address.Resolve(value, app.Prefs.Engine).AbsoluteUri);
+        if (Address.OtherApp(value, _ => true) is { } protocol)
+        {
+            _ = HandOffTyped(protocol, value);
+            return;
+        }
+        Go(Address.Destination(value, app.Prefs.Engine, Library.SiteSearches).AbsoluteUri);
+    }
+
+    private async Task HandOffTyped(Uri protocol, string value)
+    {
+        var opened = await App.OpenTypedProtocol(protocol);
+        if (closing || input.Text.Trim() != value) return;
+        if (opened) Finish();
+        else Go(app.Prefs.Engine.Search(value).AbsoluteUri);
     }
 
     private void Run(string command)

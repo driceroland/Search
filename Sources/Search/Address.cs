@@ -13,9 +13,64 @@ public static partial class Address
     public static Uri Resolve(string text, SearchEngine engine, bool forceSearch = false)
     {
         text = text.Trim();
-        if (!forceSearch && TryNavigate(text, out var url))
-            return url;
-        if (!forceSearch && Uri.TryCreate(text, UriKind.Absolute, out var credentials) &&
+        if (!forceSearch) return Destination(text, engine, []);
+        return text.Length == 0 ? new Uri(Blank) : engine.Search(text);
+    }
+
+    // Only a committed destination may touch the file system. The same text in the
+    // suggestion list, pasted as a link or dropped into a page is never probed.
+    public static Uri? LocalFile(string input, string? home = null)
+    {
+        var path = input.Trim();
+        if (path.Length < 3 || path.Any(char.IsControl)) return null;
+        try
+        {
+            if (path.StartsWith("~/", StringComparison.Ordinal) || path.StartsWith(@"~\", StringComparison.Ordinal))
+            {
+                var rest = path[2..];
+                if (Path.IsPathRooted(rest)) return null;
+                path = Path.Combine(home ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), rest);
+            }
+            if (!Path.IsPathFullyQualified(path)) return null;
+            if (OperatingSystem.IsWindows())
+            {
+                // No network paths, device namespaces, special files or alternate streams.
+                if (!char.IsAsciiLetter(path[0]) || path[1] != ':' || path[2] is not ('/' or '\\') ||
+                    path.AsSpan(2).Contains(':')) return null;
+            }
+            else if (!path.StartsWith('/') || path.StartsWith("//", StringComparison.Ordinal) ||
+                path.StartsWith("/dev/", StringComparison.Ordinal)) return null;
+            path = Path.GetFullPath(path);
+            if (!RegularFile(File.GetAttributes(path)) || !File.Exists(path)) return null;
+            var url = new Uri(path, UriKind.Absolute);
+            return url.IsFile && url.Query.Length == 0 && url.Fragment.Length == 0 && url.LocalPath == path ? url : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or
+            NotSupportedException or UriFormatException) { return null; }
+    }
+
+    public static bool RegularFile(FileAttributes attributes) =>
+        (attributes & (FileAttributes.Directory | FileAttributes.Device | FileAttributes.ReparsePoint)) == 0;
+
+    public static Uri? OtherApp(string input, Func<Uri, bool> available)
+    {
+        var text = input.Trim();
+        var colon = text.IndexOf("://", StringComparison.Ordinal);
+        if (colon < 2 || text.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c == '\\') ||
+            !Uri.CheckSchemeName(text[..colon]) || !Uri.TryCreate(text, UriKind.Absolute, out var link) ||
+            link.Scheme is "http" or "https" or "file" or "about" or "data" or "search" or "blob" or "javascript" ||
+            !available(link)) return null;
+        return link;
+    }
+
+    public static Uri Destination(string value, SearchEngine engine, IEnumerable<KeyValuePair<string, string>> keywords)
+    {
+        var text = value.Trim();
+        if (LocalFile(text) is { } file) return file;
+        if (TryNavigate(text, out var link)) return link;
+        if (Keyword.Match(text, keywords) is { } keyword &&
+            SearchEngine.Expand(keyword.Template, keyword.Words) is { } site) return site;
+        if (Uri.TryCreate(text, UriKind.Absolute, out var credentials) &&
             credentials.Scheme is "http" or "https" && credentials.UserInfo.Length > 0)
             return WithoutCredentials(credentials);
         return text.Length == 0 ? new Uri(Blank) : engine.Search(text);
@@ -47,26 +102,25 @@ public static partial class Address
     public static bool TryNavigate(string text, out Uri url)
     {
         url = null!;
+        text = text.Trim();
         if (text.Length == 0 || text.Any(char.IsControl))
             return false;
         if (Uri.TryCreate(text, UriKind.Absolute, out var exact) && IsPage(exact))
         {
-            if (exact.IsFile && !Path.IsPathFullyQualified(text) &&
-                !text.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
-                return false;
-            if (exact.IsFile && text.StartsWith('/') && !text.StartsWith("//", StringComparison.Ordinal))
-                return false;
+            if (exact.IsFile && !text.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) return false;
             if (!exact.IsFile && (text.Any(char.IsWhiteSpace) || exact.UserInfo.Length > 0))
                 return false;
             return Canonical(exact, out url);
         }
 
-        if (text.Any(char.IsWhiteSpace) || text.Contains('@') ||
+        if (text.Contains("://") || text.Any(char.IsWhiteSpace) || text.Contains('@') ||
             !Uri.TryCreate(text.StartsWith("//", StringComparison.Ordinal) ? "https:" + text : "https://" + text,
                 UriKind.Absolute, out var guessed) || guessed.UserInfo.Length > 0)
             return false;
 
-        var host = guessed.IdnHost.TrimEnd('.');
+        string host;
+        try { host = guessed.IdnHost.TrimEnd('.'); }
+        catch (UriFormatException) { return false; }
         if (IsLocal(host))
         {
             url = new UriBuilder(guessed) { Scheme = "http", Port = guessed.IsDefaultPort ? -1 : guessed.Port }.Uri;
@@ -80,7 +134,9 @@ public static partial class Address
         if (!host.Contains('.') || guessed.HostNameType != UriHostNameType.Dns)
             return false;
         var suffix = host.Split('.')[^1];
-        if (suffix.Length < 2 || !suffix.Any(char.IsAsciiLetter))
+        if (suffix.Length < 2 || !suffix.StartsWith("xn--", StringComparison.OrdinalIgnoreCase) && !suffix.All(char.IsAsciiLetter) ||
+            host.Split('.').Any(label => label.Length == 0 || label.StartsWith('-') || label.EndsWith('-') ||
+                label.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')))
             return false;
         try { _ = new IdnMapping().GetUnicode(host); }
         catch (ArgumentException) { return false; }

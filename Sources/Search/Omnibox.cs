@@ -245,7 +245,7 @@ internal sealed partial class BrowserWindow
         if (aside && launching && string.IsNullOrWhiteSpace(value)) return;
         if (siteChip != null)
         {
-            if (siteChip.Url(value) is { } destination) CommitAddress(destination.AbsoluteUri, aside);
+            if (siteChip.Url(value) is { } site) CommitAddress(site.AbsoluteUri, aside);
             return;
         }
         if (!aside && !forceSearch && Prefs.AddressBarCommands && AddressCommands.Exact(value) is { } command)
@@ -255,12 +255,26 @@ internal sealed partial class BrowserWindow
             ExecuteCommand(command.Id);
             return;
         }
-        if (!forceSearch && Keyword.Match(value, Library.SiteSearches) is { } keyword &&
-            SearchEngine.Expand(keyword.Template, keyword.Words) is { } site)
-            CommitAddress(site.AbsoluteUri, aside);
-        else
-            CommitAddress(Address.Resolve(value, Prefs.Engine, forceSearch).AbsoluteUri, aside);
+        if (!forceSearch && Address.OtherApp(value, _ => true) is { } protocol)
+        {
+            _ = HandOffTyped(protocol, value, aside);
+            return;
+        }
+        var destination = forceSearch ? Address.Resolve(value, Prefs.Engine, true) :
+            Address.Destination(value, Prefs.Engine, Library.SiteSearches);
+        CommitAddress(destination.AbsoluteUri, aside);
         ActivePage?.FocusPage();
+    }
+
+    private async Task HandOffTyped(Uri protocol, string value, bool aside)
+    {
+        var editor = address;
+        var page = Active;
+        var opened = await App.OpenTypedProtocol(protocol);
+        if (closed || page != Active || address != editor || editor?.Text != value) return;
+        if (!opened) { SubmitAddress(value, forceSearch: true, aside); return; }
+        launching = false;
+        DismissOverlay();
     }
 
     private void CommitAddress(string url, bool aside = false)

@@ -218,7 +218,7 @@ internal sealed partial class WpfSettings : UserControl
             case "Tabs":
                 Edit("Open this address in new tabs", Prefs.HomePage, value =>
                 {
-                    if (value.Length != 0 && !Address.TryNavigate(value, out _))
+                    if (value.Length != 0 && !Address.TryNavigate(value, out _) && Address.LocalFile(value) == null)
                     { message.Text = "Enter an address or leave it empty."; return false; }
                     Prefs.HomePage = value;
                     return true;

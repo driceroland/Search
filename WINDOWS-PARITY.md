@@ -592,7 +592,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/About.swift](Sources/Search/About.swift) | Open | 0% | — |
 | [Sources/Search/Accounts.swift](Sources/Search/Accounts.swift) | Open | 0% | — |
 | [Sources/Search/AdWalls.swift](Sources/Search/AdWalls.swift) | Open | 0% | — |
-| [Sources/Search/Address.swift](Sources/Search/Address.swift) | Partial | 0% | Address.cs implements parsing, local host selection and display, editing and copying of international hosts. Other-app destinations and committed local paths remain. |
+| [Sources/Search/Address.swift](Sources/Search/Address.swift) | Partial | 0% | Address.cs parses Windows paths at submission, routes other-app schemes through Windows and handles Unicode display and copying. WebView2 navigation still restricts data: and about: pages. |
 | [Sources/Search/AddressCommands.swift](Sources/Search/AddressCommands.swift) | Partial | 0% | Whole aliases, non-running partial offers, shortcut suggestions and Settings page offers are present. Extension actions and all upstream commands remain. |
 | [Sources/Search/AddressLine.swift](Sources/Search/AddressLine.swift) | Partial | 0% | Side.cs and Omnibox.cs implement resting and editable fields, separate command and click behavior, and site-only display. Page colors and pane toolbars remain. |
 | [Sources/Search/AgentBanner.swift](Sources/Search/AgentBanner.swift) | Open | 0% | — |
@@ -916,7 +916,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/AddressDeleteLineTests.swift](Tests/SearchTests/AddressDeleteLineTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/AddressDragOutTests.swift](Tests/SearchTests/AddressDragOutTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/AddressLineLaunchTests.swift](Tests/SearchTests/AddressLineLaunchTests.swift) | Verified | 100% | AddressLineLaunchTests.cs covers command and click behavior, hidden and folded layouts, float and draft transitions and Unicode copy. ReturnTakesTopTests.cs checks that Ctrl+Enter bypasses an open tab suggestion. |
-| [Tests/SearchTests/AddressTests.swift](Tests/SearchTests/AddressTests.swift) | Partial | 0% | AddressTests.cs covers Unicode, escaped queries, selection-aware copying, credentials, local schemes and lookalikes. Local file resolution and handing links to installed apps still need coverage. |
+| [Tests/SearchTests/AddressTests.swift](Tests/SearchTests/AddressTests.swift) | Partial | 0% | AddressTests.cs, WindowsSmoke.cs and ReturnTakesTopTests.cs check typed files, rejection rules, chip priority, protocol filtering, Unicode display and copying. A real symlink needs Windows link privileges. Handler selection uses test doubles. |
 | [Tests/SearchTests/AgentCardTests.swift](Tests/SearchTests/AgentCardTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/AgentControlTests.swift](Tests/SearchTests/AgentControlTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/AgentQuestionPlaceTests.swift](Tests/SearchTests/AgentQuestionPlaceTests.swift) | Open | 0% | — |

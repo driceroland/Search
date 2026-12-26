@@ -109,6 +109,18 @@ internal static partial class SmokeTest
         AddressEditor(window).Text = "zqsite second";
         window.AddressKey(Key.Enter);
         await WaitFor(window.GetPage(other), "/site?q=second", token);
+        var literal = Path.Combine(app.DataPath, "committed path.txt");
+        File.WriteAllText(literal, "fixture");
+        window.FocusAddress(true);
+        await Idle(window, token);
+        AddressEditor(window).Text = "zqs";
+        window.AddressKey(Key.Tab);
+        AddressEditor(window).Text = literal;
+        window.AddressKey(Key.Enter);
+        var pathSearch = "/site?q=" + Uri.EscapeDataString(literal);
+        Check(other.Url == origin + pathSearch, "An active site search takes priority over an existing file.");
+        await WaitFor(window.GetPage(other), pathSearch, token);
+        File.Delete(literal);
         library.SiteSearches.Remove("zqsite");
         prefs.Engine = prefs.Engine with { Suggestions = origin + "/suggest?q=%s" };
         prefs.SearchSuggestions = true;

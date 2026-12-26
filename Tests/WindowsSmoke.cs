@@ -247,9 +247,14 @@ internal static partial class SmokeTest
 
     private static async Task CheckMarkdown(BrowserWindow window, App app, CancellationToken token)
     {
-        var path = Path.Combine(app.DataPath, "note.md");
+        var path = Path.Combine(app.DataPath, "note résumé #1 100%.md");
         File.WriteAllText(path, "# Test note\n\n**Emphasis**");
-        window.OpenTab(new Uri(path).AbsoluteUri);
+        window.OpenTab();
+        window.FocusAddress(true);
+        await Idle(window, token);
+        AddressEditor(window).Text = path;
+        window.AddressKey(Key.Enter);
+        Check(new Uri(window.Active!.Url).LocalPath == path, "The committed address opens the literal file name.");
         var view = window.CurrentMarkdown ?? throw new InvalidOperationException("The tab didn't open the Markdown view.");
         await view.ShowPreview().WaitAsync(token);
         var core = view.PreviewCore ?? throw new InvalidOperationException("The Markdown preview couldn't start.");

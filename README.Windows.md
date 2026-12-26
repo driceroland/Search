@@ -35,6 +35,8 @@ The C# files are beside the corresponding Swift files in `Sources/Search`. The a
 
 **Tabs** controls where Ctrl+T puts new tabs, whether to reuse an empty tab, and how Ctrl-clicked links join groups. Typed drafts stay with their blank tabs until you navigate or close them. **Keyboard & Mouse** can make Escape stop an in-progress navigation.
 
+Enter an absolute local file path or a path beginning with `~/` in the address field or launcher. Search checks for a file when you press Enter. An active site search still takes precedence. Entering a link such as `ssh://host` asks Windows to open it when a handler is installed.
+
 In **Spaces & Pins**, **New tab in a floating field** lets you type over a page before creating a tab. Escape saves an unfinished draft for the next Ctrl+T. Ctrl+Enter opens what you typed in a separate tab. You can center the floating field on the window and raise the field on empty tabs independently.
 
 Under **Appearance**, turn on **Always show the address bar** to choose how Ctrl+L and a click open it. Search uses Windows ICU to display international domains that pass the script and lookalike checks. Copying an entire unedited address preserves the original ASCII hostname, port and path. Copying part of the address keeps the selected text.
