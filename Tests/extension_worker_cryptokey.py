@@ -128,7 +128,7 @@ def probe_copy():
 
 def nordpass(t):
     """The real one from the store (needs the network): its background is a
-    page, and answers its popup. Nobody signs in."""
+    page, and starts. Nobody signs in."""
     sv.cmd({"do": "ext-add", "id": NORDPASS, "yes": True})
     ext = None
     for _ in range(180):
@@ -141,14 +141,16 @@ def nordpass(t):
     found = list(Path(sv.SUPPORT).rglob(f"{NORDPASS}/manifest.json"))
     background = json.loads(found[0].read_text())["background"] if found else {}
     t.ok("its background is run as a page", "js/background.js" in background.get("scripts", []), background)
-    popup = json.loads(found[0].read_text()).get("action", {}).get("default_popup") if found else None
-    tab = sv.cmd({"do": "ext-page", "id": NORDPASS, "path": popup})["id"]
-    drawn = 0
+    # Its consent page, which its background opens after an install: the
+    # popup waits on that one, drawing nothing to read.
+    asked = None
     for _ in range(40):
-        drawn = sv.ev(tab, "document.body ? document.body.innerText.trim().length : 0") or 0
-        if drawn > 20: break
+        asked = next((x for x in sv.sp("state")["tabs"] if x["url"].startswith(f"chrome-extension://{NORDPASS}/app.html")), None)
+        if asked: break
         time.sleep(0.5)
-    t.ok("its popup draws, with that background", drawn > 20, drawn)
+    t.ok("its background opens its first page", asked is not None)
+    if not asked: return
+    tab = asked["id"]
     page = sv.ev(tab, "(() => { const b = chrome.extension.getBackgroundPage && chrome.extension.getBackgroundPage(); return b ? typeof b.document : 'none'; })()")
     t.ok("its background is there, with a document", page == "object", page)
 
