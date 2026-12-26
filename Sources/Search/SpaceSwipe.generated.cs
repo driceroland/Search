@@ -15,3 +15,32 @@ public static class SpaceSwipe
         return (sidebar ? (travel / 4) : 0);
     }
 }
+
+public static class SwipeGlide
+{
+    public static readonly double defaultPull = 34;
+
+    public static readonly double snappyPull = 42;
+
+    public static readonly double defaultKick = 0.5;
+
+    public static readonly double snappyKick = 0.8;
+
+    public static (double w, double v0) spring(double x0, double? speed, bool snappy)
+    {
+        if ((speed is { } __swiftOptional1))
+        {
+            return (defaultPull, checked((double)(__swiftOptional1)));
+        }
+        var w = (snappy ? snappyPull : defaultPull);
+        var kick = (snappy ? snappyKick : defaultKick);
+        return (w, (-((kick * w) * x0)));
+    }
+
+    public static double offset(double at, double x0, double? speed, bool snappy)
+    {
+        var (w, v0) = spring(x0: x0, speed: speed, snappy: snappy);
+        var x = (((x0 + (((v0 + (w * x0))) * at))) * Math.Exp((-(w * at))));
+        return (((x * x0) < 0) ? 0 : x);
+    }
+}

@@ -22,7 +22,7 @@ internal sealed partial class BrowserWindow
 
     private void TrackFoldPointer(Point location)
     {
-        if (closed || !IsActive || top || !WatchEdge || Mouse.LeftButton == MouseButtonState.Pressed)
+        if (closed || !WatchEdge || !IsActive || !FoldGesture.EdgeBrings(Mouse.LeftButton == MouseButtonState.Pressed ? 1 : 0))
         {
             lastFoldPoint = null;
             return;
@@ -30,8 +30,29 @@ internal sealed partial class BrowserWindow
         var current = new FoldGesture.Pointer(location.X, location.Y);
         var previous = lastFoldPoint;
         lastFoldPoint = current;
+        if (top)
+        {
+            if (location.Y < 0 || location.Y >= FoldGesture.Edge) return;
+            if (previous == null || previous.Value.Y >= FoldGesture.Edge ||
+                FoldGesture.Rising(new(previous.Value.X, -previous.Value.Y), new(current.X, -current.Y)))
+                ReachEdge(false);
+            return;
+        }
         var right = Prefs.SidebarOnRight;
-        if ((right ? ActualWidth - current.X : current.X) >= FoldGesture.Edge) return;
+        var distance = right ? ActualWidth - current.X : current.X;
+        if (IconsAtEdge)
+        {
+            if (FoldGesture.IconsOpen(false, current.Y >= 0 && current.Y < ActualHeight, distance, 0, 0, false))
+                ReachEdge(false);
+            return;
+        }
+        if (Prefs.HideSidebarUntilHover && current.Y >= 0 && current.Y < ActualHeight &&
+            distance is >= 0 and < FoldGesture.HiddenEdge)
+        {
+            ReachEdge(false);
+            return;
+        }
+        if (distance >= FoldGesture.Edge) return;
         var screen = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).Bounds;
         var edge = FoldGesture.AgainstScreenEdge(PointToScreen(new Point()).X, PointToScreen(new Point(ActualWidth, 0)).X,
             screen.Left, screen.Right, right);
@@ -146,13 +167,13 @@ internal sealed partial class BrowserWindow
             Grid.SetColumn(page, 0);
         }
         scene.Children.Add(page);
-        if (WatchEdge)
+        if (WatchEdge && !IconsAtEdge)
         {
             var reveal = new Border { Background = Brushes.Transparent, ToolTip = "Show tabs" };
             if (top) { reveal.Height = 5; reveal.VerticalAlignment = VerticalAlignment.Top; }
             else
             {
-                reveal.Width = FoldGesture.Edge;
+                reveal.Width = Prefs.HideSidebarUntilHover ? FoldGesture.ScreenEdge : FoldGesture.Edge;
                 reveal.HorizontalAlignment = Prefs.SidebarOnRight ? HorizontalAlignment.Right : HorizontalAlignment.Left;
             }
             reveal.MouseEnter += (_, _) => ReachEdge(false);
@@ -160,10 +181,9 @@ internal sealed partial class BrowserWindow
             scene.Children.Add(reveal);
         }
 
-        if (!little && Prefs.AlwaysShowAddress && Prefs.AddressAbovePage && !PaneToolbarsShown)
+        if (!little && Prefs.Toolbar && !PaneToolbarsShown)
         {
-            var field = MakeRestingAddress();
-            field.Margin = new Thickness(5, 5, 7, 4);
+            var field = MakePageToolbar();
             DockPanel.SetDock(field, Dock.Top);
             page.Children.Add(field);
         }
@@ -259,11 +279,11 @@ internal sealed partial class BrowserWindow
             strip.Children.Add(label);
             return strip;
         }
-        if (Prefs.AlwaysShowAddress && !Prefs.AddressAbovePage)
+        if (Prefs.AlwaysShowAddress)
         {
             var field = MakeRestingAddress();
-            field.Width = 210;
-            DockPanel.SetDock(field, Dock.Right);
+            field.Width = Prefs.AddressLineWidth;
+            DockPanel.SetDock(field, Dock.Left);
             strip.Children.Add(field);
         }
         var tabs = MakeTabList(horizontal: true);
@@ -293,7 +313,7 @@ internal sealed partial class BrowserWindow
         var foldHere = Prefs.ShowSidebarButton && !icons && room >= 28;
         if (foldHere) room -= 28;
         Panel? secondRow = null;
-        if (!icons)
+        if (!icons && !Prefs.Toolbar)
         {
             var navigation = MakeNav(false);
             var needed = 5 + navigation.Children.Count * 28;
@@ -329,7 +349,7 @@ internal sealed partial class BrowserWindow
                 header.Children.Add(bookmarks);
             }
         }
-        if (puzzleAtTop)
+        if (puzzleAtTop && !ExtensionsInToolbar)
         {
             var puzzle = ExtensionButton();
             DockPanel.SetDock(puzzle, Dock.Right);
@@ -351,7 +371,7 @@ internal sealed partial class BrowserWindow
             DockPanel.SetDock(secondRow, Dock.Top);
             sidebar.Children.Add(secondRow);
         }
-        if (icons && (!DraggedStrip || Prefs.StripNavigation))
+        if (icons && !Prefs.Toolbar && (!DraggedStrip || Prefs.StripNavigation))
         {
             var nav = MakeNav(true);
             nav.Margin = new Thickness(0, 0, 0, 4);
@@ -648,7 +668,7 @@ internal sealed partial class BrowserWindow
         var selected = tab == Active || browser.Selection.Contains(tab.Id) ||
             tab.Pinned && Active is { } current && browser.PinUnit(tab).Contains(current);
         var row = new DockPanel { LastChildFill = true };
-        var badge = WithUnreadBadge(tab, MakeTabBadge(tab));
+        var badge = WithUnreadBadge(tab, PinnedIconPlate(MakeTabBadge(tab), pinned));
         var mark = WithSpeaker(tab, badge, pinned || compact);
         if (compact && tab.Popups.Requests.Count > 0)
         {
@@ -735,6 +755,7 @@ internal sealed partial class BrowserWindow
         shortcutRows[tab.Id] = button;
         MarkKeptAwake(button, tab, selected);
         if (pinned && !selected && PinLooksAsleep(tab)) button.Opacity = .55;
+        if (pinned && !listedTile) ColourPin(button, tab);
         button.HorizontalContentAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         button.Padding = compact ? new Thickness(4) : new Thickness(inGroup ? 13 : 7, 1, 2, 1);
         if (compact)
@@ -843,9 +864,9 @@ internal sealed partial class BrowserWindow
         if (!buttonsUp) AddDownloadDoor(foot);
         if (!icons && !Prefs.HideBookmarksButton && !buttonsUp)
             foot.Children.Add(Design.Button(Design.Icon("\uE8B7"), "Bookmarks", () => ShowLibrary(LibraryPage.Bookmarks)));
-        if (ExtensionButtonsVisible && !puzzleAtTop && !Prefs.HideExtensionsButton) foot.Children.Add(ExtensionButton());
+        if (ExtensionButtonsVisible && !puzzleAtTop && !ExtensionsInToolbar && !Prefs.HideExtensionsButton) foot.Children.Add(ExtensionButton());
         if (!PrivateWindow && !Prefs.HideProfileButton) foot.Children.Add(ToolButton("\uE77B", "Profiles", ShowProfiles));
-        if (!PinnedAtAddress)
+        if (!PinnedAtAddress && !ExtensionsInToolbar)
             foreach (var pin in PinnedExtensions()) foot.Children.Add(pin);
         return foot;
     }

@@ -77,6 +77,8 @@ internal sealed partial class BrowserWindow
         if (!Prefs.SitesStyles || (peek ?? ActivePage) is not { } target ||
             SiteStyles.Host(target.Source) is not { } host) return;
         if (target.Tab.Private || PrivateWindow) { Status("Not in a private tab"); return; }
+        target.CancelPicker();
+        CloseHiddenPanel();
         DismissOverlay();
         var profile = target.Profile;
         var saved = app.Styles.Written(host, app.Library(profile));

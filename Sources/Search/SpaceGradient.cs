@@ -47,10 +47,15 @@ public readonly record struct OKLab(double L, double A, double B)
         var text = hex.AsSpan().Trim();
         if (text.StartsWith("#")) text = text[1..];
         if (text.Length != 6 || !int.TryParse(text, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var value)) return null;
+        return FromSrgb((value >> 16) / 255.0, (value >> 8 & 255) / 255.0, (value & 255) / 255.0);
+    }
+
+    public static OKLab FromSrgb(double red, double green, double blue)
+    {
         static double Linear(double c) => c <= .04045 ? c / 12.92 : Math.Pow((c + .055) / 1.055, 2.4);
-        var r = Linear((value >> 16) / 255.0);
-        var g = Linear((value >> 8 & 255) / 255.0);
-        var b = Linear((value & 255) / 255.0);
+        var r = Linear(red);
+        var g = Linear(green);
+        var b = Linear(blue);
         var l = Math.Cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b);
         var m = Math.Cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b);
         var s = Math.Cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);

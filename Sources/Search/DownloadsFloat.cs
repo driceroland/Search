@@ -9,7 +9,7 @@ internal sealed partial class BrowserWindow
     private Popup? downloadsPopup;
     private DownloadsPanel? downloadsTabPanel;
     private Button? downloadDoor;
-    private ProgressBar? downloadMeter;
+    private DownloadDial? downloadDial;
     private readonly DispatcherTimer downloadPulse = new() { Interval = TimeSpan.FromMilliseconds(250) };
 
     internal string CurrentProfile => App.ProfileName(browser.Space.Profile);
@@ -139,20 +139,12 @@ internal sealed partial class BrowserWindow
     {
         if (downloadDoor is null)
         {
-            var glyph = Design.Icon("\uE896");
-            downloadMeter = new ProgressBar
-            {
-                Height = 2, Width = 15, Maximum = 1, VerticalAlignment = VerticalAlignment.Bottom,
-                Margin = new Thickness(0, 0, 0, 1)
-            };
-            Design.Use(downloadMeter, Control.ForegroundProperty, "Muted");
-            var content = new Grid { Height = 20, MinWidth = 19 };
-            content.Children.Add(glyph);
-            content.Children.Add(downloadMeter);
-            downloadDoor = Design.Button(content, "Downloads (Ctrl+Shift+J)", () => ShowDownloads(toggle: true));
+            downloadDial = new DownloadDial();
+            downloadDoor = Design.Button(downloadDial, "Downloads (Ctrl+Shift+J)", () => ShowDownloads(toggle: true));
         }
         if (downloadDoor.Parent is Panel old) old.Children.Remove(downloadDoor);
         if (dock is { } place) DockPanel.SetDock(downloadDoor, place);
+        PlaceDownloadDoor(panel == downloadEdge);
         panel.Children.Add(downloadDoor);
         UpdateDownloadDoor();
     }
@@ -165,31 +157,30 @@ internal sealed partial class BrowserWindow
 
     private void UpdateDownloadDoor()
     {
-        if (downloadDoor is null || downloadMeter is null || closed) return;
+        if (downloadDoor is null || downloadDial is null || closed) return;
         var active = app.Fetches.Running(CurrentProfile).ToList();
         var flash = active.Count == 0 && app.Fetches.JustCompleted(CurrentProfile);
         downloadDoor.Visibility = Prefs.AlwaysShowDownloads || active.Count > 0 || flash || HasFloatingDownloads ||
             app.Fetches.Listed(CurrentProfile).Any()
             ? Visibility.Visible : Visibility.Collapsed;
-        downloadMeter.Visibility = active.Count > 0 ? Visibility.Visible : Visibility.Hidden;
         var fraction = DownloadMeter.Fraction(active.Select(item => (item.Received, item.Total)));
-        downloadMeter.IsIndeterminate = active.Count > 0 && fraction == null;
-        downloadMeter.Value = fraction ?? 0;
+        downloadDial.Show(active.Count > 0, flash, fraction, ReducedDownloads || !IsVisible);
+        UpdateDownloadMotion(active.Count > 0, flash);
         if (active.Count > 0 || flash) downloadPulse.Start();
         else downloadPulse.Stop();
     }
 
     internal void PulseDownload()
     {
-        if (downloadDoor?.IsVisible != true) return;
-        var pulse = DownloadMeter.Pulse(!SystemParameters.ClientAreaAnimation, light: false);
+        if (downloadDoor?.IsVisible != true || downloadDial == null) return;
+        var pulse = DownloadMeter.Pulse(ReducedDownloads, LightDownloads);
         if (pulse.Peak == 1) return;
         var animation = new DoubleAnimationUsingKeyFrames();
         animation.KeyFrames.Add(new SplineDoubleKeyFrame(pulse.Peak, TimeSpan.FromSeconds(pulse.Up), new KeySpline(0, 0, .58, 1)));
         animation.KeyFrames.Add(new SplineDoubleKeyFrame(1, TimeSpan.FromSeconds(pulse.Up + pulse.Down), new KeySpline(.42, 0, .58, 1)));
         var scale = new ScaleTransform();
-        downloadDoor.RenderTransformOrigin = new Point(.5, .5);
-        downloadDoor.RenderTransform = scale;
+        downloadDial.RenderTransformOrigin = new Point(.5, .5);
+        downloadDial.RenderTransform = scale;
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, animation);
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, animation);
     }

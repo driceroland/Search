@@ -56,18 +56,87 @@ internal sealed partial class BrowserWindow
 
     private async void ReachEdge(bool flung)
     {
-        if (!WatchEdge || Mouse.LeftButton == MouseButtonState.Pressed) return;
+        if (!WatchEdge || !IsActive || Mouse.LeftButton == MouseButtonState.Pressed) return;
         var ticket = ++edgeTicket;
-        if (Prefs.HideSidebarUntilHover || top || flung)
+        if (Prefs.HideSidebarUntilHover || top || flung || IconsAtEdge)
         {
             await Task.Delay(FoldGesture.DwellMilliseconds);
             if (closed || !IsActive || ticket != edgeTicket || !WatchEdge || Mouse.LeftButton == MouseButtonState.Pressed) return;
             var point = Mouse.GetPosition(this);
             var distance = top ? point.Y : Prefs.SidebarOnRight ? ActualWidth - point.X : point.X;
-            if (distance >= FoldGesture.Edge || distance < -FoldGesture.Overshoot && Prefs.HideSidebarUntilHover) return;
+            if (top)
+            {
+                if (distance is < 0 or >= FoldGesture.Edge || point.X < 0 || point.X >= ActualWidth) return;
+            }
+            else if (IconsAtEdge)
+            {
+                if (!FoldGesture.IconsOpen(false, IsMouseOver, distance, 0, 0, false)) return;
+            }
+            else if (Prefs.HideSidebarUntilHover)
+            {
+                if (distance < -FoldGesture.Overshoot || distance >= EdgeWidth(point) ||
+                    point.Y < 0 || point.Y >= ActualHeight) return;
+                if (FoldGesture.EdgeComes(distance, null) == null)
+                {
+                    var target = await PageHasEdgeTarget(point);
+                    if (closed || !IsActive || !WatchEdge || ticket != edgeTicket ||
+                        (Mouse.GetPosition(this) - point).Length > 3 || Mouse.LeftButton == MouseButtonState.Pressed ||
+                        FoldGesture.EdgeComes(distance, target) != true) return;
+                }
+            }
+            else if (distance >= FoldGesture.Edge) return;
         }
         ShowEdgeColumn(true);
-        if (flung) LeaveColumn(450);
+        if (flung || !edgeColumn.IsMouseOver) LeaveColumn(450);
+    }
+
+    private double EdgeWidth(Point point)
+    {
+        static FoldGesture.Display Bounds(System.Windows.Forms.Screen monitor)
+        {
+            var rect = monitor.Bounds;
+            return new(rect.Left, rect.Top, rect.Right, rect.Bottom);
+        }
+        var first = PointToScreen(new Point());
+        var last = PointToScreen(new Point(ActualWidth, ActualHeight));
+        var window = new FoldGesture.Display(first.X, first.Y, last.X, last.Y);
+        var screen = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle);
+        return FoldGesture.HiddenZone(window, Bounds(screen), System.Windows.Forms.Screen.AllScreens.Select(Bounds),
+            Prefs.SidebarOnRight, PointToScreen(point).Y);
+    }
+
+    internal async Task<bool?> PageHasEdgeTarget(Point point)
+    {
+        // Ask the pane under the pointer. If the renderer is busy, leave
+        // the wider band to the page and keep only the true edge active.
+        foreach (var target in web.Values.Concat(peek == null ? [] : new[] { peek }).Reverse())
+        {
+            var view = target.View;
+            if (!view.IsVisible || view.ActualHeight <= 0 || view.ActualWidth <= 0 ||
+                Window.GetWindow(view) != this) continue;
+            var local = TranslatePoint(point, view);
+            if (local.X < 0 || local.Y < 0 || local.X >= view.ActualWidth || local.Y >= view.ActualHeight) continue;
+            var script = FormattableString.Invariant($$"""
+                (() => {
+                    const x = {{local.X / view.ActualWidth}} * innerWidth, y = {{local.Y / view.ActualHeight}} * innerHeight;
+                    let node = document.elementFromPoint(x, y);
+                    for (let depth = 0; depth < 32 && node?.shadowRoot; depth++) {
+                        const next = node.shadowRoot.elementFromPoint(x, y);
+                        if (!next || next === node) break;
+                        node = next;
+                    }
+                    return !!node && (!!node.closest('a,button,input,textarea,select,iframe,video,[contenteditable],[role=button],[role=link],[tabindex],[onclick]') ||
+                        ['pointer','grab','text','ew-resize','col-resize'].includes(getComputedStyle(node).cursor));
+                })()
+                """);
+            try
+            {
+                var result = await target.Execute(script).WaitAsync(TimeSpan.FromSeconds(FoldGesture.AskWait));
+                return result switch { "true" => true, "false" => false, _ => null };
+            }
+            catch (TimeoutException) { return null; }
+        }
+        return null;
     }
 
     internal void ShowEdgeColumn(bool open)

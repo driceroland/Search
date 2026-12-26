@@ -141,17 +141,6 @@ internal static class PageScripts
         })()
         """;
 
-    internal const string PictureInPicture = """
-        (async () => {
-          if (document.pictureInPictureElement) { await document.exitPictureInPicture(); return true; }
-          const video = [...document.querySelectorAll('video')]
-            .filter(video => video.readyState && !video.disablePictureInPicture)
-            .sort((a,b) => Number(a.paused) - Number(b.paused) || b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
-          if (!video || !document.pictureInPictureEnabled) return false;
-          try { await video.requestPictureInPicture(); return true; } catch { return false; }
-        })()
-        """;
-
     internal static string Reader(Look look, double size) => IconSource.Text("Reader.js")
         .Replace("__SEARCH_READER_LOOK__", look.ToString().ToLowerInvariant(), StringComparison.Ordinal)
         .Replace("18px/1.72", Math.Clamp(size, 12, 32).ToString("0.#", CultureInfo.InvariantCulture) + "px/1.72", StringComparison.Ordinal);

@@ -148,6 +148,69 @@ internal static partial class SmokeTest
         app.Prefs.ScreenshotsInDownloads = false;
         app.PreferencesChanged();
         await ExerciseDownloadLifecycle(app, token);
+        await ExerciseDownloadFlight(app, origin, token);
+    }
+
+    private static async Task ExerciseDownloadFlight(App app, string origin, CancellationToken token)
+    {
+        Check(app.IsTest && new Uri(origin).IsLoopback &&
+            Path.GetFullPath(app.Prefs.DownloadFolder).StartsWith(Path.TrimEndingDirectorySeparator(app.DataPath) +
+                Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase), "Flights require the loopback test storage.");
+        var prefs = app.Prefs;
+        var saved = (prefs.Layout, prefs.Sidebar, prefs.SidebarOnRight, prefs.HideSidebarUntilHover,
+            prefs.AnimatesDownloads, prefs.InstantMotion);
+        prefs.Layout = TabLayout.Sidebar;
+        prefs.Sidebar = SidebarState.Hidden;
+        prefs.SidebarOnRight = true;
+        prefs.HideSidebarUntilHover = false;
+        prefs.AnimatesDownloads = true;
+        prefs.InstantMotion = false;
+        var tab = new Tab { Url = origin + "/flight" };
+        var space = new Workspace { Profile = "Profile-" + Guid.NewGuid().ToString("N"), Tabs = [tab], ActiveId = tab.Id };
+        var window = app.OpenWindow(new WindowSession { SpaceId = space.Id, Spaces = [space] });
+        try
+        {
+            var page = window.GetPage(tab);
+            await WaitFor(page, "/flight", token);
+            window.RememberDownloadPress(new Point(310, 202));
+            StartDownload(page, origin, "/fixture-download");
+            await Poll(() => window.Library.Downloads.FirstOrDefault(), token, "A quick download did not finish.");
+            if (SystemParameters.ClientAreaAnimation)
+            {
+                Check(window.DownloadsEdge && window.DownloadChecking,
+                    "A quick transfer shows a check at the folded column's edge.");
+                await Poll(() => !window.HasDownloadFlight ? window : null, token, "The file didn't land.");
+                var button = VisualChildren(window).OfType<Button>().Single(item => item.IsVisible &&
+                    AutomationProperties.GetName(item) == "Downloads (Ctrl+Shift+J)");
+                var area = (FrameworkElement)window.Content;
+                var middle = button.TranslatePoint(new Point(button.ActualWidth / 2, button.ActualHeight / 2), area);
+                Check(!button.IsHitTestVisible && !button.Focusable && Math.Abs(button.ActualWidth - 24) <= 1 &&
+                    Math.Abs(area.ActualWidth - middle.X - 24) <= 1 && Math.Abs(area.ActualHeight - middle.Y - 24) <= 1,
+                    "The landing tab sits beside the hidden right sidebar without blocking the page.");
+                window.BeginDownloadMotion(true, "again.txt");
+                Check(!window.HasDownloadFlight, "A scripted second transfer cannot reuse the same click.");
+                await Poll(() => !window.DownloadChecking && !window.DownloadsEdge ? window : null, token,
+                    "The completion mark and temporary landing spot should go away.");
+            }
+            else Check(!window.HasDownloadFlight && !window.DownloadChecking && !window.DownloadsEdge,
+                "The Windows motion setting disables the flight and completion mark.");
+
+            prefs.InstantMotion = true;
+            window.RememberDownloadPress(new Point(80, 110));
+            StartDownload(page, origin, "/saved-one");
+            await Poll(() => window.Library.Downloads.FirstOrDefault(file => file.Url == origin + "/saved-one"),
+                token, "An instant-mode download didn't complete.");
+            Check(!window.HasDownloadFlight && !window.DownloadChecking && !window.DownloadsEdge,
+                "Reduce animations also keeps the button still on a fresh click.");
+        }
+        finally
+        {
+            (prefs.Layout, prefs.Sidebar, prefs.SidebarOnRight, prefs.HideSidebarUntilHover,
+                prefs.AnimatesDownloads, prefs.InstantMotion) = saved;
+            app.Fetches.ForgetFolder(space.Id);
+            window.CloseRequested();
+            app.ClearHistory(space.Profile);
+        }
     }
 
     private static async Task CheckPrivateDownload(BrowserWindow window, TabPage page, App app, string origin, CancellationToken token)

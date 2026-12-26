@@ -79,6 +79,7 @@ internal sealed partial class TabPage
         linkCard.MaxWidth = Math.Min(640, container.ActualWidth * .6);
         var point = Mouse.GetPosition(container);
         linkCard.HorizontalAlignment = LinkCorner(point, container.ActualHeight, linkCard.MaxWidth);
+        MakeRoomForDownload();
         ((TextBlock)linkCard.Child).Text = address;
         AutomationProperties.SetName(linkCard, address);
         linkCard.Visibility = Visibility.Visible;

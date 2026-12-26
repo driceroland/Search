@@ -143,6 +143,7 @@ internal sealed partial class BrowserWindow
         AutomationProperties.SetAutomationId(strip, "PaneToolbar-" + tab.Id);
         Design.Use(strip, Border.BackgroundProperty, "Ground");
         Design.Use(strip, Border.BorderBrushProperty, "Hairline");
+        AttachPageTint(strip, tab);
         return strip;
     }
 

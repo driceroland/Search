@@ -57,6 +57,7 @@ internal sealed partial class BrowserWindow
         new("find", "Find on page", Key.F, Ctrl, "Ctrl+F"),
         new("view.capture", "Capture…", Key.None, ModifierKeys.None, ""),
         new("view.style", "Edit Site Style…", Key.None, ModifierKeys.None, ""),
+        new("view.toolbar", "Show Toolbar", Key.None, ModifierKeys.None, ""),
         new("edit.findNext", "Find next", Key.G, Ctrl, "Ctrl+G"),
         new("edit.findPrevious", "Find previous", Key.G, Ctrl | Shift, "Ctrl+Shift+G"),
         new("duplicate", "Duplicate tab", Key.D, Ctrl, "Ctrl+D"),
@@ -276,7 +277,7 @@ internal sealed partial class BrowserWindow
             case "tabs.sleep": SleepFront(); break;
             case "history.archive": ShowArchive(); break;
             case "view.reader": case "reader": if (target is not null) _ = target.ToggleReader(); break;
-            case "pip": if (target is not null) _ = target.PictureInPicture(); break;
+            case "view.float": case "pip": if (target is not null) _ = target.PictureInPicture(); break;
             case "hide": CancelPageCapture(); if (target is not null) _ = target.PickElement(); break;
             case "hidden": ShowHidden(); break;
             case "find": if (Active?.Url == Address.Settings) settings?.FocusSearch(); else OpenFind(); break;
@@ -284,6 +285,7 @@ internal sealed partial class BrowserWindow
             case "edit.findPrevious": if (findTerm != null) FindAgain(true); break;
             case "view.capture": if (Prefs.CapturesPages) CaptureScreenshot(); break;
             case "view.style": if (Prefs.SitesStyles) EditSiteStyle(); break;
+            case "view.toolbar": Prefs.ToggleToolbar(); app.PreferencesChanged(); break;
             case "duplicate": if (Active is { } original) OpenTab(original.Url, original.Private); break;
             case "copy": CopyTabAddresses(); break;
             case "edit.copyCleanLink": CopyTabAddresses(target?.Tab, true); break;
@@ -455,6 +457,7 @@ internal sealed partial class BrowserWindow
         ]);
         AddHomeTileMenu(menu, tab);
         AddSplitTabMenu(menu, tab);
+        AddGroundCommand(menu, tab);
         if (Prefs.BookmarksFromMenu && Address.IsBookmark(tab.Url))
         {
             var bookmark = new MenuItem { Header = BookmarkCommand(tab) };
@@ -561,6 +564,7 @@ internal sealed partial class BrowserWindow
             ("Little window", ToggleLittle),
             ("Full screen", ToggleFullScreen),
             ("Tabs down the side / across the top", () => ExecuteCommand("layout")),
+            (Prefs.Toolbar ? "Hide Toolbar" : "Show Toolbar", () => ExecuteCommand("view.toolbar")),
             (FoldCommands.foldTitle(!top, RestingFolded,
                 !top && (Prefs.FoldToIcons || Prefs.NarrowStrip) && !Prefs.HideSidebarUntilHover, icons), Fold),
             ("", null),

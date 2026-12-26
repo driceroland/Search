@@ -106,6 +106,7 @@ internal sealed partial class BrowserWindow
 
     private void EnterPageFullScreen(TabPage target)
     {
+        ForgetFloatingVideo(target);
         ResetFullScreenEscape();
         CancelPageCapture();
         DismissOverlay();

@@ -85,6 +85,7 @@ internal sealed partial class BrowserWindow : Window
         root.Children.Add(startingPages);
         root.Children.Add(chrome);
         root.Children.Add(downloadEdge);
+        SetupDownloadFlights();
         root.Children.Add(overlay);
         overlay.Visibility = Visibility.Collapsed;
         root.Children.Add(status);
@@ -139,6 +140,7 @@ internal sealed partial class BrowserWindow : Window
         Deactivated += (_, _) => lastFoldPoint = null;
         SetupEdgeColumn();
         SetupSleep();
+        SetupFloatingVideo();
         sleepTimer.Tick += async (_, _) => await SleepOldTabs();
         Loaded += (_, _) =>
         {
@@ -460,6 +462,7 @@ internal sealed partial class BrowserWindow : Window
         ActivePage?.ReleasePointer();
         ActivePage?.CancelPermission();
         browser.Select(tab);
+        SyncFloatingVideo();
         UpdatePaneOutlines();
         FollowPeeks();
         DrawChrome();
@@ -571,6 +574,7 @@ internal sealed partial class BrowserWindow : Window
         if (closed) return;
         if (AnnouncedTab is { } id && (!Prefs.SaysOpenedBehind || Active?.Id == id ||
             !browser.Space.Tabs.Any(item => item.Id == id))) HideStatus();
+        SyncFloatingVideo();
         SyncPageFullScreen();
         browser.VisitActiveRow();
         FollowPeeks();

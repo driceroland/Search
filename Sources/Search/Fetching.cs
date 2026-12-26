@@ -180,7 +180,7 @@ internal sealed class Fetches(App app) : IDisposable
         Attach(transfer, operation);
         owner.Status(isPrivate ? "Downloading privately." : "Downloading " + transfer.Record.Name);
         Refresh(profile);
-        owner.PulseDownload();
+        app.DownloadBegan(owner, profile, name);
     }
 
     private bool ReservedPath(string path) => ReservedPath(path, except: null);

@@ -21,6 +21,13 @@ internal static partial class SmokeTest
         {
             var view = window.GetPage(tab);
             await WaitFor(view, "/fold", token);
+            await Idle(window, token);
+            await view.Execute("""
+                document.body.innerHTML = '<button style="position:fixed;left:0;top:0;width:45px;height:60px">Site</button>';
+                """);
+            Check(await window.PageHasEdgeTarget(view.View.TranslatePoint(new Point(10, 25), window)) == true &&
+                await window.PageHasEdgeTarget(view.View.TranslatePoint(new Point(10, 175), window)) == false,
+                "The wider edge leaves an interactive button to the website and detects blank space.");
 
             async Task<Rect> Bounds()
             {

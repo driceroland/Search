@@ -17,6 +17,8 @@ from windows_parity import BASELINE, ROOT
 BINDINGS = {
     "Tests/SearchTests/AddressCommandTests.swift": ("FuzzyTests", set()),
     "Tests/SearchTests/FoldFlingTests.swift": ("FoldFlingTests", {"testAgainstTheScreenEdge"}),
+    "Tests/SearchTests/FoldDwellTests.swift": ("FoldDwellTests", {"testAScreenBesideKeepsTheBand"}),
+    "Tests/SearchTests/SnappySpacesTests.swift": ("SnappySpacesTests", {"testOffByDefaultAndFindableInMotionSettings"}),
     "Tests/SearchTests/FoldStaysPutTests.swift": ("FoldStaysPutTests", {"testTheSwitchIsInSettings"}),
     "Tests/SearchTests/WindowFieldColumnTests.swift": ("WindowFieldColumnTests", set()),
     "Tests/SearchTests/ArcIconTests.swift": ("ArcIconTests", set()),
@@ -68,10 +70,11 @@ class WindowsTests(Converter):
             receiver, prefix = values[0][1].split(".StartsWith(", 1)
             if prefix.endswith(", StringComparison.Ordinal)"):
                 return "global::Xunit.Assert.StartsWith(" + prefix[:-1].removesuffix(", StringComparison.Ordinal") + ", " + receiver + ", StringComparison.Ordinal)"
-        if name in {"XCTAssertLessThan", "XCTAssertLessThanOrEqual", "XCTAssertGreaterThan", "XCTAssertGreaterThanOrEqual"} and len(values) == 2:
+        if name in {"XCTAssertLessThan", "XCTAssertLessThanOrEqual", "XCTAssertGreaterThan", "XCTAssertGreaterThanOrEqual"} and len(values) in {2, 3}:
             op = {"XCTAssertLessThan": "<", "XCTAssertLessThanOrEqual": "<=", "XCTAssertGreaterThan": ">",
                   "XCTAssertGreaterThanOrEqual": ">="}[name]
-            return f"global::Xunit.Assert.True({values[0][1]} {op} {values[1][1]})"
+            note = ", " + values[2][1] if len(values) == 3 else ""
+            return f"global::Xunit.Assert.True({values[0][1]} {op} {values[1][1]}{note})"
         if name == "XCTAssertNotEqual" and len(values) == 2:
             return "global::Xunit.Assert.NotEqual(" + ", ".join(value for _, value in values) + ")"
         return super().assertion(node, name, values)
@@ -126,6 +129,8 @@ class WindowsTests(Converter):
             if suffix in {"decomposedStringWithCanonicalMapping", "precomposedStringWithCanonicalMapping"}:
                 form = "FormD" if suffix.startswith("decomposed") else "FormC"
                 return self.expression(target, context) + f".Normalize(System.Text.NormalizationForm.{form})"
+            if context.type_name == "FoldDwellTests" and suffix in {"trueEdge", "hiddenEdge", "screenEdge", "dwell"}:
+                return self.expression(target, context) + "." + suffix[0].upper() + suffix[1:]
             if context.type_name == "FoldFlingTests" and suffix in {"width", "height", "x", "y", "overshoot", "edge"}:
                 return self.expression(target, context) + "." + suffix.capitalize()
         return super().expression(node, context, target_type)
@@ -184,6 +189,9 @@ class WindowsTests(Converter):
                 args = [f"{label}: {self.expression(value, context)}" for label, value in zip(labels, raw)]
                 return "ImportArc.Symbol(" + ", ".join(args) + ")"
             adapters = {
+                "Fold.frontColumn": "Fold.FrontColumn", "Fold.rising": "Fold.Rising",
+                "Fold.edgeBrings": "Fold.EdgeBrings", "Fold.edgeComes": "Fold.EdgeComes",
+                "Fold.hiddenZone": "Fold.HiddenZone",
                 "Extensions.ordered": "ExtensionPins.Ordered", "Extensions.moving": "ExtensionPins.Moving",
                 "Extensions.pinning": "ExtensionPins.Pinning", "Browser.foldTitle": "FoldCommands.foldTitle",
                 "Keyword": "new KeyValuePair<string, string>", "SearchSite": "new SearchSite",
@@ -219,8 +227,8 @@ def translate(path, source, class_name, excluded):
     if class_name in {"FoldTitleTests", "SiteSearchTests"}:
         # These fixtures use no UI services. Keep the fixture fields and every assertion.
         swift = swift.removeprefix(b"@MainActor\n")
-    if class_name == "ExtensionPinOrderTests":
-        # Only the two native drag cases use the AppKit window lifecycle and nested SwiftUI row.
+    if class_name in {"ExtensionPinOrderTests", "SnappySpacesTests"}:
+        # Native UI tests use the separate WPF fixture. Pure tests need no AppKit setup.
         tests = [func.text for func in children(require(fixture, "body")) if func.type == "function_declaration"
                  and text(require(func, "name")).startswith("test")]
         swift = f"final class {class_name}: XCTestCase {{\n".encode() + b"\n".join(tests) + b"\n}"

@@ -65,6 +65,8 @@ internal static partial class SmokeTest
             await ExerciseTabSleep(app, baseUrl, timeout.Token);
             await ExerciseReader(app, baseUrl, timeout.Token);
             await ExerciseHideElements(app, baseUrl, timeout.Token);
+            await ExerciseFloatingVideo(app, baseUrl, timeout.Token);
+            await ExerciseToolbarColours(app, baseUrl, timeout.Token);
             await ExerciseSiteStyles(app, baseUrl, timeout.Token);
             await ExerciseUserScripts(app, baseUrl, timeout.Token);
             await ExerciseTabWheel(app, timeout.Token);

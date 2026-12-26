@@ -180,6 +180,8 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Save power in Energy Saver", Prefs.SavePower, value => Prefs.SavePower = value,
                     "motion light low power mode battery sleep sooner");
                 Toggle("Reduce animations", Prefs.InstantMotion, value => Prefs.InstantMotion = value, "motion instant");
+                Toggle("Animate downloads", Prefs.AnimatesDownloads, value => Prefs.AnimatesDownloads = value,
+                    "motion download file fly checkmark");
                 Choice("Look", Prefs.Look, value => Prefs.Look = value);
                 if (Found("Tab placement top left right icons only")) AddPlacementCards();
                 Toggle("Back, forward and reload on the left", Prefs.NavigationOnLeft, value => Prefs.NavigationOnLeft = value,
@@ -237,6 +239,8 @@ internal sealed partial class WpfSettings : UserControl
                     "small smaller favorites arc laptop", Prefs.ShowsPinSquares && Prefs.RoomyTabs);
                 Choice("Pinned square corners", Prefs.PinCorner, value => Prefs.PinCorner = value, "boxy sharp round pin corners", Prefs.ShowsPinSquares);
                 Choice("Pinned square size", Prefs.PinSize, value => Prefs.PinSize = value, "large compact zen tiles essentials", Prefs.ShowsPinSquares);
+                Toggle("Pinned squares in colour", Prefs.PinColours, value => Prefs.PinColours = value,
+                    "arc pins favourites favorites ring border outline colour color dim fade grey gray sleeping favicon", Prefs.ShowsPinSquares);
                 Toggle("High contrast tab titles", Prefs.HighContrastTabs, value => Prefs.HighContrastTabs = value);
                 Toggle("Arc sidebar layout", Prefs.ArcSidebar, value => Prefs.ArcSidebar = value);
                 Toggle("Show site icons on tabs", Prefs.SiteIcons, value => Prefs.SiteIcons = value);
@@ -250,6 +254,10 @@ internal sealed partial class WpfSettings : UserControl
                     "split addresses navigation", Prefs.AlwaysShowAddress && Prefs.AddressAbovePage && Prefs.Layout == TabLayout.Sidebar);
                 Toggle("Show only the site in the address bar", !Prefs.ShowFullAddress, value => Prefs.ShowFullAddress = !value,
                     "domain hide full address", Prefs.AlwaysShowAddress);
+                Toggle("The address bar in the page's colour", Prefs.PageColourAddress, value => Prefs.PageColourAddress = value,
+                    "toolbar colour color tint blend theme page colour dark Safari", Prefs.AlwaysShowAddress);
+                Choice("Address width", Prefs.AddressWidth, value => Prefs.AddressWidth = value,
+                    "address bar url width wide", Prefs.AlwaysShowAddress && Prefs.Layout == TabLayout.AcrossTop);
                 if (query.Length == 0) Heading("Tabs");
                 Toggle("Show the bookmarks bar", Prefs.ShowBookmarksBar, value => { Prefs.ShowBookmarksBar = value; Render(); });
                 Toggle("Show the bookmarks bar in the sidebar", Prefs.BookmarksInSidebar,
@@ -328,6 +336,15 @@ internal sealed partial class WpfSettings : UserControl
                 if (query.Length > 0 && Found("Show where links go status bar hover"))
                     Row("Show where links go", Design.Text("At the bottom of the page", "Muted"));
                 Choice("Auto-play", Prefs.Autoplay, value => Prefs.Autoplay = value, "autoplay sound videos");
+                Choice("The floating video", Prefs.FloatStyle, value => Prefs.FloatStyle = value, "picture in picture");
+                Toggle("Float the video on its own", Prefs.FloatsOnLeave, value => Prefs.FloatsOnLeave = value,
+                    "picture in picture when switching tabs");
+                Toggle("Float video when Search is minimized", Prefs.FloatsAway, value => Prefs.FloatsAway = value,
+                    "hidden out of sight video");
+                Toggle("Show YouTube’s Skip Ad in floating video", Prefs.FloatYouTubeSkipAd, value => Prefs.FloatYouTubeSkipAd = value);
+                Toggle("Minimize the floating video", Prefs.FloatMinimizes, value => Prefs.FloatMinimizes = value);
+                Toggle("Flick the floating video to a corner", Prefs.FloatFlicks, value => Prefs.FloatFlicks = value);
+                Toggle("Google Meet's own mini window", Prefs.MeetPiP, value => Prefs.MeetPiP = value);
                 Toggle("Space and arrow keys control videos", Prefs.VideoKeys, value => Prefs.VideoKeys = value, "video keyboard spacebar seek");
                 if (Found("Search engine"))
                 {
@@ -799,6 +816,7 @@ internal sealed partial class WpfSettings : UserControl
     {
         SpotifyRowStyle.AlbumArt => "Album art",
         AutoplayChoice.All => "Allow All Auto-Play", AutoplayChoice.Muted => "Stop Media with Sound",
+        FloatStyle.Search => "Search’s window", FloatStyle.System => "Picture in picture",
         AutoplayChoice.Never => "Never Auto-Play",
         TabLayout.AcrossTop => "Across the top", TabLayout.Sidebar => "Down the side",
         SidebarState.Icons => "Icons only", SidebarState.Hidden => "Hidden", SidebarState.Full => "Full",

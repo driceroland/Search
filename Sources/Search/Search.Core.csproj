@@ -12,6 +12,7 @@
     <Compile Include="PopupGesture.cs;PopupGesture.generated.cs;PopUnders.cs" />
     <Compile Include="ExtensionPopup.cs;ExtensionPopup.generated.cs" />
     <Compile Include="ExtensionPins.cs;Fold.generated.cs" />
+    <Compile Include="Fold.constants.cs" />
     <Compile Include="Side.generated.cs;SideIcons.generated.cs" />
     <Compile Include="Browser.TabActions.cs;ClosedWindows.cs" />
     <Compile Include="HistoryExport.cs;HistoryPick.cs;History.generated.cs" />
@@ -31,6 +32,8 @@
     <Compile Include="StatusLine.generated.cs" />
     <Compile Include="Sleep.cs;Closing.cs;Archive.cs;PageDrafts.generated.cs;Reader.cs" />
     <Compile Include="Curtain.cs;Hidden.cs" />
+    <Compile Include="Float.cs;MeetPiP.cs;DownloadFlight.cs" />
+    <Compile Include="AddressLine.cs;Toolbar.cs;IconBackdrop.cs" />
     <Compile Include="EngineSuggest.constants.cs;History.constants.cs;HomeTheme.constants.cs;HomeTiles.constants.cs;LinkChooser.constants.cs;PageFind.constants.cs;Snap.constants.cs;TabJumps.constants.cs;TabSwitcher.constants.cs" />
     <Compile Include="Markdown.cs" />
     <Compile Include="Engine.cs;Engine.generated.cs;EngineSuggest.cs" />

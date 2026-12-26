@@ -38,7 +38,7 @@ internal sealed partial class TabPage
 
     private void ForgetPlayer()
     {
-        pictureRequest?.TrySetResult(false);
+        owner.ForgetFloatingVideo(this);
         playerRevision++;
         changingPlayer = false;
         noisy = false;

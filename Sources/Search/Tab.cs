@@ -106,6 +106,8 @@ internal sealed partial class TabPage : IDisposable
             if (!IsPeek) core.FrameCreated += MediaFrameCreated;
             if (!IsPeek) await InstallSleepGuard(core);
             if (disposed) return;
+            if (!IsPeek) await InstallFloatObserver(core);
+            if (disposed) return;
             core.IsMutedChanged += (_, _) => { if (!disposed) Tab.Muted = core.IsMuted; };
             RemoteMarkdown.Observe(this, core);
             ObserveZoom(core);
@@ -144,6 +146,7 @@ internal sealed partial class TabPage : IDisposable
                 owner.PageChanged(this);
             };
             core.FaviconChanged += async (_, _) => await UpdateIcon();
+            ObservePageTint(core);
             core.NewWindowRequested += NewWindowRequested;
             core.PermissionRequested += PermissionRequested;
             core.BasicAuthenticationRequested += (_, args) =>
@@ -263,7 +266,7 @@ internal sealed partial class TabPage : IDisposable
         if (!show || !IsPeek && owner.Active != Tab) CancelPermission();
         if (!show || !IsPeek && owner.Active != Tab) CancelPicker();
         if (show) UpdatePinMode();
-        control.Visibility = show ? Visibility.Visible : Visibility.Hidden;
+        control.Visibility = show || owner.IsFloating(this) ? Visibility.Visible : Visibility.Hidden;
         if (show) WakeIfNeeded();
         if (show) RefreshReader();
     }
