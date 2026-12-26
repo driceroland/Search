@@ -6,7 +6,7 @@ internal sealed partial class App
 {
     internal BrowserWindow? NextRegularWindow(string? profile = null)
     {
-        bool Eligible(BrowserWindow window) => !window.PrivateWindow && !window.LittlePreview && !window.IsClosed &&
+        bool Eligible(BrowserWindow window) => !window.PrivateWindow && !window.Transient && !window.IsClosed &&
             (profile == null || window.CurrentProfile == profile);
         return front != null && Eligible(front) ? front : windows.LastOrDefault(Eligible);
     }
@@ -28,7 +28,7 @@ internal sealed partial class App
 
     internal List<WindowSession> SavedWindows()
     {
-        var regular = windows.Where(window => !window.PrivateWindow && !window.LittlePreview).Select(window => window.Capture()).ToList();
+        var regular = windows.Where(window => !window.PrivateWindow && !window.Transient).Select(window => window.Capture()).ToList();
         return regular.Count > 0 ? regular : closedWindows;
     }
 
@@ -41,7 +41,7 @@ internal sealed partial class App
 
     internal BrowserWindow OpenPrivateWindow(string profile, string url, bool focus, string draft = "", bool show = true)
     {
-        var window = windows.FirstOrDefault(item => item.PrivateWindow && item.CurrentProfile == profile && !item.IsClosed);
+        var window = windows.FirstOrDefault(item => item.PrivateWindow && !item.Transient && item.CurrentProfile == profile && !item.IsClosed);
         if (window == null)
         {
             var tab = new Tab { Private = true, Url = url };

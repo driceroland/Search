@@ -219,6 +219,7 @@ internal sealed partial class WpfSettings : UserControl
                     Button("Background image", "Remove image", () => { Prefs.HomeImage = ""; Changed(); Render(); });
                 break;
             case "Tabs":
+                Toggle("Open sized pop-ups in small windows", Prefs.PopupWindows, value => Prefs.PopupWindows = value, "popup window");
                 Edit("Open this address in new tabs", Prefs.HomePage, value =>
                 {
                     if (value.Length != 0 && !Address.TryNavigate(value, out _) && Address.LocalFile(value) == null)
@@ -398,6 +399,22 @@ internal sealed partial class WpfSettings : UserControl
                 }, "custom filters uBlock Origin Adblock Plus subscriptions My filters");
                 if (Prefs.UsesCustomFilters) ShieldFilters(Found);
                 Toggle("Block automatic pop-ups", Prefs.BlockPopups, value => Prefs.BlockPopups = value);
+                Toggle("Let sites ask to send notifications", Prefs.SiteNotifications, value => Prefs.SiteNotifications = value,
+                    "alerts push");
+                if (Found("Camera, microphone, location and notifications permissions reset"))
+                {
+                    var records = new StackPanel { Margin = new Thickness(7, 6, 7, 10) };
+                    rows.Children.Add(Design.Text("Camera, microphone, location and notifications", "Ink", 14));
+                    rows.Children.Add(records);
+                    _ = ShowPermissions(records);
+                }
+                foreach (var site in Prefs.PopupSites.ToArray())
+                    Button($"Pop-ups allowed for {site}", "Remove", () =>
+                    {
+                        Prefs.PopupSites.Remove(site);
+                        Changed();
+                        Render();
+                    });
                 Toggle("Remove tracking parameters from copied addresses", Prefs.StripTracking, value => Prefs.StripTracking = value);
                 Toggle("Send Global Privacy Control", Prefs.GlobalPrivacyControl, value => Prefs.GlobalPrivacyControl = value);
                 Toggle("Remember browsing history", Prefs.SaveHistory, value => Prefs.SaveHistory = value);
@@ -822,7 +839,7 @@ internal sealed partial class WpfSettings : UserControl
     private async Task ResetPermissions()
     {
         if (!Confirm("Reset site permissions for the current browser profile?")) return;
-        try { await browser.ClearPermissions(); message.Text = "Site permissions reset."; }
+        try { await browser.ClearPermissions(); Render(); message.Text = "Site permissions reset."; }
         catch (Exception error) when (error is InvalidOperationException or COMException) { message.Text = error.Message; }
     }
 

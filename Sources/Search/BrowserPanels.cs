@@ -289,13 +289,7 @@ internal sealed partial class BrowserWindow
             DismissOverlay();
             target.Reload();
         }));
-        if (blockedPopups.TryGetValue(target.Tab.Id, out var blocked))
-            panel.Children.Add(Design.Button("Open blocked pop-up", "Open blocked pop-up", () =>
-            {
-                blockedPopups.Remove(target.Tab.Id);
-                OpenTab(blocked.AbsoluteUri, target.Tab.Private);
-                DismissOverlay();
-            }));
+        if (target.Tab.Popups.Requests.Count > 0) PopupChoices(panel, target);
         ShowCard(panel, addressAnchor, 320);
     }
 

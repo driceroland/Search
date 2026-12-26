@@ -15,7 +15,7 @@ internal sealed partial class App
     {
         foreach (var window in windows.AsEnumerable().Reverse().OrderByDescending(item => item == front))
         {
-            if (window.IsClosed || window.PrivateWindow || window.LittlePreview && !includeSmall ||
+            if (window.IsClosed || window.PrivateWindow || window.WebsitePopup || window.LittlePreview && !includeSmall ||
                 profile != null && window.CurrentProfile != profile) continue;
             foreach (var tab in window.CurrentTabs.Where(tab => !tab.Private && tab.Url != Address.Blank)
                 .OrderByDescending(tab => tab.LastUsed))

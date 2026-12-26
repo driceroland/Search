@@ -30,7 +30,6 @@ internal sealed partial class BrowserWindow : Window
     private readonly TextBlock status = Design.Text("");
     private readonly Dictionary<Guid, TabPage> web = [];
     private readonly Dictionary<Guid, LocalMarkdownView> documents = [];
-    private readonly Dictionary<Guid, Uri> blockedPopups = [];
     private readonly Dictionary<Guid, SitePreferences> privateSites = [];
     private readonly DispatcherTimer sleepTimer = new() { Interval = TimeSpan.FromMinutes(1) };
     private readonly DispatcherTimer statusTimer = new() { Interval = TimeSpan.FromSeconds(4) };
@@ -131,8 +130,8 @@ internal sealed partial class BrowserWindow : Window
         {
             Draw();
             sleepTimer.Start();
-            StartFeedRefresh();
-            if (!app.IsTest && Active?.Url == Address.Blank &&
+            if (!Transient) StartFeedRefresh();
+            if (!app.IsTest && !WebsitePopup && Active?.Url == Address.Blank &&
                 browser.Space.Tabs.Count == 1 && !app.HasLaunchTarget)
                 _ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
                 {
@@ -175,7 +174,9 @@ internal sealed partial class BrowserWindow : Window
 
     private void OnClosing(object? sender, CancelEventArgs args)
     {
-        if (!PrivateWindow && !LittlePreview && !AllowExit && Prefs.CloseButton == WindowAction.MinimizeToTray)
+        ActivePage?.CancelPermission();
+        peek?.CancelPermission();
+        if (!PrivateWindow && !Transient && !AllowExit && Prefs.CloseButton == WindowAction.MinimizeToTray)
         {
             args.Cancel = true;
             Hide();
@@ -237,6 +238,8 @@ internal sealed partial class BrowserWindow : Window
 
     internal Tab OpenTab(string url = Address.Blank, bool isPrivate = false, bool focus = false, bool foreground = true)
     {
+        if (WebsitePopup)
+            return app.RegularWindow(CurrentProfile).OpenTab(url, isPrivate || PrivateWindow, focus, foreground);
         if (url == Address.Settings) return OpenSettingsTab();
         if (url == Address.Downloads) return OpenDownloadsTab();
         var previous = Active;
@@ -340,6 +343,7 @@ internal sealed partial class BrowserWindow : Window
     internal void PageFocused(TabPage target)
     {
         if (target.IsPeek || Active == target.Tab || !browser.Space.Panes.Contains(target.Tab.Id)) return;
+        ActivePage?.CancelPermission();
         browser.Select(target.Tab);
         UpdatePaneOutlines();
         DrawChrome();
@@ -405,12 +409,6 @@ internal sealed partial class BrowserWindow : Window
         return create ? library.Site(uri) : library.Sites.GetValueOrDefault(uri.IdnHost);
     }
 
-    internal void RememberPopup(Tab tab, Uri url)
-    {
-        blockedPopups[tab.Id] = url;
-        Status("Pop-up blocked. Open the site card to view it.");
-    }
-
     private bool CanCloseTab(Tab tab) => browser.CanClose(tab, member =>
         web.GetValueOrDefault(member.Id)?.Core?.IsSuspended == true);
 
@@ -433,11 +431,11 @@ internal sealed partial class BrowserWindow : Window
             RemoveDocument(item);
             if (web.Remove(item.Id, out var target)) target.Dispose();
             privateSites.Remove(item.Id);
-            blockedPopups.Remove(item.Id);
+            item.Popups.Close();
         }
         if (Active is null)
         {
-            if (PrivateWindow || LittlePreview || !Prefs.KeepWindowOpen) { CloseRequested(); return; }
+            if (PrivateWindow || Transient || !Prefs.KeepWindowOpen) { CloseRequested(); return; }
             browser.Open();
         }
         Draw();
@@ -600,7 +598,7 @@ internal sealed partial class BrowserWindow : Window
 
     private Tab OpenSettingsTab()
     {
-        if (PrivateWindow) return app.RegularWindow(CurrentProfile).OpenSettingsTab();
+        if (PrivateWindow || WebsitePopup) return app.RegularWindow(CurrentProfile).OpenSettingsTab();
         DismissOverlay();
         ClosePeek();
         if (findTerm is not null) CloseFind();

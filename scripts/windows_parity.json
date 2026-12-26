@@ -382,7 +382,7 @@
     ],
     "Sources/Search/CaptureChoices.swift": [
       "Partial",
-      "The desktop smoke test checks WebView2 page capture to PNG. The complete upstream capture controls remain."
+      "Browser.Capture.cs and CaptureChoices.cs handle cancellable permission cards and permission lists in each WebView2 profile. Combined-device decisions and legacy origin spellings differ."
     ],
     "Sources/Search/Dusk.swift": [
       "Partial",
@@ -891,6 +891,26 @@
     "Tests/SearchTests/TopRowStillTests.swift": [
       "Verified",
       "TopRowStillTests.generated.cs translates every test in this release fixture and exercises the compiled Windows implementation in xUnit."
+    ],
+    "Sources/Search/BlockedPopups.swift": [
+      "Partial",
+      "BlockedPopups.cs and BlockedPopups.Views.cs keep five distinct requests per tab, show the blocked list, reopen web links and manage persistent or private exceptions. Keyboard and compact sign behavior still need full comparison."
+    ],
+    "Sources/Search/Notifications.swift": [
+      "Partial",
+      "Privacy can deny notification questions and reset individual site choices. Native notification delivery, grouping and returning to a tab remain."
+    ],
+    "Tests/SearchTests/BlockedPopupsTests.swift": [
+      "Partial",
+      "BlockedPopupsTests.cs and WebsitePopupTests.cs check per-tab lists, filtering, site and frame boundaries, private exceptions and real WebView2 requests. Duplicate gesture suppression is pending."
+    ],
+    "Tests/SearchTests/WebsitePopupTests.swift": [
+      "Verified",
+      "WebsitePopupTests.cs checks requested bounds, popup ownership, single cancellation of pending permission decisions, real WebView2 openers, profile inheritance and absence from saved windows."
+    ],
+    "Tests/SearchTests/PrivacyPermissionListTests.swift": [
+      "Partial",
+      "PrivacyPermissionListTests.cs verifies individual resets against a real WebView2 profile across permissions and ports. WebView2 canonicalizes a spelled-out default port, unlike the Swift legacy store."
     ]
   },
   "settings": {
@@ -1299,8 +1319,8 @@
       "Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification."
     ],
     "privacy.forget": [
-      "Partial",
-      "Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification."
+      "Verified",
+      "CaptureChoices.cs lists saved decisions and supports individual reset. PrivacyPermissionListTests.cs resets location on a nonstandard port and checks the camera, location and notification entries at other origins remain."
     ],
     "clear.history": [
       "Partial",
@@ -1561,6 +1581,14 @@
     "launcher.little": [
       "Verified",
       "LauncherTests.cs uses the option with Search in front and opens a loopback page in its own preview."
+    ],
+    "tabs.popupWindows": [
+      "Verified",
+      "WebsitePopupTests.cs verifies the default, opens a sized WebView2 popup in a separate window, turns the switch off in Tabs and verifies a subsequent request opens in a tab."
+    ],
+    "notifications.ask": [
+      "Verified",
+      "WebsitePopupTests.cs checks the enabled default, cancels the notification card and switches it off through Privacy. Further questions are denied without saving a site grant."
     ]
   },
   "features": {
@@ -1670,7 +1698,7 @@
     ],
     "Site permissions and connection information": [
       "Partial",
-      "Native prompts and profile reset work. Detailed site history, individual control, and upstream permission cases remain."
+      "Permission cards support cancellation, one-time and remembered decisions. Privacy lists per-origin decisions with individual reset. Full connection details, screen sharing and combined-device behavior remain."
     ],
     "Client certificates and HTTP authentication": [
       "Partial",

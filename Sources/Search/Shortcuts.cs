@@ -108,6 +108,7 @@ internal sealed partial class BrowserWindow
         }
         if (key == Key.Escape)
         {
+            if ((peek ?? ActivePage)?.CancelPermission() == true) return true;
             if (siteChip != null) { ClearSiteSearch(); return true; }
             if (HasFloatingDownloads) { CloseDownloadsPopup(); return true; }
             if (overlay.Visibility == Visibility.Visible) { cancelSpaceLook?.Invoke(); DismissOverlay(); }
@@ -608,7 +609,7 @@ internal sealed partial class BrowserWindow
             RemoveDocument(tab);
             if (web.Remove(tab.Id, out var engine)) engine.Dispose();
             privateSites.Remove(tab.Id);
-            blockedPopups.Remove(tab.Id);
+            tab.Popups.Close();
         }
         browser.Session.Spaces.Remove(space);
         app.Fetches.ForgetFolder(space.Id);

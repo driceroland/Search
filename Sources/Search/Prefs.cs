@@ -129,6 +129,10 @@ public sealed class Preferences
     public string CustomFilters { get; set; } = "";
     public List<string> FilterSubscriptions { get; set; } = [];
     public bool BlockPopups { get; set; } = true;
+    public bool PopupWindows { get; set; } = true;
+    public bool SiteNotifications { get; set; } = true;
+    private List<string> popupSites = [];
+    public List<string> PopupSites { get => popupSites; set => popupSites = value ?? []; }
     public bool StripTracking { get; set; } = true;
     public bool GlobalPrivacyControl { get; set; }
     public bool SaveHistory { get; set; } = true;

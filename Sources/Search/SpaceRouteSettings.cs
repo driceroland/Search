@@ -3,7 +3,7 @@ namespace Search.Windows;
 internal sealed partial class App
 {
     internal IEnumerable<Workspace> RouteChoices() =>
-        windows.Where(item => !item.PrivateWindow && !item.LittlePreview && !item.IsClosed)
+        windows.Where(item => !item.PrivateWindow && !item.Transient && !item.IsClosed)
             .SelectMany(item => item.SpaceRows).DistinctBy(space => space.Id);
 
     internal bool RouteLink(Uri url, Tab? source = null, bool defer = false)
@@ -11,7 +11,7 @@ internal sealed partial class App
         if (source?.Private == true || !Prefs.UsesSpaces || !Prefs.SendsLinksToSpaces) return false;
         var destination = SpaceRoutes.Destination(url, Prefs, RouteChoices(), outside: source == null);
         if (destination == null) return false;
-        var regular = windows.Where(window => !window.PrivateWindow && !window.LittlePreview && !window.IsClosed);
+        var regular = windows.Where(window => !window.PrivateWindow && !window.Transient && !window.IsClosed);
         var origin = source == null ? null : regular.SelectMany(window => window.SpaceRows)
             .FirstOrDefault(space => space.Tabs.Contains(source));
         if (source != null && (origin == null || destination.Id == origin.Id)) return false;

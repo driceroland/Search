@@ -49,7 +49,7 @@ internal sealed partial class BrowserWindow
             {
                 RemoveDocument(tab);
                 if (web.Remove(tab.Id, out var existing)) existing.Dispose();
-                blockedPopups.Remove(tab.Id);
+                tab.Popups.Close();
             }
             app.Fetches.ForgetFolder(home.Id);
         }

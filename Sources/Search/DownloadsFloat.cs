@@ -58,7 +58,7 @@ internal sealed partial class BrowserWindow
 
     private Tab OpenDownloadsTab()
     {
-        if (PrivateWindow) return app.RegularWindow(CurrentProfile).OpenDownloadsTab();
+        if (PrivateWindow || WebsitePopup) return app.RegularWindow(CurrentProfile).OpenDownloadsTab();
         CloseDownloadsPopup();
         CloseDownloadSidePanel();
         ClosePeek();

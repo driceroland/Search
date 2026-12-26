@@ -46,6 +46,8 @@ internal static partial class SmokeTest
             window.RefreshPreferences();
             await ExerciseFold(window, app, timeout.Token);
             await ExerciseTabWheel(app, timeout.Token);
+            await ExerciseWebsitePopups(app, baseUrl, timeout.Token);
+            await ExercisePermissionList(window, app, timeout.Token);
 
             var normal = window.OpenTab(baseUrl + "/regular");
             var normalPage = window.GetPage(normal);
@@ -146,6 +148,7 @@ internal static partial class SmokeTest
             await ExerciseLittleWindows(window, app, baseUrl, timeout.Token);
             await ExerciseLauncher(window, app, baseUrl, timeout.Token);
             File.WriteAllText(Path.Combine(app.DataPath, "smoke-test.txt"), "PASS space transfer, gradients, space buttons, shared pins and profiles.\n" +
+                "PASS website pop-ups, profile isolation, origin exceptions, permission cancellation and sizing.\n" +
                 "PASS pin shortcuts, live page retention, trusted link clicks and closing pinned pages.\n" +
                 "PASS folded folder choices, unread counts, private and sleeping WebView2 previews.\n" +
                 "PASS tab and pin speaker buttons in both layouts.\n" +
@@ -384,6 +387,9 @@ internal static partial class SmokeTest
                 var markdown = request.StartsWith("GET /remote.md ", StringComparison.Ordinal);
                 var content = Encoding.UTF8.GetBytes(route == "/suggest?q=coffeebean" && !hasCookie ?
                     """["coffeebean",["coffeebean roastery","CoffeeBean","coffeebean roastery"]]""" :
+                    route == "/popup-source" ? "<script>window.open('/blocked','_blank')</script>" + html :
+                    route == "/pending-source" ? "<script>window.open('/pending','_blank','width=400,height=500')</script>" + html :
+                    route == "/allowed-source" ? "<script>window.open('/popup-live','_blank','width=400,height=500')</script>" + html :
                     route == "/feed-site" ?
                     "<link rel='alternate' type='application/rss+xml' href='/feed.xml'>" :
                     route == "/feed.xml" && !hasCookie ?

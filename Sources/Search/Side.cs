@@ -195,6 +195,15 @@ internal sealed partial class BrowserWindow
         var controls = MakeWindowControls(false);
         DockPanel.SetDock(controls, Dock.Right);
         strip.Children.Add(controls);
+        if (WebsitePopup)
+        {
+            var title = DragArea();
+            var site = ActivePage?.Source;
+            title.Children.Add(Design.Text(site is { Scheme: "http" or "https" } ?
+                Address.WithoutCredentials(site).GetLeftPart(UriPartial.Authority) : "Search", "Muted"));
+            strip.Children.Add(title);
+            return strip;
+        }
         var nav = MakeNav(false);
         DockPanel.SetDock(nav, Prefs.NavigationOnLeft ? Dock.Left : Dock.Right);
         strip.Children.Add(nav);
@@ -544,6 +553,17 @@ internal sealed partial class BrowserWindow
         var row = new DockPanel { LastChildFill = true };
         var badge = WithUnreadBadge(tab, MakeTabBadge(tab));
         var mark = WithSpeaker(tab, badge, pinned || compact);
+        if (compact && tab.Popups.Requests.Count > 0)
+        {
+            var tile = new Grid();
+            tile.Children.Add(mark);
+            var sign = PopupSign(tab);
+            sign.HorizontalAlignment = HorizontalAlignment.Right;
+            sign.VerticalAlignment = VerticalAlignment.Bottom;
+            sign.Margin = new Thickness(0, 0, -4, -4);
+            tile.Children.Add(sign);
+            mark = tile;
+        }
         DockPanel.SetDock(mark, Dock.Left);
         row.Children.Add(mark);
         if (!pinned && PinIconHome.Wandered(tab))
@@ -578,6 +598,12 @@ internal sealed partial class BrowserWindow
             close.Opacity = 0;
             DockPanel.SetDock(close, Dock.Right);
             row.Children.Add(close);
+            if (tab.Popups.Requests.Count > 0)
+            {
+                var sign = PopupSign(tab);
+                DockPanel.SetDock(sign, Dock.Right);
+                row.Children.Add(sign);
+            }
             row.MouseEnter += (_, _) => close.Opacity = 1;
             row.MouseLeave += (_, _) => { if (!close.IsKeyboardFocused) close.Opacity = 0; };
             close.IsKeyboardFocusedChanged += (_, _) => close.Opacity = close.IsKeyboardFocused || row.IsMouseOver ? 1 : 0;

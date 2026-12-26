@@ -9,7 +9,7 @@ using Microsoft.Win32;
 
 namespace Search.Windows;
 
-internal sealed class TabPage : IDisposable
+internal sealed partial class TabPage : IDisposable
 {
     private readonly BrowserWindow owner;
     private readonly App app;
@@ -106,7 +106,13 @@ internal sealed class TabPage : IDisposable
             };
             core.SourceChanged += (_, args) =>
             {
-                if (!args.IsNewDocument)
+                if (args.IsNewDocument)
+                {
+                    if (Tab.Popups.Requests.Count == 0) return;
+                    Tab.Popups.Committed();
+                    owner.PageChanged(this);
+                }
+                else
                 {
                     SyncAddress();
                     _ = ApplyCustomFilters();
@@ -161,6 +167,7 @@ internal sealed class TabPage : IDisposable
 
     internal void ApplyPreferences(bool refreshScript = true)
     {
+        if (!app.Prefs.SiteNotifications && notificationPrompt) CancelPermission();
         if (Core is not { } core) return;
         var prefs = app.Prefs;
         control.DefaultBackgroundColor = Design.IsDark(prefs.Look)
@@ -211,6 +218,7 @@ internal sealed class TabPage : IDisposable
     internal void SetVisible(bool show)
     {
         visible = show;
+        if (!show || !IsPeek && owner.Active != Tab) CancelPermission();
         if (show) UpdatePinMode();
         control.Visibility = show ? Visibility.Visible : Visibility.Hidden;
         if (show && Core is { IsSuspended: true } core)
@@ -281,6 +289,7 @@ internal sealed class TabPage : IDisposable
             return;
         }
         pending = null;
+        CancelPermission();
         lastPreview = null;
         navigationSite = url;
         currentNavigationId = args.NavigationId;
@@ -408,7 +417,7 @@ internal sealed class TabPage : IDisposable
         if (app.Prefs.UsesCustomFilters && Source is { Scheme: "http" or "https" } page &&
             link.Scheme is "http" or "https" && ShieldEnabled(page) && app.Filters.Rules.Evaluate(link, page, "popup").Blocked)
             return;
-        if (!args.IsUserInitiated && app.Prefs.BlockPopups)
+        if (!args.IsUserInitiated && app.Prefs.BlockPopups && !AllowsAutomaticPopup(args))
         {
             owner.RememberPopup(Tab, link);
             return;
@@ -420,7 +429,8 @@ internal sealed class TabPage : IDisposable
             _ = owner.Dispatcher.BeginInvoke(() => owner.OpenPeekPopup(link, Tab.Private));
             return;
         }
-        if (Tab.IsPin && args.IsUserInitiated && Tab == owner.Active &&
+        var small = app.Prefs.PopupWindows && args.WindowFeatures.HasSize;
+        if (!small && Tab.IsPin && args.IsUserInitiated && Tab == owner.Active &&
             Peek.Route(link, Source, true, true, app.Prefs.PinLinksOpenTabs) == PinWay.Peek)
         {
             _ = owner.Dispatcher.BeginInvoke(() => owner.PeekLink(this, Address.WithoutCredentials(link)));
@@ -430,7 +440,9 @@ internal sealed class TabPage : IDisposable
         using var deferral = args.GetDeferral();
         try
         {
-            var target = owner.OpenPopup(this, link, runtimeProfile);
+            var target = small
+                ? owner.OpenWebsitePopup(this, link, runtimeProfile, args.WindowFeatures.Width, args.WindowFeatures.Height)
+                : owner.OpenPopup(this, link, runtimeProfile);
             await target.StartAsync();
             if (!disposed && target.Core is { } popupCore)
                 args.NewWindow = popupCore;
@@ -441,38 +453,17 @@ internal sealed class TabPage : IDisposable
         }
     }
 
-    private void PermissionRequested(object? sender, CoreWebView2PermissionRequestedEventArgs args)
+    private bool AllowsAutomaticPopup(CoreWebView2NewWindowRequestedEventArgs args)
     {
-        if (Tab.Private) args.SavesInProfile = false;
-        if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var url) || url.Scheme is not ("https" or "http"))
+        try
         {
-            args.State = CoreWebView2PermissionState.Deny;
-            return;
+            return Uri.TryCreate(args.OriginalSourceFrameInfo?.Source, UriKind.Absolute, out var frame) &&
+                Tab.Popups.Allows(app.Prefs, Source, frame);
         }
-        if (!visible)
+        catch (Exception error) when (error is COMException or InvalidOperationException or NotImplementedException)
         {
-            args.State = CoreWebView2PermissionState.Deny;
-            args.SavesInProfile = false;
-            return;
+            return false;
         }
-
-        args.Handled = true;
-        var deferral = args.GetDeferral();
-        _ = owner.Dispatcher.BeginInvoke(() =>
-        {
-            using (deferral)
-            {
-                if (disposed || owner.IsClosed)
-                {
-                    args.State = CoreWebView2PermissionState.Deny;
-                    args.SavesInProfile = false;
-                    return;
-                }
-                var answer = MessageBox.Show(owner, $"{url.GetLeftPart(UriPartial.Authority)} wants access to {args.PermissionKind}.",
-                    "Site permission", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
-                args.State = answer == MessageBoxResult.Yes ? CoreWebView2PermissionState.Allow : CoreWebView2PermissionState.Deny;
-            }
-        });
     }
 
     private void DownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs args)
@@ -726,6 +717,7 @@ internal sealed class TabPage : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        CancelPermission();
         Tab.PlayingAudio = false;
         lastPreview = null;
         control.Dispose();

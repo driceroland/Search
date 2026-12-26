@@ -10,10 +10,10 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
-| Swift application, build, and plugin files | 11 | 116 | 349 | 11 | 26.7% | 2.3% |
-| Swift regression and test support files | 43 | 31 | 449 | 10 | 14.1% | 8.2% |
-| All v1.0.30 Swift files | 54 | 147 | 798 | 21 | 20.1% | 5.4% |
-| v1.0.30 Settings index | 61 | 92 | 124 | 14 | 55.2% | 22.0% |
+| Swift application, build, and plugin files | 11 | 118 | 347 | 11 | 27.1% | 2.3% |
+| Swift regression and test support files | 44 | 33 | 446 | 10 | 14.7% | 8.4% |
+| All v1.0.30 Swift files | 55 | 151 | 793 | 21 | 20.6% | 5.5% |
+| v1.0.30 Settings index | 64 | 91 | 122 | 14 | 56.0% | 23.1% |
 | User-facing features | 9 | 31 | 9 | 1 | 81.6% | 18.4% |
 
 ## Swift file coverage by target
@@ -27,7 +27,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Sources/DevToolsFull | 0 | 0 | 158 | 0 | 0.0% | 0.0% |
 | Sources/DevToolsLite | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Sources/DevToolsShared | 0 | 0 | 9 | 0 | 0.0% | 0.0% |
-| Sources/Search | 11 | 114 | 177 | 11 | 41.4% | 3.6% |
+| Sources/Search | 11 | 116 | 175 | 11 | 42.1% | 3.6% |
 | Sources/SearchPluginAPI | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests | 0 | 0 | 4 | 0 | 0.0% | 0.0% |
 | Tests/AddressRegression | 0 | 1 | 0 | 0 | 100.0% | 0.0% |
@@ -37,7 +37,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Tests/RegistrableRegression | 1 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Tests/RelaunchProbe | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests/ScrollPlain | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
-| Tests/SearchTests | 42 | 29 | 440 | 10 | 13.9% | 8.2% |
+| Tests/SearchTests | 43 | 31 | 437 | 10 | 14.5% | 8.4% |
 | scripts | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 
 ## User-facing features
@@ -70,7 +70,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Picture-in-picture and video controls | Partial | 0% | WebView2 requests Chromium picture-in-picture. The Search window, site adaptations and media shortcuts remain. |
 | Element hiding and site styles | Partial | 0% | A picker hides selectors and saves per-site CSS. Shaping, undo flows and the full hiding suite remain. |
 | Ad and tracker blocking | Partial | 0% | WebView2 runs the built-in rules and user lists, scoped local responses, paused domains and cosmetic filters. Video-specific rules and the complete matching corpus remain. |
-| Site permissions and connection information | Partial | 0% | Native prompts and profile reset work. Detailed site history, individual control, and upstream permission cases remain. |
+| Site permissions and connection information | Partial | 0% | Permission cards support cancellation, one-time and remembered decisions. Privacy lists per-origin decisions with individual reset. Full connection details, screen sharing and combined-device behavior remain. |
 | Client certificates and HTTP authentication | Partial | 0% | WebView2 supplies system dialogs. Search-specific choice management needs a Windows equivalent. |
 | Password management and browser-export import | Partial | 0% | Chromium can save and autofill passwords. Custom vault, management, and user-approved import workflows remain. |
 | Passkeys and verification codes | Partial | 0% | Normal Chromium WebAuthn is available. Search-specific passkey UI and a Windows verification-code flow remain. |
@@ -106,9 +106,9 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | general | 8 | 9 | 2 | 3 | 89.5% | 42.1% |
 | keyboard | 5 | 6 | 14 | 0 | 44.0% | 20.0% |
 | passwords | 0 | 6 | 3 | 3 | 66.7% | 0.0% |
-| privacy | 0 | 7 | 4 | 0 | 63.6% | 0.0% |
+| privacy | 2 | 6 | 3 | 0 | 72.7% | 18.2% |
 | spaces | 19 | 19 | 7 | 0 | 84.4% | 42.2% |
-| tabs | 9 | 17 | 24 | 0 | 52.0% | 18.0% |
+| tabs | 10 | 17 | 23 | 0 | 54.0% | 20.0% |
 | themes | 0 | 1 | 0 | 0 | 100.0% | 0.0% |
 
 ## Settings inventory
@@ -237,7 +237,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Pins counted by Next Tab, Previous Tab and ⌘1–9 | tabs | `tabs.keysLeaveOutPins` | Partial | 0% | Pin counting choices apply to numbered tabs and cycling. Legacy migration and cycling unloaded shared pins remain. |
 | ⌘1–9 always stay on the tab | tabs | `tabs.numberStays` | Verified | 100% | `WindowsPinsSmoke.cs` presses Ctrl+1 twice both with and without the option. |
 | Load background tabs when you go to them | tabs | `tabs.lazy` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
-| Open sized pop-ups in small windows | tabs | `tabs.popupWindows` | Open | 0% | — |
+| Open sized pop-ups in small windows | tabs | `tabs.popupWindows` | Verified | 100% | WebsitePopupTests.cs verifies the default, opens a sized WebView2 popup in a separate window, turns the switch off in Tabs and verifies a subsequent request opens in a tab. |
 | Sleep tabs you aren't using | tabs | `tabs.sleep` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
 | Sleep pages that save by themselves, like Google Docs | tabs | `tabs.sleep.selfSaving` | Open | 0% | — |
 | Tab titles and indicators | tabs | `tabs.marks` | Open | 0% | — |
@@ -349,9 +349,9 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Remove click trackers from links | privacy | `privacy.clickIDs` | Partial | 0% | Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification. |
 | Tell sites not to sell or share your data | privacy | `privacy.gpc` | Partial | 0% | Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification. |
 | Try HTTPS first, and notice Wi-Fi sign-ins | privacy | `privacy.httpsFirst` | Open | 0% | — |
-| Let sites ask to send notifications | privacy | `notifications.ask` | Open | 0% | — |
+| Let sites ask to send notifications | privacy | `notifications.ask` | Verified | 100% | WebsitePopupTests.cs checks the enabled default, cancels the notification card and switches it off through Privacy. Further questions are denied without saving a site grant. |
 | Let sites ask to read a MIDI keyboard | privacy | `sites.midi` | Open | 0% | — |
-| Camera, microphone, location and notifications | privacy | `privacy.forget` | Partial | 0% | Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification. |
+| Camera, microphone, location and notifications | privacy | `privacy.forget` | Verified | 100% | CaptureChoices.cs lists saved decisions and supports individual reset. PrivacyPermissionListTests.cs resets location on a nonstandard port and checks the camera, location and notification entries at other origins remain. |
 | History | privacy | `clear.history` | Partial | 0% | Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification. |
 | Cookies and sign-ins | privacy | `clear.cookies` | Partial | 0% | Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification. |
 | Cache | privacy | `clear.cache` | Partial | 0% | Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification. |
@@ -611,7 +611,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/AutoScroll.swift](Sources/Search/AutoScroll.swift) | Open | 0% | — |
 | [Sources/Search/Bench.swift](Sources/Search/Bench.swift) | Open | 0% | — |
 | [Sources/Search/BenchSeams.swift](Sources/Search/BenchSeams.swift) | Open | 0% | — |
-| [Sources/Search/BlockedPopups.swift](Sources/Search/BlockedPopups.swift) | Open | 0% | — |
+| [Sources/Search/BlockedPopups.swift](Sources/Search/BlockedPopups.swift) | Partial | 0% | BlockedPopups.cs and BlockedPopups.Views.cs keep five distinct requests per tab, show the blocked list, reopen web links and manage persistent or private exceptions. Keyboard and compact sign behavior still need full comparison. |
 | [Sources/Search/Bookmarks.swift](Sources/Search/Bookmarks.swift) | Partial | 0% | Profile libraries, bookmark HTML, history and the bookmarks bar. See `Library.cs` and `BrowserPanels.cs`. |
 | [Sources/Search/BookmarksBar.swift](Sources/Search/BookmarksBar.swift) | Partial | 0% | Profile libraries, bookmark HTML, history and the bookmarks bar. See `Library.cs` and `BrowserPanels.cs`. |
 | [Sources/Search/BookmarksExport.swift](Sources/Search/BookmarksExport.swift) | Partial | 0% | Profile libraries, bookmark HTML, history and the bookmarks bar. See `Library.cs` and `BrowserPanels.cs`. |
@@ -620,7 +620,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/BrowserPinFolders.swift](Sources/Search/BrowserPinFolders.swift) | Partial | 0% | `BrowserPinFolders.cs` covers nested folders, migration between spaces of one profile and visibility when folded. Mirrored-window editing remains. |
 | [Sources/Search/CaptivePortal.swift](Sources/Search/CaptivePortal.swift) | Open | 0% | — |
 | [Sources/Search/CaptivePortalBar.swift](Sources/Search/CaptivePortalBar.swift) | Open | 0% | — |
-| [Sources/Search/CaptureChoices.swift](Sources/Search/CaptureChoices.swift) | Partial | 0% | The desktop smoke test checks WebView2 page capture to PNG. The complete upstream capture controls remain. |
+| [Sources/Search/CaptureChoices.swift](Sources/Search/CaptureChoices.swift) | Partial | 0% | Browser.Capture.cs and CaptureChoices.cs handle cancellable permission cards and permission lists in each WebView2 profile. Combined-device decisions and legacy origin spellings differ. |
 | [Sources/Search/CaptureSign.swift](Sources/Search/CaptureSign.swift) | Open | 0% | — |
 | [Sources/Search/Cards.swift](Sources/Search/Cards.swift) | Open | 0% | — |
 | [Sources/Search/CardsUI.swift](Sources/Search/CardsUI.swift) | Open | 0% | — |
@@ -756,7 +756,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/MovePicked.swift](Sources/Search/MovePicked.swift) | Open | 0% | — |
 | [Sources/Search/NameFieldKeys.swift](Sources/Search/NameFieldKeys.swift) | Open | 0% | — |
 | [Sources/Search/NativePiP.swift](Sources/Search/NativePiP.swift) | Partial | 0% | A page command requests Chromium picture-in-picture. Search's separate video window and media controls remain open. |
-| [Sources/Search/Notifications.swift](Sources/Search/Notifications.swift) | Open | 0% | — |
+| [Sources/Search/Notifications.swift](Sources/Search/Notifications.swift) | Partial | 0% | Privacy can deny notification questions and reset individual site choices. Native notification delivery, grouping and returning to a tab remain. |
 | [Sources/Search/Octicons.swift](Sources/Search/Octicons.swift) | Open | 0% | — |
 | [Sources/Search/Omnibox.swift](Sources/Search/Omnibox.swift) | Partial | 0% | Omnibox.cs and Omnibox.Layout.cs implement the inline and floating fields, draft behavior, column clearance and pane placement. The full suggestion list and themed layouts remain. |
 | [Sources/Search/OneWindow.swift](Sources/Search/OneWindow.swift) | Partial | 0% | Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain. |
@@ -940,7 +940,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/BenchAuthorizationTests.swift](Tests/SearchTests/BenchAuthorizationTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/BenchOpenStoreTests.swift](Tests/SearchTests/BenchOpenStoreTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/BlankAheadTests.swift](Tests/SearchTests/BlankAheadTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/BlockedPopupsTests.swift](Tests/SearchTests/BlockedPopupsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/BlockedPopupsTests.swift](Tests/SearchTests/BlockedPopupsTests.swift) | Partial | 0% | BlockedPopupsTests.cs and WebsitePopupTests.cs check per-tab lists, filtering, site and frame boundaries, private exceptions and real WebView2 requests. Duplicate gesture suppression is pending. |
 | [Tests/SearchTests/BookmarkAllTabsTests.swift](Tests/SearchTests/BookmarkAllTabsTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/BookmarkExtensionsDoorTests.swift](Tests/SearchTests/BookmarkExtensionsDoorTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/BookmarkFolderMemoryTests.swift](Tests/SearchTests/BookmarkFolderMemoryTests.swift) | Open | 0% | — |
@@ -1254,7 +1254,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/PopupGestureTests.swift](Tests/SearchTests/PopupGestureTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/PrintJobTests.swift](Tests/SearchTests/PrintJobTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/PrintOriginTests.swift](Tests/SearchTests/PrintOriginTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/PrivacyPermissionListTests.swift](Tests/SearchTests/PrivacyPermissionListTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PrivacyPermissionListTests.swift](Tests/SearchTests/PrivacyPermissionListTests.swift) | Partial | 0% | PrivacyPermissionListTests.cs verifies individual resets against a real WebView2 profile across permissions and ports. WebView2 canonicalizes a spelled-out default port, unlike the Swift legacy store. |
 | [Tests/SearchTests/PrivateVeilTests.swift](Tests/SearchTests/PrivateVeilTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/PrivateWindowTests.swift](Tests/SearchTests/PrivateWindowTests.swift) | Verified | 100% | `PrivateWindowTests.cs` exercises WPF windows, per-profile reuse, regular Settings and extension routing, private WebView2, absent folders and headings, and session filtering. |
 | [Tests/SearchTests/ProfileSwapFrameTests.swift](Tests/SearchTests/ProfileSwapFrameTests.swift) | Open | 0% | — |
@@ -1416,7 +1416,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/WebKitImportTests.swift](Tests/SearchTests/WebKitImportTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/WebMIDIInputTests.swift](Tests/SearchTests/WebMIDIInputTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/WebmailTests.swift](Tests/SearchTests/WebmailTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/WebsitePopupTests.swift](Tests/SearchTests/WebsitePopupTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/WebsitePopupTests.swift](Tests/SearchTests/WebsitePopupTests.swift) | Verified | 100% | WebsitePopupTests.cs checks requested bounds, popup ownership, single cancellation of pending permission decisions, real WebView2 openers, profile inheritance and absence from saved windows. |
 | [Tests/SearchTests/WhatsNewTests.swift](Tests/SearchTests/WhatsNewTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/WheelZoomTests.swift](Tests/SearchTests/WheelZoomTests.swift) | Verified | 100% | WheelZoomTests.generated.cs translates every test in this release fixture and exercises the compiled Windows implementation in xUnit. |
 | [Tests/SearchTests/WindowCarryTests.swift](Tests/SearchTests/WindowCarryTests.swift) | Open | 0% | — |

@@ -222,7 +222,7 @@ internal sealed partial class App : Application
         SpacesExport.Gather(SavedWindows(), Library);
 
     internal IEnumerable<Workspace> OtherSpaces(BrowserWindow owner) =>
-        windows.Where(window => !window.PrivateWindow && window != owner).SelectMany(window => window.SpaceRows);
+        windows.Where(window => !window.PrivateWindow && !window.Transient && window != owner).SelectMany(window => window.SpaceRows);
 
     internal void SpacesChanged()
     {
@@ -259,11 +259,11 @@ internal sealed partial class App : Application
     {
         if (exiting)
             return;
-        if (!window.PrivateWindow && !window.LittlePreview &&
-            !windows.Any(other => other != window && !other.PrivateWindow && !other.LittlePreview))
+        if (!window.PrivateWindow && !window.Transient &&
+            !windows.Any(other => other != window && !other.PrivateWindow && !other.Transient))
             closedWindows = [window.Capture()];
         windows.Remove(window);
-        if (front == window) front = windows.LastOrDefault(other => !other.PrivateWindow && !other.LittlePreview);
+        if (front == window) front = windows.LastOrDefault(other => !other.PrivateWindow && !other.Transient);
         Dirty();
     }
 

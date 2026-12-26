@@ -10,6 +10,7 @@ public sealed class Tab
     public string? Name { get; set; }
     [JsonIgnore] public bool Private { get; set; }
     [JsonIgnore] public string Draft { get; set; } = "";
+    [JsonIgnore] public BlockedPopups Popups { get; } = new();
     [JsonIgnore] public Guid? OpenedFrom { get; set; }
     public bool Pinned { get; set; }
     public bool PinnedAsRow { get; set; }

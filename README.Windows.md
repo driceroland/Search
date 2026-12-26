@@ -37,6 +37,12 @@ The C# files are beside the corresponding Swift files in `Sources/Search`. The a
 
 Enter an absolute local file path or a path beginning with `~/` in the address field or launcher. Search checks for a file when you press Enter. An active site search still takes precedence. Entering a link such as `ssh://host` asks Windows to open it when a handler is installed.
 
+Use the wheel over a long top row to scroll its tabs. Over a shorter row it switches spaces. Over the sidebar, a horizontal wheel switches spaces and a vertical wheel scrolls tabs. The back and forward mouse buttons switch spaces over either tab layout.
+
+**Tabs** controls whether a site can open a sized pop-up in its own window. The blocked pop-up icon keeps up to five requests for that tab. Open a web address once or allow future pop-ups from that site. In a private tab, the exception expires when the tab closes.
+
+**Privacy** lists site permissions and pop-up exceptions. Reset one camera, microphone, location or notification decision at a time, or reset the current profile. A permission card offers **Allow once**. Leaving the tab or pressing Escape dismisses the request.
+
 In **Spaces & Pins**, **New tab in a floating field** lets you type over a page before creating a tab. Escape saves an unfinished draft for the next Ctrl+T. Ctrl+Enter opens what you typed in a separate tab. You can center the floating field on the window and raise the field on empty tabs independently.
 
 Under **Appearance**, turn on **Always show the address bar** to choose how Ctrl+L and a click open it. Search uses Windows ICU to display international domains that pass the script and lookalike checks. Copying an entire unedited address preserves the original ASCII hostname, port and path. Copying part of the address keeps the selected text.
