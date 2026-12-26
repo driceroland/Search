@@ -31,13 +31,9 @@ struct HoverPlayer<Compact: View, Detail: View>: View {
             .frame(maxWidth: .infinity)
             .frame(height: expanded ? PlaybackCard.height : height)
             .background(expanded ? Palette.ground : .clear)
-            .overlay(alignment: .bottom) {
-                if expanded { detail($dragging).transition(transition) }
-            }
+            .overlay(alignment: .bottom) { if expanded { detail($dragging).transition(transition) } }
             .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .overlay(alignment: .bottom) {
-                if !expanded { compact().transition(transition) }
-            }
+            .overlay(alignment: .bottom) { if !expanded { compact().transition(transition) } }
             .environment(\.playerMotion, motion)
             .overlay {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -149,7 +145,11 @@ struct PlaybackCard: View {
         VStack(spacing: 0) {
             HStack(spacing: 2) {
                 if showingVolume, let level = adjustment ?? volume {
-                    volumeTrack(level)
+                    PlayerSlider(fraction: level, thumb: 10, label: "Volume",
+                                 valueText: "\(Int((level * 100).rounded()))%", live: true,
+                                 dragging: $dragging, onPreview: { adjustment = $0 },
+                                 onCommit: setVolume,
+                                 onStep: { setVolume(min(1, max(0, level + Double($0) * 0.05))) })
                     Text("\(Int((level * 100).rounded()))%")
                         .font(.system(size: 10).monospacedDigit())
                         .foregroundStyle(Palette.muted)
@@ -168,7 +168,19 @@ struct PlaybackCard: View {
             }
             .frame(height: 22)
 
-            if let timing { timeline(timing) } else { Color.clear.frame(height: 12) }
+            if let time = timing {
+                let value = preview ?? time.position
+                PlayerSlider(fraction: value / time.duration, thumb: dragging ? 8 : 5, fillOpacity: 0.75,
+                             label: "Playback position",
+                             valueText: MediaTimeline.clock(value) + " of " + MediaTimeline.clock(time.duration),
+                             previewText: { MediaTimeline.clock(time.target($0)) + " / " + MediaTimeline.clock(time.duration) },
+                             dragging: $dragging, onPreview: { preview = $0.map(time.target) },
+                             onCommit: { seek(time.target($0)) },
+                             onStep: { seek(min(time.duration, max(0, value + Double($0) * 10))) })
+                    .frame(height: 12)
+            } else {
+                Color.clear.frame(height: 12)
+            }
 
             HStack(spacing: 0) {
                 Button(action: open) {
@@ -201,46 +213,9 @@ struct PlaybackCard: View {
         .padding(.horizontal, 9)
         .frame(maxWidth: .infinity)
         .frame(height: Self.height)
-        .background {
-            ZStack {
-                Palette.ground
-                greys.hover
-            }
-        }
+        .background { ZStack { Palette.ground; greys.hover } }
         .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         .onDisappear { dragging = false }
-    }
-
-    private func volumeTrack(_ level: Double) -> some View {
-        GeometryReader { geo in
-            let span = max(1, geo.size.width - 10)
-            let x = span * level
-            ZStack(alignment: .leading) {
-                Capsule().fill(Palette.ink.opacity(0.18)).frame(height: 3)
-                Capsule().fill(Palette.ink).frame(width: x + 5, height: 3)
-                Circle().fill(Palette.ink).frame(width: 10, height: 10).offset(x: x)
-            }
-            .frame(height: geo.size.height)
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { point in
-                    dragging = true
-                    let value = min(1, max(0, (point.location.x - 5) / span))
-                    adjustment = value
-                    setVolume(value)
-                }
-                .onEnded { point in
-                    setVolume(min(1, max(0, (point.location.x - 5) / span)))
-                    adjustment = nil
-                    dragging = false
-                })
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Volume")
-        .accessibilityValue("\(Int((level * 100).rounded()))%")
-        .accessibilityAdjustableAction { direction in
-            setVolume(min(1, max(0, level + (direction == .increment ? 0.05 : -0.05))))
-        }
     }
 
     private var speaker: String {
@@ -260,37 +235,52 @@ struct PlaybackCard: View {
         }
         .help(label).accessibilityLabel(label)
     }
+}
 
-    private func timeline(_ time: MediaTimeline) -> some View {
-        let value = preview ?? time.position
-        let fraction = min(1, max(0, value / time.duration))
-        let thumb: CGFloat = dragging ? 8 : 5
-        return GeometryReader { geo in
-            let span = max(1, geo.size.width)
-            let x = span * fraction
+private struct PlayerSlider: View {
+    let fraction: Double
+    let thumb: CGFloat
+    var fillOpacity: Double = 1
+    let label: String
+    let valueText: String
+    var live = false
+    var previewText: ((Double) -> String)?
+    @Binding var dragging: Bool
+    var onPreview: ((Double?) -> Void)?
+    let onCommit: (Double) -> Void
+    let onStep: (Int) -> Void
+    @State private var draft: Double?
+
+    var body: some View {
+        let shown = min(1, max(0, draft ?? fraction))
+        GeometryReader { geo in
+            let span = max(1, geo.size.width - thumb)
+            let x = span * shown
             ZStack(alignment: .leading) {
                 Capsule().fill(Palette.ink.opacity(0.18)).frame(height: 3)
-                Capsule().fill(Palette.ink.opacity(0.75)).frame(width: max(0, x), height: 3)
-                Circle().fill(Palette.ink).frame(width: thumb, height: thumb)
-                    .offset(x: min(max(0, x - thumb / 2), max(0, span - thumb)))
+                Capsule().fill(Palette.ink.opacity(fillOpacity)).frame(width: x + thumb / 2, height: 3)
+                Circle().fill(Palette.ink).frame(width: thumb, height: thumb).offset(x: x)
             }
             .frame(height: geo.size.height)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { point in
+                    let value = min(1, max(0, (point.location.x - thumb / 2) / span))
                     dragging = true
-                    preview = time.target(point.location.x / span)
+                    draft = value
+                    onPreview?(value)
+                    if live { onCommit(value) }
                 }
                 .onEnded { point in
-                    seek(time.target(point.location.x / span))
-                    preview = nil
+                    onCommit(min(1, max(0, (point.location.x - thumb / 2) / span)))
+                    draft = nil
+                    onPreview?(nil)
                     dragging = false
                 })
         }
-        .frame(height: 12)
         .overlay(alignment: .top) {
-            if let preview {
-                Text(MediaTimeline.clock(preview) + " / " + MediaTimeline.clock(time.duration))
+            if let draft, let previewText {
+                Text(previewText(draft))
                     .font(.system(size: 10).monospacedDigit())
                     .foregroundStyle(Palette.ink)
                     .padding(.horizontal, 6).padding(.vertical, 2)
@@ -300,10 +290,8 @@ struct PlaybackCard: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Playback position")
-        .accessibilityValue(MediaTimeline.clock(value) + " of " + MediaTimeline.clock(time.duration))
-        .accessibilityAdjustableAction { direction in
-            seek(min(time.duration, max(0, value + (direction == .increment ? 10 : -10))))
-        }
+        .accessibilityLabel(label)
+        .accessibilityValue(valueText)
+        .accessibilityAdjustableAction { onStep($0 == .increment ? 1 : -1) }
     }
 }
