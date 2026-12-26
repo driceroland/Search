@@ -173,12 +173,29 @@ internal sealed class App : Application
 
     internal BrowserWindow OpenWindow(WindowSession? session = null, bool show = true)
     {
+        if (session is null && windows.Count == 0 && closedWindows.Count != 0 && Prefs.RestoreSession)
+        {
+            session = closedWindows[0];
+            closedWindows.Clear();
+        }
         var window = new BrowserWindow(this, session ?? new WindowSession());
         windows.Add(window);
         window.Activated += (_, _) => front = window;
         front = window;
         if (show) window.Show();
         return window;
+    }
+
+    internal SpacesExport.Bundle GatherSpaces() =>
+        SpacesExport.Gather(windows.Count == 0 ? closedWindows : windows.Select(window => window.Capture()), Library);
+
+    internal IEnumerable<Workspace> OtherSpaces(BrowserWindow owner) =>
+        windows.Where(window => window != owner).SelectMany(window => window.SpaceRows);
+
+    internal void SpacesChanged()
+    {
+        foreach (var window in windows) window.RefreshSpaceChrome();
+        Dirty();
     }
 
     private void OpenExternal(string target)

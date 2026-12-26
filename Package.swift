@@ -5,6 +5,7 @@ import Foundation
 // Keep the Windows sources beside their Swift counterparts without adding
 // the WPF projects and assets to the Swift package's macOS target.
 let windowsSourceFiles = [
+    "ImportSidebars.cs", "Pins.cs", "SpaceGradient.cs", "Spaces.cs", "SpacesExport.cs",
     "Address.cs", "AddressCommands.cs", "App.cs", "Browser.cs", "BrowserPanels.cs", "Crx.cs",
     "DefaultBrowser.cs", "Design.cs", "DownloadsFloat.cs", "DownloadsPanel.cs", "Extensions.cs", "Fetching.cs",
     "Fuzzy.cs", "GlobalUsings.cs", "ImportArc.cs", "ImportPanel.cs", "ImportZen.cs", "KeptScroll.cs",
@@ -90,7 +91,8 @@ let package = Package(
             dependencies: ["Search", "NoWindows"],
             path: "Tests/SearchTests",
             exclude: ["AddressCommandTests.cs", "DownloadFoldersTests.cs", "DownloadTwiceTests.cs",
-                      "ExtensionPackageTests.cs", "ImportSidebarTests.cs",
+                      "ExtensionPackageTests.cs", "ImportSidebarTests.cs", "SpacesExportTests.cs", "SpaceGradientTests.cs",
+                      "SpaceButtonsDragTests.cs", "SpaceButtonsEveryProfileTests.cs", "SharedPinsTests.cs",
                       "LocalMarkdownPreviewTests.cs", "SessionTests.cs", "SettingsTransferTests.cs", "WheelZoomTests.cs"]
                 + windowsCandidates(in: "Tests/SearchTests"),
             swiftSettings: [.swiftLanguageMode(.v5)]

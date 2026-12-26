@@ -24,6 +24,16 @@ public sealed class Preferences
     public bool RoomyTabs { get; set; }
     public bool HighContrastTabs { get; set; }
     public bool ArcSidebar { get; set; }
+    public bool SpaceButtons { get; set; }
+    public bool SpaceDots { get; set; }
+    public bool SpacePlus { get; set; } = true;
+    public bool SpaceButtonsEveryProfile { get; set; }
+    public bool SpaceHeading { get; set; }
+    public bool WrapSpaces { get; set; }
+    public bool SpacesOnControl { get; set; }
+    public bool PinsSameTab { get; set; }
+    public bool PinSlash { get; set; }
+    public bool PinControlNewTab { get; set; }
     public bool ShowLoadingLine { get; set; } = true;
     public bool ShowBack { get; set; } = true;
     public bool ShowForward { get; set; } = true;

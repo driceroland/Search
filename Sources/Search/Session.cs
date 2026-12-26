@@ -11,6 +11,8 @@ public sealed class Tab
     [JsonIgnore] public bool Private { get; set; }
     public bool Pinned { get; set; }
     public bool PinnedAsRow { get; set; }
+    public string? PinHome { get; set; }
+    public string? SharedPinUrl { get; set; }
     public Guid? GroupId { get; set; }
     public bool Awake { get; set; }
     public double? Zoom { get; set; }
@@ -18,6 +20,15 @@ public sealed class Tab
     public double ScrollY { get; set; }
     public DateTimeOffset LastUsed { get; set; } = DateTimeOffset.UtcNow;
     [JsonIgnore] public string Label => Name ?? Title ?? (Url == Address.Blank ? "New tab" : Address.Display(Url));
+
+    public void SetPin(bool pinned, bool row = false, Guid? group = null)
+    {
+        PinHome = pinned ? PinHome ?? SharedPinUrl ?? Url : null;
+        SharedPinUrl = null;
+        Pinned = pinned;
+        PinnedAsRow = pinned && row;
+        GroupId = group;
+    }
 }
 
 public sealed class TabGroup
@@ -26,6 +37,8 @@ public sealed class TabGroup
     public Guid? ParentId { get; set; }
     public string Name { get; set; } = "Group";
     public bool Collapsed { get; set; }
+    public bool PinFolder { get; set; }
+    public int? FolderColour { get; set; }
 }
 
 public sealed class Workspace
@@ -33,6 +46,11 @@ public sealed class Workspace
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "Personal";
     public string Color { get; set; } = "";
+    public string? Icon { get; set; }
+    [JsonConverter(typeof(StoredGradientConverter)), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SpaceGradient? Gradient { get; set; }
+    [JsonConverter(typeof(SpaceStrengthConverter)), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public SpaceStrength Strength { get; set; }
     public string Profile { get; set; } = "Default";
     public List<string> LandHere { get; set; } = [];
     public List<Tab> Tabs { get; set; } = [];
@@ -50,7 +68,8 @@ public sealed class Workspace
         var ids = visible.Select(tab => tab.Id).ToHashSet();
         return new Workspace
         {
-            Id = Id, Name = Name, Profile = Profile, Color = Color, LandHere = LandHere, Tabs = visible, Groups = Groups,
+            Id = Id, Name = Name, Profile = Profile, Color = Color, Icon = Icon, Gradient = Gradient, Strength = Strength,
+            LandHere = LandHere, Tabs = visible, Groups = Groups,
             ActiveId = ActiveId is Guid selected && ids.Contains(selected) ? selected : visible.FirstOrDefault()?.Id,
             Splits = Splits.Select(split => split.Where(ids.Contains).ToList()).Where(split => split.Count > 1).ToList()
         };
@@ -90,6 +109,36 @@ public sealed class WindowSession
         Spaces = Spaces.Select(space => space.Snapshot()).ToList(),
         SpaceId = SpaceId, Width = Width, Height = Height, Maximized = Maximized
     };
+}
+
+public static class SpaceButtons
+{
+    public static int Slots(bool shown, int spaces, bool plus = true) => shown && spaces > 0 ? spaces + (plus ? 1 : 0) : 0;
+
+    public static Range Around(int at, int count, int room)
+    {
+        if (count <= room) return 0..count;
+        var start = Math.Clamp(at - (room - 1) / 2, 0, count - room);
+        return start..(start + room);
+    }
+
+    public static int Target(int from, double travel, IReadOnlyList<double> sizes)
+    {
+        if (from < 0 || from >= sizes.Count) return from;
+        var centre = sizes.Take(from).Sum() + 2 * from + sizes[from] / 2 + travel;
+        double start = 0;
+        var target = 0;
+        for (var index = 0; index < sizes.Count; index++)
+        {
+            if (index != from && centre > start + sizes[index] / 2) target++;
+            start += sizes[index] + 2;
+        }
+        return target;
+    }
+
+    public static double[] Sizes(IEnumerable<Workspace> spaces, Guid current, bool dots,
+        IReadOnlyDictionary<Guid, double> widths) => spaces.Select(space =>
+            widths.GetValueOrDefault(space.Id, dots && space.Id != current ? 14.0 : 26.0)).ToArray();
 }
 
 public sealed class Browser(WindowSession session, Preferences prefs)
@@ -213,13 +262,55 @@ public sealed class Browser(WindowSession session, Preferences prefs)
     {
         if (!Session.Spaces.Contains(space))
             throw new ArgumentException("The space belongs to another window.", nameof(space));
+        if (prefs.PinsSameTab && space.Id != Session.SpaceId && Session.Spaces.Any(row => row.Id == Session.SpaceId))
+            ExchangeSharedPins(space);
         Session.SpaceId = space.Id;
         if (space.Active is null) Open();
     }
 
+    public Workspace? AdjacentSpace(int step)
+    {
+        var index = Session.Spaces.IndexOf(Space) + step;
+        var count = Session.Spaces.Count;
+        if (prefs.WrapSpaces && count > 1) index = (index % count + count) % count;
+        return Session.Spaces.ElementAtOrDefault(index);
+    }
+
+    // Keep the live WebView attached to the same Tab object. Each space retains
+    // its selection and split positions, even when both had the pin open.
+    private void ExchangeSharedPins(Workspace destination)
+    {
+        var incoming = Session.Spaces.Where(space => space != destination && space.Profile == destination.Profile)
+            .SelectMany(space => space.Tabs.Where(tab => tab.SharedPinUrl is not null && !tab.Private)
+                .Select(tab => (Space: space, Tab: tab)))
+            .OrderByDescending(entry => entry.Space == Space).ThenByDescending(entry => entry.Tab.LastUsed)
+            .DistinctBy(entry => entry.Tab.SharedPinUrl).ToArray();
+        foreach (var (source, live) in incoming)
+        {
+            var home = live.SharedPinUrl!;
+            var local = destination.Tabs.Find(tab => tab.SharedPinUrl == home && !tab.Private);
+            if (source != Space && local is not null && local.LastUsed >= live.LastUsed) continue;
+            var replacement = local ?? new Tab { Url = home, Title = live.Title, SharedPinUrl = home, LastUsed = DateTimeOffset.MinValue };
+            Replace(source, live, replacement);
+            if (local is null) destination.Tabs.Add(live);
+            else Replace(destination, local, live);
+        }
+
+        static void Replace(Workspace space, Tab from, Tab to)
+        {
+            space.Tabs[space.Tabs.IndexOf(from)] = to;
+            if (space.ActiveId == from.Id) space.ActiveId = to.Id;
+            foreach (var split in space.Splits)
+            {
+                var index = split.IndexOf(from.Id);
+                if (index >= 0) split[index] = to.Id;
+            }
+        }
+    }
+
     public Workspace NewSpace(string name, bool separateProfile)
     {
-        var space = new Workspace { Name = name };
+        var space = new Workspace { Name = name, Profile = Space.Profile };
         if (separateProfile)
             space.Profile = "Profile-" + space.Id.ToString("N");
         Session.Spaces.Add(space);

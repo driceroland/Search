@@ -160,7 +160,8 @@ internal sealed partial class BrowserWindow
                     {
                         DismissOverlay();
                         browser.SwitchSpace(entry.Space);
-                        browser.Select(entry.Tab);
+                        browser.Select(entry.Tab.SharedPinUrl is { } home
+                            ? entry.Space.Tabs.First(tab => tab.SharedPinUrl == home) : entry.Tab);
                         Draw();
                         ActivePage?.FocusPage();
                         app.Dirty();
@@ -302,6 +303,7 @@ internal sealed partial class BrowserWindow
 
     private void DismissOverlay()
     {
+        cancelSpaceLook = null;
         addressLookup?.Cancel();
         cyclingRecent = false;
         address = null;

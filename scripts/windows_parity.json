@@ -118,7 +118,7 @@
     ],
     "Sources/Search/Pins.swift": [
       "Partial",
-      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+      "`Pins.cs` and `SharedPinsTests.cs` cover per-profile shared pins and live page exchange. Cross-window pin updates and the complete pin lifecycle remain."
     ],
     "Sources/Search/TabGroup.swift": [
       "Partial",
@@ -130,7 +130,7 @@
     ],
     "Sources/Search/Spaces.swift": [
       "Partial",
-      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+      "`Spaces.cs`, `Side.cs` and `Session.cs` provide icon selection, space buttons, drag movement, profile boundaries and live shared pins. Swipe and multiwindow behavior remain."
     ],
     "Sources/Search/SpaceSettings.swift": [
       "Partial",
@@ -142,7 +142,7 @@
     ],
     "Sources/Search/SpaceGradient.swift": [
       "Partial",
-      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+      "`SpaceGradient.cs` and `Spaces.cs` implement OKLab, 24 stops, 14 swatches, six presets, custom wells, strength, grain and Escape. Transition and full visual matching remain."
     ],
     "Sources/Search/Profiles.swift": [
       "Partial",
@@ -346,7 +346,7 @@
     ],
     "Sources/Search/ImportSidebars.swift": [
       "Partial",
-      "Arc sidebar, current Zen session, and HTML bookmark import. `ImportSidebarTests.cs` covers Arc folders and a compressed Zen fixture."
+      "`ImportSidebars.cs` merges Search spaces, folders, cached feed links, tab groups and profile pins. Additional browser formats remain."
     ],
     "Sources/Search/ImportFile.swift": [
       "Partial",
@@ -583,6 +583,26 @@
     "Tests/SearchTests/WheelZoomTests.swift": [
       "Verified",
       "The sibling xUnit tests exercise all released cases, including zoom direction, additional modifiers, smooth deltas, gestures, and zero movement."
+    ],
+    "Sources/Search/SpacesExport.swift": [
+      "Partial",
+      "`SpacesExport.cs` and `ImportPanel.cs` write HTML and v1 JSON, combine live windows, and merge by profile. Live feed refresh and full parked-session behavior remain."
+    ],
+    "Tests/SearchTests/SpacesExportTests.swift": [
+      "Partial",
+      "`SpacesExportTests.cs` covers v1 JSON, HTML hierarchy, groups, malformed metadata, mirrored IDs, shared pins and multiple profiles. Separate popup and saved-window behavior still needs coverage."
+    ],
+    "Tests/SearchTests/SharedPinsTests.swift": [
+      "Partial",
+      "`SharedPinsTests.cs` covers page exchange, split selection, private tabs and profile boundaries. `WindowsSpacesSmoke.cs` checks live JavaScript state. Parked and swipe cases remain."
+    ],
+    "Tests/SearchTests/SpaceGradientTests.swift": [
+      "Partial",
+      "`SpaceGradientTests.cs` covers persistence, mixing, gamut, strength, contrast and geometry. `WindowsSpacesSmoke.cs` checks live preview and cancellation. Additional picker cases remain. iCloud is excluded."
+    ],
+    "Tests/SearchTests/SpaceButtonsDragTests.swift": [
+      "Verified",
+      "`SpaceButtonsDragTests.cs` exercises all five Swift scenarios for measured widths, center crossings, dots, edge clamping and the optional plus."
     ]
   },
   "settings": {
@@ -951,8 +971,8 @@
       "Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present."
     ],
     "note.spaceGradient": [
-      "Partial",
-      "Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present."
+      "Verified",
+      "`WindowsSpacesSmoke.cs` opens the picker through Spaces & Pins and verifies preset, direction, strength, grain and rollback."
     ],
     "passwords.open": [
       "Partial",
@@ -1045,6 +1065,58 @@
     "wheel.zoom": [
       "Partial",
       "WindowsSmoke.cs enables the setting through Keyboard & Mouse and verifies the WebView2 zoom factor and input filtering. Physical precision touchpad behavior still needs coverage."
+    ],
+    "general.exportSpaces": [
+      "Verified",
+      "`WindowsSpacesSmoke.cs` checks both native file writers and the Settings action. `SpacesExportTests.cs` exercises the exported hierarchy and privacy filtering."
+    ],
+    "spaces.extras": [
+      "Partial",
+      "Spaces & Pins exposes number swapping, buttons, dots, the heading, wrapping and shared tabs. Link prompting remains."
+    ],
+    "spaces.buttons": [
+      "Partial",
+      "The native footer changes spaces and supports reordering. `WindowsSpacesSmoke.cs` checks buttons and profile filtering. Overflow behavior remains."
+    ],
+    "spaces.dots": [
+      "Verified",
+      "`WindowsSpacesSmoke.cs` verifies an inactive space is a dot while the current space retains its icon. `SpaceButtonsDragTests.cs` checks dot spacing."
+    ],
+    "spaces.plus": [
+      "Verified",
+      "`WindowsSpacesSmoke.cs` toggles the new-space control. `SpaceButtonsDragTests.cs` covers the footer slot count."
+    ],
+    "spaces.heading": [
+      "Verified",
+      "`WindowsSpacesSmoke.cs` checks the current space above sidebar rows alongside its footer button. `Side.cs` omits it in icons-only and top modes."
+    ],
+    "spaces.wrap": [
+      "Partial",
+      "`SpaceButtonsEveryProfileTests.cs` checks optional wrap at both ends. Gesture and mouse-button navigation remain."
+    ],
+    "spaces.commandNumbers": [
+      "Partial",
+      "`WindowsSpacesSmoke.cs` switches spaces with Ctrl+number. Per-space shortcut overrides remain."
+    ],
+    "pins.sameTab": [
+      "Partial",
+      "`SharedPinsTests.cs` checks selected and split pins. `WindowsSpacesSmoke.cs` checks a live WebView2 instance across spaces. Displaced page sleep and parked page cases remain."
+    ],
+    "pins.slash": [
+      "Partial",
+      "`Side.cs` shows a slash for a pinned row away from home. Equivalence and replacement cases remain."
+    ],
+    "pins.commandNewTab": [
+      "Partial",
+      "Ctrl-click can duplicate a pin at home. Keeping the current page as a loose tab remains."
+    ],
+    "note.sharedpins": [
+      "Partial",
+      "A tab menu shares pins, and Settings offers management. `WindowsSpacesSmoke.cs` checks profile boundaries and removal."
+    ],
+    "note.pinback": [
+      "Partial",
+      "Numbering includes shared pins and returns to a previous tab. Configurable pin counting remains."
     ]
   },
   "features": {
@@ -1086,7 +1158,7 @@
     ],
     "Pins, folders, and tab groups": [
       "Partial",
-      "Basic pins, pinned rows, nested folders and groups are native. Shared/live pins, persistent pin-site behavior, previews and advanced behaviors remain."
+      "Local and shared pins, nested folders, tab groups and optional WebView2 reuse across spaces work. Preview, live feeds and advanced pin behavior remain."
     ],
     "Split View with up to four pages": [
       "Partial",
@@ -1098,7 +1170,7 @@
     ],
     "Spaces, profiles and routing": [
       "Partial",
-      "Independent profile jars, named spaces, color/gradient and domain routes work. Shared space and pin workflows remain."
+      "Settings include the space picker, OKLab gradients, profile-aware buttons and shared pages. Gesture navigation, link prompting and the space overview remain."
     ],
     "Arc sidebar and Zen current session imports": [
       "Partial",
@@ -1194,7 +1266,7 @@
     ],
     "Settings and spaces file transfer": [
       "Partial",
-      "Portable preferences round-trip in the Search v1 settings format. Spaces bundles, custom filters and more settings remain."
+      "Portable settings and Search spaces use v1 JSON. Spaces also export as nested bookmarks HTML. The remaining settings and custom filters are pending."
     ],
     "Translate a page on-device": [
       "Open",

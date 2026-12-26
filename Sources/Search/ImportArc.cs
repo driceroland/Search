@@ -72,7 +72,7 @@ public static class ImportArc
             }
             else if (Get(Get(item, "data"), "list").ValueKind != JsonValueKind.Undefined)
             {
-                var folder = new TabGroup { Name = Text(item, "title") ?? "Folder", ParentId = parent };
+                var folder = new TabGroup { Name = Text(item, "title") ?? "Folder", ParentId = parent, PinFolder = true };
                 var before = count;
                 ReadItems(space, items, key, folder.Id, visited, depth + 1, ref count);
                 if (before != count) space.Groups.Add(folder);
@@ -87,7 +87,7 @@ public static class ImportArc
         var label = Text(item, "title");
         var title = Text(tab, "savedTitle") ?? label ?? url.IdnHost;
         return new Tab { Url = url.AbsoluteUri, Title = title, Name = label == title ? null : label,
-            Pinned = pinned, PinnedAsRow = pinned && !favorite };
+            Pinned = pinned, PinHome = pinned ? url.AbsoluteUri : null, PinnedAsRow = pinned && !favorite };
     }
 
     private static string Profile(JsonElement value)
@@ -127,7 +127,7 @@ public static class ImportArc
         return text.Length == 0 ? null : text[..Math.Min(text.Length, limit)];
     }
 
-    internal static Uri? Page(string? input)
+    public static Uri? Page(string? input)
     {
         if (!Uri.TryCreate(input, UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https")) return null;
         return Address.WithoutCredentials(url);

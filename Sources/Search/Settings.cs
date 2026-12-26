@@ -148,6 +148,8 @@ internal sealed class WpfSettings : UserControl
                 Button("Make Search your default browser", "Open default apps", OpenDefaultApps);
                 Button("Bring Search settings over", "Import settings", ImportSettings);
                 Button("Export Search settings", "Export settings", ExportSettings);
+                Button("Bring Search spaces, pins, folders and tabs over", "Import spaces", browser.ImportSearchSpaces);
+                Button("Export spaces", "Export spaces", browser.ExportSpaces);
                 Choice("Open email links in", Prefs.EmailLinks, value => Prefs.EmailLinks = value);
                 Button("Download folder", Prefs.DownloadFolder.Length == 0 ? "Choose folder" : Prefs.DownloadFolder, ChooseDownloads);
                 Toggle("Ask where to save each download", Prefs.AskToSaveDownloads, value => Prefs.AskToSaveDownloads = value);
@@ -267,6 +269,19 @@ internal sealed class WpfSettings : UserControl
                 Toggle("Darken bright pages in dark mode", Prefs.DarkenPages, value => Prefs.DarkenPages = value);
                 break;
             case "Spaces & Pins":
+                Button("Space color or gradient", "Change appearance", browser.ColorSpace);
+                Button("Space icon", "Change icon", browser.PickSpaceIcon);
+                Toggle("Ctrl+1–9 switch spaces and Ctrl+Alt+1–9 switch tabs", Prefs.SpacesOnControl, value => Prefs.SpacesOnControl = value);
+                Toggle("One button per space", Prefs.SpaceButtons, value => Prefs.SpaceButtons = value);
+                Toggle("Other spaces as dots", Prefs.SpaceDots, value => Prefs.SpaceDots = value);
+                Toggle("A + after the last space", Prefs.SpacePlus, value => Prefs.SpacePlus = value);
+                Toggle("Spaces of every profile", Prefs.SpaceButtonsEveryProfile, value => Prefs.SpaceButtonsEveryProfile = value);
+                Toggle("Space name above the tabs", Prefs.SpaceHeading, value => Prefs.SpaceHeading = value);
+                Toggle("Wrap spaces at the ends", Prefs.WrapSpaces, value => Prefs.WrapSpaces = value);
+                Toggle("Use the same tab across spaces", Prefs.PinsSameTab, value => Prefs.PinsSameTab = value);
+                Toggle("A slash on a pinned row away from its page", Prefs.PinSlash, value => Prefs.PinSlash = value);
+                Toggle("Ctrl-click on a pin opens a new tab", Prefs.PinControlNewTab, value => Prefs.PinControlNewTab = value);
+                Button("Pins in every space", "Manage shared pins", browser.ShowSharedPins);
                 Toggle("Address bar commands", Prefs.AddressBarCommands, value => Prefs.AddressBarCommands = value);
                 Button("Set up like Arc", "Use Arc layout", () =>
                 {

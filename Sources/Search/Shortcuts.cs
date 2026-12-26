@@ -16,6 +16,10 @@ internal sealed partial class BrowserWindow
     internal static readonly Shortcut[] Shortcuts =
     [
         new("window", "New window", Key.N, Ctrl, "Ctrl+N"),
+        new("spaces.next", "Next space", Key.None, ModifierKeys.None, ""),
+        new("spaces.previous", "Previous space", Key.None, ModifierKeys.None, ""),
+        new("spaces.new", "New space", Key.None, ModifierKeys.None, ""),
+        new("spaces.export", "Export spaces", Key.None, ModifierKeys.None, ""),
         new("closeWindow", "Close window", Key.W, Ctrl | Shift, "Ctrl+Shift+W"),
         new("quit", "Exit Search", Key.Q, Ctrl, "Ctrl+Q"),
         new("private", "New private tab", Key.N, Ctrl | Shift, "Ctrl+Shift+N"),
@@ -88,7 +92,7 @@ internal sealed partial class BrowserWindow
         if (key == Key.Escape)
         {
             if (HasFloatingDownloads) { CloseDownloadsPopup(); return true; }
-            if (overlay.Visibility == Visibility.Visible) DismissOverlay();
+            if (overlay.Visibility == Visibility.Visible) { cancelSpaceLook?.Invoke(); DismissOverlay(); }
             else if ((peek ?? ActivePage)?.CancelPicker() == true) { }
             else if (findTerm is not null) CloseFind();
             else if (peek is not null) ClosePeek();
@@ -107,8 +111,8 @@ internal sealed partial class BrowserWindow
         if (key is >= Key.D1 and <= Key.D9)
         {
             var index = key - Key.D1;
-            if (mods == Ctrl && browser.Space.Tabs.ElementAtOrDefault(index) is { } tab) { Select(tab); return true; }
-            if (mods == (Ctrl | Alt) && browser.Session.Spaces.ElementAtOrDefault(index) is { } space)
+            if (mods == (Prefs.SpacesOnControl ? Ctrl | Alt : Ctrl) && SelectNumberedTab(index)) return true;
+            if (mods == (Prefs.SpacesOnControl ? Ctrl : Ctrl | Alt) && browser.Session.Spaces.ElementAtOrDefault(index) is { } space)
             { ChangeSpace(space); return true; }
         }
         if (key == Key.F3 && findTerm is not null)
@@ -160,7 +164,11 @@ internal sealed partial class BrowserWindow
                     Active?.Private == true, focus: true);
                 break;
             case "blankTab": OpenTab(isPrivate: Active?.Private == true, focus: true); break;
-            case "newSpace": CreateSpace(false); break;
+            case "newSpace": case "spaces.new": CreateSpace(false); break;
+            case "spaces.next": case "spaces.previous":
+                if (browser.AdjacentSpace(id == "spaces.next" ? 1 : -1) is { } space) ChangeSpace(space);
+                break;
+            case "spaces.export": ExportSpaces(); break;
             case "private": OpenTab(isPrivate: true, focus: true); break;
             case "address": FocusAddress(false); break;
             case "switch": OpenSwitcher(); break;
@@ -365,21 +373,19 @@ internal sealed partial class BrowserWindow
         (tab.Pinned ? "Unpin tab" : "Pin tab", () =>
         {
             if (tab.Private || Address.IsInternal(tab.Url)) return;
-            tab.Pinned = !tab.Pinned;
-            tab.PinnedAsRow = false;
-            tab.GroupId = null;
+            tab.SetPin(!tab.Pinned);
             Draw();
             app.Dirty();
         }),
         ("Pin as row", () =>
         {
             if (tab.Private || Address.IsInternal(tab.Url)) return;
-            tab.Pinned = tab.PinnedAsRow = true;
-            tab.GroupId = null;
+            tab.SetPin(true, row: true);
             Draw();
             app.Dirty();
         }),
         ("Pin in folder…", () => GroupTab(tab, pinned: true)),
+        ("Pin in every space", () => SharePin(tab)),
         ("Rename tab", () => { if (AskText("Rename tab", tab.Name ?? tab.Label) is { } name) { tab.Name = name.Length == 0 ? null : name; Draw(); app.Dirty(); } }),
         ("Duplicate tab", () => OpenTab(tab.Url, tab.Private)),
         ("Move to new window", () => MoveToWindow(tab)),
@@ -398,7 +404,9 @@ internal sealed partial class BrowserWindow
         RemoveDocument(tab);
         var window = app.OpenWindow(new WindowSession { Spaces = [new Workspace
         {
-            Name = browser.Space.Name, Profile = browser.Space.Profile, Color = browser.Space.Color, Tabs = [tab], ActiveId = tab.Id
+            Id = browser.Space.Id, Name = browser.Space.Name, Profile = browser.Space.Profile, Color = browser.Space.Color,
+            Icon = browser.Space.Icon, Gradient = browser.Space.Gradient, Strength = browser.Space.Strength,
+            Tabs = [tab], ActiveId = tab.Id
         }] });
         tab.GroupId = null;
         CloseTab(tab, single: true, remember: false);
@@ -414,10 +422,9 @@ internal sealed partial class BrowserWindow
         if (name.Length == 0) tab.GroupId = null;
         else
         {
-            var group = browser.Space.Groups.Find(item => item.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-            if (group is null) browser.Space.Groups.Add(group = new TabGroup { Name = name });
-            tab.GroupId = group.Id;
-            tab.Pinned = tab.PinnedAsRow = pinned;
+            var group = browser.Space.Groups.Find(item => item.PinFolder == pinned && item.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (group is null) browser.Space.Groups.Add(group = new TabGroup { Name = name, PinFolder = pinned });
+            tab.SetPin(pinned, pinned, group.Id);
         }
         Draw();
         app.Dirty();
@@ -470,7 +477,10 @@ internal sealed partial class BrowserWindow
         choices.Add(("New space with separate profile…", () => CreateSpace(true)));
         choices.Add(("Rename this space…", RenameSpace));
         choices.Add(("Change space color…", ColorSpace));
+        choices.Add(("Change space icon…", PickSpaceIcon));
         choices.Add(("Send links to this space…", EditSpaceRoutes));
+        choices.Add(("Import Search spaces…", ImportSearchSpaces));
+        choices.Add(("Export spaces…", ExportSpaces));
         if (browser.Session.Spaces.Count > 1)
             choices.Add(("Delete this space…", DeleteSpace));
         Design.ShowMenu(anchor, Design.Menu(choices));
@@ -501,15 +511,6 @@ internal sealed partial class BrowserWindow
     {
         if (AskText("Rename space", browser.Space.Name) is not { Length: > 0 } name) return;
         browser.Space.Name = name;
-        DrawChrome();
-        app.Dirty();
-    }
-
-    private void ColorSpace()
-    {
-        if (AskText("Space color or two colors separated by a comma", browser.Space.Color) is not { } value) return;
-        if (value.Length > 0 && Paint(value) is null) { Status("Enter Windows color names or hex values."); return; }
-        browser.Space.Color = value;
         DrawChrome();
         app.Dirty();
     }

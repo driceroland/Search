@@ -33,8 +33,8 @@ internal sealed partial class BrowserWindow
         renderTopBar = top && !barHidden;
         var ground = !Prefs.PageCard || top || barHidden ? "Ground" : "Frame";
         Design.Use(chrome, Panel.BackgroundProperty, ground);
-        Design.Use(sidebar, Panel.BackgroundProperty, ground);
-        if (Paint(browser.Space.Color) is { } tint) sidebar.Background = tint;
+        sidebar.Background = Brushes.Transparent;
+        AddSpaceWash();
 
         chrome.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         chrome.RowDefinitions.Add(new RowDefinition());
@@ -285,25 +285,28 @@ internal sealed partial class BrowserWindow
     private FrameworkElement MakeTabList(bool horizontal)
     {
         var list = new StackPanel { Orientation = horizontal ? Orientation.Horizontal : Orientation.Vertical };
-        var tabs = browser.Space.Tabs;
-        var pinned = tabs.Where(tab => tab.Pinned && !tab.PinnedAsRow && tab.GroupId is null).ToArray();
+        var tabs = LocalTabs().ToArray();
+        var pinned = tabs.Where(tab => tab.Pinned && (horizontal || !tab.PinnedAsRow && tab.GroupId is null)).ToArray();
         if (horizontal)
         {
+            foreach (var pin in Library.SharedPins) list.Children.Add(SharedPinButton(pin));
             foreach (var tab in pinned) list.Children.Add(MakeTabRow(tab, compact: true, pinned: true));
         }
         else
         {
             Panel pins = Prefs.ArcSidebar && !icons ? new UniformGrid { Columns = 3 } : new WrapPanel();
             pins.Margin = new Thickness(0, 0, 0, 5);
+            foreach (var pin in Library.SharedPins) pins.Children.Add(SharedPinButton(pin));
             foreach (var tab in pinned) pins.Children.Add(MakeTabRow(tab, compact: true, pinned: true));
             if (pins.Children.Count > 0) list.Children.Add(pins);
+            if (Prefs.SpaceHeading && !icons) list.Children.Add(SpaceHeading());
         }
         var renderedGroups = new HashSet<Guid>();
         var rows = tabs.Except(pinned).OrderByDescending(tab => tab.Pinned).ToArray();
         var groups = browser.Space.Groups.DistinctBy(group => group.Id).ToDictionary(group => group.Id);
         var childrenByGroup = groups.Values.ToLookup(group => group.ParentId);
         var tabsByGroup = rows.ToLookup(tab => tab.GroupId);
-        var showingPinned = pinned.Length != 0;
+        var showingPinned = pinned.Length != 0 || Library.SharedPins.Count != 0;
         foreach (var tab in rows)
         {
             if (!tab.Pinned && showingPinned && !horizontal && !icons)
@@ -358,6 +361,11 @@ internal sealed partial class BrowserWindow
             var groupRow = Design.Button(Design.Text(icons ? "▸" : (group.Collapsed ? "▸  " : "▾  ") + group.Name, "Muted"),
                 group.Name, () => { group.Collapsed = !group.Collapsed; DrawChrome(); app.Dirty(); });
             groupRow.HorizontalContentAlignment = HorizontalAlignment.Left;
+            if (group.FolderColour is int color && ParseColor(SpacePalette.Colour(color)) is { } swatch)
+            {
+                groupRow.BorderBrush = new SolidColorBrush(swatch);
+                groupRow.BorderThickness = new Thickness(3, 0, 0, 0);
+            }
             groupRow.Margin = new Thickness(!horizontal && !icons ? Math.Min(depth, 4) * 9 : 0, 0, 0, 1);
             groupRow.ContextMenu = Design.Menu([
                 ("Rename group", () =>
@@ -395,6 +403,23 @@ internal sealed partial class BrowserWindow
         var badge = MakeTabBadge(tab);
         DockPanel.SetDock(badge, Dock.Left);
         row.Children.Add(badge);
+        if (tab.Pinned && tab.PinHome is { } home && home != tab.Url)
+        {
+            badge.ToolTip = "Return to " + home;
+            badge.PreviewMouseLeftButtonDown += (_, args) =>
+            {
+                if (Keyboard.Modifiers != ModifierKeys.None) return;
+                args.Handled = true;
+                Select(tab);
+                Navigate(home);
+            };
+            if (Prefs.PinSlash && !compact)
+            {
+                var slash = Design.Text(" /", "Muted");
+                DockPanel.SetDock(slash, Dock.Left);
+                row.Children.Add(slash);
+            }
+        }
         if (!compact)
         {
             var close = Design.Button(Design.Icon("\uE711", "Muted", 8), "Close " + tab.Label, () => CloseTab(tab));
@@ -423,7 +448,8 @@ internal sealed partial class BrowserWindow
         }
         var button = Design.Button(row, tab.Label, () =>
         {
-            if (tab == Active && tab.Url == Address.Blank) FocusAddress(false);
+            if (tab.Pinned && Prefs.PinControlNewTab && Keyboard.Modifiers.HasFlag(Ctrl)) OpenTab(tab.PinHome ?? tab.Url);
+            else if (tab == Active && tab.Url == Address.Blank) FocusAddress(false);
             else Select(tab);
         }, selected ? "Wash" : pinned ? "Tile" : null);
         button.HorizontalContentAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
@@ -463,9 +489,7 @@ internal sealed partial class BrowserWindow
         {
             if (DraggedTab(args) is not { } moved || moved == tab) return;
             browser.Space.Tabs.Remove(moved);
-            moved.Pinned = tab.Pinned;
-            moved.PinnedAsRow = tab.PinnedAsRow;
-            moved.GroupId = tab.GroupId;
+            moved.SetPin(tab.Pinned && !moved.Private && !Address.IsInternal(moved.Url), tab.PinnedAsRow, tab.GroupId);
             browser.Space.Tabs.Insert(browser.Space.Tabs.IndexOf(tab), moved);
             args.Handled = true;
             Draw();
@@ -504,10 +528,11 @@ internal sealed partial class BrowserWindow
     private FrameworkElement MakeFoot()
     {
         var foot = new WrapPanel { Orientation = icons ? Orientation.Vertical : Orientation.Horizontal };
-        if (browser.Session.Spaces.Count > 1)
+        if (Prefs.SpaceButtons) foot.Children.Add(MakeSpaceButtons());
+        else if (browser.Session.Spaces.Count > 1)
         {
             var spaces = ToolButton("\uECA5", browser.Space.Name, ShowSpaces);
-            if (!icons) spaces.Content = Design.Text(browser.Space.Name, "Muted", 12);
+            spaces.Content = SpaceSymbol(browser.Space, false);
             foot.Children.Add(spaces);
         }
         foot.Children.Add(ToolButton("\uE713", "Search menu", ShowMainMenu));

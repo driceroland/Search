@@ -233,6 +233,8 @@ internal sealed partial class BrowserWindow : Window
         return tab;
     }
 
+    internal bool HasLivePage(Tab tab) => web.ContainsKey(tab.Id);
+
     internal TabPage GetPage(Tab tab)
     {
         if (web.TryGetValue(tab.Id, out var existing)) return existing;
@@ -464,7 +466,7 @@ internal sealed partial class BrowserWindow : Window
         Design.Use(home, Panel.BackgroundProperty, "Ground");
         if (!tab.Private)
         {
-            if ((Paint(Prefs.HomeColor) ?? Paint(browser.Space.Color)) is { } color) home.Background = color;
+            if (Paint(Prefs.HomeColor) is { } color) home.Background = color;
             if (Design.ImageFile(Prefs.HomeImage) is { } image)
                 home.Children.Add(new Image { Source = image, Stretch = Stretch.UniformToFill });
         }
@@ -495,7 +497,7 @@ internal sealed partial class BrowserWindow : Window
         var days = TimeSpan.FromHours(Math.Clamp(Prefs.CloseAfterHours, 0, 720));
         if (days > TimeSpan.Zero)
         {
-            foreach (var tab in browser.Space.Tabs.Where(tab => !Address.IsInternal(tab.Url) && !tab.Pinned &&
+            foreach (var tab in browser.Space.Tabs.Where(tab => !Address.IsInternal(tab.Url) && !tab.Pinned && tab.SharedPinUrl is null &&
                          !tab.Awake && tab.GroupId is null && !browser.Space.Panes.Contains(tab.Id) &&
                          DateTimeOffset.UtcNow - tab.LastUsed >= days).ToArray())
                 if (!web.TryGetValue(tab.Id, out var playing) || playing.Core?.IsDocumentPlayingAudio != true)

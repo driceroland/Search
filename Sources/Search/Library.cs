@@ -16,6 +16,8 @@ public record SitePreferences
 
 public sealed partial class Library
 {
+    public string? ProfileLabel { get; set; }
+    public List<SpacesExport.Pin> SharedPins { get; set; } = [];
     public List<Bookmark> Bookmarks { get; set; } = [];
     public List<Visit> History { get; set; } = [];
     public List<Download> Downloads { get; set; } = [];
