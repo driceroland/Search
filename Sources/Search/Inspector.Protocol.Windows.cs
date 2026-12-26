@@ -33,13 +33,22 @@ internal sealed partial class TabPage
         inspector.CloseProtocol();
     }
 
+    // WebView2 can give us new managed wrappers on each MenuItems read.
+    // Finding by object identity can return -1 and abort later menu handlers.
+    internal static int PageMenuIndex(IList<CoreWebView2ContextMenuItem> items, string name)
+    {
+        for (var index = 0; index < items.Count; index++)
+            if (items[index].Name == name) return index;
+        return -1;
+    }
+
     internal void HookWebInspector(CoreWebView2 core)
     {
         core.ContextMenuRequested += (_, args) =>
         {
             if (!CanUseInspector || args.Handled) return;
-            var native = args.MenuItems.FirstOrDefault(item => item.Name == "inspectElement");
-            var index = native is null ? args.MenuItems.Count : args.MenuItems.IndexOf(native);
+            var items = args.MenuItems;
+            var index = PageMenuIndex(items, "inspectElement");
             var entry = core.Environment.CreateContextMenuItem("Inspect Element", null, CoreWebView2ContextMenuItemKind.Command);
             var location = args.Location;
             var document = InspectorDocument;
@@ -49,8 +58,8 @@ internal sealed partial class TabPage
             var y = (int)Math.Round(location.Y / (scale.DpiScaleY * zoom));
             entry.CustomItemSelected += (_, _) => owner.Dispatcher.BeginInvoke(
                 () => owner.InspectWebElement(this, document, x, y));
-            if (native is not null) args.MenuItems.RemoveAt(index);
-            args.MenuItems.Insert(index, entry);
+            if (index >= 0) items.RemoveAt(index);
+            items.Insert(index >= 0 ? index : items.Count, entry);
         };
         core.SourceChanged += (_, args) =>
         {

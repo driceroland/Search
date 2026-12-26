@@ -71,8 +71,8 @@ internal sealed partial class TabPage
             {
                 if (!disposed && translationDocument == document) _ = ToggleTranslation();
             });
-            var reload = args.MenuItems.FirstOrDefault(item => item.Name == "reload");
-            args.MenuItems.Insert(reload is null ? 0 : args.MenuItems.IndexOf(reload) + 1, action);
+            var items = args.MenuItems;
+            items.Insert(PageMenuIndex(items, "reload") + 1, action);
         };
     }
 

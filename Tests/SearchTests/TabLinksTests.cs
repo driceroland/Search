@@ -50,13 +50,18 @@ internal static partial class SmokeTest
                 document.body.innerHTML = '<input id="before"><a id="link" href="#next">Link</a><button id="after">OK</button>';
                 document.body.style.cssText = 'height:5000px;margin:0';
                 document.getElementById('before').focus();
+                // WebView2 delivers preference messages asynchronously, independently of WPF idle.
+                chrome.webview.addEventListener('message', event => {
+                  if (event.data?.type === 'searchInputSettings') window.inputSettings = event.data;
+                });
                 """);
             await KeyPress("Tab", "Tab", 9);
             await Expect("document.activeElement.id === 'after' && !document.getElementById('link').hasAttribute('tabindex')",
                 "Tab skips links by default and restores the author's tab order.");
             prefs.TabHighlightsLinks = true;
             page.ApplyPreferences();
-            await Idle(window, token);
+            await Expect("window.inputSettings?.tabLinks === true && window.inputSettings.autoScroll === false",
+                "The page receives the Tab navigation setting before the next key press.");
             await KeyPress("Tab", "Tab", 9, modifiers: 8);
             await Expect("document.activeElement.id === 'link'", "An open page immediately includes links in reverse Tab order.");
             await KeyPress("d", "KeyD", 68);
@@ -132,7 +137,8 @@ internal static partial class SmokeTest
                 "A fresh page starts with middle-button scrolling off.");
             prefs.AutoScroll = true;
             page.ApplyPreferences();
-            await Idle(window, token);
+            await Expect("window.inputSettings?.autoScroll === true",
+                "The page receives the autoscroll setting before the next middle click.");
             await Mouse("mousePressed");
             await Mouse("mouseReleased");
             await Expect("document.documentElement.style.cursor === 'all-scroll'", "A middle click sets the autoscroll mark.");
