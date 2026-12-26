@@ -33,7 +33,7 @@ BINDINGS = {
     }),
     **{f"Tests/SearchTests/{name}Tests.swift": (f"{name}Tests", set()) for name in (
         "CrashCount", "FormRelayOrigin", "HTTPAuthPageHost", "OwnPageMetrics", "PasskeyPageOrigin",
-        "TopRowStill", "Unread", "WheelZoom", "FoldTitle", "SiteSearch",
+        "TopRowStill", "Unread", "WheelZoom", "FoldTitle", "SiteSearch", "Markdown",
     )},
 }
 PARSER = Parser(Language(tree_sitter_swift.language()))
@@ -64,6 +64,14 @@ class WindowsTests(Converter):
         return super().statement(node, context)
 
     def assertion(self, node, name, values):
+        if name == "XCTAssertTrue" and len(values) == 1 and ".StartsWith(" in values[0][1]:
+            receiver, prefix = values[0][1].split(".StartsWith(", 1)
+            if prefix.endswith(", StringComparison.Ordinal)"):
+                return "global::Xunit.Assert.StartsWith(" + prefix[:-1].removesuffix(", StringComparison.Ordinal") + ", " + receiver + ", StringComparison.Ordinal)"
+        if name in {"XCTAssertLessThan", "XCTAssertLessThanOrEqual", "XCTAssertGreaterThan", "XCTAssertGreaterThanOrEqual"} and len(values) == 2:
+            op = {"XCTAssertLessThan": "<", "XCTAssertLessThanOrEqual": "<=", "XCTAssertGreaterThan": ">",
+                  "XCTAssertGreaterThanOrEqual": ">="}[name]
+            return f"global::Xunit.Assert.True({values[0][1]} {op} {values[1][1]})"
         if name == "XCTAssertNotEqual" and len(values) == 2:
             return "global::Xunit.Assert.NotEqual(" + ", ".join(value for _, value in values) + ")"
         return super().assertion(node, name, values)
@@ -76,6 +84,8 @@ class WindowsTests(Converter):
         return super().type_of(node)
 
     def literal_type(self, node):
+        if node and node.type == "call_expression" and text(children(node)[0]) == "URL":
+            return "Uri?"
         if node and node.type == "call_expression" and text(children(node)[0]) == "SearchSite":
             return "SearchSite"
         if node and node.type == "call_expression" and text(children(node)[0]) == "CGSize":
@@ -83,6 +93,10 @@ class WindowsTests(Converter):
         return super().literal_type(node)
 
     def expression(self, node, context, target_type=""):
+        if context.type_name == "MarkdownTests" and node.type == "navigation_expression":
+            field = text(require(require(node, "suffix"), "suffix"))
+            if field in {"html", "title"}:
+                return self.expression(require(node, "target"), context) + "." + field.title()
         if context.type_name == "ExtensionPinOrderTests" and text(node) == "[]":
             return "Array.Empty<string>()"
         if context.type_name == "SiteSearchTests" and node.type == "navigation_expression":
@@ -135,6 +149,20 @@ class WindowsTests(Converter):
                     return f"{receiver}.{method[0].upper() + method[1:]}(" + ", ".join(args) + ")"
             if name == "URL" and labels == ["string"]:
                 return "ReleaseUri.Parse(" + self.expression(raw[0], context) + ")"
+            if context.type_name == "MarkdownTests":
+                if name.endswith(".replacingOccurrences") and labels == ["of", "with"]:
+                    receiver = self.expression(require(target, "target"), context)
+                    return receiver + ".Replace(" + ", ".join(self.expression(v, context) for v in raw) + ", StringComparison.Ordinal)"
+                if name == "Date" and not raw:
+                    return "System.Diagnostics.Stopwatch.GetTimestamp()"
+                if name == "Date().timeIntervalSince" and len(raw) == 1:
+                    return "System.Diagnostics.Stopwatch.GetElapsedTime(" + self.expression(raw[0], context) + ").TotalSeconds"
+                if name == "Markdown.page" and labels == [None, "base"]:
+                    return "Markdown.Page(" + ", ".join(self.expression(value, context) for value in raw) + ")"
+                if name.endswith((".contains", ".hasPrefix")) and labels == [None]:
+                    method = "Contains" if name.endswith(".contains") else "StartsWith"
+                    receiver = self.expression(require(target, "target"), context)
+                    return receiver + "." + method + "(" + self.expression(raw[0], context) + ", StringComparison.Ordinal)"
             if context.type_name == "SiteSearchTests":
                 if name == "SiteSearch.match" and labels == [None, "learnedToo", "keywords"] and text(raw[1]) == "false":
                     return "SiteSearch.Match(" + self.expression(raw[0], context) + ", " + self.expression(raw[2], context) + ")"

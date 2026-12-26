@@ -16,7 +16,7 @@ if ($Smoke) {
     $app = Join-Path $root 'build/windows/bin/Search.Windows/Debug/net8.0-windows10.0.19041.0/Search.exe'
     $child = Start-Process -FilePath $app -ArgumentList @('--smoke-test', '--data-dir', ('"' + $data + '"')) `
         -WorkingDirectory $root -WindowStyle Hidden -PassThru
-    if (-not $child.WaitForExit(95000)) {
+    if (-not $child.WaitForExit(145000)) {
         Stop-Process -Id $child.Id
         throw "Search smoke test timed out. Test data is in $data"
     }

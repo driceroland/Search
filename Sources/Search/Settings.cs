@@ -179,6 +179,9 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Only Ctrl+S brings the folded column back", Prefs.FoldStaysPut, value => Prefs.FoldStaysPut = value,
                     "sidebar edge hidden hover folded stays");
                 Toggle("Show a sidebar button", Prefs.ShowSidebarButton, value => Prefs.ShowSidebarButton = value);
+                Toggle("What's playing in other tabs", Prefs.ShowsPlayer, value => Prefs.ShowsPlayer = value, "sidebar media music audio");
+                Toggle("Spotify in the sidebar", Prefs.ShowsSpotifyPlayer, value => Prefs.ShowsSpotifyPlayer = value, "sidebar music song");
+                Choice("Spotify row", Prefs.SpotifyRowStyle, value => Prefs.SpotifyRowStyle = value, "thin album art cover");
                 Toggle("Narrow to icons", Prefs.NarrowsToIcons, value =>
                 {
                     Prefs.NarrowsToIcons = value;
@@ -220,7 +223,14 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Show only the site in the address bar", !Prefs.ShowFullAddress, value => Prefs.ShowFullAddress = !value,
                     "domain hide full address", Prefs.AlwaysShowAddress);
                 if (query.Length == 0) Heading("Tabs");
-                Toggle("Show the bookmarks bar", Prefs.ShowBookmarksBar, value => Prefs.ShowBookmarksBar = value);
+                Toggle("Show the bookmarks bar", Prefs.ShowBookmarksBar, value => { Prefs.ShowBookmarksBar = value; Render(); });
+                Toggle("Show the bookmarks bar in the sidebar", Prefs.BookmarksInSidebar,
+                    value => { Prefs.BookmarksInSidebar = value; Render(); }, "bookmarks folders open inline",
+                    Prefs.ShowBookmarksBar && Prefs.Layout == TabLayout.Sidebar);
+                Toggle("Show icons only on the bookmarks bar", Prefs.BookmarksIconsOnly, value => Prefs.BookmarksIconsOnly = value,
+                    "bookmarks bar", Prefs.ShowBookmarksBar);
+                Toggle("Show the bookmarks bar only on new tabs", Prefs.BookmarksNewTabOnly, value => Prefs.BookmarksNewTabOnly = value,
+                    "bookmarks bar", Prefs.ShowBookmarksBar && !Prefs.SideBookmarks);
                 Toggle("Show the back button", Prefs.ShowBack, value => Prefs.ShowBack = value);
                 Toggle("Show the forward button", Prefs.ShowForward, value => Prefs.ShowForward = value);
                 Toggle("Show the reload button", Prefs.ShowReload, value => Prefs.ShowReload = value);
@@ -261,8 +271,15 @@ internal sealed partial class WpfSettings : UserControl
                     "target blank new tab order next to opener", Prefs.NewTabPosition == NewTabPlacement.BesideCurrent);
                 Toggle("Show group color below the last tab", Prefs.ShowGroupColourBelowTabs, value => Prefs.ShowGroupColourBelowTabs = value,
                     "tab groups padding inset bottom spacing", Prefs.Layout == TabLayout.Sidebar);
-                Toggle("Keep window open when the last tab closes", Prefs.KeepWindowOpen, value => Prefs.KeepWindowOpen = value);
-                Toggle("Close grouped tabs together", Prefs.CloseGroupedTabs, value => Prefs.CloseGroupedTabs = value);
+                Toggle("Keep window open when the last tab closes", Prefs.KeepWindowOpen, value => { Prefs.KeepWindowOpen = value; Render(); });
+                Toggle("Close the window with its last page", Prefs.CloseWindowWithPage, value => { Prefs.CloseWindowWithPage = value; Render(); }, "Ctrl+W");
+                Toggle("Ctrl+W closes the tab under the address field", Prefs.CloseUnderField, value => Prefs.CloseUnderField = value);
+                Toggle("Ctrl+W closes grouped tabs in one press", Prefs.CloseGroupedTabs, value => Prefs.CloseGroupedTabs = value, "put away");
+                Toggle("Copy selected tab addresses", Prefs.CopySelectedAddresses, value => Prefs.CopySelectedAddresses = value, "copy links Ctrl+Shift+C");
+                Toggle("Clicking the tab you're on keeps its name", Prefs.ClickKeepsName, value => Prefs.ClickKeepsName = value);
+                Toggle("Double click to rename", Prefs.ClickRenames, value => Prefs.ClickRenames = value, "tab name");
+                Toggle("Double-click beside the tabs acts as the title bar", Prefs.DoubleClickTitleBar, value => Prefs.DoubleClickTitleBar = value, "maximize");
+                Toggle("Clear keeps the tab you're on", Prefs.ClearKeepsFront, value => Prefs.ClearKeepsFront = value, "loose clear tabs");
                 Toggle("Closing a tab goes back to the one before", Prefs.CloseToPreviousTab, value => Prefs.CloseToPreviousTab = value);
                 Toggle("Dim sleeping tabs", Prefs.DimSleepingTabs, value => Prefs.DimSleepingTabs = value);
                 Toggle("Dim pins not opened since launch", Prefs.DimWaitingPins, value => Prefs.DimWaitingPins = value);
@@ -278,6 +295,8 @@ internal sealed partial class WpfSettings : UserControl
                     value => SetNumber(value, 0, 720, number => Prefs.CloseAfterHours = (int)number));
                 break;
             case "Browsing":
+                Choice("Auto-play", Prefs.Autoplay, value => Prefs.Autoplay = value, "autoplay sound videos");
+                Toggle("Space and arrow keys control videos", Prefs.VideoKeys, value => Prefs.VideoKeys = value, "video keyboard spacebar seek");
                 if (Found("Search engine"))
                 {
                     var all = SearchEngine.BuiltIn.ToList();
@@ -400,10 +419,17 @@ internal sealed partial class WpfSettings : UserControl
                 });
                 Button("Bring Arc's spaces and pins", "Import Arc sidebar", () => browser.ImportSpaces(false));
                 Button("Bring Zen's spaces, pins and open tabs", "Import Zen session", () => browser.ImportSpaces(true));
+                Button("Bring Ardia's spaces and pins", "Import Ardia session", browser.ImportArdia);
+                Button("Bring Yab's spaces and pins", "Import Yab spaces", browser.ImportYab);
+                Button("Bring Dia's spaces and pins", "Import Dia SQLite export", browser.ImportDia);
                 Button("Use a named space for related tabs", "New space", () => browser.CreateSpace(false));
                 Button("Use a separate site-data profile", "New profile space", () => browser.CreateSpace(true));
-                Button("Import bookmarks from another browser", "Import HTML", browser.ImportBookmarks);
+                Button("Import bookmarks from another browser", "Import HTML or ZIP", browser.ImportBookmarks);
+                Button("Import bookmarks from a folder", "Choose folder", browser.ImportBookmarkFolder);
+                Button("Import browser bookmarks", "Choose browser file", browser.ImportBrowserBookmarks);
                 Button("Export bookmarks", "Export HTML", browser.ExportBookmarks);
+                Button("Import browsing history", "Import History…", browser.ImportHistory);
+                Button("Export browsing history", "Export History…", browser.ExportHistory);
                 break;
             case "Passwords":
                 Toggle("Offer to save sign-ins", Prefs.SavePasswords, value => Prefs.SavePasswords = value);
@@ -439,6 +465,7 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Remove tracking parameters from copied addresses", Prefs.StripTracking, value => Prefs.StripTracking = value);
                 Toggle("Send Global Privacy Control", Prefs.GlobalPrivacyControl, value => Prefs.GlobalPrivacyControl = value);
                 Toggle("Remember browsing history", Prefs.SaveHistory, value => Prefs.SaveHistory = value);
+                Button("Clear browsing history", "Clear History…", browser.ShowClearHistory);
                 Button("Clear cookies, site data and cache", "Clear site data", () => _ = ClearData());
                 Button("Reset all site permissions", "Reset permissions", () => _ = ResetPermissions());
                 break;
@@ -446,6 +473,9 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Zoom with Ctrl and the mouse wheel", Prefs.WheelZoom, value => Prefs.WheelZoom = value);
                 Toggle("Go back with the Backspace key", Prefs.BackspaceGoesBack, value => Prefs.BackspaceGoesBack = value);
                 Toggle("Escape stops a page that is loading", Prefs.EscapeStopsLoading, value => Prefs.EscapeStopsLoading = value);
+                Toggle("Bookmark in the right-click menu", Prefs.BookmarksFromMenu, value => Prefs.BookmarksFromMenu = value,
+                    "bookmark page context menu tabs");
+                Toggle("Keep media keys on a paused tab", Prefs.KeepsMediaKeys, value => Prefs.KeepsMediaKeys = value, "pause play music");
                 Toggle("Open the address field from any app", Prefs.GlobalLauncher, value =>
                 {
                     Prefs.GlobalLauncher = value;
@@ -694,6 +724,9 @@ internal sealed partial class WpfSettings : UserControl
 
     private static string Label<T>(T value) => value switch
     {
+        SpotifyRowStyle.AlbumArt => "Album art",
+        AutoplayChoice.All => "Allow All Auto-Play", AutoplayChoice.Muted => "Stop Media with Sound",
+        AutoplayChoice.Never => "Never Auto-Play",
         TabLayout.AcrossTop => "Across the top", TabLayout.Sidebar => "Down the side",
         SidebarState.Icons => "Icons only", SidebarState.Hidden => "Hidden", SidebarState.Full => "Full",
         WindowAction.MinimizeToTray => "Hide to notification area", WindowAction.Close => "Close window",

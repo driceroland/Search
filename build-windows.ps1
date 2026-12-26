@@ -19,10 +19,9 @@ $selfContained = (-not $FrameworkDependent).ToString().ToLowerInvariant()
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination $output
-Copy-Item -LiteralPath (Join-Path $root 'LICENSE.Markdig') -Destination $output
 Copy-Item -LiteralPath (Join-Path $root 'Sources/Search/public_suffix_list.dat') -Destination $output
 Copy-Item -LiteralPath (Join-Path $root 'README.Windows.md') -Destination $output
 Copy-Item -LiteralPath (Join-Path $root 'WINDOWS-PARITY.md') -Destination $output
-$files = Get-ChildItem -LiteralPath $output
+$files = Get-ChildItem -LiteralPath $output | Where-Object { $_.Name -notin @('LICENSE.Markdig', 'Markdig.dll', 'Markdig.pdb') }
 Compress-Archive -LiteralPath $files.FullName -DestinationPath $zip -Force
 Write-Output $zip

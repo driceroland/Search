@@ -18,7 +18,7 @@ internal static partial class SmokeTest
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(75));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
         var baseUrl = $"http://127.0.0.1:{port}";
         var server = Serve(listener, timeout.Token);
@@ -46,6 +46,10 @@ internal static partial class SmokeTest
             window.RefreshPreferences();
             await ExerciseFold(window, app, timeout.Token);
             await ExerciseNarrowStrip(app, timeout.Token);
+            await ExercisePlayerRows(app, baseUrl, timeout.Token);
+            await ExerciseHistory(app, baseUrl, timeout.Token);
+            await ExerciseTabCommands(app, baseUrl, timeout.Token);
+            await ExerciseBookmarkBar(app, baseUrl, timeout.Token);
             await ExerciseTabWheel(app, timeout.Token);
             await ExerciseWebsitePopups(app, baseUrl, timeout.Token);
             await ExercisePopupGestures(app, baseUrl, timeout.Token);
@@ -123,6 +127,8 @@ internal static partial class SmokeTest
             while (await remotePage.Execute("document.querySelector('main > h1')?.textContent") != "\"Remote note\"")
                 await Task.Delay(60, timeout.Token);
             Check(remote.Url == baseUrl + "/remote.md", "Remote Markdown remains at its original web address.");
+            await ExerciseMarkdownRouting(window, baseUrl, timeout.Token);
+            await ExerciseVideoKeys(app, baseUrl, timeout.Token);
             window.SubmitAddress("preferences", forceSearch: false);
             Check(window.Active?.Url == Address.Settings, "A complete address alias opens Search settings.");
             Check(!window.SubmitAlternateSearch("settings"), "Shift+Enter falls through when its alternate engine is disabled.");
@@ -145,9 +151,15 @@ internal static partial class SmokeTest
             await ExerciseLauncher(window, app, baseUrl, timeout.Token);
             File.WriteAllText(Path.Combine(app.DataPath, "smoke-test.txt"), "PASS space transfer, gradients, space buttons, shared pins and profiles.\n" +
                 "PASS website pop-ups, profile isolation, origin exceptions, permission cancellation and sizing.\n" +
+                "PASS narrow sidebar, icon close buttons, extension pins, action popup sizing and docked panels.\n" +
+                "PASS profile history, tab and window recovery, inline rename, media playback and Spotify row layouts.\n" +
                 "PASS pin shortcuts, live page retention, trusted link clicks and closing pinned pages.\n" +
                 "PASS folded folder choices, unread counts, private and sleeping WebView2 previews.\n" +
                 "PASS tab and pin speaker buttons in both layouts.\n" +
+                "PASS grouped tab recovery, recent windows, inline renaming and address ownership.\n" +
+                "PASS bookmark overflow, folders, sidebar placement, private tabs and split views.\n" +
+                "PASS history selection and navigation, local Markdown editing and remote Markdown routing.\n" +
+                "PASS WebView2 media controls, autoplay, keyboard seeking and simulated Spotify playback.\n" +
                 "PASS feed discovery, cookie isolation, folding, offline cache and opening posts.\n" +
                 "PASS grouped Ctrl-click, Ctrl+T draft retention, blank reuse and Escape loading behavior.\n" +
                   "PASS custom ad filters, local XHR responses, exceptions, Shield pauses and live CSS updates.\n" +
@@ -275,7 +287,8 @@ internal static partial class SmokeTest
         AddressEditor(window).Text = path;
         window.AddressKey(Key.Enter);
         Check(new Uri(window.Active!.Url).LocalPath == path, "The committed address opens the literal file name.");
-        var view = window.CurrentMarkdown ?? throw new InvalidOperationException("The tab didn't open the Markdown view.");
+        while (window.CurrentMarkdown == null) await Task.Delay(20, token);
+        var view = window.CurrentMarkdown;
         await view.ShowPreview().WaitAsync(token);
         var core = view.PreviewCore ?? throw new InvalidOperationException("The Markdown preview couldn't start.");
         while (await core.ExecuteScriptAsync("document.querySelector('h1')?.textContent") != "\"Test note\"")

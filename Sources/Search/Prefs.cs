@@ -23,6 +23,18 @@ public sealed class Preferences
     public bool NarrowsToIcons { get; set; } = true;
     public bool Narrowed { get; set; }
     public bool StripNavigation { get; set; }
+    public bool ShowsPlayer { get; set; } = true;
+    public bool ShowsSpotifyPlayer { get; set; }
+    [System.Text.Json.Serialization.JsonPropertyName("media.click")] public bool WaitsForPlay { get; set; }
+    [System.Text.Json.Serialization.JsonPropertyName("media.sound")] public bool PlaysSound { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public AutoplayChoice Autoplay
+    {
+        get => Search.Core.Autoplay.Choice(WaitsForPlay, PlaysSound);
+        set { WaitsForPlay = value == AutoplayChoice.Never; PlaysSound = value == AutoplayChoice.All; }
+    }
+    public bool VideoKeys { get; set; } = true;
+    public bool KeepsMediaKeys { get; set; }
+    public SpotifyRowStyle SpotifyRowStyle { get; set; }
     public bool EvenNavigation { get; set; }
     public bool IconCloseInMiddle { get; set; }
     public bool IconCloseOnEveryTab { get; set; }
@@ -117,8 +129,35 @@ public sealed class Preferences
     public bool ShowFullAddress { get; set; } = true;
     public bool ShowAddressOnActiveTab { get; set; }
     public bool ShowBookmarksBar { get; set; }
+    public bool BookmarksInSidebar { get; set; }
+    public bool BookmarksIconsOnly { get; set; }
+    public bool BookmarksNewTabOnly { get; set; }
+    public bool BookmarksFromMenu { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool SideBookmarks => Layout == TabLayout.Sidebar && ShowBookmarksBar && BookmarksInSidebar;
+    public bool BookmarksBarForTab(bool folded, bool blank) => ShowBookmarksBar && !SideBookmarks &&
+        (folded && !(AlwaysShowAddress && AddressAbovePage)
+            ? Layout == TabLayout.Sidebar && BookmarksNewTabOnly && blank
+            : !BookmarksNewTabOnly || blank);
     public bool RestoreSession { get; set; } = true;
-    public bool KeepWindowOpen { get; set; } = true;
+    private bool keepWindowOpen = true;
+    private bool closeWindowWithPage;
+    public bool KeepWindowOpen
+    {
+        get => keepWindowOpen;
+        set { keepWindowOpen = value; if (value) closeWindowWithPage = false; }
+    }
+    public bool CloseWindowWithPage
+    {
+        get => closeWindowWithPage;
+        set { closeWindowWithPage = value; if (value) keepWindowOpen = false; }
+    }
+    public bool CloseUnderField { get; set; }
+    public bool CopySelectedAddresses { get; set; }
+    public bool ClickKeepsName { get; set; }
+    public bool ClickRenames { get; set; }
+    public bool DoubleClickTitleBar { get; set; }
+    public bool ClearKeepsFront { get; set; }
     public NewTabPlacement NewTabPosition { get; set; } = NewTabPlacement.BesideCurrent;
     public bool NewTabAfterCurrent { get; set; }
     public bool GroupControlLinks { get; set; }

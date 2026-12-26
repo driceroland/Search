@@ -63,6 +63,24 @@ In **Privacy**, use **Sites it's off for** to pause Shield for a domain and its 
 
 Search checks subscribed lists daily without sending browser cookies and keeps the last successful copy when a download fails. **Update now** retries immediately. Settings imports ask for separate permission before subscribing to any new lists.
 
+## Bookmarks and history
+
+Press **Ctrl+Shift+B** to save or edit a page and **Ctrl+Alt+B** to manage bookmarks. The manager can save all regular tabs into a folder, including multiple copies of a page. An empty bookmark name shows the icon on the bar. **Appearance** lets you show the bar above the page, only on new tabs or in the sidebar. Sidebar folders expand in place. The **»** menu holds bookmarks that do not fit above the page.
+
+Middle-click a bookmark to open a background tab. Middle-click a folder to open its immediate sites. Right-click a folder to open those sites as a named group. Right-click a bookmark to open a private tab, a new window or Split View.
+
+**Import** adds browser bookmark HTML or the bookmark HTML inside a Safari ZIP. Choose **Restore** to replace the current list from a file or return to an earlier copy. Search keeps up to five recovery copies per profile. **Settings** can import a folder of bookmark exports, Chromium bookmarks, Firefox and Zen places databases, Zen session backups, Arc, Ardia, Yab and unencrypted Dia exports. Encrypted Dia data still needs the originating Mac.
+
+Press **Ctrl+Y** to search history and reopen closed tabs or windows. Use Ctrl and Shift to select entries. You can export or import Search history JSON, clear a time range or choose a start date and time. Search keeps up to 12 recent tab actions per profile in a window and 25 closed window snapshots. Private pages are excluded.
+
+**Ctrl+W** can put a grouped page away until you select it again. Under **Tabs**, choose whether it closes the page on the first press, closes the tab behind the address field or closes a window with its last page. Right-click a tab to close the ones above, below or around it. **Ctrl+Shift+T** reopens a batch together with its groups and splits.
+
+## Media and Markdown
+
+**Appearance** controls the background player and the optional Spotify row. **Browsing** includes autoplay choices and video shortcuts. Space toggles playback and the arrow keys seek five seconds on supported media. WebView2 can still decline autoplay. **Keyboard & Mouse** can keep media keys on a paused tab. Desktop tests use real HTML media and a simulated Spotify session. Physical media keys and a live Spotify session need separate testing.
+
+Open a local Markdown file to preview it, then choose **Edit**. A wide pane shows the preview alongside the source. **Ctrl+S** saves edits and **Ctrl+Shift+S** saves a copy. Remote Markdown remains read-only at the original address. Local preview images use Windows image codecs and stay isolated from the network.
+
 ## Batch Swift conversion
 
 Run this from the checkout on the Work drive with Python 3.10 or later and the .NET 8 SDK. The converter reads the v1.0.30 release tree by default, including its tests. It writes a mirrored C# candidate tree and a per-file `report.json` into a fresh output directory.
@@ -83,7 +101,7 @@ The checked-in `*.candidate.cs` files sit beside their Swift originals and are o
 
 The Windows builds also include reviewed `*.generated.cs` files. `scripts/windows_regressions.py` translates selected XCTest classes into executable xUnit cases against Search.Core. It checks every test method in each selected class and fails on unsupported syntax or an unexpected omission. Native desktop checks cover the explicitly excluded AppKit cases. `scripts/windows_tables.py` generates the Arc and Zen icon mappings, built-in site searches, engine names, search URLs and suggestion endpoints from the pinned Swift release.
 
-The application also compiles selected Swift methods and constants through `scripts/windows_bindings.py`. These include sidebar widths, drag thresholds and menu labels, wheel input, tab strip scrolling, settings and list widths, and the HTTP sign-in host check. Windows CI rebuilds these translations in memory and rejects any mismatch.
+The application also compiles selected Swift methods and constants through `scripts/windows_bindings.py`. These include sidebar widths, drag thresholds and menu labels, bookmark bar overflow, wheel input, tab strip scrolling, settings and list widths, and the HTTP sign-in host check. Generated tables also include history data and media scripts. The test generator compiles 113 cases from 20 release fixtures, including all 34 Markdown parser tests. Windows CI rebuilds these translations in memory and rejects any mismatch.
 
 Run the following checks after changing a translation. Omit `--check` to regenerate the approved outputs.
 

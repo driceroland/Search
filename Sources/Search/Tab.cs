@@ -59,6 +59,7 @@ internal sealed partial class TabPage : IDisposable
         Tab = tab;
         Profile = App.ProfileName(profile);
         IsPeek = isPeek;
+        if (!IsPeek) Tab.SoundChanged += PlayerSoundChanged;
         runtimeProfile = inheritedProfile ?? (tab.Private ? "Private-" + tab.Id.ToString("N") : Profile);
         navigateWhenReady = !popup;
         pendingRestore = tab.ScrollX != 0 || tab.ScrollY != 0;
@@ -99,12 +100,16 @@ internal sealed partial class TabPage : IDisposable
             core.Settings.AreBrowserAcceleratorKeysEnabled = false;
             core.Settings.IsStatusBarEnabled = true;
             core.IsMuted = Tab.Muted;
+            owner.AddBookmarkMenu(this, core);
             core.IsDocumentPlayingAudioChanged += (_, _) => { if (!disposed) Tab.PlayingAudio = core.IsDocumentPlayingAudio; };
+            if (!IsPeek) core.FrameCreated += MediaFrameCreated;
             core.IsMutedChanged += (_, _) => { if (!disposed) Tab.Muted = core.IsMuted; };
+            RemoteMarkdown.Observe(this, core);
             core.NavigationStarting += NavigationStarting;
             core.NavigationCompleted += NavigationCompleted;
             core.DOMContentLoaded += (_, _) =>
             {
+                RefreshMediaSettings();
                 appliedRules = null;
                 _ = ApplyCustomFilters();
             };
@@ -112,6 +117,7 @@ internal sealed partial class TabPage : IDisposable
             {
                 if (args.IsNewDocument)
                 {
+                    if (!IsPeek) ForgetPlayer();
                     Gesture.Clear();
                     pointerLocked = false;
                     if (Tab.Popups.Requests.Count == 0) return;
@@ -150,7 +156,10 @@ internal sealed partial class TabPage : IDisposable
             {
                 if (disposed) return;
                 if (args.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited)
+                {
+                    if (!IsPeek) ForgetPlayer();
                     RendererExited(DateTimeOffset.UtcNow);
+                }
                 else if (args.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
                     Fail("The page stopped responding. Reload it to try again.");
             };
@@ -192,6 +201,7 @@ internal sealed partial class TabPage : IDisposable
         SetZoom();
         if (refreshScript)
         {
+            RefreshMediaSettings();
             _ = UpdateDocumentScript();
             _ = ApplyCustomFilters();
         }
@@ -204,6 +214,8 @@ internal sealed partial class TabPage : IDisposable
         var privateHost = Tab.Private ? location?.IdnHost ?? "" : "";
         var privateSite = Tab.Private && location is not null ? owner.Site(this, location) : null;
         var config = PageScripts.DocumentStart(app.Prefs, app.Library(Profile), privateHost, privateSite, channel);
+        config += MediaDocumentStart(location);
+        if (!IsPeek) config += PictureEvents() + WatchMediaKeys();
         if (config == currentScript) return;
         var revision = ++scriptRevision;
         try
@@ -225,6 +237,7 @@ internal sealed partial class TabPage : IDisposable
     internal void SetVisible(bool show)
     {
         visible = show;
+        if (show && !IsPeek) PutAwayPlayer();
         if (!show || owner.Active != Tab) ReleasePointer();
         if (!show || !IsPeek && owner.Active != Tab) CancelPermission();
         if (show) UpdatePinMode();
@@ -232,6 +245,7 @@ internal sealed partial class TabPage : IDisposable
         if (show && Core is { IsSuspended: true } core)
         {
             core.Resume();
+            RefreshMediaSettings();
             _ = ApplyCustomFilters();
         }
     }
@@ -297,6 +311,14 @@ internal sealed partial class TabPage : IDisposable
             return;
         }
         pending = null;
+        if (url.IsFile && owner.InterceptMarkdown(this, url))
+        {
+            args.Cancel = true;
+            return;
+        }
+        if (!IsPeek && currentNavigationId != 0 && !args.IsRedirected &&
+            args.NavigationKind == CoreWebView2NavigationKind.NewDocument)
+            owner.StartedNewPage(Tab);
         if (PopupGesture.LeavesDocument(url, Source, reload: false, method: null)) Gesture.Clear();
         CancelPermission();
         lastPreview = null;
@@ -321,7 +343,7 @@ internal sealed partial class TabPage : IDisposable
             pinMode = null;
             UpdatePinMode();
             if (app.Prefs.PreviewMarkdown && Source is { } source && args.HttpStatusCode is >= 200 and < 300)
-                await RemoteMarkdown.Display(this, source, Design.IsDark(app.Prefs.Look));
+                await RemoteMarkdown.Display(this, source, Design.IsDark(app.Prefs.Look), args.HttpStatusCode);
             if (disposed || args.NavigationId != currentNavigationId) return;
             SetZoom();
             owner.RecordVisit(this);
@@ -515,6 +537,13 @@ internal sealed partial class TabPage : IDisposable
                 !data.TryGetProperty("kind", out var kind) || kind.ValueKind != JsonValueKind.String ||
                 !data.TryGetProperty("value", out var body) || body.ValueKind != JsonValueKind.String) return;
             var value = body.GetString()!;
+            if (!IsPeek && kind.GetString() == "picture")
+            {
+                owner.Players.Picture(Tab.Id, value == "entered");
+                app.MediaKeysSettingChanged();
+                owner.RefreshPlayers();
+                return;
+            }
             if (kind.GetString() == "pointer")
             {
                 pointerLocked = value == "held";
@@ -619,13 +648,6 @@ internal sealed partial class TabPage : IDisposable
         if (!reader) owner.Status("Search couldn't find an article on this page.");
     }
 
-    internal async Task PictureInPicture()
-    {
-        var result = await Execute(PageScripts.PictureInPicture);
-        if (result != "true")
-            owner.Status("Use the video's context menu to open Picture in picture.");
-    }
-
     internal void SetZoom(double? newValue = null)
     {
         if (Core is null) return;
@@ -651,9 +673,9 @@ internal sealed partial class TabPage : IDisposable
 
     internal async Task Suspend()
     {
-        if (Core is not { IsSuspended: false, IsDocumentPlayingAudio: false } core || Loading || visible) return;
+        if (Core is not { IsSuspended: false, IsDocumentPlayingAudio: false } core || Loading || visible || InPicture) return;
         var scroll = await Execute("[window.scrollX, window.scrollY]");
-        if (disposed || visible) return;
+        if (disposed || visible || InPicture) return;
         try
         {
             if (scroll is not null && JsonSerializer.Deserialize<double[]>(scroll) is { Length: 2 } position)
@@ -665,6 +687,11 @@ internal sealed partial class TabPage : IDisposable
         }
         catch (JsonException) { }
         await core.TrySuspendAsync();
+        if (!disposed && core.IsSuspended && !IsPeek)
+        {
+            PutAwayPlayer();
+            app.ForgetMediaKeys(this);
+        }
         if (!disposed && visible && core.IsSuspended) core.Resume();
         else if (!disposed) owner.PageChanged(this);
     }
@@ -762,6 +789,12 @@ internal sealed partial class TabPage : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        if (!IsPeek)
+        {
+            Tab.SoundChanged -= PlayerSoundChanged;
+            ForgetPlayer();
+            mediaFrames.Clear();
+        }
         owner.FinishStartup(View);
         CancelPermission();
         Tab.PlayingAudio = false;

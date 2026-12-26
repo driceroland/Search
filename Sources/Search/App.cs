@@ -24,6 +24,7 @@ internal sealed partial class App : Application
     private bool exiting;
     private BrowserWindow? front;
     private List<WindowSession> closedWindows = [];
+    internal ClosedWindows RecentlyClosedWindows { get; }
     private string? dataFailure;
 
     internal Preferences Prefs { get; private set; }
@@ -40,6 +41,8 @@ internal sealed partial class App : Application
         this.initialUrl = initialUrl;
         IsTest = test;
         Prefs = store.Read("preferences", Preferences.FreshInstall);
+        RecentlyClosedWindows = Prefs.SaveHistory ? store.Read("closed-windows", () => new ClosedWindows()) : new();
+        if (!Prefs.SaveHistory) RecentlyClosedWindows.Clear();
         if (Prefs.GlobalLauncher && Prefs.LauncherShortcut == null) Prefs.LauncherShortcut = "Ctrl+Alt+Space";
         if (LauncherKey.Parse(Prefs.LauncherShortcut) == null && Prefs.LauncherShortcut != null)
             Prefs.LauncherShortcut = "";
@@ -160,6 +163,7 @@ internal sealed partial class App : Application
         if (!libraries.TryGetValue(profile, out var library))
         {
             libraries[profile] = library = store.Read("library-" + ProfileName(profile), () => new Library());
+            library.LoadHistory();
             var savedSearches = library.LearnedSearches;
             library.LearnedSearches = [];
             if (profile == "Default")
@@ -181,7 +185,8 @@ internal sealed partial class App : Application
     {
         profile = ProfileName(profile);
         var library = Library(profile);
-        library.History.Clear();
+        library.ForgetHistorySince(null);
+        ForgetClosedPages(profile, DateTimeOffset.MinValue);
         library.LearnedSearches = [];
         Loot.ForgetAddresses(library.Downloads);
         Fetches.ForgetAddresses(profile);
@@ -259,9 +264,13 @@ internal sealed partial class App : Application
     {
         if (exiting)
             return;
-        if (!window.PrivateWindow && !window.Transient &&
-            !windows.Any(other => other != window && !other.PrivateWindow && !other.Transient))
-            closedWindows = [window.Capture()];
+        if (!window.PrivateWindow && !window.Transient)
+        {
+            if (!windows.Any(other => other != window && !other.PrivateWindow && !other.Transient))
+                closedWindows = [window.Capture()];
+            else if (Prefs.SaveHistory)
+                RecentlyClosedWindows.Remember(window.Capture(), window.CurrentProfile);
+        }
         windows.Remove(window);
         if (front == window) front = windows.LastOrDefault(other => !other.PrivateWindow && !other.Transient);
         Dirty();
@@ -272,6 +281,8 @@ internal sealed partial class App : Application
         ConfigureLauncher();
         ConfigureScreenshots();
         Fetches.PreferencesChanged();
+        MediaKeysSettingChanged();
+        if (!Prefs.SaveHistory && RecentlyClosedWindows.Entries.Count != 0) RecentlyClosedWindows.Clear();
         _ = Filters.Update(Prefs);
         foreach (var window in windows.ToArray())
             window.RefreshPreferences();
@@ -319,6 +330,11 @@ internal sealed partial class App : Application
         try
         {
             store.Write("preferences", Prefs);
+            if (RecentlyClosedWindows.Dirty)
+            {
+                store.Write("closed-windows", RecentlyClosedWindows, keepBackup: !RecentlyClosedWindows.PurgeBackup);
+                RecentlyClosedWindows.Saved();
+            }
             if (Prefs.RestoreSession)
                 store.Write("session", SavedWindows());
             else

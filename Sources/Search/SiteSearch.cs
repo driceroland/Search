@@ -130,16 +130,12 @@ public static partial class SiteSearch
         var exact = found.Any(match => match.Whole);
         if (exact) found.RemoveAll(match => !match.Whole);
         if (found.Count < 2) return found.FirstOrDefault().Site;
-        var counts = found.Select(item => item.Site.Host).Distinct().ToDictionary(host => host, _ => 0);
-        if (visits != null)
-            foreach (var visit in visits)
-                if (Uri.TryCreate(visit.Url, UriKind.Absolute, out var link) && Bare(link.IdnHost) is { } host && counts.ContainsKey(host))
-                    counts[host]++;
+        var counts = History.Visits(visits ?? [], found.Select(item => item.Site.Host));
         var ranked = found.OrderByDescending(item => item.Local).ThenBy(item => item.Length)
             .ThenByDescending(item => counts[item.Site.Host]).ToList();
         var first = ranked[0].Site;
         var busiest = ranked.MaxBy(item => counts[item.Site.Host]).Site;
-        return !exact && counts[busiest.Host] >= 10 && counts[busiest.Host] >= 3 * counts[first.Host] ? busiest : first;
+        return !exact && counts[busiest.Host] >= 10 && counts[busiest.Host] >= 3L * counts[first.Host] ? busiest : first;
     }
 
     public static string? Words(Uri page, string template)

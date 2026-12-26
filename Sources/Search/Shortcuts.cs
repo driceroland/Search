@@ -31,6 +31,12 @@ internal sealed partial class BrowserWindow
         new("previousTab", "Previous tab", Key.Tab, Ctrl | Shift, "Ctrl+Shift+Tab"),
         new("newTab", "New tab", Key.T, Ctrl, "Ctrl+T"),
         new("closeTab", "Close tab", Key.W, Ctrl, "Ctrl+W"),
+        new("tabs.closeAbove", "Close tabs above", Key.None, ModifierKeys.None, ""),
+        new("tabs.closeBelow", "Close tabs below", Key.None, ModifierKeys.None, ""),
+        new("tabs.closeOthers", "Close other tabs", Key.None, ModifierKeys.None, ""),
+        new("tabs.rename", "Rename tab", Key.None, ModifierKeys.None, ""),
+        new("bookmarks.bar", "Show bookmarks bar", Key.None, ModifierKeys.None, ""),
+        new("bookmarks.all", "Bookmark all tabs", Key.None, ModifierKeys.None, ""),
         new("reopen", "Reopen closed tab", Key.T, Ctrl | Shift, "Ctrl+Shift+T"),
         new("back", "Back", Key.OemOpenBrackets, Ctrl, "Ctrl+["),
         new("forward", "Forward", Key.OemCloseBrackets, Ctrl, "Ctrl+]"),
@@ -47,6 +53,7 @@ internal sealed partial class BrowserWindow
         new("find", "Find on page", Key.F, Ctrl, "Ctrl+F"),
         new("duplicate", "Duplicate tab", Key.D, Ctrl, "Ctrl+D"),
         new("copy", "Copy address", Key.C, Ctrl | Shift, "Ctrl+Shift+C"),
+        new("edit.copyCleanLink", "Copy clean link", Key.C, Ctrl | Shift | Alt, "Ctrl+Alt+Shift+C"),
         new("paste", "Paste and go", Key.V, Ctrl | Shift, "Ctrl+Shift+V"),
         new("history", "Show history", Key.Y, Ctrl, "Ctrl+Y"),
         new("download", "Show downloads", Key.J, Ctrl | Shift, "Ctrl+Shift+J"),
@@ -101,7 +108,13 @@ internal sealed partial class BrowserWindow
 
     internal bool RunShortcut(Key key, ModifierKeys mods)
     {
-        if (key == Key.S && mods == Ctrl && CurrentMarkdown is { IsEditing: true } document)
+        if (nameEditor?.IsKeyboardFocusWithin == true && key is Key.Escape or Key.Enter) return false;
+        if (key == Key.S && mods == (Ctrl | Shift) && CurrentMarkdown is { } preview)
+        {
+            preview.SaveAs();
+            return true;
+        }
+        if (key == Key.S && mods == Ctrl && CurrentMarkdown is { } document)
         {
             document.Save();
             return true;
@@ -121,7 +134,7 @@ internal sealed partial class BrowserWindow
             else if (LittlePreview) CloseRequested();
             else if (hiddenRevealed) { hiddenRevealed = false; DrawChrome(); }
             else if (browser.Selection.Count > 0) { browser.Selection.Clear(); DrawChrome(); }
-            else if (Prefs.EscapeStopsLoading && ActivePage?.Loading == true) ActivePage.Core?.Stop();
+            else if (Prefs.EscapeStopsLoading && (ActivePage?.Loading == true || MarkdownOpening)) StopLoading();
             else return false;
             return true;
         }
@@ -143,7 +156,7 @@ internal sealed partial class BrowserWindow
         }
         if (mods == Alt && key is Key.Left or Key.Right)
         {
-            if (key == Key.Left) ActivePage?.Back(); else ActivePage?.Forward();
+            _ = StepPage(key == Key.Left, ActivePage);
             return true;
         }
         if (mods == Ctrl && key is Key.Add or Key.Subtract)
@@ -219,22 +232,23 @@ internal sealed partial class BrowserWindow
                 else FocusAddress(Prefs.FloatingAddressOnCommand);
                 break;
             case "switch": OpenSwitcher(); break;
-            case "closeTab":
-                if (overlay.Visibility == Visibility.Visible) DismissOverlay();
-                else if (peek is not null) ClosePeek();
-                else if (browser.Selection.Count > 0) CloseSelected();
-                else if (Active is { } tab) CloseTab(tab);
-                break;
-            case "reopen": if (browser.Reopen() is not null) { Draw(); app.Dirty(); } break;
+            case "closeTab": CloseFront(); break;
+            case "tabs.closeAbove": CloseSet(TabCloseAction.Above, Active); break;
+            case "tabs.closeBelow": CloseSet(TabCloseAction.Below, Active); break;
+            case "tabs.closeOthers": CloseSet(TabCloseAction.Others, Active); break;
+            case "tabs.rename": if (Active != null) RenameFromMenu(Active); break;
+            case "bookmarks.bar": Prefs.ShowBookmarksBar = !Prefs.ShowBookmarksBar; app.PreferencesChanged(); break;
+            case "reopen": ReopenPages(); break;
             case "nextTab": CycleRecent(1); break;
             case "previousTab": CycleRecent(-1); break;
             case "nextTabBracket": CycleTab(1); break;
             case "previousTabBracket": CycleTab(-1); break;
-            case "back": target?.Back(); break;
-            case "forward": target?.Forward(); break;
+            case "back": _ = StepPage(true, target); break;
+            case "forward": _ = StepPage(false, target); break;
             case "layout": Prefs.Layout = top ? TabLayout.Sidebar : TabLayout.AcrossTop; app.PreferencesChanged(); break;
             case "sidebar": Fold(); break;
             case "bookmark": BookmarkPage(); break;
+            case "bookmarks.all": BookmarkAllTabs(); break;
             case "bookmarks": ShowLibrary(LibraryPage.Bookmarks); break;
             case "history": ShowLibrary(LibraryPage.History); break;
             case "download": ShowDownloads(); break;
@@ -245,14 +259,14 @@ internal sealed partial class BrowserWindow
             case "hidden": ShowHidden(); break;
             case "find": if (Active?.Url == Address.Settings) settings?.FocusSearch(); else OpenFind(); break;
             case "duplicate": if (Active is { } original) OpenTab(original.Url, original.Private); break;
-            case "copy": if (target is not null) CopyAddress(target.Tab.Url); break;
+            case "copy": CopyTabAddresses(); break;
+            case "edit.copyCleanLink": CopyTabAddresses(target?.Tab, true); break;
             case "paste": if (Clipboard.ContainsText()) SubmitAddress(Clipboard.GetText(), false); break;
             case "preferences": OpenSettings(); break;
             case "passwords": ShowSettingsCategory("Passwords"); break;
-            case "reload": if (CurrentMarkdown is { } markdown) _ = markdown.Reload(); else target?.Reload(); break;
+            case "reload": if (peek != null || !ReloadMarkdown()) target?.Reload(); break;
             case "reloadOrigin":
-                if (CurrentMarkdown is { } source) _ = source.Reload();
-                else if (target is not null) _ = target.ReloadFromOrigin();
+                if ((peek != null || !ReloadMarkdown()) && target != null) _ = target.ReloadFromOrigin();
                 break;
             case "split": ToggleSplit(); break;
             case "paneLeft": MovePane(-1); break;
@@ -390,8 +404,7 @@ internal sealed partial class BrowserWindow
         if (url == Address.Blank) return;
         try
         {
-            if ((clean || Prefs.StripTracking) && Uri.TryCreate(url, UriKind.Absolute, out var target)) url = Shield.CleanLink(target).AbsoluteUri;
-            Clipboard.SetText(Address.Clean(url));
+            Clipboard.SetText(AddressForCopy(url, clean));
             Status("Address copied.");
         }
         catch (COMException) { Status("The clipboard is busy."); }
@@ -406,19 +419,7 @@ internal sealed partial class BrowserWindow
 
     private void BookmarkPage()
     {
-        if (Active is not { Private: false } tab || !Address.IsBookmark(tab.Url)) return;
-        if (Library.Bookmarks.FirstOrDefault(item => item.Url == tab.Url) is { } existing)
-        {
-            Library.Bookmarks.Remove(existing);
-            Status("Bookmark removed.");
-        }
-        else
-        {
-            Library.Bookmarks.Add(new Bookmark(tab.Label, tab.Url));
-            Status("Page bookmarked.");
-        }
-        DrawChrome();
-        app.Dirty();
+        BookmarkTab(peek?.Tab ?? Active, launching ? address?.Text : null);
     }
 
     private ContextMenu TabMenu(Tab tab)
@@ -441,18 +442,33 @@ internal sealed partial class BrowserWindow
             }),
             ("Pin in folder…", () => GroupTab(tab, pinned: true)),
             ("Pin in every space", () => SharePin(tab)),
-            ("Rename tab", () => { if (AskText("Rename tab", tab.Name ?? tab.Label) is { } name) { tab.Name = name.Length == 0 ? null : name; Draw(); app.Dirty(); } }),
+            ("Rename tab", () => RenameFromMenu(tab)),
             ("Duplicate tab", () => OpenTab(tab.Url, tab.Private)),
             ("Move to new window", () => MoveToWindow(tab)),
             ("Group tab…", () => GroupTab(tab)),
             (tab.Muted ? "Unmute tab" : "Mute tab", () => ToggleMute(tab)),
             (tab.Awake ? "Let this tab sleep" : "Keep this tab awake", () => { tab.Awake = !tab.Awake; app.Dirty(); }),
             ("Add page to Split View", () => SplitWithNewPage(tab)),
-            ("Copy clean address", () => CopyAddress(tab.Url, true)),
+            ("Copy address", () => CopyTabAddresses(tab)),
+            ("Copy clean address", () => CopyTabAddresses(tab, true)),
             ("", null),
-            ("Close other tabs", () => { Select(tab); foreach (var other in browser.Space.Tabs.Where(other => other != tab && !other.IsPin).ToArray()) CloseTab(other, true); }),
+            (top ? "Close tabs to the left" : "Close tabs above", () => CloseSet(TabCloseAction.Above, tab)),
+            (top ? "Close tabs to the right" : "Close tabs below", () => CloseSet(TabCloseAction.Below, tab)),
+            ("Close other tabs", () => CloseSet(TabCloseAction.Others, tab)),
             ("Close tab", () => CloseTab(tab))
         ]);
+        if (Prefs.BookmarksFromMenu && Address.IsBookmark(tab.Url))
+        {
+            var bookmark = new MenuItem { Header = BookmarkCommand(tab) };
+            bookmark.Click += (_, _) => BookmarkTab(tab);
+            menu.Items.Insert(1, bookmark);
+        }
+        if (browser.ShouldPutAway(tab, force: true))
+        {
+            var putAway = new MenuItem { Header = "Put away" };
+            putAway.Click += (_, _) => PutAway(tab, force: true);
+            menu.Items.Insert(menu.Items.Count - 1, putAway);
+        }
         if (tab.IsPin && menu.Items[^1] is MenuItem close) close.IsEnabled = CanCloseTab(tab);
         if (tab.Pinned)
         {
@@ -523,7 +539,9 @@ internal sealed partial class BrowserWindow
             ("New tab", () => ExecuteCommand("newTab")),
             ("New private tab", () => ExecuteCommand("private")),
             ("New window", () => ExecuteCommand("window")),
-            ("Reopen closed tab", () => ExecuteCommand("reopen")),
+            (browser.RecentlyClosed.FirstOrDefault() is { Count: > 1 } group &&
+                (ClosedWindowEntries.FirstOrDefault()?.At ?? DateTimeOffset.MinValue) < group.At
+                ? "Reopen " + group.Title : "Reopen closed tab", () => ExecuteCommand("reopen")),
             ("Switch tab…", OpenSwitcher),
             ("Spaces and profiles", () => ShowSpaces(anchor)),
             ("", null),
@@ -545,8 +563,13 @@ internal sealed partial class BrowserWindow
                 !top && (Prefs.FoldToIcons || Prefs.NarrowStrip) && !Prefs.HideSidebarUntilHover, icons), Fold),
             ("", null),
             ("Bookmark this page", BookmarkPage),
+            ("Bookmark all tabs…", BookmarkAllTabs),
+            (Prefs.ShowBookmarksBar ? "Hide bookmarks bar" : "Show bookmarks bar", () => ExecuteCommand("bookmarks.bar")),
             ("Bookmarks", () => ShowLibrary(LibraryPage.Bookmarks)),
             ("History", () => ShowLibrary(LibraryPage.History)),
+            ("Import History…", ImportHistory),
+            ("Export History…", ExportHistory),
+            ("Clear History…", ShowClearHistory),
             ("Downloads", ShowDownloads),
             ("Extensions", () => ExecuteCommand("extensions")),
             ("Developer tools", () => ExecuteCommand("developer")),

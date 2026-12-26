@@ -172,7 +172,7 @@ internal sealed partial class BrowserWindow
             browser.ExtendSelection(tab, modifiers == Shift);
             DrawChrome();
         }
-        else if (tab == Active && (tab.Url == Address.Blank || icons && !tab.IsPin)) FocusAddress(false);
+        else if (tab == Active && browser.Selection.Count == 0 && !tab.IsPin) ClickCurrentTab(tab);
         else Select(tab);
     }
 
@@ -255,27 +255,5 @@ internal sealed partial class BrowserWindow
         return PinIconHome.LooksAsleep(asleep, tab.IsPin, tab.Waiting, Prefs.DimWaitingPins);
     }
 
-    private void CloseSelected()
-    {
-        var selected = browser.Space.Tabs.Where(item => browser.Selection.Contains(item.Id)).ToArray();
-        browser.Selection.Clear();
-        browser.CloseTogether(() =>
-        {
-            foreach (var tab in selected) CloseTab(tab, single: true);
-        });
-    }
-
-    private void ClearLooseTabs()
-    {
-        var loose = browser.Space.Tabs.Where(tab => !tab.IsPin && !Address.IsInternal(tab.Url)).ToArray();
-        var background = loose.Where(tab => !browser.Space.Panes.Contains(tab.Id) && !browser.Selection.Contains(tab.Id)).ToArray();
-        browser.CloseTogether(() =>
-        {
-            foreach (var tab in background.Length == 0 ? loose : background)
-            {
-                if (closed) break;
-                CloseTab(tab, single: true);
-            }
-        });
-    }
+    private void ClearLooseTabs() => CloseSet(TabCloseAction.Clear);
 }

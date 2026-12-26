@@ -6,15 +6,6 @@ namespace Search.Windows;
 
 internal sealed partial class BrowserWindow
 {
-    private static byte[] ReadImportFile(string path, int limit)
-    {
-        using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        if (input.Length > limit) throw new InvalidDataException("This browser import file is larger than 32 MiB.");
-        var bytes = new byte[input.Length];
-        input.ReadExactly(bytes);
-        return bytes;
-    }
-
     internal async void ImportSearchSpaces()
     {
         var picker = new OpenFileDialog { Title = "Import Search spaces", Filter = "Search spaces file|*.json" };
@@ -36,12 +27,18 @@ internal sealed partial class BrowserWindow
     internal async Task<ImportSidebars.SpacesResult?> ImportSearchSpacesFrom(string path)
     {
         var profile = CurrentProfile;
-        var bundle = await Task.Run(() => SpacesExport.Read(ReadImportFile(path, SpacesExport.Limit)));
+        var bundle = await Task.Run(() => SpacesExport.Read(ImportFile.Read(path, SpacesExport.Limit)));
         if (closed) return null;
         if (CurrentProfile != profile) throw new InvalidDataException("The profile changed during import. Choose the file again.");
+        return LandImport(() => ImportSidebars.SearchSpaces(bundle, browser.Session, app.OtherSpaces(this), app.Library,
+            showSharedPins: true));
+    }
+
+    private ImportSidebars.SpacesResult LandImport(Func<ImportSidebars.SpacesResult> apply)
+    {
         var before = browser.Space;
         var home = browser.Session.Spaces[0];
-        var result = ImportSidebars.SearchSpaces(bundle, browser.Session, app.OtherSpaces(this), app.Library, showSharedPins: true);
+        var result = apply();
         if (result.Spaces > 0) Prefs.UsesSpaces = true;
         if (!browser.Session.Spaces.Contains(home))
         {
@@ -101,35 +98,73 @@ internal sealed partial class BrowserWindow
         return bundle.Profiles.Sum(profile => profile.Spaces.Count);
     }
 
-    internal async void ImportSpaces(bool zen)
+    internal void ImportSpaces(bool zen)
     {
+        if (zen) ImportSidebar("Choose a Zen session, workspace file or places.sqlite",
+            "Zen profile files|*.jsonlz4;*.baklz4;*.json;places.sqlite", path => new(ImportZen.ReadFile(path)));
+        else ImportSidebar("Choose Arc's StorableSidebar.json", "Arc sidebar JSON|*.json", path => ImportArc.ReadFile(path));
+    }
+
+    internal void ImportArdia() => ImportSidebar("Choose Ardia's session.json", "Ardia session|*.json",
+        path => ImportSidebars.Ardia(ImportFile.Read(path)));
+
+    internal void ImportYab() => ImportSidebar("Choose Yab's spaces.json or session.json", "Yab spaces and session|*.json",
+        path => ImportSidebars.Yab(path));
+
+    internal void ImportDia() => ImportSidebar("Choose a Dia SQLite export", "Unencrypted Dia SQLite export|*.db;*.sqlite;*.sqlite3",
+        ImportSidebars.Dia);
+
+    internal async void ImportBrowserBookmarks()
+    {
+        if (PrivateWindow || Transient) { app.RegularWindow(CurrentProfile).ImportBrowserBookmarks(); return; }
         var picker = new OpenFileDialog
         {
-            Title = zen ? "Choose a Zen session file" : "Choose Arc's StorableSidebar.json",
-            Filter = zen ? "Zen session files|*.jsonlz4;*.baklz4;*.json" : "Arc sidebar JSON|*.json"
+            Title = "Choose Chromium's Bookmarks file or Firefox or Zen's places.sqlite",
+            Filter = "Browser bookmarks|Bookmarks;Bookmarks.bak;*.json;places.sqlite|All files|*.*"
         };
+        if (picker.ShowDialog(this) != true) return;
+        var path = picker.FileName;
+        var owner = Library;
+        try
+        {
+            var imported = await Task.Run(() => ImportFile.BrowserBookmarks(path));
+            if (closed) return;
+            if (owner != Library) throw new InvalidDataException("The selected profile changed during import. Choose the file again.");
+            var count = ImportFile.MergeBookmarks(imported, owner.Bookmarks);
+            if (count > 0) app.Dirty();
+            DrawChrome();
+            ShowLibrary(LibraryPage.Bookmarks);
+            Status(count == 1 ? "Imported 1 bookmark." : $"Imported {count:N0} bookmarks.");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or
+            JsonException or ArgumentException or NotSupportedException)
+        {
+            if (!closed) Status(error.Message);
+        }
+    }
+
+    private async void ImportSidebar(string title, string filter, Func<string, ImportSidebars.Sidebar> read)
+    {
+        if (PrivateWindow || Transient) { app.RegularWindow(CurrentProfile).ImportSidebar(title, filter, read); return; }
+        var picker = new OpenFileDialog { Title = title, Filter = filter };
         if (picker.ShowDialog(this) != true) return;
         try
         {
-            var spaces = await Task.Run<IReadOnlyList<Workspace>>(() =>
-            {
-                var bytes = ReadImportFile(picker.FileName, ImportArc.MaximumInput);
-                return zen ? ImportZen.Read(bytes) : ImportArc.Read(bytes);
-            });
+            var profile = CurrentProfile;
+            var current = browser.Space;
+            var path = picker.FileName;
+            var sidebar = await Task.Run(() => read(path));
             if (closed) return;
-            if (spaces.Count == 0) { Status("No spaces were found in this file."); return; }
-            foreach (var space in spaces)
-            {
-                var blank = new Tab();
-                space.Tabs.Add(blank);
-                space.ActiveId = blank.Id;
-                browser.Session.Spaces.Add(space);
-            }
-            Prefs.UsesSpaces = true;
-            ChangeSpace(spaces[0]);
-            Status($"Imported {spaces.Count} {(spaces.Count == 1 ? "space" : "spaces")}.");
+            if (profile != CurrentProfile || current != browser.Space)
+                throw new InvalidDataException("The selected space changed during import. Choose the file again.");
+            if (sidebar.Spaces.Count == 0) { Status("No spaces were found in this file."); return; }
+            var result = LandImport(() => ImportSidebars.BrowserSpaces(sidebar, browser.Session, app.OtherSpaces(this),
+                app.Library, Prefs));
+            Status(result.Spaces + result.Pins + result.Tabs == 0 ? "Those spaces and tabs were already here." :
+                $"Imported {result.Spaces:N0} new spaces, {result.Pins:N0} pins and {result.Tabs:N0} tabs.");
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or
+            JsonException or ArgumentException or NotSupportedException)
         {
             if (!closed) Status(error.Message);
         }

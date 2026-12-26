@@ -195,7 +195,10 @@ internal static partial class SmokeTest
 
     private static void Invoke(BrowserWindow window, string name)
     {
-        var target = VisualChildren(window).OfType<Button>().Single(button => button.IsVisible && AutomationProperties.GetName(button) == name);
+        var shown = VisualChildren(window).OfType<Button>().Where(button => button.IsVisible).ToArray();
+        var target = shown.SingleOrDefault(button => AutomationProperties.GetName(button) == name)
+            ?? throw new InvalidOperationException($"Missing visible button '{name}'. Available buttons " +
+                string.Join(", ", shown.Select(button => AutomationProperties.GetName(button)).Take(65)));
         var peer = new ButtonAutomationPeer(target);
         ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)).Invoke();
     }

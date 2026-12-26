@@ -108,7 +108,7 @@ internal sealed partial class BrowserWindow
     internal sealed class ExtensionView(BrowserWindow owner, string profile, string id, ExtensionEntry entry,
         Uri address, bool side) : IDisposable
     {
-        private readonly DispatcherTimer measure = new() { Interval = TimeSpan.FromMilliseconds(250) };
+        private readonly DispatcherTimer measure = new(DispatcherPriority.Loaded) { Interval = TimeSpan.FromMilliseconds(250) };
         private bool disposed;
         private bool measuring;
         internal string Id => id;

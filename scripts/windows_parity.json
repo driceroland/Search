@@ -210,27 +210,27 @@
     ],
     "Sources/Search/Bookmarks.swift": [
       "Partial",
-      "Profile libraries, bookmark HTML, history and the bookmarks bar. See `Library.cs` and `BrowserPanels.cs`."
+      "Bookmarks.cs preserves ordered per-profile folders, duplicate names, expansion state, manual addresses, all-tab snapshots and profile recovery. Full native outline editing remains."
     ],
     "Sources/Search/BookmarksBar.swift": [
       "Partial",
-      "Profile libraries, bookmark HTML, history and the bookmarks bar. See `Library.cs` and `BrowserPanels.cs`."
+      "The release width calculation runs in BookmarksBar.generated.cs. BookmarksBar.cs implements nested menus, sidebar expansion, measured overflow and icon-only display. Drag and icon caching remain."
     ],
     "Sources/Search/BookmarksFile.swift": [
       "Partial",
-      "Profile libraries, bookmark HTML, history and the bookmarks bar. See `Library.cs` and `BrowserPanels.cs`."
+      "BookmarksFile.cs adds folder management, scoped search, address editing, folder memory and all-tabs snapshots. Outline drag and complete file workflows remain."
     ],
     "Sources/Search/BookmarksExport.swift": [
       "Partial",
-      "Profile libraries, bookmark HTML, history and the bookmarks bar. See `Library.cs` and `BrowserPanels.cs`."
+      "BookmarksExport.cs provides atomic HTML output and profile-specific recovery with five copies. ZIP and folder discovery require additional Windows checks."
     ],
     "Sources/Search/History.swift": [
       "Partial",
-      "History.cs implements identity, recent visits, order, open-tab ranks and validated suffixes. Other history operations and full scoring remain."
+      "Visit aggregation, route normalization, score decay, typed prefixes, recent pages and profile history migration run in History.cs. The archive loader and typed navigation lifecycle differ."
     ],
     "Sources/Search/HistoryPick.swift": [
-      "Partial",
-      "Profile libraries, bookmark HTML, history and the bookmarks bar. See `Library.cs` and `BrowserPanels.cs`."
+      "Verified",
+      "HistoryPickTests.cs and HistoryClickTests.cs exercise range and Ctrl selection, keyboard movement, and removal by key."
     ],
     "Sources/Search/Loot.swift": [
       "Partial",
@@ -314,7 +314,7 @@
     ],
     "Sources/Search/Player.swift": [
       "Partial",
-      "A page command requests Chromium picture-in-picture. Search's separate video window and media controls remain open."
+      "The live sidebar lists audible tabs and uses release JavaScript for page and frame playback. Cross-window aggregation and some audio sources remain."
     ],
     "Sources/Search/Crx.swift": [
       "Partial",
@@ -334,23 +334,23 @@
     ],
     "Sources/Search/ImportArc.swift": [
       "Partial",
-      "`ImportArc.cs` loads favorites, nested rows and icons. `ImportArc.generated.cs` brings the Arc, Zen, emoji and name tables over from Swift. Complete Chromium profile and folder migration still needs tests."
+      "Arc imports preserve more profile metadata and folder structure. Automatic profile discovery remains incomplete."
     ],
     "Sources/Search/ImportZen.swift": [
       "Partial",
-      "Arc sidebar, current Zen session, and HTML bookmark import. `ImportSidebarTests.cs` covers Arc folders and a compressed Zen fixture."
+      "ZenImportTests.cs exercises current, recovery and legacy sessions, workspace backups, pinned tabs, privacy and limits. Automatic profile discovery remains."
     ],
     "Sources/Search/ImportPanel.swift": [
       "Partial",
-      "Arc sidebar, current Zen session, and HTML bookmark import. `ImportSidebarTests.cs` covers Arc folders and a compressed Zen fixture."
+      "ImportSidebarsTests.cs exercises Arc, Ardia and Yab folders, spaces, and local Dia exports. Encrypted Dia databases require the originating Mac."
     ],
     "Sources/Search/ImportSidebars.swift": [
       "Partial",
-      "`ImportSidebars.cs` merges Search spaces, folders, cached feed links, tab groups and profile pins. Additional browser formats remain."
+      "ImportSidebarsTests.cs exercises Arc, Ardia and Yab folders, spaces, and local Dia exports. Encrypted Dia databases require the originating Mac."
     ],
     "Sources/Search/ImportFile.swift": [
       "Partial",
-      "Arc sidebar, current Zen session, and HTML bookmark import. `ImportSidebarTests.cs` covers Arc folders and a compressed Zen fixture."
+      "ImportFile.cs reads Chromium and Firefox bookmarks, including SQLite snapshots. BookmarksExport.cs recognizes HTML, folders and ZIP archives with cancellable parsing. Automatic profile discovery remains."
     ],
     "Sources/Search/Vault.swift": [
       "Partial",
@@ -466,7 +466,7 @@
     ],
     "Tests/SearchTests/ZenImportTests.swift": [
       "Partial",
-      "`Tests/SearchTests/ImportSidebarTests.cs` covers the current compressed session format. The upstream legacy variants remain."
+      "ImportSidebarsTests.cs and ZenImportTests.cs check synthetic browser files, WAL, malformed inputs and recovery formats. Profile discovery and protected Mac databases remain."
     ],
     "Tests/SearchTests/FoldGlassTests.swift": [
       "macOS only",
@@ -522,23 +522,23 @@
     ],
     "Sources/Search/LocalMarkdownView.swift": [
       "Partial",
-      "Native editor and isolated WebView2 preview can edit and save a local Markdown tab. Local image previews and advanced editor workflows remain."
+      "The native editor supports a split preview, saving, Save As, zoom, full width, async loading, file drops and local document navigation. Some draft and rendering race checks remain."
     ],
     "Sources/Search/LocalMarkdownPreview.swift": [
       "Partial",
-      "MarkdownDocument.cs and LocalMarkdownView.cs render local Markdown. Tests verify safe output, preview limits, and file handling."
+      "Local raster assets, isolated WebView2 previews, edit mode, full width, live side-by-side previews and Save As work. Image support depends on Windows codecs and navigation coverage remains."
     ],
     "Sources/Search/MarkdownDocument.swift": [
       "Partial",
-      "Native editor retains a draft while its tab stays open. Saves check for external edits and preserve the original UTF-8 encoding and line endings."
+      "LocalText.cs and MarkdownDocumentTests.cs cover Unicode, mixed line endings, save conflicts, Save As and file identity. Concurrent file changes require further verification."
     ],
     "Sources/Search/Markdown.swift": [
-      "Partial",
-      "Markdig renders common Markdown with raw HTML disabled and with links resolved against the source. Search-specific rendering extensions remain."
+      "Verified",
+      "Markdown.cs implements the release parser. All 34 XCTest cases compile and run in MarkdownTests.generated.cs, including the 2,000-section performance case."
     ],
     "Sources/Search/RemoteMarkdown.swift": [
       "Partial",
-      "WebView2 renders text/plain Markdown in its original tab. text/markdown MIME, remote images, and Reader twins remain open."
+      "MarkdownRoutingTests.cs exercises response guards, a single navigation, source preservation, Unicode anchors and relative links. WebView2 may download some MIME types."
     ],
     "Sources/Search/SettingsTransfer.swift": [
       "Verified",
@@ -546,7 +546,7 @@
     ],
     "Tests/SearchTests/LocalMarkdownPreviewTests.swift": [
       "Partial",
-      "LocalMarkdownPreviewTests.cs and WindowsSmoke.cs verify parsing, safe links, limits, and round-trip editing. The full Swift preview fixture set remains."
+      "LocalMarkdownPreviewTests.cs and MarkdownDocumentTests.cs cover local rendering, Unicode, saving and revision conflicts. Additional race and file lifecycle scenarios remain."
     ],
     "Sources/Search/Fetching.swift": [
       "Partial",
@@ -963,6 +963,158 @@
     "Tests/SearchTests/NarrowStripTests.swift": [
       "Verified",
       "NarrowStripTests.cs and the desktop suite exercise persistence, release widths and thresholds, restoring titles with Ctrl+S and optional navigation versus Icons only."
+    ],
+    "Sources/Search/HistoryExport.swift": [
+      "Verified",
+      "HistoryExportTests.cs covers the seven release transfer scenarios, naming, private URLs, invalid records, deduplication and round trips."
+    ],
+    "Sources/Search/ClosedWindows.swift": [
+      "Verified",
+      "ClosedWindowsHistoryTests.cs checks private exclusions, pinned restoration, profile isolation, newest-first order, single use, range clearing and the 25-entry limit. TabCommandsTests.cs reopens a window."
+    ],
+    "Sources/Search/ImportGeckoTabs.swift": [
+      "Partial",
+      "ZenImportTests.cs exercises current, recovery and legacy sessions, workspace backups, pinned tabs, privacy and limits. Automatic profile discovery remains."
+    ],
+    "Sources/Search/Spotify.swift": [
+      "Partial",
+      "A Windows media-session adapter feeds the sidebar. SpotifyTests.cs and PlayerRowTests.cs exercise simulated data. Live Spotify remains unverified."
+    ],
+    "Sources/Search/MediaKeys.swift": [
+      "Partial",
+      "MediaKeysKeeperTests.cs exercises pause retention, expiry and foreground transitions. A Windows media transport session needs live hardware checks."
+    ],
+    "Sources/Search/VideoKeys.swift": [
+      "Verified",
+      "The release handler is generated from VideoKeys.swift. VideoKeysTests.cs exercises WebView2 native playback, five-second seeking, site-handled events, typing and settings changes."
+    ],
+    "Tests/SearchTests/HistoryExportTests.swift": [
+      "Verified",
+      "HistoryExportTests.cs exercises all seven release transfer cases against the profile library."
+    ],
+    "Tests/SearchTests/HistoryCapTests.swift": [
+      "Verified",
+      "HistoryCapTests.cs checks both retention limits, newest and frequent pages, ranking and score decay."
+    ],
+    "Tests/SearchTests/HistoryClickTests.swift": [
+      "Verified",
+      "HistoryClickTests.cs uses a WebView2 window to exercise click, background and foreground commands."
+    ],
+    "Tests/SearchTests/HistoryMultiSelectTests.swift": [
+      "Verified",
+      "HistoryPickTests.cs covers ordered selections, Ctrl toggles, Shift ranges, keyboard movement and surviving results."
+    ],
+    "Tests/SearchTests/HistoryBatchRemovalTests.swift": [
+      "Verified",
+      "HistoryBatchRemovalTests.cs checks removing many selected keys and keeping unrelated visits with the synchronous loader."
+    ],
+    "Tests/SearchTests/HistoryRemovalSuggestionTests.swift": [
+      "Partial",
+      "HistoryBatchRemovalTests.cs checks that removed visits disappear from suggestions. Cached favicon removal still needs coverage."
+    ],
+    "Tests/SearchTests/ClearHistorySpanTests.swift": [
+      "Partial",
+      "ClearHistorySpanTests.cs covers cutoff choices, affected visits and downloads. Archive deletion still needs end-to-end coverage."
+    ],
+    "Tests/SearchTests/ClosedWindowsHistoryTests.swift": [
+      "Verified",
+      "ClosedWindowsHistoryTests.cs verifies window snapshots, ordering, profile filtering, pinned restoration and cutoff rules."
+    ],
+    "Tests/SearchTests/CloseKeysTests.swift": [
+      "Verified",
+      "CloseKeysTests.cs and TabCommandsTests.cs check the last page, other spaces, address field, grouped and selected tabs, and pinned pages."
+    ],
+    "Tests/SearchTests/CloseTabsBelowTests.swift": [
+      "Partial",
+      "CloseTabsBelowTests.cs exercises adjacent tabs, bulk undo, group and split restoration and Clear. Additional display orders and document review cases remain."
+    ],
+    "Tests/SearchTests/CopyAddressTabTests.swift": [
+      "Verified",
+      "CopyAddressTabTests.cs and TabCommandsTests.cs verify front, background, selected and peek address ownership without changing selection."
+    ],
+    "Tests/SearchTests/ClearRecentlyClosedTests.swift": [
+      "Partial",
+      "ClearRecentlyClosedTests.cs covers date cutoffs and profiles. Swift per-space history clearing remains."
+    ],
+    "Tests/SearchTests/MarkdownTests.swift": [
+      "Verified",
+      "All 34 pinned XCTest cases run as generated xUnit tests in MarkdownTests.generated.cs."
+    ],
+    "Tests/SearchTests/MarkdownDocumentTests.swift": [
+      "Partial",
+      "LocalMarkdownPreviewTests.cs and MarkdownDocumentTests.cs cover local rendering, Unicode, saving and revision conflicts. Additional race and file lifecycle scenarios remain."
+    ],
+    "Tests/SearchTests/MarkdownRoutingTests.swift": [
+      "Partial",
+      "MarkdownRoutingTests.cs uses real file links, back and forward, reload, Save As, invalid files, dropped documents, superseded opening and response guards. Additional races remain."
+    ],
+    "Tests/SearchTests/ImportSidebarsTests.swift": [
+      "Partial",
+      "ImportSidebarsTests.cs and ZenImportTests.cs check synthetic browser files, WAL, malformed inputs and recovery formats. Profile discovery and protected Mac databases remain."
+    ],
+    "Tests/SearchTests/ImportFileTests.swift": [
+      "Partial",
+      "ImportFileTests.cs covers HTML, ZIP, one-level directory scans, cancellation and merging while editing. Additional import types remain."
+    ],
+    "Tests/SearchTests/PlayerTests.swift": [
+      "Partial",
+      "PlayerTests.cs, PlayerRowTests.cs and SpotifyTests.cs cover HTML media, frame commands and simulated Windows transport sessions. Live Spotify and cross-profile cases remain."
+    ],
+    "Tests/SearchTests/SpotifyTests.swift": [
+      "Partial",
+      "PlayerTests.cs, PlayerRowTests.cs and SpotifyTests.cs cover HTML media, frame commands and simulated Windows transport sessions. Live Spotify and cross-profile cases remain."
+    ],
+    "Tests/SearchTests/SleepPausedPlayerTests.swift": [
+      "Verified",
+      "SleepPausedPlayerTests.cs checks paused tracks stay warm until the release time limit."
+    ],
+    "Tests/SearchTests/AutoplayChoiceTests.swift": [
+      "Verified",
+      "AutoplayChoiceTests.cs checks the release default, migration, persisted choices and which media must wait."
+    ],
+    "Tests/SearchTests/MediaKeysKeeperTests.swift": [
+      "Partial",
+      "MediaKeysKeeperTests.cs exercises the ten-second release, foreground hold, setting changes, playing priority, and track replacement. The Windows handoff uses system transport controls."
+    ],
+    "Tests/SearchTests/BookmarkAllTabsTests.swift": [
+      "Verified",
+      "BookmarkAllTabsTests.cs covers captured order, duplicates, profile ownership and filtering private or internal pages."
+    ],
+    "Tests/SearchTests/ManualBookmarkTests.swift": [
+      "Verified",
+      "ManualBookmarkTests.cs checks all three release cases, including invalid addresses, naming, normalization and keeping existing locations."
+    ],
+    "Tests/SearchTests/BookmarkFolderMemoryTests.swift": [
+      "Verified",
+      "BookmarkFolderMemoryTests.cs checks all four cases, including background tabs, typed new-tab addresses, last folder and profile isolation."
+    ],
+    "Tests/SearchTests/BookmarkOutlineNamesTests.swift": [
+      "Partial",
+      "BookmarkOutlineNamesTests.cs checks the stored projection. An editable WPF outline check remains."
+    ],
+    "Tests/SearchTests/BookmarksBarFoldTests.swift": [
+      "Verified",
+      "BookmarksBarFoldTests.cs reproduces the release layout checks for the folded sidebar, toolbar and blank tabs."
+    ],
+    "Tests/SearchTests/SideBookmarksTests.swift": [
+      "Partial",
+      "SideBookmarksTests.cs and BookmarksTests.cs exercise sidebar switching, inline folders and persistence. Tile sizing variants remain."
+    ],
+    "Tests/SearchTests/BookmarksBarMenuTests.swift": [
+      "Partial",
+      "BookmarksBarMenuTests.cs covers foreground private tabs, grouped opening and Split View with the release defaults. Disabled command variants remain."
+    ],
+    "Tests/SearchTests/BookmarksBarUnderStripTests.swift": [
+      "Partial",
+      "BookmarksBarMenuTests.cs checks the bar appears below a horizontal tab strip. Compact and full-screen variants remain."
+    ],
+    "Tests/SearchTests/BookmarksExportTests.swift": [
+      "Verified",
+      "BookmarksExportTests.cs and BookmarksTests.cs cover the ten release cases, including empty exports, duplicate folder labels, HTML round trips, five backups, replacement warnings and profile naming."
+    ],
+    "Tests/SearchTests/BookmarkMenuEverywhereTests.swift": [
+      "Partial",
+      "BookmarkMenuEverywhereTests.cs checks top-level eligibility and cross-view moves. More WPF interaction checks remain."
     ]
   },
   "settings": {
@@ -1035,8 +1187,8 @@
       "Windows registry entry or in-tab import, export, and webmail controls. Upstream choices and platform flows vary."
     ],
     "general.exportBookmarks": [
-      "Partial",
-      "Windows registry entry or in-tab import, export, and webmail controls. Upstream choices and platform flows vary."
+      "Verified",
+      "BookmarksExportTests.cs checks atomic HTML export, profile naming, empty folders, nesting, duplicate names and reimport."
     ],
     "downloads.folder": [
       "Partial",
@@ -1139,8 +1291,8 @@
       "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
     ],
     "bookmarks.bar": [
-      "Partial",
-      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+      "Verified",
+      "BookmarksBarMenuTests.cs exercises the preferences in a WPF window, including compact icons, expanded nested folders, overflow and the folded new tab. BookmarksBarFoldTests.cs and SideBookmarksTests.cs cover layout conditions."
     ],
     "sidebar.foldButton": [
       "Partial",
@@ -1167,8 +1319,8 @@
       "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
     ],
     "tabs.closeGroupedTabs": [
-      "Partial",
-      "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
+      "Verified",
+      "CloseKeysTests.cs and TabCommandsTests.cs exercise Ctrl+W on a group, under the address field, on a draft, and on the last page."
     ],
     "tabs.keepWindow": [
       "Partial",
@@ -1376,7 +1528,7 @@
     ],
     "clear.history": [
       "Partial",
-      "Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification."
+      "The profile can clear by time or custom date with recently closed records and download URLs. Full archive cleanup verification remains."
     ],
     "clear.cookies": [
       "Partial",
@@ -1416,7 +1568,7 @@
     ],
     "markdown.local": [
       "Partial",
-      "Local Markdown view and editable drafts work. Remote text/plain previews work in the original tab. Other Markdown MIME variants remain."
+      "Local and remote previewing, live editing, zoom and saving work. Remaining local navigation cases are tracked under MarkdownRoutingTests."
     ],
     "quit.confirm": [
       "Partial",
@@ -1677,6 +1829,86 @@
     "sidebar.icons.crossEvery": [
       "Verified",
       "IconCloseTests.cs checks the half-second corner delay and closes a background page without activating it. NarrowStripTests.cs excludes pins."
+    ],
+    "tabs.closeUnderField": [
+      "Verified",
+      "CloseKeysTests.cs and TabCommandsTests.cs exercise Ctrl+W on a group, under the address field, on a draft, and on the last page."
+    ],
+    "tabs.closeWindowWithPage": [
+      "Verified",
+      "CloseKeysTests.cs and TabCommandsTests.cs exercise Ctrl+W on a group, under the address field, on a draft, and on the last page."
+    ],
+    "tabs.closeShortcut": [
+      "Partial",
+      "All close switches are available under Tabs. The grouped details presentation differs."
+    ],
+    "tabs.click": [
+      "Partial",
+      "Tab click and rename settings are available under Tabs. The grouped details presentation differs."
+    ],
+    "tabs.clickRenames": [
+      "Verified",
+      "TabCommandsTests.cs clicks and double-clicks a tab, edits the inline name and commits it with Enter."
+    ],
+    "tabs.clickKeepsName": [
+      "Verified",
+      "TabCommandsTests.cs clicks and double-clicks a tab, edits the inline name and commits it with Enter."
+    ],
+    "tabs.clearKeepsFront": [
+      "Verified",
+      "CloseTabsBelowTests.cs checks the foreground tab, split and selected sets on successive Clear actions."
+    ],
+    "tabs.copySelectedAddresses": [
+      "Verified",
+      "CopyAddressTabTests.cs checks multiple addresses and fallback to the chosen tab. TabCommandsTests.cs checks foreground, background and peek targets."
+    ],
+    "tabs.doubleClickTitleBar": [
+      "Partial",
+      "Double-clicking beside the tabs chooses new tab or maximize. Desktop input tests remain."
+    ],
+    "sidebar.player": [
+      "Verified",
+      "PlayerRowTests.cs exercises playback controls, the visibility setting and Spotify row styles with a test transport session."
+    ],
+    "sidebar.spotify.style": [
+      "Verified",
+      "PlayerRowTests.cs exercises playback controls, the visibility setting and Spotify row styles with a test transport session."
+    ],
+    "sidebar.spotify": [
+      "Partial",
+      "The sidebar can control a Windows Spotify session. Tests simulate the live service."
+    ],
+    "media.click": [
+      "Partial",
+      "AutoplayChoiceTests.cs checks defaults, migration and site exceptions. HTML playback remains subject to WebView2 policy."
+    ],
+    "media.keepKeys": [
+      "Partial",
+      "MediaKeysKeeperTests.cs checks expiry and the paused-tab preference. VideoKeysTests.cs exercises real HTML media. Live transport priority needs a hardware test."
+    ],
+    "video.keys": [
+      "Verified",
+      "VideoKeysTests.cs exercises Space, left and right on a real WebView2 player, preserves handled events and input focus, and checks switching on and off without reloading."
+    ],
+    "bookmarks.side": [
+      "Verified",
+      "BookmarksBarMenuTests.cs exercises the preferences in a WPF window, including compact icons, expanded nested folders, overflow and the folded new tab. BookmarksBarFoldTests.cs and SideBookmarksTests.cs cover layout conditions."
+    ],
+    "bookmarks.iconsOnly": [
+      "Verified",
+      "BookmarksBarMenuTests.cs exercises the preferences in a WPF window, including compact icons, expanded nested folders, overflow and the folded new tab. BookmarksBarFoldTests.cs and SideBookmarksTests.cs cover layout conditions."
+    ],
+    "bookmarks.newTabOnly": [
+      "Verified",
+      "BookmarksBarMenuTests.cs exercises the preferences in a WPF window, including compact icons, expanded nested folders, overflow and the folded new tab. BookmarksBarFoldTests.cs and SideBookmarksTests.cs cover layout conditions."
+    ],
+    "bookmarks.extras": [
+      "Partial",
+      "The bar settings are grouped in Appearance. The presentation differs from the release detail view."
+    ],
+    "bookmarks.fromMenu": [
+      "Partial",
+      "The page and tab context menus can open the bookmark editor. End-to-end WebView2 context menu automation remains."
     ]
   },
   "features": {
@@ -1734,15 +1966,15 @@
     ],
     "Arc sidebar and Zen current session imports": [
       "Partial",
-      "`ImportSidebarTests.cs` verifies current formats. Older Zen formats and some Arc and Zen metadata remain."
+      "Windows reads Arc, Zen session and recovery data, Chromium and Gecko bookmarks, Yab, Ardia and unencrypted Dia files. Browser discovery and protected Mac databases remain."
     ],
     "Bookmarks and bookmark HTML export/import": [
       "Partial",
-      "HTML transfer, bookmark groups and profile UI are present. Full hierarchy, overflow and advanced menus need coverage."
+      "Ordered profile folders, atomic HTML round trips, duplicate folder names, replacement recovery, bar placement and context actions work. Complete drag and icon behavior remains."
     ],
     "History and recently closed": [
       "Partial",
-      "History recording, search, remove, and recently closed tab reopening work. Full route identity, window recovery and transfer remain."
+      "Ranked history, JSON transfer, range clearing, multi-select, grouped close actions and 25 recent windows are implemented. The full visit archive and per-space deletion remain."
     ],
     "Search engines, suggestions and site keywords": [
       "Partial",
@@ -1762,11 +1994,11 @@
     ],
     "Local Markdown editing and preview": [
       "Partial",
-      "WindowsSmoke.cs opens, edits, renders and saves a local file. Image assets, advanced editor behavior and its full Swift suite remain."
+      "The native parser passes 34 generated tests. Live preview, isolated local images, Save As, navigation, drops and conflict detection work. More render budget and lifecycle checks remain."
     ],
     "Remote Markdown preview": [
       "Partial",
-      "WindowsSmoke.cs checks a loopback text/plain Markdown document at its original URL. Other MIME types and remote images remain."
+      "MarkdownRoutingTests.cs exercises status, MIME and URL guards, one request, links and source preservation. WebView2 can download unsupported content types."
     ],
     "Reading mode": [
       "Partial",
@@ -1774,7 +2006,7 @@
     ],
     "Picture-in-picture and video controls": [
       "Partial",
-      "WebView2 requests Chromium picture-in-picture. The Search window, site adaptations and media shortcuts remain."
+      "WebView2 native picture-in-picture tracks pending and active players. Automatic floating and custom window controls remain."
     ],
     "Element hiding and site styles": [
       "Partial",
@@ -1841,8 +2073,8 @@
       ""
     ],
     "Background audio and system media controls": [
-      "Open",
-      ""
+      "Partial",
+      "Tabbed and frame playback, paused sessions and Windows transport controls are wired. Live Spotify, physical media keys and multi-window sessions need verification."
     ],
     "Session-cookie restoration and sign-in policy": [
       "Open",

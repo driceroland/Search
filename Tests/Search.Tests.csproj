@@ -6,7 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="AddressRegression/*.cs;HistoryRegression/*.cs;RegistrableRegression/*.cs;SearchTests/*.cs"
-             Exclude="**/*.candidate.cs;SearchTests/PinSpeakerClickTests.cs;SearchTests/TabSpeakerClickTests.cs;SearchTests/PrivateWindowTests.cs;SearchTests/FloatingAddressCommandTests.cs;SearchTests/AddressLineLaunchTests.cs;SearchTests/ReturnTakesTopTests.cs;SearchTests/LittleWindowFrameTests.cs;SearchTests/LauncherTests.cs;SearchTests/TabRunWheelTests.cs;SearchTests/WebsitePopupTests.cs;SearchTests/PrivacyPermissionListTests.cs;SearchTests/PopupGestureRelayTests.cs;SearchTests/ExtensionPopupSizingTests.cs;SearchTests/IconCloseTests.cs" />
+             Exclude="**/*.candidate.cs;SearchTests/PinSpeakerClickTests.cs;SearchTests/TabSpeakerClickTests.cs;SearchTests/PrivateWindowTests.cs;SearchTests/FloatingAddressCommandTests.cs;SearchTests/AddressLineLaunchTests.cs;SearchTests/ReturnTakesTopTests.cs;SearchTests/LittleWindowFrameTests.cs;SearchTests/LauncherTests.cs;SearchTests/TabRunWheelTests.cs;SearchTests/WebsitePopupTests.cs;SearchTests/PrivacyPermissionListTests.cs;SearchTests/PopupGestureRelayTests.cs;SearchTests/ExtensionPopupSizingTests.cs;SearchTests/IconCloseTests.cs;SearchTests/PlayerRowTests.cs;SearchTests/HistoryClickTests.cs;SearchTests/VideoKeysTests.cs;SearchTests/TabCommandsTests.cs;SearchTests/MarkdownRoutingTests.cs;SearchTests/BookmarksBarMenuTests.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" PrivateAssets="all" />

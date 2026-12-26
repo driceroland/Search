@@ -128,123 +128,160 @@ internal sealed partial class BrowserWindow
         header.Children.Add(title);
         DockPanel.SetDock(header, Dock.Top);
         panel.Children.Add(header);
+        if (kind == LibraryPage.History)
+        {
+            ShowHistoryPanel(panel);
+            return;
+        }
         var filter = Design.Entry("Search " + kind.ToString().ToLowerInvariant());
         filter.Margin = new Thickness(9, 4, 9, 4);
         DockPanel.SetDock(filter, Dock.Top);
         panel.Children.Add(filter);
         var tools = new WrapPanel { Margin = new Thickness(5, 0, 5, 3) };
-        if (kind == LibraryPage.Bookmarks)
-        {
-            tools.Children.Add(Design.Button("Add bookmark", "Bookmark this page", () => { BookmarkPage(); ShowLibrary(kind); }));
-            tools.Children.Add(Design.Button("Import", "Import bookmarks", ImportBookmarks));
-            tools.Children.Add(Design.Button("Export", "Export bookmarks", ExportBookmarks));
-        }
-        else
-            tools.Children.Add(Design.Button("Clear history", "Clear history", () =>
-            {
-                if (MessageBox.Show(this, "Clear browsing history in this profile?", "Clear history", MessageBoxButton.YesNo,
-                        MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-                app.ClearHistory(CurrentProfile);
-                ShowLibrary(kind);
-            }));
+        tools.Children.Add(Design.Button("Add bookmark", "Add bookmark", () => BookmarkEditor(tab: Active is { } tab && Address.IsBookmark(tab.Url) ? tab : null)));
+        tools.Children.Add(Design.Button("New folder", "New folder", () => NewBookmarkFolder()));
+        tools.Children.Add(Design.Button("All tabs", "Bookmark all tabs", BookmarkAllTabs));
+        tools.Children.Add(Design.Button("Import", "Import bookmarks", ImportBookmarks));
+        tools.Children.Add(Design.Button("Export", "Export bookmarks", ExportBookmarks));
+        Button? recovery = null;
+        recovery = Design.Button("Restore", "Replace or restore bookmarks", () => BookmarkRecovery(recovery!));
+        tools.Children.Add(recovery);
         DockPanel.SetDock(tools, Dock.Top);
         panel.Children.Add(tools);
         var list = new StackPanel { Margin = new Thickness(6, 2, 6, 5) };
         var scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         panel.Children.Add(scroll);
-        filter.TextChanged += (_, _) => FillLibrary(kind, list, filter.Text);
-        FillLibrary(kind, list, "");
+        filter.TextChanged += (_, _) => FillBookmarks(list, filter.Text);
+        FillBookmarks(list, "");
         ShowAccessory(panel);
     }
 
-    private void FillLibrary(LibraryPage kind, StackPanel list, string filter)
+    internal void ImportBookmarks() => ReadBookmarks(replace: false);
+
+    private CancellationTokenSource? bookmarkRead;
+
+    internal void ImportBookmarkFolder() => ReadBookmarks(replace: false, folder: true);
+
+    private async void ReadBookmarks(bool replace, bool folder = false)
     {
-        list.Children.Clear();
-        bool Match(string value) => value.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase);
-        var count = 0;
-        if (kind == LibraryPage.Bookmarks)
+        if (PrivateWindow || Transient) { app.RegularWindow(CurrentProfile).ReadBookmarks(replace, folder); return; }
+        var library = Library;
+        var archive = new BookmarksExport(app.DataPath, CurrentProfile);
+        string path;
+        if (folder)
         {
-            var groups = Library.Bookmarks.Where(item => Match(item.Title) || Match(item.Url) || Match(item.Folder))
-                .GroupBy(item => item.Folder);
-            foreach (var group in groups)
-            {
-                if (group.Key.Length != 0) list.Children.Add(Design.Text(group.Key, "Muted", 12));
-                foreach (var item in group.Take(250 - count))
-                {
-                    var row = Add(item.Title, Address.Display(item.Url), () => OpenTab(item.Url, Active?.Private == true));
-                    row.ContextMenu = Design.Menu([
-                        ("Open in new tab", () => OpenTab(item.Url, Active?.Private == true)),
-                        ("Copy clean address", () => CopyAddress(item.Url, true)),
-                        ("Edit bookmark…", () => EditBookmark(item)),
-                        ("Remove bookmark", () => { Library.Bookmarks.Remove(item); app.Dirty(); DrawChrome(); ShowLibrary(kind); })
-                    ]);
-                }
-                if (count >= 250) break;
-            }
+            var directory = new OpenFolderDialog { Title = "Choose a bookmarks export folder" };
+            if (directory.ShowDialog(this) != true) return;
+            path = directory.FolderName;
         }
         else
         {
-            foreach (var item in Library.History.Where(item => Match(item.Title) || Match(item.Url)).Take(250))
+            var dialog = new OpenFileDialog
             {
-                var row = Add(item.Title, item.At.LocalDateTime.ToString("g") + " · " + Address.Display(item.Url),
-                    () => OpenTab(item.Url, Active?.Private == true));
-                row.ContextMenu = Design.Menu([
-                    ("Copy clean address", () => CopyAddress(item.Url, true)),
-                    ("Remove from history", () => { Library.History.Remove(item); app.Dirty(); ShowLibrary(kind); })
-                ]);
-            }
+                Title = replace ? "Replace bookmarks from file" : "Import bookmarks",
+                Filter = "Bookmarks HTML or Safari ZIP|*.html;*.htm;*.zip"
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            path = dialog.FileName;
         }
-        if (count == 0) list.Children.Add(Design.Text(filter.Length > 0 ? "No matches" : "Nothing here yet", "Muted"));
-
-        Button Add(string name, string detail, Action open)
-        {
-            count++;
-            var content = new StackPanel();
-            content.Children.Add(Design.Text(name));
-            content.Children.Add(Design.Text(detail, "Muted", 11.5));
-            var button = Design.Button(content, name, open);
-            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-            button.Padding = new Thickness(5);
-            list.Children.Add(button);
-            return button;
-        }
-    }
-
-    private void EditBookmark(Bookmark item)
-    {
-        if (AskText("Bookmark title", item.Title) is not { Length: > 0 } title) return;
-        if (AskText("Bookmark folder", item.Folder) is not { } folder) return;
-        var index = Library.Bookmarks.IndexOf(item);
-        if (index < 0) return;
-        Library.Bookmarks[index] = item with { Title = title, Folder = folder };
-        app.Dirty();
-        DrawChrome();
-        ShowLibrary(LibraryPage.Bookmarks);
-    }
-
-    internal void ImportBookmarks()
-    {
-        var dialog = new OpenFileDialog { Filter = "Bookmarks HTML|*.html;*.htm" };
-        if (dialog.ShowDialog(this) != true) return;
+        if (closed || Library != library) return;
+        using var request = new CancellationTokenSource();
         try
         {
-            if (new FileInfo(dialog.FileName).Length > 32 * 1024 * 1024) { Status("The bookmarks file is larger than 32 MB."); return; }
-            var known = Library.Bookmarks.Select(item => (item.Url, item.Folder)).ToHashSet();
-            foreach (var item in Library.ImportBookmarks(File.ReadAllText(dialog.FileName)))
-                if (known.Add((item.Url, item.Folder))) Library.Bookmarks.Add(item);
+            var progress = new ProgressBar { Height = 4, Margin = new Thickness(0, 12, 0, 12), IsIndeterminate = true };
+            var box = new StackPanel { Margin = new Thickness(9) };
+            box.Children.Add(Design.Text("Reading bookmarks…", "Ink", 16));
+            box.Children.Add(progress);
+            box.Children.Add(Design.Button("Cancel", "Cancel bookmark import", DismissOverlay));
+            ShowCard(box);
+            bookmarkRead = request;
+            var last = -1;
+            void Progress(int position, int total)
+            {
+                var percent = (int)(100L * position / Math.Max(1, total));
+                if (percent == last) return;
+                last = percent;
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (bookmarkRead != request) return;
+                    progress.IsIndeterminate = false;
+                    progress.Value = percent;
+                });
+            }
+            var incoming = await Task.Run(() => BookmarksExport.Read(path, request.Token, Progress), request.Token);
+            if (request.IsCancellationRequested || closed || Library != library) return;
+            bookmarkRead = null;
+            DismissOverlay();
+            if (incoming.Roots.Count == 0) { Status("No bookmarks or folders to import."); return; }
+            if (replace && (library.Bookmarks.Count > 0 || library.BookmarkFolders.Count > 0) &&
+                MessageBox.Show(this, $"Replace this profile’s bookmarks with {incoming.Count:N0} imported bookmarks? " +
+                    BookmarksExport.ReplacingDetail(incoming.Dropped), "Replace bookmarks", MessageBoxButton.OKCancel,
+                    MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+            if (closed || Library != library) return;
+            var count = replace ? archive.Replace(library, incoming) : library.MergeBookmarks(incoming.Roots, incoming.Source);
             app.Dirty();
             DrawChrome();
             ShowLibrary(LibraryPage.Bookmarks);
+            Status($"{count:N0} bookmarks imported." + (incoming.Dropped == 0 ? "" : $" {incoming.Dropped:N0} links skipped."));
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Status(error.Message); }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception error) when (BookmarkFileError(error)) { if (!closed && !request.IsCancellationRequested) Status(error.Message); }
+        finally
+        {
+            if (bookmarkRead == request)
+            {
+                bookmarkRead = null;
+                if (!closed) DismissOverlay();
+            }
+        }
+    }
+
+    private static bool BookmarkFileError(Exception error) => error is IOException or UnauthorizedAccessException or
+        InvalidDataException or ArgumentException or FormatException or NotSupportedException or System.Text.Json.JsonException;
+
+    private void BookmarkRecovery(FrameworkElement anchor)
+    {
+        var library = Library;
+        var archive = new BookmarksExport(app.DataPath, CurrentProfile);
+        try
+        {
+            var copies = archive.Copies();
+            var items = new List<(string, Action?)> { ("Replace from file…", () => ReadBookmarks(replace: true)) };
+            if (copies.Count > 0)
+            {
+                items.Add(("", null));
+                foreach (var copy in copies)
+                    items.Add(($"Restore {copy.SavedAt.LocalDateTime:G}", () => Restore(copy)));
+            }
+            Design.ShowMenu(anchor, Design.Menu(items));
+        }
+        catch (Exception error) when (BookmarkFileError(error)) { Status(error.Message); }
+
+        void Restore(BookmarksExport.Copy copy)
+        {
+            if (Library != library || MessageBox.Show(this,
+                $"Restore bookmarks from {copy.SavedAt.LocalDateTime:G}? Search will save a copy of the current list first.",
+                "Restore bookmarks", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel)
+                != MessageBoxResult.OK || Library != library) return;
+            try
+            {
+                var count = archive.Restore(library, copy);
+                BookmarksChanged();
+                Status($"{count:N0} bookmarks restored.");
+            }
+            catch (Exception error) when (BookmarkFileError(error)) { Status(error.Message); }
+        }
     }
 
     internal void ExportBookmarks()
     {
-        var dialog = new SaveFileDialog { Filter = "Bookmarks HTML|*.html", FileName = "Search Bookmarks.html", DefaultExt = ".html" };
+        var library = Library;
+        var several = SpaceRows.Concat(app.OtherSpaces(this)).Any(space => App.ProfileName(space.Profile) != CurrentProfile);
+        var name = library.ProfileLabel ?? (CurrentProfile == "Default" ? "Personal" : browser.Space.Name);
+        var dialog = new SaveFileDialog { Filter = "Bookmarks HTML|*.html", FileName = BookmarksExport.FileName(name, several), DefaultExt = ".html" };
         if (dialog.ShowDialog(this) != true) return;
-        try { File.WriteAllText(dialog.FileName, Library.ExportBookmarks(Library.Bookmarks)); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Status(error.Message); }
+        try { Status($"{BookmarksExport.Write(library, dialog.FileName):N0} bookmarks exported."); }
+        catch (Exception error) when (BookmarkFileError(error)) { Status(error.Message); }
     }
 
     private void ShowSiteCard()
@@ -274,6 +311,7 @@ internal sealed partial class BrowserWindow
             target.Reload();
         };
         panel.Children.Add(ownShield);
+        AddAutoplayChoice(panel, target, uri);
         var awake = new CheckBox { Content = "Keep this site awake", IsChecked = target.Tab.Awake, Margin = new Thickness(0, 8, 0, 6) };
         Design.Use(awake, Control.ForegroundProperty, "Ink");
         awake.Click += (_, _) => { target.Tab.Awake = awake.IsChecked == true; app.Dirty(); };

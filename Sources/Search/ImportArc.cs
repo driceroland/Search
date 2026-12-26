@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace Search.Core;
@@ -20,7 +21,26 @@ public static partial class ImportArc
         return "briefcase";
     }
 
-    public static IReadOnlyList<Workspace> Read(ReadOnlyMemory<byte> data)
+    public static IReadOnlyList<Workspace> Read(ReadOnlyMemory<byte> data, string? profile = null) =>
+        Sidebar(data, profile).Spaces;
+
+    public static ImportSidebars.Sidebar ReadFile(string path, string? profile = null)
+    {
+        var full = Path.GetFullPath(path);
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (Path.GetFileName(full).Equals("StorableSidebar.json", StringComparison.OrdinalIgnoreCase))
+        {
+            using var state = ImportFile.OptionalJson(Path.Combine(Path.GetDirectoryName(full)!, "User Data", "Local State"), 16 << 20);
+            var cache = Get(Get(state?.RootElement ?? default, "profile"), "info_cache");
+            if (cache.ValueKind == JsonValueKind.Object)
+                foreach (var item in cache.EnumerateObject())
+                    if (Text(item.Value, "name", 60) is { } name) names[item.Name] = name;
+        }
+        return Sidebar(ImportFile.Read(full), profile, names);
+    }
+
+    private static ImportSidebars.Sidebar Sidebar(ReadOnlyMemory<byte> data, string? wanted,
+        Dictionary<string, string>? names = null)
     {
         if (data.Length > MaximumInput) throw new InvalidDataException("This sidebar file is too large.");
         using var json = JsonDocument.Parse(data);
@@ -30,50 +50,56 @@ public static partial class ImportArc
             throw new InvalidDataException("The file doesn't contain an Arc sidebar.");
 
         var items = Index(Array(Get(main, "items")), "id");
-        var profiles = new Dictionary<string, string>(StringComparer.Ordinal) { ["Default"] = "Default" };
+        var profiles = new ImportSidebars.Profiles();
         var favorites = new Dictionary<string, List<Tab>>(StringComparer.Ordinal);
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var spaces = new List<Workspace>();
+        var total = 0;
+        foreach (var source in Array(Get(main, "spaces")).Where(value => value.ValueKind == JsonValueKind.Object).Take(MaximumSpaces))
+        {
+            var profile = Profile(Get(source, "profile"));
+            if (wanted != null && wanted != profile) continue;
+            var workspace = new Workspace { Name = Text(source, "title") ?? "Space",
+                Profile = profiles.Get(profile, names?.GetValueOrDefault(profile) ?? profile) };
+            var icon = Get(Get(source, "customInfo"), "iconType");
+            workspace.Icon = Symbol(Text(icon, "emoji_v2"), workspace.Name, arcIcon: Text(icon, "icon"));
+            var pinned = Container(source, "newContainerIDs") ?? Container(source, "containerIDs");
+            if (pinned != null) ReadItems(workspace, items, pinned, null, visited, 0, ref total);
+            PinTree.Normalize(workspace);
+            spaces.Add(workspace);
+        }
         var top = Array(Get(main, "topAppsContainerIDs")).ToArray();
         for (var index = 0; index + 1 < top.Length; index++)
         {
             if (top[index].ValueKind != JsonValueKind.Object || top[index + 1].ValueKind != JsonValueKind.String) continue;
             var profile = Profile(top[index]);
-            if (favorites.ContainsKey(profile)) continue;
-            favorites[profile] = Array(Get(items.GetValueOrDefault(top[index + 1].GetString()!), "childrenIds"))
-                .Where(id => id.ValueKind == JsonValueKind.String).Take(100)
-                .Select(id => ArcTab(items.GetValueOrDefault(id.GetString()!), pinned: true, favorite: true))
-                .OfType<Tab>().DistinctBy(tab => tab.Url).ToList();
+            if (wanted != null && wanted != profile) continue;
+            var target = profiles.Get(profile, names?.GetValueOrDefault(profile) ?? profile);
+            if (!favorites.TryGetValue(target, out var pins)) favorites[target] = pins = [];
+            foreach (var entry in Array(Get(items.GetValueOrDefault(top[index + 1].GetString()!), "childrenIds")))
+            {
+                if (pins.Count + total >= MaximumTabs) break;
+                if (entry.ValueKind == JsonValueKind.String && entry.GetString() is { } id && visited.Add(id) &&
+                    ArcTab(items.GetValueOrDefault(id), pinned: true, favorite: true) is { } pin) pins.Add(pin);
+            }
         }
-
-        var spaces = new List<Workspace>();
-        var total = 0;
-        foreach (var source in Array(Get(main, "spaces")).Take(MaximumSpaces))
+        foreach (var workspace in spaces)
         {
-            var profile = Profile(Get(source, "profile"));
-            if (!profiles.TryGetValue(profile, out var target))
-                profiles[profile] = target = "Profile-" + Guid.NewGuid().ToString("N");
-            var workspace = new Workspace { Name = Text(source, "title") ?? "Space", Profile = target };
-            var icon = Get(Get(source, "customInfo"), "iconType");
-            workspace.Icon = Symbol(Text(icon, "emoji_v2"), workspace.Name, arcIcon: Text(icon, "icon"));
-            if (favorites.TryGetValue(profile, out var pins))
-                foreach (var pin in pins.Take(MaximumTabs - total))
-                {
-                    workspace.Tabs.Add(new Tab { Url = pin.Url, Name = pin.Name, Title = pin.Title, Pinned = true });
-                    total++;
-                }
-
-            var pinned = Container(source, "newContainerIDs") ?? Container(source, "containerIDs");
-            if (pinned is not null)
-                ReadItems(workspace, items, pinned, null, new HashSet<string>(StringComparer.Ordinal), 0, ref total);
-            spaces.Add(workspace);
+            if (!favorites.TryGetValue(workspace.Profile, out var pins)) continue;
+            var tiles = pins.DistinctBy(tab => tab.Url).Take(MaximumTabs - total).Select(pin => new Tab
+            {
+                Url = pin.Url, Name = pin.Name, Title = pin.Title, PinHome = pin.Url, PinTitle = pin.Title, Pinned = true
+            }).ToArray();
+            workspace.Tabs.InsertRange(0, tiles);
+            total += tiles.Length;
         }
-        foreach (var space in spaces) PinTree.Normalize(space);
-        return spaces;
+        return new(spaces, profiles.Names);
     }
 
     private static void ReadItems(Workspace space, Dictionary<string, JsonElement> items, string id, Guid? parent,
         HashSet<string> visited, int depth, ref int count)
     {
-        if (depth >= 64) return;
+        if (depth >= 64 || depth == 0 && !visited.Add(id)) return;
         foreach (var child in Array(Get(items.GetValueOrDefault(id), "childrenIds")))
         {
             if (count >= MaximumTabs) break;
@@ -100,8 +126,9 @@ public static partial class ImportArc
         var tab = Get(Get(item, "data"), "tab");
         if (Page(Text(tab, "savedURL", 32768)) is not { } url) return null;
         var label = Text(item, "title");
-        var title = Text(tab, "savedTitle") ?? label ?? url.IdnHost;
-        return new Tab { Url = url.AbsoluteUri, Title = title, Name = label == title ? null : label,
+        var saved = Text(tab, "savedTitle");
+        var title = saved ?? label ?? url.IdnHost;
+        return new Tab { Url = url.AbsoluteUri, Title = title, PinTitle = title, Name = label == saved ? null : label,
             Pinned = pinned, PinHome = pinned ? url.AbsoluteUri : null, PinnedAsRow = pinned && !favorite };
     }
 
@@ -137,14 +164,27 @@ public static partial class ImportArc
     internal static string? Text(JsonElement source, string key, int limit = 300)
     {
         var value = Get(source, key);
-        if (value.ValueKind != JsonValueKind.String || value.GetString() is not { } text) return null;
+        return value.ValueKind == JsonValueKind.String ? Named(value.GetString(), limit) : null;
+    }
+
+    internal static string? Named(string? text, int limit = 300)
+    {
+        if (text == null) return null;
         text = Address.Clean(text).Trim();
-        return text.Length == 0 ? null : text[..Math.Min(text.Length, limit)];
+        if (text.Length == 0) return null;
+        if (text.Length <= limit) return text;
+        if (limit > 300) return null;
+        var chars = StringInfo.ParseCombiningCharacters(text);
+        return chars.Length <= limit ? text : text[..chars[limit]];
     }
 
     public static Uri? Page(string? input)
     {
-        if (!Uri.TryCreate(input, UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https")) return null;
-        return Address.WithoutCredentials(url);
+        if (input is not { Length: > 0 and <= 32768 } || input.Any(char.IsControl) ||
+            !Uri.TryCreate(input, UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https") || url.Host.Length == 0)
+            return null;
+        // Uri defers internationalised hostname validation until IdnHost is first accessed.
+        try { return url.IdnHost.Length == 0 ? null : Address.WithoutCredentials(url); }
+        catch (UriFormatException) { return null; }
     }
 }

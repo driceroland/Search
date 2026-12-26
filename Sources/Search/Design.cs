@@ -82,7 +82,9 @@ internal static class Design
         AutomationProperties.SetName(button, label);
         if (fill is not null) Use(button, Control.BackgroundProperty, fill);
         Use(button, Control.ForegroundProperty, "Ink");
-        button.Click += (_, _) => click();
+        // A tab can hold its own close, speaker and blocked-popup buttons.
+        // WPF bubbles their clicks through the row, which must not pick the tab as well.
+        button.Click += (_, args) => { if (ReferenceEquals(args.OriginalSource, button)) click(); };
         return button;
     }
 

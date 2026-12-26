@@ -164,7 +164,8 @@ internal sealed partial class BrowserWindow
             DockPanel.SetDock(field, Dock.Top);
             page.Children.Add(field);
         }
-        if (!fullScreen && !little && Prefs.ShowBookmarksBar && Library.Bookmarks.Count > 0)
+        if (!fullScreen && !little && Prefs.BookmarksBarForTab(barHidden, Active?.Url is null or Address.Blank) &&
+            (Library.Bookmarks.Count > 0 || Library.BookmarkFolders.Count > 0))
         {
             var bar = MakeBookmarksBar();
             DockPanel.SetDock(bar, Dock.Top);
@@ -369,6 +370,7 @@ internal sealed partial class BrowserWindow
         var foot = MakeFoot();
         DockPanel.SetDock(foot, Dock.Bottom);
         sidebar.Children.Add(foot);
+        AddPlayerRows();
         sidebar.Children.Add(MakeTabList(horizontal: false));
     }
 
@@ -379,7 +381,7 @@ internal sealed partial class BrowserWindow
         {
             if (args.ClickCount == 2)
             {
-                if (newTab) LaunchNewTab(); else ToggleMaximize();
+                if (newTab && !Prefs.DoubleClickTitleBar) LaunchNewTab(); else ToggleMaximize();
                 args.Handled = true;
             }
             else if (args.LeftButton == MouseButtonState.Pressed)
@@ -395,13 +397,13 @@ internal sealed partial class BrowserWindow
     private StackPanel MakeNav(bool compact)
     {
         var nav = new StackPanel { Orientation = compact ? Orientation.Vertical : Orientation.Horizontal };
-        var back = Design.Button(Design.Icon("\uE72B"), "Back (Ctrl+[)", () => ActivePage?.Back());
-        var forward = Design.Button(Design.Icon("\uE72A"), "Forward (Ctrl+])", () => ActivePage?.Forward());
-        back.IsEnabled = ActivePage?.Core?.CanGoBack == true;
-        forward.IsEnabled = ActivePage?.Core?.CanGoForward == true;
-        var busy = ActivePage?.Loading == true;
+        var back = Design.Button(Design.Icon("\uE72B"), "Back (Ctrl+[)", () => _ = StepPage(true, ActivePage));
+        var forward = Design.Button(Design.Icon("\uE72A"), "Forward (Ctrl+])", () => _ = StepPage(false, ActivePage));
+        back.IsEnabled = CanStep(true);
+        forward.IsEnabled = CanStep(false);
+        var busy = ActivePage?.Loading == true || MarkdownOpening;
         var reload = Design.Button(Design.Icon(busy ? "\uE711" : "\uE72C"), busy ? "Stop loading" : "Reload (Ctrl+R)",
-            () => { if (busy) ActivePage?.Core?.Stop(); else ExecuteCommand("reload"); });
+            () => { if (busy) StopLoading(); else ExecuteCommand("reload"); });
         reload.ContextMenu = Design.Menu([("Reload from origin", () => ExecuteCommand("reloadOrigin"))]);
         if (Prefs.ShowBack) nav.Children.Add(back);
         if (Prefs.ShowForward) nav.Children.Add(forward);
@@ -434,6 +436,7 @@ internal sealed partial class BrowserWindow
         }
         else if (!PrivateWindow)
         {
+            if (Prefs.SideBookmarks) AddSideBookmarks(list);
             var pins = Library.SharedPins.Select(SharedPinButton).Concat(pinned.Select(tab => MakeTabRow(tab, true, true))).ToList();
             if (pins.Count > 0) AddSquares(pins, false);
             if (Prefs.UsesSpaces && Prefs.SpaceHeading && !icons) list.Children.Add(SpaceHeading());
@@ -575,6 +578,10 @@ internal sealed partial class BrowserWindow
                     DrawChrome();
                     app.Dirty();
                 }),
+                ("Close group", () =>
+                {
+                    if (tabsByGroup[group.Id].FirstOrDefault() is { } member) CloseSet(TabCloseAction.Group, member);
+                }),
                 ("Ungroup", () =>
                 {
                     PinTree.Remove(browser.Space, group);
@@ -698,7 +705,8 @@ internal sealed partial class BrowserWindow
             close.IsKeyboardFocusedChanged += (_, _) => close.Opacity = close.IsKeyboardFocused || row.IsMouseOver ? 1 : 0;
             var showAddress = selected && Prefs.ShowAddressOnActiveTab && Address.IsBookmark(tab.Url);
             var brush = selected || Prefs.HighContrastTabs ? "Ink" : "Muted";
-            var sleeping = tab.Pinned ? PinLooksAsleep(tab) : web.TryGetValue(tab.Id, out var target) && target.Core?.IsSuspended == true;
+            var sleeping = tab.Pinned ? PinLooksAsleep(tab) : tab.PutDown ||
+                web.TryGetValue(tab.Id, out var target) && target.Core?.IsSuspended == true;
             if (Prefs.DimSleepingTabs && sleeping && !selected) brush = "Faint";
             var label = Design.Text(showAddress ? Address.Display(tab.Url, Prefs.ShowFullAddress) : tab.Label,
                 brush, Prefs.RoomyTabs ? 14 : 12.5);
@@ -730,9 +738,13 @@ internal sealed partial class BrowserWindow
         if (selected && addressAnchor is null) addressAnchor = button;
         button.PreviewMouseDoubleClick += (_, args) =>
         {
-            if (pinned || OnTileControl(args.OriginalSource)) return;
-            if (tab != Active) Select(tab, false);
-            FocusAddress(false);
+            if (pinned || nameEditor != null || OnTileControl(args.OriginalSource)) return;
+            if (Prefs.ClickRenames && !icons) RenameInRow(button, tab);
+            else
+            {
+                if (tab != Active) Select(tab, false);
+                if (!Prefs.ClickKeepsName || !Prefs.AlwaysShowAddress || icons) FocusAddress(false);
+            }
             args.Handled = true;
         };
         button.PreviewMouseDown += (_, args) =>
@@ -744,7 +756,7 @@ internal sealed partial class BrowserWindow
         };
         button.PreviewMouseMove += (_, args) =>
         {
-            if (args.LeftButton != MouseButtonState.Pressed || OnTileControl(args.OriginalSource) || OnTileControl(Mouse.Captured ?? button)) return;
+            if (nameEditor != null || args.LeftButton != MouseButtonState.Pressed || OnTileControl(args.OriginalSource) || OnTileControl(Mouse.Captured ?? button)) return;
             var delta = args.GetPosition(button) - dragOrigin;
             if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
                 Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
@@ -827,23 +839,6 @@ internal sealed partial class BrowserWindow
         Button? button = null;
         button = Design.Button(Design.Icon(glyph), title, () => action(button!));
         return button;
-    }
-
-    private FrameworkElement MakeBookmarksBar()
-    {
-        var line = new WrapPanel { Margin = new Thickness(3, 2, 5, 3), MaxHeight = 32, ClipToBounds = true };
-        foreach (var item in Library.Bookmarks.Where(item => item.Folder.Length == 0).Take(12))
-            line.Children.Add(Design.Button(Design.Text(item.Title, "Muted", 12), item.Title, () => Navigate(item.Url)));
-        foreach (var folder in Library.Bookmarks.Select(item => item.Folder).Where(folder => folder.Length != 0).Distinct().Take(8))
-        {
-            var button = ToolButton("\uE8B7", folder, anchor => Design.ShowMenu(anchor,
-                Design.Menu(Library.Bookmarks.Where(item => item.Folder == folder)
-                    .Select<Bookmark, (string, Action?)>(item => (item.Title, () => Navigate(item.Url))))));
-            button.Content = Design.Text("▸ " + folder, "Muted", 12);
-            line.Children.Add(button);
-        }
-        line.Children.Add(Design.Button(Design.Text("…", "Muted"), "All bookmarks", () => ShowLibrary(LibraryPage.Bookmarks)));
-        return line;
     }
 
     private const string TabDragFormat = "Search.Windows.Tab";

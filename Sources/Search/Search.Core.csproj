@@ -13,6 +13,14 @@
     <Compile Include="ExtensionPopup.cs;ExtensionPopup.generated.cs" />
     <Compile Include="ExtensionPins.cs;Fold.generated.cs" />
     <Compile Include="Side.generated.cs;SideIcons.generated.cs" />
+    <Compile Include="Browser.TabActions.cs;ClosedWindows.cs" />
+    <Compile Include="HistoryExport.cs;HistoryPick.cs;History.generated.cs" />
+    <Compile Include="Player.cs;Player.generated.cs;Spotify.cs" />
+    <Compile Include="ImportFile.cs;ImportGeckoTabs.cs" />
+    <Compile Include="Autoplay.cs;VideoKeys.generated.cs" />
+    <Compile Include="BookmarksBar.generated.cs;Bookmarks.cs;BookmarksExport.cs" />
+    <Compile Include="MediaKeys.cs" />
+    <Compile Include="Markdown.cs" />
     <Compile Include="Engine.cs;Engine.generated.cs;EngineSuggest.cs" />
     <Compile Include="Keyword.cs;SiteSearch.cs;SiteSearch.generated.cs" />
     <Compile Include="Peek.cs;Registrable.cs;PinFolders.cs;BrowserPinFolders.cs;UnreadBadge.cs;LiveFolders.cs" />
@@ -20,6 +28,5 @@
     <Compile Include="ImportSidebars.cs;PinDrop.cs;PinIconHome.cs;SpaceGradient.cs;SpacesExport.cs" />
     <Compile Include="Address.cs;AddressCommands.cs;Crx.cs;Fuzzy.cs;ImportArc.cs;ImportZen.cs;Library.cs;LocalText.cs;Loot.cs;MarkdownDocument.cs;Prefs.cs;Session.cs;SettingsTransfer.cs;Shield.cs;Store.cs;WheelZoom.cs" />
     <EmbeddedResource Include="Shield.json" LogicalName="Search.Core.Shield.json" />
-    <PackageReference Include="Markdig" Version="1.8.0" />
   </ItemGroup>
 </Project>

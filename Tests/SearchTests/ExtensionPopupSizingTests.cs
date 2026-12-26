@@ -31,8 +31,9 @@ internal static partial class SmokeTest
             .FirstOrDefault(button => button.IsVisible && AutomationProperties.GetName(button) == title);
         async Task Until(Func<bool> ready, string failure)
         {
-            for (var n = 0; n < 100 && !ready(); n++) await Task.Delay(30, token);
-            Check(ready(), failure);
+            var start = Environment.TickCount64;
+            while (!ready() && Environment.TickCount64 - start < 5000) await Task.Delay(30, token);
+            Check(ready(), failure + $" Last saved size {library.ExtensionPages.GetValueOrDefault(id)?.Size}.");
         }
         try
         {

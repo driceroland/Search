@@ -413,7 +413,8 @@ internal sealed partial class BrowserWindow
                             matches.Add(new Offer(past.Words, past.Name, () => CommitAddress(place.Url)));
                             continue;
                         }
-                        candidates.Add((place.Url, bookmark));
+                        candidates.Add((place.Url, bookmark || text.Length == 1 &&
+                            !Library.History.Any(visit => visit.Key == History.Identity(place.Url))));
                         matches.Add(new Offer(place.Label, Address.Pretty(place.Url), () => CommitAddress(place.Url)));
                     }
             if (!hasTab && exact == null) SetCompletion(History.Completion(text, candidates));
@@ -528,6 +529,8 @@ internal sealed partial class BrowserWindow
     private void ShowCard(FrameworkElement content, FrameworkElement? anchor = null, double width = 400, bool dim = false,
         bool overAnchor = false)
     {
+        bookmarkRead?.Cancel();
+        bookmarkRead = null;
         CloseExtensionPopup();
         overlay.Children.Clear();
         overlay.Visibility = Visibility.Visible;
@@ -591,6 +594,8 @@ internal sealed partial class BrowserWindow
 
     private void DismissOverlay()
     {
+        bookmarkRead?.Cancel();
+        bookmarkRead = null;
         CloseExtensionPopup();
         if (launching) launchDraft = address?.Text ?? "";
         launching = false;

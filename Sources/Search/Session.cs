@@ -19,6 +19,7 @@ public sealed class Tab
     public string? PinTitle { get; set; }
     [JsonIgnore] public bool IsPin => Pinned || SharedPinUrl is not null;
     [JsonIgnore] public bool PutDown { get; set; }
+    [JsonIgnore] public string? PutAwayAt { get; set; }
     [JsonIgnore] public bool Waiting { get; set; } = true;
     public string? SharedPinUrl { get; set; }
     public Guid? GroupId { get; set; }
@@ -191,21 +192,6 @@ public static class SpaceButtons
 
 public sealed partial class Browser(WindowSession session, Preferences prefs)
 {
-    private sealed record ClosedTab(Workspace Space, Tab Tab, int Index);
-    private readonly Stack<List<ClosedTab>> closed = new();
-    private List<ClosedTab>? batch;
-
-    public void CloseTogether(Action close)
-    {
-        if (batch != null) { close(); return; }
-        batch = [];
-        try { close(); }
-        finally
-        {
-            if (batch.Count != 0) closed.Push(batch);
-            batch = null;
-        }
-    }
     public WindowSession Session { get; } = session;
     public Workspace Space => Session.Spaces.First(space => space.Id == Session.SpaceId);
     public Tab? Active => Space.Active;
@@ -346,49 +332,22 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
         var index = space.Tabs.IndexOf(tab);
         if (index < 0)
             return;
+        if (remember && !tab.Private && !Address.IsInternal(tab.Url))
+            RememberClosed(space, tab, index);
         var split = space.Splits.Find(candidate => candidate.Contains(tab.Id));
         split?.Remove(tab.Id);
         if (split?.Count < 2)
             space.Splits.Remove(split);
         space.Tabs.RemoveAt(index);
         Selection.Remove(tab.Id);
-        if (remember && !tab.Private && !Address.IsInternal(tab.Url))
-        {
-            var entry = new ClosedTab(space, tab, index);
-            if (batch is null) closed.Push([entry]);
-            else batch.Add(entry);
-        }
         if (space.ActiveId == tab.Id)
         {
-            var available = space.Tabs.Where(candidate => !candidate.IsPin || !candidate.PutDown && !candidate.Waiting).ToList();
+            var available = space.Tabs.Where(candidate => !candidate.PutDown && (!candidate.IsPin || !candidate.Waiting)).ToList();
             space.ActiveId = split?.FirstOrDefault() is Guid sibling && sibling != Guid.Empty
                 ? sibling : prefs.CloseToPreviousTab
                     ? available.MaxBy(candidate => candidate.LastUsed)?.Id
                     : available.ElementAtOrDefault(Math.Min(index, available.Count - 1))?.Id;
         }
-    }
-
-    public Tab? Reopen()
-    {
-        while (closed.TryPop(out var entries))
-        {
-            Tab? pick = null;
-            foreach (var entry in entries.AsEnumerable().Reverse())
-            {
-                if (!Session.Spaces.Contains(entry.Space) || entry.Space.Tabs.Contains(entry.Tab)) continue;
-                entry.Tab.Waiting = true;
-                if (entry.Tab.GroupId is Guid group && !entry.Space.Groups.Exists(item => item.Id == group))
-                    entry.Tab.GroupId = null;
-                entry.Space.Tabs.Insert(Math.Min(entry.Index, entry.Space.Tabs.Count), entry.Tab);
-                if (pick != null) continue;
-                Session.SpaceId = entry.Space.Id;
-                pick = entry.Tab;
-            }
-            if (pick is null) continue;
-            Select(pick);
-            return pick;
-        }
-        return null;
     }
 
     public bool Split(Tab anchor, Tab other)

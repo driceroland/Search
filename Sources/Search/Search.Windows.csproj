@@ -23,11 +23,22 @@
     <Compile Include="Browser.Capture.cs" />
     <Compile Include="CaptureChoices.cs" />
     <Compile Include="ExtensionsUI.cs;SidePanel.cs" />
+    <Compile Include="Browser.TabCommands.cs" />
+    <Compile Include="Tab.Markdown.cs" />
+    <Compile Include="BookmarksBar.cs;BookmarksFile.cs;MediaKeys.Windows.cs;LocalMarkdownPreview.cs" />
+    <Compile Include="History.Views.cs;Player.Views.cs;Spotify.Windows.cs" />
+    <Compile Include="VideoKeys.cs;NativePiP.cs" />
     <Compile Include="../../Tests/WindowsRoutingSmoke.cs" Link="WindowsRoutingSmoke.cs" />
     <Compile Include="../../Tests/SearchTests/PrivateWindowTests.cs" Link="PrivateWindowTests.cs" />
     <Compile Include="../../Tests/SearchTests/FloatingAddressCommandTests.cs" Link="FloatingAddressCommandTests.cs" />
     <Compile Include="../../Tests/SearchTests/AddressLineLaunchTests.cs" Link="AddressLineLaunchTests.cs" />
     <Compile Include="../../Tests/SearchTests/ReturnTakesTopTests.cs" Link="ReturnTakesTopTests.cs" />
+    <Compile Include="../../Tests/SearchTests/BookmarksBarMenuTests.cs" Link="BookmarksBarMenuTests.cs" />
+    <Compile Include="../../Tests/SearchTests/MarkdownRoutingTests.cs" Link="MarkdownRoutingTests.cs" />
+    <Compile Include="../../Tests/SearchTests/TabCommandsTests.cs" Link="TabCommandsTests.cs" />
+    <Compile Include="../../Tests/SearchTests/VideoKeysTests.cs" Link="VideoKeysTests.cs" />
+    <Compile Include="../../Tests/SearchTests/HistoryClickTests.cs" Link="HistoryClickTests.cs" />
+    <Compile Include="../../Tests/SearchTests/PlayerRowTests.cs" Link="PlayerRowTests.cs" />
     <Compile Include="../../Tests/SearchTests/IconCloseTests.cs" Link="IconCloseTests.cs" />
     <Compile Include="../../Tests/SearchTests/ExtensionPopupSizingTests.cs" Link="ExtensionPopupSizingTests.cs" />
     <Compile Include="../../Tests/SearchTests/PopupGestureRelayTests.cs" Link="PopupGestureRelayTests.cs" />

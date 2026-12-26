@@ -102,6 +102,7 @@ internal sealed partial class BrowserWindow : Window
         PreviewMouseDown += (_, args) => { if (!OnTileControl(args.OriginalSource)) HideHoverCards(); };
         LocationChanged += (_, _) => HideHoverCards();
         stageSurface.Children.Add(stage);
+        EnableMarkdownDrop();
         loadingLine.Height = 2;
         loadingLine.VerticalAlignment = VerticalAlignment.Top;
         loadingLine.IsIndeterminate = true;
@@ -194,6 +195,7 @@ internal sealed partial class BrowserWindow : Window
     private void OnClosed(object? sender, EventArgs args)
     {
         closed = true;
+        bookmarkRead?.Cancel();
         CloseExtensionPanel();
         CloseExtensionPopup();
         HideHoverCards();
@@ -305,34 +307,28 @@ internal sealed partial class BrowserWindow : Window
     private TabPage? ActivePage => Active is { } tab && web.TryGetValue(tab.Id, out var target) ? target : null;
     internal LocalMarkdownView? CurrentMarkdown => Active is { } tab ? documents.GetValueOrDefault(tab.Id) : null;
 
+    internal void SavedMarkdownAs(LocalMarkdownView document, string path)
+    {
+        var id = documents.FirstOrDefault(pair => ReferenceEquals(pair.Value, document)).Key;
+        var tab = browser.Session.Spaces.SelectMany(space => space.Tabs).FirstOrDefault(item => item.Id == id);
+        if (tab == null) return;
+        tab.Url = new Uri(Path.GetFullPath(path)).AbsoluteUri;
+        MarkdownFor(tab).Document = new Uri(tab.Url);
+        tab.Title = Path.GetFileName(path);
+        tab.Draft = "";
+        DrawChrome();
+        UpdateTitle();
+        app.Dirty();
+    }
+
     internal bool ConfirmDocuments() => documents.Values.All(document => document.ConfirmClose());
 
     private bool CanCloseDocument(Tab tab) => !documents.TryGetValue(tab.Id, out var document) || document.ConfirmClose();
 
     private void RemoveDocument(Tab tab)
     {
+        markdownStates.Remove(tab);
         if (documents.Remove(tab.Id, out var document)) document.Dispose();
-    }
-
-    private LocalMarkdownView? LocalDocument(Tab tab)
-    {
-        if (documents.TryGetValue(tab.Id, out var existing)) return existing;
-        if (!Prefs.PreviewMarkdown || !Uri.TryCreate(tab.Url, UriKind.Absolute, out var uri) ||
-            !uri.IsFile || !MarkdownDocument.IsMarkdown(uri)) return null;
-        try
-        {
-            var file = LocalText.Read(uri.LocalPath);
-            var document = new LocalMarkdownView(this, app, file);
-            documents.Add(tab.Id, document);
-            tab.Title = Path.GetFileName(file.Path);
-            if (web.Remove(tab.Id, out var page)) page.Dispose();
-            return document;
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
-        {
-            Status(error.Message);
-            return null;
-        }
     }
 
     private string? MarkdownFileName(string url) =>
@@ -353,15 +349,21 @@ internal sealed partial class BrowserWindow : Window
         if (findTerm is not null) _ = FindText();
         app.Dirty();
         if (focus && ActivePage is { } target) target.FocusPage();
+        else if (focus && CurrentMarkdown is { IsEditing: true } document) document.FocusEditor();
         else if (focus && tab.Url == Address.Blank) FocusAddress(true);
     }
 
     internal void PageFocused(TabPage target)
     {
-        if (target.IsPeek || Active == target.Tab || !browser.Space.Panes.Contains(target.Tab.Id)) return;
+        if (!target.IsPeek) FocusPane(target.Tab);
+    }
+
+    private void FocusPane(Tab tab)
+    {
+        if (Active == tab || !browser.Space.Panes.Contains(tab.Id)) return;
         ActivePage?.ReleasePointer();
         ActivePage?.CancelPermission();
-        browser.Select(target.Tab);
+        browser.Select(tab);
         UpdatePaneOutlines();
         DrawChrome();
         UpdateTitle();
@@ -374,17 +376,7 @@ internal sealed partial class BrowserWindow : Window
         if (target.AbsoluteUri == Address.Settings) { OpenSettings(); return; }
         if (target.AbsoluteUri == Address.Downloads) { OpenDownloadsTab(); return; }
         if (Address.IsInternal(Active?.Url)) { OpenTab(target.AbsoluteUri); return; }
-        if (CurrentMarkdown is { } document && Active is { } current)
-        {
-            if (current.Url == target.AbsoluteUri)
-            {
-                DismissOverlay();
-                _ = document.Reload();
-                return;
-            }
-            if (!document.ConfirmClose()) return;
-            RemoveDocument(current);
-        }
+        if (Active is { } current && NavigateMarkdown(current, target)) return;
         DismissOverlay();
         var tab = Active ?? browser.Open();
         tab.Draft = "";
@@ -399,7 +391,9 @@ internal sealed partial class BrowserWindow : Window
     {
         if (closed || target.IsPeek) return;
         if (!browser.Space.Tabs.Contains(target.Tab)) return;
-        if (address?.IsKeyboardFocusWithin != true && findBox?.IsKeyboardFocusWithin != true &&
+        if (Prefs.SaveHistory && !target.Tab.Private && target.Tab.Title is { Length: > 0 } title && !target.Loading)
+            app.Library(target.Profile).Retitle(target.Tab.Url, title);
+        if (nameEditor == null && address?.IsKeyboardFocusWithin != true && findBox?.IsKeyboardFocusWithin != true &&
             overlay.Visibility != Visibility.Visible)
             DrawChrome();
         UpdateTitle();
@@ -432,27 +426,23 @@ internal sealed partial class BrowserWindow : Window
     private void CloseTab(Tab tab, bool single = false, bool remember = true, bool deletePin = false)
     {
         var keepPin = tab.IsPin && remember && !deletePin;
+        if (remember && !deletePin && !single && browser.ClosesWindowWithPage(tab) && !PrivateWindow && !Transient)
+        {
+            CloseRequested();
+            return;
+        }
         if (keepPin && !CanCloseTab(tab)) return;
-        var candidates = !tab.IsPin && !single && Prefs.CloseGroupedTabs && tab.GroupId is Guid group
-            ? browser.Space.Tabs.Where(candidate => candidate.GroupId == group).ToArray()
-            : keepPin || deletePin ? browser.PinUnit(tab).ToArray() : [tab];
+        var candidates = keepPin || deletePin ? browser.PinUnit(tab).ToArray() : [tab];
         if (!candidates.All(CanCloseDocument)) return;
         DismissOverlay();
         ReleaseFind();
         if (keepPin) browser.PutDownPin(tab);
         else if (deletePin && tab.Pinned) browser.DeletePin(tab);
-        else if (single) browser.CloseOne(tab, remember);
-        var removed = single || keepPin || deletePin ? candidates : browser.Close(tab);
-        foreach (var item in removed)
-        {
-            RemoveDocument(item);
-            if (web.Remove(item.Id, out var target)) target.Dispose();
-            privateSites.Remove(item.Id);
-            item.Popups.Close();
-        }
+        else browser.CloseOne(tab, remember);
+        foreach (var item in candidates) ReleasePage(item);
         if (Active is null)
         {
-            if (PrivateWindow || Transient || !Prefs.KeepWindowOpen) { CloseRequested(); return; }
+            if (PrivateWindow || Transient || !browser.KeepsEmptyTab && tab.Url == Address.Blank) { CloseRequested(); return; }
             browser.Open();
         }
         Draw();
@@ -464,7 +454,7 @@ internal sealed partial class BrowserWindow : Window
     {
         var tab = Active;
         Title = tab?.Url is null or Address.Blank ? "Search" : $"{tab.Label} — Search";
-        loadingLine.Visibility = Prefs.ShowLoadingLine && ActivePage?.Loading == true
+        loadingLine.Visibility = Prefs.ShowLoadingLine && (ActivePage?.Loading == true || MarkdownOpening)
             ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -515,7 +505,7 @@ internal sealed partial class BrowserWindow : Window
                 Address.Settings => SettingsView(),
                 Address.Downloads => DownloadsTabView(),
                 Address.Blank when !web.ContainsKey(tab.Id) => MakeHome(tab),
-                _ => (FrameworkElement?)LocalDocument(tab) ?? GetPage(tab).View
+                _ => MarkdownSurface(tab) ?? GetPage(tab).View
             };
             Grid.SetColumn(border, stage.ColumnDefinitions.Count - 1);
             stage.Children.Add(border);
@@ -562,15 +552,15 @@ internal sealed partial class BrowserWindow : Window
             resting.Margin = new Thickness(0, y, 0, 0);
             if (tiles != null) tiles.Margin = new Thickness(0, y + Omnibox.FieldHeight + 12, 0, 0);
         };
-        if (tab.Private || Prefs.HomeBookmarks && Library.Bookmarks.Count > 0)
+        if (tab.Private || Prefs.HomeBookmarks && Library.HomeBookmarks(1).Count != 0)
         {
             tiles = new WrapPanel { MaxWidth = 440, VerticalAlignment = VerticalAlignment.Top,
                 HorizontalAlignment = HorizontalAlignment.Center };
             if (tab.Private)
                 tiles.Children.Add(Design.Text("Private tab", "Muted", 18));
             else
-                foreach (var item in Library.Bookmarks.Take(12))
-                    tiles.Children.Add(Design.Button(Design.Text(item.Title), item.Title, () => Navigate(item.Url), "Tile"));
+                foreach (var item in Library.HomeBookmarks())
+                    tiles.Children.Add(Design.Button(Design.Text(item.Label), item.Label, () => PickBookmark(item), "Tile"));
             home.Children.Add(tiles);
         }
         return home;
@@ -592,7 +582,7 @@ internal sealed partial class BrowserWindow : Window
             foreach (var tab in browser.Space.Tabs.Where(tab => !Address.IsInternal(tab.Url) && !tab.Pinned && tab.SharedPinUrl is null &&
                          !tab.Awake && tab.GroupId is null && !browser.Space.Panes.Contains(tab.Id) &&
                          DateTimeOffset.UtcNow - tab.LastUsed >= days).ToArray())
-                if (!web.TryGetValue(tab.Id, out var playing) || playing.Core?.IsDocumentPlayingAudio != true)
+                if (!web.TryGetValue(tab.Id, out var playing) || !playing.InPicture && playing.Core?.IsDocumentPlayingAudio != true)
                     CloseTab(tab, single: true);
         }
         if (!Prefs.SleepTabs) return;
@@ -600,7 +590,7 @@ internal sealed partial class BrowserWindow : Window
         {
             if (browser.Space.Panes.Contains(target.Tab.Id) || target.Tab.Awake ||
                 target.Tab.IsPin && browser.Space.Tabs.Contains(target.Tab) ||
-                DateTimeOffset.UtcNow - target.Tab.LastUsed < TimeSpan.FromMinutes(Math.Clamp(Prefs.SleepAfterMinutes, 1, 1440)))
+                !target.LeftLongEnough(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(Math.Clamp(Prefs.SleepAfterMinutes, 1, 1440))))
                 continue;
             try { await target.Suspend(); }
             catch (InvalidOperationException) { }
