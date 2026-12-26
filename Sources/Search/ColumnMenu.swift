@@ -44,7 +44,7 @@ enum ColumnMenu {
             reopen.keyEquivalentModifierMask = mask
         }
         // Pins are a regular window's: the private window keeps none.
-        if !strip, browser.prefs.showsPinFolders, browser.regularWindow, !browser.hidesPins {
+        if browser.offersPinFolders {
             add("New Folder") { [weak browser] in _ = browser?.newPinFolder() }
             add("New Live Folder…") { [weak browser] in
                 guard let browser else { return }

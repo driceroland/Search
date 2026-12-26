@@ -52,6 +52,45 @@ final class PinFolderColumnTests: XCTestCase {
         try await super.tearDown()
     }
 
+    func testStripFoldersUseTheSameTreeAndKeepTheActivePin() throws {
+        let browser = makeBrowser()
+        let (one, two, three, four) = try pinned(browser)
+        browser.prefs.folderKeepsOpen = false
+        let folder = try XCTUnwrap(browser.newPinFolder(holding: two, rename: false))
+        let nested = try XCTUnwrap(browser.newPinFolder(in: folder, rename: false))
+        browser.movePin(three, into: nested)
+        browser.setListed(one, false)
+        browser.prefs.sidebar = false
+        browser.prefs.listsPins = false
+        XCTAssertEqual(browser.topPinLines?.map(\.id), [one.id, folder, nested, three.id, two.id, four.id])
+        browser.select(three)
+        browser.togglePinFolder(folder)
+        XCTAssertEqual(browser.topPinLines?.map(\.id), [one.id, folder, three.id, four.id])
+        browser.select(four)
+        XCTAssertEqual(browser.topPinLines?.map(\.id), [one.id, folder, four.id])
+        browser.prefs.usesTabGroups = true
+        browser.filePins([one], into: UUID()) { XCTFail("stale destination") }
+        XCTAssertFalse(one.listed)
+        browser.moveTopPin(one, to: 1)
+        XCTAssertTrue(browser.canUndoMove)
+        browser.undoMove()
+        XCTAssertFalse(one.listed)
+        XCTAssertNil(one.pinFolder)
+        browser.moveTopPin(one, to: 1)
+        XCTAssertTrue(one.listed)
+        XCTAssertEqual(one.pinFolder, folder)
+        browser.togglePinFolder(folder)
+        XCTAssertEqual(browser.topPinLines?.map(\.id), [folder, nested, three.id, two.id, one.id, four.id])
+        browser.prefs.pinFolders = false
+        XCTAssertNil(browser.topPinLines)
+        XCTAssertEqual(one.pinFolder, folder)
+        browser.prefs.pinFolders = true
+        browser.prefs.sidebar = true
+        browser.prefs.listsPins = true
+        XCTAssertNil(browser.topPinLines)
+        XCTAssertEqual(browser.pinRowLines().map(\.id), [folder, nested, three.id, two.id, one.id, four.id])
+    }
+
     func testFoldersKeepTheRowInTheOrderDrawn() throws {
         let browser = makeBrowser()
         let (one, two, three, four) = try pinned(browser)

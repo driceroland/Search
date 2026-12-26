@@ -2191,8 +2191,7 @@ final class Preferences: ObservableObject {
     nonisolated static let listedPinsTilesKey = "pins.listedTiles"
     /// Folders among the pinned rows, as in Arc's pinned list (see
     /// PinFolders.swift): Arc's folders come in as folders of rows rather
-    /// than as tab groups. On unless turned off; without Pinned rows it
-    /// does nothing.
+    /// than as tab groups. Across the top their pins stay square.
     @Published var pinFolders: Bool {
         didSet { store.set(pinFolders, forKey: "pins.folders") }
     }
@@ -2272,8 +2271,8 @@ final class Preferences: ObservableObject {
     var showsPinRows: Bool { listsPins && sidebar }
     /// Whether those rows (with no pin folders) draw as a bare tile grid.
     var showsListedPinTiles: Bool { listedPinsTiles && showsPinRows }
-    /// Whether the pinned rows are drawn in their folders.
-    var showsPinFolders: Bool { pinFolders && showsPinRows }
+    /// The column needs rows to host folders. The top strip uses squares.
+    var showsPinFolders: Bool { pinFolders && (!sidebar || showsPinRows) }
     /// Pins every space shows above its own, as Arc's favourites sit above
     /// every space (see Pins.shared).
     /// Always on since the Settings rework (Drice, 24 Oct 2026): it only

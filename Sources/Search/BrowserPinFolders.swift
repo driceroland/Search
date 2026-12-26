@@ -274,3 +274,66 @@ extension Browser {
         movePins(carried(with: tab), into: place.folder, anchor: place.anchor, after: place.after)
     }
 }
+
+extension Browser {
+    /// The strip has no separate row setting. Keep squares and shared pins
+    /// ahead of this space's tree, using just one representative per split.
+    var topPinLines: [PinRowLine]? {
+        guard !prefs.sidebar, offersPinFolders else { return nil }
+        let folders = pinFolders
+        guard !folders.isEmpty else { return nil }
+        let pins = drawnTabs.filter { $0.pin != nil }
+        let squares = pins.filter { !$0.listed || $0.everywhere }
+        let rows = pins.filter { $0.listed && !$0.everywhere }
+        return squares.map { PinRowLine.pin($0, depth: 0) }
+            + Browser.pinRowLines(rows, folders: folders, showing: activeID, keepsOpen: prefs.folderKeepsOpen)
+    }
+
+    var offersPinFolders: Bool {
+        regularWindow && !hidesPins && prefs.showsPinFolders
+    }
+
+    func canFilePin(_ tab: Tab) -> Bool {
+        canEnterFolder(tab) || (!prefs.sidebar && tab.pin != nil && !tab.everywhere && !tab.shy && split(for: tab) == nil)
+    }
+
+    /// A square and the move into a folder change together, as one undo.
+    /// Reject stale menu targets before changing the kind of any pin.
+    func filePins(_ pins: [Tab], into folder: UUID? = nil, _ change: () -> Void) {
+        guard offersPinFolders, !pins.isEmpty, pins.allSatisfy({ canFilePin($0) }) else { return }
+        if let folder, !pinFolders.contains(where: { $0.id == folder && !$0.isLive }) { return }
+        let current = Set(tabs.map(ObjectIdentifier.init))
+        guard pins.allSatisfy({ current.contains(ObjectIdentifier($0)) }) else { return }
+        undoableMove {
+            for tab in pins where tab.pin != nil && !tab.listed {
+                if editingPin == tab.id { editingPin = nil }
+                tab.listed = true
+            }
+            // movePins settles the order and writes the session once.
+            change()
+        }
+    }
+
+    /// The drag index includes headings and skips folded children. Resolve
+    /// the current destination by identity before changing the stored row.
+    func moveTopPin(_ tab: Tab, to index: Int) {
+        guard let lines = topPinLines, lines.indices.contains(index),
+              let from = lines.firstIndex(where: { $0.id == tab.id }), from != index else { return }
+        let pins = carried(with: tab)
+        switch lines[index] {
+        case .folder(let folder, _):
+            filePins(pins, into: folder.id) { movePins(pins, into: folder.id) }
+        case .pin(let anchor, _):
+            if anchor.listed, takesFolder(anchor), pins.allSatisfy({ canFilePin($0) }) {
+                guard !pins.contains(where: { $0.id == anchor.id }) else { return }
+                filePins(pins, into: anchor.pinFolder) {
+                    movePins(pins, into: anchor.pinFolder, anchor: anchor.id, after: index > from)
+                }
+            } else if pins.allSatisfy({ $0.pinFolder == nil }),
+                      let at = displayedTabs.firstIndex(where: { $0.id == anchor.id }) {
+                moveDisplayedTab(tab, to: at)
+            }
+        case .item: break
+        }
+    }
+}

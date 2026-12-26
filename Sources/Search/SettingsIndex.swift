@@ -1005,8 +1005,8 @@ enum SettingsIndex {
               keys: ["pins.preview"],
               words: ["preview", "hover", "hover card", "glance", "peek", "thumbnail", "pinned", "gmail", "unread", "calendar", "arc"], kind: .note, findOnly: true),
         .init(id: "pins.folders", group: "pins", icon: "folder",
-              title: "Folders in pinned rows", detail: "Pinned rows in folders, folders in folders, as in Arc",
-              more: "Right-click a pinned row and choose New Folder, or drag a row onto a folder. Right-click the folder › Colour… to give it a colour, or None to clear it. A folder folds with a click and holds up to five levels. Bringing Arc over keeps its folders as folders here. New Live Folder… fills one from a site's RSS or Atom feed, kept fresh every half hour.",
+              title: "Folders in pinned rows", detail: "Group pins in folders in the sidebar or across the top",
+              more: "Right-click a pinned tab across the top or a pinned row in the sidebar and choose New Folder, or drag a pin onto a folder. Right-click the folder › Colour… to give it a colour, or None to clear it. A folder folds with a click and holds up to five levels. Bringing Arc over keeps its folders as folders here. New Live Folder… fills one from a site's RSS or Atom feed, kept fresh every half hour.",
               keys: ["pins.folders"],
               words: ["arc", "folder", "folders", "nested", "subfolder", "pinned folder", "pinned tabs", "organise", "organize",
                       "live folder", "feed", "rss", "atom", "color", "colour"], kind: .note, findOnly: true),
@@ -1520,7 +1520,8 @@ enum SettingsIndex {
         case "window.glass.pages", "window.glass.dark": return prefs.glass
         // With spaces on they are in the space's Colour…, beside its colour.
         case "window.glass.clear", "window.glass.grain": return prefs.glass && !prefs.usesSpaces
-        case "pins.folders", "pins.slash", "pins.listedTiles", "pins.folderKeepsOpen": return prefs.sidebar && prefs.listsPins
+        case "pins.folders", "pins.folderKeepsOpen": return !prefs.sidebar || prefs.listsPins
+        case "pins.slash", "pins.listedTiles": return prefs.sidebar && prefs.listsPins
         case "pins.folderPeek": return prefs.sidebar || prefs.usesTabGroups
         case "tabs.preview": return prefs.sidebar
         case "sidebar.foldIcons", "sidebar.foldStays": return prefs.sidebar && !prefs.sideHides
