@@ -169,7 +169,7 @@ $output = Join-Path $tools ([Guid]::NewGuid().ToString('N'))
 
 Pass Swift paths or patterns to select a batch. For dependent candidates, use `--compile-together` and add any required assemblies with `--reference`. The report records conversion gaps, Apple framework dependencies, and Roslyn diagnostics.
 
-The checked-in `*.candidate.cs` files sit beside their Swift originals and are outside the app and test builds. Use `--place-candidates` to add new drafts beside the originals. After validating the behavior, promote the reviewed code to a normal `.cs` implementation, include it in the appropriate Windows project, and record the Windows test evidence in the parity audit.
+Generated `*.candidate.cs` drafts stay local. The optional `--place-candidates` flag writes them beside the originals. After validating the behavior, promote the reviewed code to a normal `.cs` implementation, include it in the appropriate Windows project, and record the Windows test evidence in the parity audit.
 
 The Windows builds also include reviewed `*.generated.cs` files. `scripts/windows_regressions.py` translates selected XCTest classes into executable xUnit cases against Search.Core. It checks every test method in each selected class and fails on unsupported syntax or an unexpected omission. Native desktop checks cover the explicitly excluded AppKit cases. `scripts/windows_tables.py` generates address commands, alternative menu keywords, page requirements, Arc and Zen icon mappings, built-in site searches, engine names, search URLs and suggestion endpoints from the pinned Swift release.
 

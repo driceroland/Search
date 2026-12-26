@@ -1,6 +1,8 @@
 # Build output — build.sh regenerates all of this.
 .build/
 build/
+# Optional local drafts from the Swift converter
+*.candidate.cs
 .swiftpm/
 *.xcuserstate
 .DS_Store
