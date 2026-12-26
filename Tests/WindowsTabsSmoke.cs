@@ -4,6 +4,58 @@ namespace Search.Windows;
 
 internal static partial class SmokeTest
 {
+    private static async Task ExerciseFold(BrowserWindow window, App app, CancellationToken token)
+    {
+        var prefs = app.Prefs;
+        var settings = VisualChildren(window).OfType<WpfSettings>().Single();
+        var search = VisualChildren(settings).OfType<TextBox>().Single(box => AutomationProperties.GetName(box) == "Find a setting");
+        search.Text = "folded stays";
+        await Idle(window, token);
+        var toggle = VisualChildren(settings).OfType<CheckBox>().Single(box =>
+            AutomationProperties.GetName(box) == "Only Ctrl+S brings the folded column back");
+        Check(toggle.IsChecked == false, "The manual-fold behavior is optional.");
+        toggle.IsChecked = true;
+        toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(prefs.FoldStaysPut, "The switch is linked to the saved preference.");
+        search.Clear();
+        var original = (window.Width, prefs.Layout, prefs.Sidebar, prefs.SidebarOnRight, prefs.SidebarWidth,
+            prefs.FoldToIcons, prefs.HideSidebarUntilHover);
+        prefs.Layout = TabLayout.Sidebar;
+        prefs.Sidebar = SidebarState.Full;
+        prefs.FoldToIcons = prefs.HideSidebarUntilHover = false;
+        window.RefreshPreferences();
+        window.RunShortcut(Key.S, ModifierKeys.Control);
+        await Idle(window, token);
+        Check(prefs.Sidebar == SidebarState.Hidden && !VisualChildren(window).OfType<Border>().Any(item =>
+            Equals(item.ToolTip, "Show tabs")), "Manually folded tabs stay hidden when the preference is on.");
+        window.RunShortcut(Key.S, ModifierKeys.Control);
+        await Idle(window, token);
+        Check(prefs.Sidebar == SidebarState.Full, "Ctrl+S restores the folded column.");
+        prefs.FoldStaysPut = false;
+        prefs.SidebarWidth = 260;
+        window.Width = 752;
+        foreach (var right in new[] { false, true })
+        {
+            prefs.SidebarOnRight = right;
+            window.RefreshPreferences();
+            await Idle(window, token);
+            window.FocusAddress(true);
+            await Idle(window, token);
+            var input = VisualChildren(window).OfType<TextBox>().Single(box =>
+                box.IsVisible && AutomationProperties.GetName(box) == "Search or enter an address");
+            var field = (Border)((StackPanel)input.Parent).Parent;
+            var left = field.TranslatePoint(new Point(), window).X;
+            var distance = right ? window.ActualWidth - left - field.ActualWidth : left;
+            Check(distance >= 273 && Math.Abs(field.ActualWidth - (window.ActualWidth - 288)) < 2,
+                "The floating field clears a 260-pixel sidebar on either side. Space left " + distance + ", width " + field.ActualWidth);
+            window.RunShortcut(Key.Escape, ModifierKeys.None);
+        }
+        (window.Width, prefs.Layout, prefs.Sidebar, prefs.SidebarOnRight, prefs.SidebarWidth,
+            prefs.FoldToIcons, prefs.HideSidebarUntilHover) = original;
+        window.RefreshPreferences();
+        await Idle(window, token);
+    }
+
     private static async Task ExerciseTabPlacement(BrowserWindow window, App app, string origin, CancellationToken token)
     {
         var space = window.SpaceRows.Single(row => row.Tabs.Contains(window.Active!));

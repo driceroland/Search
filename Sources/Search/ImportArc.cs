@@ -2,11 +2,23 @@ using System.Text.Json;
 
 namespace Search.Core;
 
-public static class ImportArc
+public static partial class ImportArc
 {
     internal const int MaximumSpaces = 200;
     internal const int MaximumTabs = 5000;
     public const int MaximumInput = 32 * 1024 * 1024;
+
+    public static string Symbol(string? emoji, string name, string? arcIcon = null, string? zenIcon = null)
+    {
+        if (arcIcon != null && ArcIcons.TryGetValue(arcIcon, out var fromArc)) return fromArc;
+        if (zenIcon != null && ZenIcons.TryGetValue(zenIcon, out var fromZen)) return fromZen;
+        if (emoji != null && EmojiIcons.TryGetValue(emoji.Replace("\ufe0f", ""), out var fromEmoji)) return fromEmoji;
+        var terms = System.Text.RegularExpressions.Regex.Split(name.ToLowerInvariant(), @"[^\p{L}\p{N}]+");
+        foreach (var (symbol, words) in NameIcons)
+            if (words.Any(key => terms.Any(term => term == key || key.Length >= 4 &&
+                term.StartsWith(key, StringComparison.Ordinal)))) return symbol;
+        return "briefcase";
+    }
 
     public static IReadOnlyList<Workspace> Read(ReadOnlyMemory<byte> data)
     {
@@ -40,6 +52,8 @@ public static class ImportArc
             if (!profiles.TryGetValue(profile, out var target))
                 profiles[profile] = target = "Profile-" + Guid.NewGuid().ToString("N");
             var workspace = new Workspace { Name = Text(source, "title") ?? "Space", Profile = target };
+            var icon = Get(Get(source, "customInfo"), "iconType");
+            workspace.Icon = Symbol(Text(icon, "emoji_v2"), workspace.Name, arcIcon: Text(icon, "icon"));
             if (favorites.TryGetValue(profile, out var pins))
                 foreach (var pin in pins.Take(MaximumTabs - total))
                 {

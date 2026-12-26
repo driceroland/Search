@@ -55,6 +55,16 @@ Pass Swift paths or patterns to select a batch. For dependent candidates, use `-
 
 The checked-in `*.candidate.cs` files sit beside their Swift originals and are outside the app and test builds. Use `--place-candidates` to add new drafts beside the originals. After validating the behavior, promote the reviewed code to a normal `.cs` implementation, include it in the appropriate Windows project, and record the Windows test evidence in the parity audit.
 
+The Windows builds also include reviewed `*.generated.cs` files. `scripts/windows_regressions.py` translates selected XCTest classes into executable xUnit cases against Search.Core. It checks every test method in each selected class and fails on unsupported syntax or an unexpected omission. Native desktop checks cover the explicitly excluded AppKit cases. `scripts/windows_tables.py` reads literal tables directly from the pinned release, including the Arc and Zen icon mappings.
+
+Run the following checks after changing a translation. Omit `--check` to regenerate the approved outputs.
+
+```powershell
+python scripts/windows_regressions.py --check
+python scripts/windows_tables.py --check
+python -m unittest discover -s scripts -p test_swift_transpile.py
+```
+
 ## Port coverage
 
 Pinned links use an offline copy of the [Public Suffix List](https://publicsuffix.org/list/public_suffix_list.dat) to distinguish sites. The Windows archive includes the list in source form under the [Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/).

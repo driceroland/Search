@@ -62,7 +62,7 @@ public sealed partial class Library
         var remaining = candidates.Select(item => item.Url).ToHashSet(StringComparer.Ordinal);
         candidates.AddRange(Bookmarks.Select(item => (Label: item.Title, item.Url))
             .Concat(History.Take(3000).Select(item => (Label: item.Title, item.Url)))
-            .Where(item => Fuzzy.Rank(terms, item.Label) >= 0 && remaining.Add(item.Url)).Take(7 - candidates.Count));
+            .Where(item => Fuzzy.Rank(terms, item.Label + " " + item.Url) >= 0 && remaining.Add(item.Url)).Take(7 - candidates.Count));
         return candidates;
     }
 

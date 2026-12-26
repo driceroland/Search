@@ -43,7 +43,8 @@ internal sealed partial class WpfSettings
         string Name(Workspace space)
         {
             if (spaces.Select(item => item.Profile).Distinct().Count() == 1) return space.Name;
-            return spaces.First(item => item.Profile == space.Profile).Name + " › " + space.Name;
+            var profile = app.Library(space.Profile).ProfileLabel ?? spaces.First(item => item.Profile == space.Profile).Name;
+            return profile + " › " + space.Name;
         }
         if (found("Send links to a space air traffic control routing domain"))
         {

@@ -1,4 +1,6 @@
 using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
+using FoldGesture = Search.Core.Fold;
 
 namespace Search.Windows;
 
@@ -13,6 +15,34 @@ internal sealed partial class BrowserWindow
     private bool top;
     private bool barHidden;
     private bool renderTopBar;
+    private FoldGesture.Pointer? lastFoldPoint;
+    private bool WatchFoldEdge => FoldGesture.EdgeWatched(!top, Prefs.HideSidebarUntilHover, Prefs.FoldStaysPut, hiddenRevealed);
+
+    private async void TrackFoldPointer(Point location)
+    {
+        if (closed || !IsActive || top || !barHidden || !WatchFoldEdge || little || fullScreen || Mouse.LeftButton == MouseButtonState.Pressed)
+        {
+            lastFoldPoint = null;
+            return;
+        }
+        var current = new FoldGesture.Pointer(location.X, location.Y);
+        var previous = lastFoldPoint;
+        lastFoldPoint = current;
+        var right = Prefs.SidebarOnRight;
+        if ((right ? ActualWidth - current.X : current.X) >= FoldGesture.Edge) return;
+        var screen = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).Bounds;
+        var edge = FoldGesture.AgainstScreenEdge(PointToScreen(new Point()).X, PointToScreen(new Point(ActualWidth, 0)).X,
+            screen.Left, screen.Right, right);
+        if (!FoldGesture.Reveal(previous, current, new(ActualWidth, ActualHeight), right, edge)) return;
+        hiddenRevealed = true;
+        lastFoldPoint = null;
+        DrawChrome();
+        await Task.Delay(450);
+        if (closed || !hiddenRevealed || sidebar.IsMouseOver || chrome.IsMouseCaptured ||
+            overlay.Visibility == Visibility.Visible || folderPopup != null) return;
+        hiddenRevealed = false;
+        DrawChrome();
+    }
 
     private void DrawChrome()
     {
@@ -87,13 +117,13 @@ internal sealed partial class BrowserWindow
             Grid.SetColumn(page, 0);
         }
         scene.Children.Add(page);
-        if (barHidden && !little && !fullScreen)
+        if (barHidden && WatchFoldEdge && !little && !fullScreen)
         {
             var reveal = new Border { Background = Brushes.Transparent, ToolTip = "Show tabs" };
             if (top) { reveal.Height = 5; reveal.VerticalAlignment = VerticalAlignment.Top; }
             else
             {
-                reveal.Width = 5;
+                reveal.Width = FoldGesture.Edge;
                 reveal.HorizontalAlignment = Prefs.SidebarOnRight ? HorizontalAlignment.Right : HorizontalAlignment.Left;
             }
             reveal.MouseEnter += (_, _) =>

@@ -44,6 +44,7 @@ internal static partial class SmokeTest
             SaveSettingsFrame(window, Path.Combine(app.DataPath, "settings.png"));
             app.Prefs.Look = Look.System;
             window.RefreshPreferences();
+            await ExerciseFold(window, app, timeout.Token);
 
             var normal = window.OpenTab(baseUrl + "/regular");
             var normalPage = window.GetPage(normal);
@@ -145,6 +146,7 @@ internal static partial class SmokeTest
                 "PASS grouped Ctrl-click, Ctrl+T draft retention, blank reuse and Escape loading behavior.\n" +
                   "PASS custom ad filters, local XHR responses, exceptions, Shield pauses and live CSS updates.\n" +
                   "PASS private windows, profile routing, saved session exclusion and Ctrl+L draft transfer.\n" +
+                  "PASS Ctrl+S manual folding and floating address field placement beside both sidebar positions.\n" +
                   "PASS space routing across profiles, external defaults, private exclusions and real link clicks.\n" +
                 "PASS tray Settings, native captions, WebView2 navigation, wheel zoom, manual scroll restoration, ad hiding, download presentation, duplicate protection, pause/resume, private transfers, screenshot watching, unpacked extensions, private cookies, session privacy, reading mode, Markdown, and address commands.");
         }

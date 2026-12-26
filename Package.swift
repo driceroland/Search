@@ -6,7 +6,9 @@ import Foundation
 // the WPF projects and assets to the Swift package's macOS target.
 let windowsSourceFiles = [
     "CustomFilters.cs", "FilterRules.cs", "FilterResponses.cs", "ShieldSettings.cs", "Windows.cs",
-    "SpaceRoutes.cs", "SpaceRouteSettings.cs",
+    "SpaceRoutes.cs", "SpaceRouteSettings.cs", "Fold.cs",
+    "Omnibox.Layout.cs",
+    "ImportArc.generated.cs",
     "BrowserPinFolders.cs", "PinFolderViews.cs", "LiveFolders.cs",
     "PinFolders.cs", "UnreadBadge.cs", "FolderPeek.cs", "PinPreview.cs", "SideIcons.cs",
     "Peek.cs", "Registrable.cs", "public_suffix_list.dat",
@@ -106,6 +108,9 @@ let package = Package(
                       "NewTabAfterCurrentTests.cs", "GroupCommandLinksTests.cs", "NewTabAndEscapeTests.cs",
                       "NewTabsPrivateTests.cs", "PrivateWindowTests.cs",
                       "SpaceRoutesTests.cs",
+                      "AddressCommandTests.generated.cs", "FoldFlingTests.generated.cs", "FoldFlingTests.cs",
+                      "FoldStaysPutTests.generated.cs", "WindowFieldColumnTests.generated.cs",
+                      "ArcIconTests.generated.cs",
                       "CustomFiltersTests.cs", "FilterRulesTests.cs", "FilterResponsesTests.cs",
                       "PinSpeakerTests.cs", "PinSpeakerClickTests.cs", "TabSpeakerClickTests.cs", "MutedTabRestoreTests.cs",
                       "TabKeysPinsTests.cs", "PinRowCrossTests.cs",

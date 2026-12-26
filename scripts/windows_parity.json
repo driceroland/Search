@@ -46,7 +46,7 @@
     ],
     "Sources/Search/Fold.swift": [
       "Partial",
-      "Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing."
+      "`Fold.cs` and `Side.cs` implement drag-through edge detection, overshoot, screen-edge and manual folding behavior. Remaining timing, pointer and animation policies are pending."
     ],
     "Sources/Search/TabBar.swift": [
       "Partial",
@@ -89,8 +89,8 @@
       "Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`."
     ],
     "Sources/Search/Fuzzy.swift": [
-      "Partial",
-      "Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`."
+      "Verified",
+      "`Fuzzy.cs` implements exact and word-start search, abbreviations, Unicode text elements and banded edit distance with adjacent swaps. All seven released FuzzyTests run from `AddressCommandTests.generated.cs`."
     ],
     "Sources/Search/AddressCommands.swift": [
       "Partial",
@@ -334,7 +334,7 @@
     ],
     "Sources/Search/ImportArc.swift": [
       "Partial",
-      "Arc sidebar, current Zen session, and HTML bookmark import. `ImportSidebarTests.cs` covers Arc folders and a compressed Zen fixture."
+      "`ImportArc.cs` loads favorites, nested rows and icons. `ImportArc.generated.cs` brings the Arc, Zen, emoji and name tables over from Swift. Complete Chromium profile and folder migration still needs tests."
     ],
     "Sources/Search/ImportZen.swift": [
       "Partial",
@@ -771,6 +771,26 @@
     "Tests/SearchTests/SpaceRoutesTests.swift": [
       "Verified",
       "`SpaceRoutesTests.cs` covers normalization, precedence, stale rules, local sites, opt-in and persistence. `WindowsRoutingSmoke.cs` checks all search terms, trusted Ctrl-click, middle-click, target=_blank and profile storage."
+    ],
+    "Tests/SearchTests/AddressCommandTests.swift": [
+      "Partial",
+      "The generated Swift fuzzy fixtures run in xUnit. `AddressCommandTests.cs` also covers exact, approximate, menu and bookmark ranking. Some extension action and menu availability cases remain."
+    ],
+    "Tests/SearchTests/FoldFlingTests.swift": [
+      "Verified",
+      "Four Swift geometry cases run in `FoldFlingTests.generated.cs`. `FoldFlingTests.cs` tests the monitor boundary and negative monitor coordinates."
+    ],
+    "Tests/SearchTests/FoldStaysPutTests.swift": [
+      "Verified",
+      "`FoldStaysPutTests.generated.cs` covers all five edge policies. `WindowsTabsSmoke.cs` toggles the setting and verifies Ctrl+S folding and restoring."
+    ],
+    "Tests/SearchTests/WindowFieldColumnTests.swift": [
+      "Verified",
+      "`WindowFieldColumnTests.generated.cs` tests sizing and centering thresholds, and `WindowsTabsSmoke.cs` checks actual WPF placement on both sides."
+    ],
+    "Tests/SearchTests/ArcIconTests.swift": [
+      "Verified",
+      "`ArcIconTests.generated.cs` runs all three Swift tests against the icon tables generated from v1.0.30. `ImportSidebarTests.cs` also opens Arc and Zen fixtures."
     ]
   },
   "settings": {
@@ -1385,6 +1405,10 @@
     "tabs.privateWindow": [
       "Verified",
       "`PrivateWindowTests.cs` checks Ctrl+Shift+N, per-profile reuse, Settings routing, private WebView2 mode and last-tab close."
+    ],
+    "sidebar.foldStays": [
+      "Verified",
+      "`FoldStaysPutTests.generated.cs` tests edge behavior. `WindowsTabsSmoke.cs` uses the real switch, folds the column and restores it with Ctrl+S."
     ]
   },
   "features": {

@@ -173,6 +173,8 @@ internal sealed partial class WpfSettings : UserControl
                     "compact slim thin height padding toolbar", Prefs.Layout == TabLayout.AcrossTop);
                 Toggle("Hide the column until the pointer reaches the edge", Prefs.HideSidebarUntilHover, value => Prefs.HideSidebarUntilHover = value);
                 Toggle("Ctrl+S makes the column icons only", Prefs.FoldToIcons, value => Prefs.FoldToIcons = value);
+                Toggle("Only Ctrl+S brings the folded column back", Prefs.FoldStaysPut, value => Prefs.FoldStaysPut = value,
+                    "sidebar edge hidden hover folded stays");
                 Toggle("Show a sidebar button", Prefs.ShowSidebarButton, value => Prefs.ShowSidebarButton = value);
                 if (Found("The page as a rounded card edge to edge")) AddPageCards();
                 Toggle("Loading line along the page's top", Prefs.ShowLoadingLine, value => Prefs.ShowLoadingLine = value);

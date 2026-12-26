@@ -24,6 +24,7 @@ public sealed class Preferences
     public bool ShowGroupColourBelowTabs { get; set; }
     public bool HideSidebarUntilHover { get; set; }
     public bool FoldToIcons { get; set; }
+    public bool FoldStaysPut { get; set; }
     public bool ShowSidebarButton { get; set; }
     public bool PageCard { get; set; } = true;
     public bool SiteIcons { get; set; }

@@ -28,12 +28,12 @@ public static class AddressCommands
     {
         var query = input.Trim();
         if (query.Length < 3 || Exact(query) is not null || Address.TryNavigate(query, out _)) return null;
-        var terms = Fuzzy.Words(query);
-        return Aliases
-            .Select(command => (Command: command, Rank: command.Words.Max(alias => Fuzzy.Rank(terms, alias))))
-            .Where(item => item.Rank >= 0)
-            .OrderByDescending(item => item.Rank)
-            .Select(item => item.Command).FirstOrDefault();
+        return Aliases.FirstOrDefault(command => command.Words.Any(alias =>
+                alias.StartsWith(query, StringComparison.OrdinalIgnoreCase) || Fuzzy.Words(alias).Any(word =>
+                    word.StartsWith(query, StringComparison.OrdinalIgnoreCase)))) ??
+            Aliases.FirstOrDefault(command => command.Words.Any(alias =>
+                Fuzzy.Words(alias).Any(word => Fuzzy.Abbreviates(query, word)))) ??
+            Aliases.FirstOrDefault(command => command.Words.Any(alias => Fuzzy.Nearly(query, alias)));
     }
 
     public static bool MatchesMenuTitle(string input, string title)

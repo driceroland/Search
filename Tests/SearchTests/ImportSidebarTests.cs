@@ -11,7 +11,7 @@ public sealed class ImportSidebarTests
     public void ArcImportsFavoritesAndNestedPinnedFoldersInItsProfile()
     {
         const string input = """
-            {"sidebar":{"containers":[{"spaces":[{"title":"Work","profile":{"custom":{"_0":{"directoryBasename":"Profile 1"}}},
+            {"sidebar":{"containers":[{"spaces":[{"title":"Work","customInfo":{"iconType":{"icon":"bulb"}},"profile":{"custom":{"_0":{"directoryBasename":"Profile 1"}}},
             "newContainerIDs":[{"pinned":{}},"parent"]}],"topAppsContainerIDs":[{"custom":{"_0":{"directoryBasename":"Profile 1"}}},"top"],
             "items":[{"id":"parent","childrenIds":["folder"]},{"id":"folder","title":"Work folder","data":{"list":{}},"childrenIds":["nested"]},
             {"id":"nested","title":"Nested","data":{"list":{}},"childrenIds":["page"]},
@@ -20,6 +20,7 @@ public sealed class ImportSidebarTests
             """;
         var workspace = Assert.Single(ImportArc.Read(Encoding.UTF8.GetBytes(input)));
         Assert.Equal("Work", workspace.Name);
+        Assert.Equal("lightbulb", workspace.Icon);
         Assert.StartsWith("Profile-", workspace.Profile);
         Assert.Equal(2, workspace.Tabs.Count);
         Assert.False(workspace.Tabs[0].PinnedAsRow);
@@ -36,7 +37,7 @@ public sealed class ImportSidebarTests
     public void ZenReadsCompressedSessionWithItsSpacesPinsAndOpenTabs()
     {
         const string json = """
-            {"spaces":[{"uuid":"s","name":"Work","theme":{"gradientColors":[{"isPrimary":true,"c":[11,22,33]},{"c":"#778899"}]}}],
+            {"spaces":[{"uuid":"s","name":"Work","icon":"chrome://browser/skin/zen-icons/selectable/game-controller.svg","theme":{"gradientColors":[{"isPrimary":true,"c":[11,22,33]},{"c":"#778899"}]}}],
             "folders":[{"id":"f","name":"Pinned folder"}],
             "tabs":[{"zenWorkspace":"s","pinned":true,"groupId":"f","entries":[{"url":"https://current.test/"}],
             "_zenPinnedInitialState":{"entry":{"url":"https://pin.test/","title":"Pin"}}},
@@ -45,6 +46,7 @@ public sealed class ImportSidebarTests
             {"zenIsGlance":true,"entries":[{"url":"https://peek.test/"}]}]}
             """;
         var workspace = Assert.Single(ImportZen.Read(MozillaLiterals(json)));
+        Assert.Equal("gamecontroller", workspace.Icon);
         Assert.Equal("#0B1621, #778899", workspace.Color);
         Assert.Collection(workspace.Tabs,
             tab => { Assert.True(tab.Pinned); Assert.False(tab.PinnedAsRow); Assert.Equal("https://essential.test/", tab.Url); },
@@ -52,6 +54,16 @@ public sealed class ImportSidebarTests
             tab => { Assert.False(tab.Pinned); Assert.Equal("https://regular.test/", tab.Url); });
         Assert.Equal("Pinned folder", Assert.Single(workspace.Groups).Name);
     }
+
+    [Theory]
+    [InlineData("✈️", "Work", "airplane")]
+    [InlineData("🎓", "Home", "graduationcap")]
+    [InlineData(null, "La maison", "house")]
+    [InlineData(null, "Travail des clients", "briefcase")]
+    [InlineData(null, "AI research", "sparkles")]
+    [InlineData(null, "Coding and design", "paintpalette")]
+    public void EmojiAndLocalizedSpaceNamesUseReleaseIcons(string? emoji, string name, string expected) =>
+        Assert.Equal(expected, ImportArc.Symbol(emoji, name));
 
     private static byte[] MozillaLiterals(string json)
     {

@@ -7,6 +7,8 @@ import tree_sitter_swift
 
 from swift_to_csharp import Converter
 from swift_transpile import place_candidates
+from windows_regressions import translate
+from windows_tables import field
 
 
 class SwiftTranspileTests(unittest.TestCase):
@@ -99,6 +101,32 @@ final class Scales: XCTestCase {
         self.assertIn("global::Xunit.Assert.Equal(__swiftExpected1, __swiftActual1, 0.0001)", output)
         self.assertIn('global::Xunit.Assert.True((other()) is null, "optional")', output)
         self.assertEqual([], diagnostics)
+
+    def test_release_fixture_adapters_preserve_swift_cases(self):
+        source = b"""final class FuzzyTests: XCTestCase {
+            func testWords() {
+                let word = String(repeating: "abc", count: 5)
+                XCTAssertTrue(Fuzzy.abbreviates("ac", word))
+            }
+        }"""
+        output = translate("Words.swift", source, "FuzzyTests", set())
+        self.assertIn('Enumerable.Repeat("abc", checked((int)5))', output)
+        self.assertIn('Fuzzy.Abbreviates("ac", word)', output)
+        self.assertEqual(1, output.count("[global::Xunit.Fact]"))
+        with self.assertRaises(ValueError):
+            translate("Words.swift", source, "FuzzyTests", {"testMissing"})
+        with self.assertRaises(ValueError):
+            translate("Words.swift", source.replace(b"XCTAssertTrue", b"XCTUnsupported"), "FuzzyTests", set())
+
+    def test_swift_table_conversion_refuses_computed_and_ambiguous_values(self):
+        def table(source):
+            return field(self.parser.parse(source.encode()).root_node, "items")
+        self.assertEqual([["café", ["☕"]]], table('let items = [("café", ["☕"])]'))
+        self.assertEqual({"x": "y"}, table('let items = ["x": "y"]'))
+        with self.assertRaises(ValueError):
+            table('let items = [makeName()]')
+        with self.assertRaises(ValueError):
+            table('let items = ["one"]\nlet items = ["two"]')
 
     def test_candidate_placement_preserves_native_and_reviewed_code(self):
         with TemporaryDirectory() as temp:

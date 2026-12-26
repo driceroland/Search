@@ -16,7 +16,14 @@ public static class ImportZen
         var root = json.RootElement;
         var spaces = new Dictionary<string, Workspace>(StringComparer.Ordinal);
         foreach (var (id, source) in Index(Array(Get(root, "spaces")).Take(MaximumSpaces), "uuid"))
-            spaces.Add(id, new Workspace { Name = Text(source, "name") ?? "Space", Color = Colors(source) });
+        {
+            var name = Text(source, "name") ?? "Space";
+            var icon = Text(source, "icon")?.Trim();
+            var picture = icon?.EndsWith(".svg", StringComparison.Ordinal) == true
+                ? icon[(icon.LastIndexOf('/') + 1)..^4] : null;
+            spaces.Add(id, new Workspace { Name = name, Color = Colors(source),
+                Icon = Symbol(picture == null && icon?.Length <= 16 ? icon : null, name, zenIcon: picture) });
+        }
         if (spaces.Count == 0) throw new InvalidDataException("The file doesn't contain Zen workspaces.");
 
         var folders = Index(Array(Get(root, "folders")), "id");

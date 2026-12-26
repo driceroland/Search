@@ -10,10 +10,10 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
-| Swift application, build, and plugin files | 6 | 117 | 353 | 11 | 25.8% | 1.3% |
-| Swift regression and test support files | 21 | 27 | 475 | 10 | 9.2% | 4.0% |
-| All v1.0.30 Swift files | 27 | 144 | 828 | 21 | 17.1% | 2.7% |
-| v1.0.30 Settings index | 37 | 102 | 138 | 14 | 50.2% | 13.4% |
+| Swift application, build, and plugin files | 7 | 116 | 353 | 11 | 25.8% | 1.5% |
+| Swift regression and test support files | 25 | 28 | 470 | 10 | 10.1% | 4.8% |
+| All v1.0.30 Swift files | 32 | 144 | 823 | 21 | 17.6% | 3.2% |
+| v1.0.30 Settings index | 38 | 102 | 137 | 14 | 50.5% | 13.7% |
 | User-facing features | 9 | 31 | 9 | 1 | 81.6% | 18.4% |
 
 ## Swift file coverage by target
@@ -27,7 +27,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Sources/DevToolsFull | 0 | 0 | 158 | 0 | 0.0% | 0.0% |
 | Sources/DevToolsLite | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Sources/DevToolsShared | 0 | 0 | 9 | 0 | 0.0% | 0.0% |
-| Sources/Search | 6 | 115 | 181 | 11 | 40.1% | 2.0% |
+| Sources/Search | 7 | 114 | 181 | 11 | 40.1% | 2.3% |
 | Sources/SearchPluginAPI | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests | 0 | 0 | 4 | 0 | 0.0% | 0.0% |
 | Tests/AddressRegression | 0 | 1 | 0 | 0 | 100.0% | 0.0% |
@@ -37,7 +37,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Tests/RegistrableRegression | 1 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Tests/RelaunchProbe | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests/ScrollPlain | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
-| Tests/SearchTests | 20 | 25 | 466 | 10 | 8.8% | 3.9% |
+| Tests/SearchTests | 24 | 26 | 461 | 10 | 9.8% | 4.7% |
 | scripts | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 
 ## User-facing features
@@ -100,7 +100,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
 | about | 0 | 3 | 8 | 0 | 27.3% | 0.0% |
-| appearance | 6 | 19 | 44 | 7 | 36.2% | 8.7% |
+| appearance | 7 | 19 | 43 | 7 | 37.7% | 10.1% |
 | browsing | 1 | 12 | 23 | 0 | 36.1% | 2.8% |
 | extensions | 0 | 0 | 1 | 1 | 0.0% | 0.0% |
 | general | 8 | 9 | 2 | 3 | 89.5% | 42.1% |
@@ -151,7 +151,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Slide the column in and out | appearance | `sidebar.slides` | Open | 0% | — |
 | ⌘S makes the column icons only | appearance | `sidebar.foldIcons` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
 | Opened icons as one pill per tab | appearance | `sidebar.icons.pills` | Open | 0% | — |
-| Only ⌘S brings the folded column back | appearance | `sidebar.foldStays` | Open | 0% | — |
+| Only ⌘S brings the folded column back | appearance | `sidebar.foldStays` | Verified | 100% | `FoldStaysPutTests.generated.cs` tests edge behavior. `WindowsTabsSmoke.cs` uses the real switch, folds the column and restores it with Ctrl+S. |
 | Say when a link opens behind the folded column | appearance | `fold.saysOpenedBehind` | Open | 0% | — |
 | Loading line along the page's top | appearance | `fold.loadingLine` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
 | The page as a card | appearance | `layout.cards` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
@@ -679,7 +679,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/Find.swift](Sources/Search/Find.swift) | Partial | 0% | Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`. |
 | [Sources/Search/FindIndicator.swift](Sources/Search/FindIndicator.swift) | Open | 0% | — |
 | [Sources/Search/Float.swift](Sources/Search/Float.swift) | Partial | 0% | A page command requests Chromium picture-in-picture. Search's separate video window and media controls remain open. |
-| [Sources/Search/Fold.swift](Sources/Search/Fold.swift) | Partial | 0% | Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing. |
+| [Sources/Search/Fold.swift](Sources/Search/Fold.swift) | Partial | 0% | `Fold.cs` and `Side.cs` implement drag-through edge detection, overshoot, screen-edge and manual folding behavior. Remaining timing, pointer and animation policies are pending. |
 | [Sources/Search/FoldFrames.swift](Sources/Search/FoldFrames.swift) | Open | 0% | — |
 | [Sources/Search/FolderPeek.swift](Sources/Search/FolderPeek.swift) | Partial | 0% | `FolderPeek.cs` provides delayed lists, grace on pointer exit, nested group filtering and selection with the folder still folded. Pointer exit and dismissal scenarios need desktop tests. |
 | [Sources/Search/Forms.swift](Sources/Search/Forms.swift) | Partial | 0% | WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified. |
@@ -691,7 +691,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/FullScreenReveal.swift](Sources/Search/FullScreenReveal.swift) | Open | 0% | — |
 | [Sources/Search/FullScreenTitle.swift](Sources/Search/FullScreenTitle.swift) | Open | 0% | — |
 | [Sources/Search/FullScreenTransition.swift](Sources/Search/FullScreenTransition.swift) | Open | 0% | — |
-| [Sources/Search/Fuzzy.swift](Sources/Search/Fuzzy.swift) | Partial | 0% | Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`. |
+| [Sources/Search/Fuzzy.swift](Sources/Search/Fuzzy.swift) | Verified | 100% | `Fuzzy.cs` implements exact and word-start search, abbreviations, Unicode text elements and banded edit distance with adjacent swaps. All seven released FuzzyTests run from `AddressCommandTests.generated.cs`. |
 | [Sources/Search/Glass.swift](Sources/Search/Glass.swift) | macOS only | — | Apple-specific appearance, account, device or Safari integration. |
 | [Sources/Search/GoToSelection.swift](Sources/Search/GoToSelection.swift) | Open | 0% | — |
 | [Sources/Search/HTTPAuthentication.swift](Sources/Search/HTTPAuthentication.swift) | Partial | 0% | WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified. |
@@ -712,7 +712,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/ImageBackdrop.swift](Sources/Search/ImageBackdrop.swift) | Open | 0% | — |
 | [Sources/Search/ImageMenu.swift](Sources/Search/ImageMenu.swift) | Open | 0% | — |
 | [Sources/Search/Import.swift](Sources/Search/Import.swift) | Partial | 0% | Arc sidebar, current Zen session, and HTML bookmark import. `ImportSidebarTests.cs` covers Arc folders and a compressed Zen fixture. |
-| [Sources/Search/ImportArc.swift](Sources/Search/ImportArc.swift) | Partial | 0% | Arc sidebar, current Zen session, and HTML bookmark import. `ImportSidebarTests.cs` covers Arc folders and a compressed Zen fixture. |
+| [Sources/Search/ImportArc.swift](Sources/Search/ImportArc.swift) | Partial | 0% | `ImportArc.cs` loads favorites, nested rows and icons. `ImportArc.generated.cs` brings the Arc, Zen, emoji and name tables over from Swift. Complete Chromium profile and folder migration still needs tests. |
 | [Sources/Search/ImportFile.swift](Sources/Search/ImportFile.swift) | Partial | 0% | Arc sidebar, current Zen session, and HTML bookmark import. `ImportSidebarTests.cs` covers Arc folders and a compressed Zen fixture. |
 | [Sources/Search/ImportGeckoTabs.swift](Sources/Search/ImportGeckoTabs.swift) | Open | 0% | — |
 | [Sources/Search/ImportPanel.swift](Sources/Search/ImportPanel.swift) | Partial | 0% | Arc sidebar, current Zen session, and HTML bookmark import. `ImportSidebarTests.cs` covers Arc folders and a compressed Zen fixture. |
@@ -912,7 +912,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/AccountListRoomTests.swift](Tests/SearchTests/AccountListRoomTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/ActiveMarkDarkTests.swift](Tests/SearchTests/ActiveMarkDarkTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/AdWallsTests.swift](Tests/SearchTests/AdWallsTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/AddressCommandTests.swift](Tests/SearchTests/AddressCommandTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/AddressCommandTests.swift](Tests/SearchTests/AddressCommandTests.swift) | Partial | 0% | The generated Swift fuzzy fixtures run in xUnit. `AddressCommandTests.cs` also covers exact, approximate, menu and bookmark ranking. Some extension action and menu availability cases remain. |
 | [Tests/SearchTests/AddressDeleteLineTests.swift](Tests/SearchTests/AddressDeleteLineTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/AddressDragOutTests.swift](Tests/SearchTests/AddressDragOutTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/AddressLineLaunchTests.swift](Tests/SearchTests/AddressLineLaunchTests.swift) | Open | 0% | — |
@@ -929,7 +929,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/ApplePasswordsTests.swift](Tests/SearchTests/ApplePasswordsTests.swift) | macOS only | — | Test for an Apple-specific platform exclusion. |
 | [Tests/SearchTests/ApplePasswordsVectors.swift](Tests/SearchTests/ApplePasswordsVectors.swift) | macOS only | — | Test for an Apple-specific platform exclusion. |
 | [Tests/SearchTests/ArcAddressPillTests.swift](Tests/SearchTests/ArcAddressPillTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/ArcIconTests.swift](Tests/SearchTests/ArcIconTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ArcIconTests.swift](Tests/SearchTests/ArcIconTests.swift) | Verified | 100% | `ArcIconTests.generated.cs` runs all three Swift tests against the icon tables generated from v1.0.30. `ImportSidebarTests.cs` also opens Arc and Zen fixtures. |
 | [Tests/SearchTests/ArcSidebarTests.swift](Tests/SearchTests/ArcSidebarTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/ArcToolbarTests.swift](Tests/SearchTests/ArcToolbarTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/ArchiveTests.swift](Tests/SearchTests/ArchiveTests.swift) | Open | 0% | — |
@@ -1074,11 +1074,11 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/FloatingAddressCommandTests.swift](Tests/SearchTests/FloatingAddressCommandTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/FloatingSidebarShortcutTests.swift](Tests/SearchTests/FloatingSidebarShortcutTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/FoldDwellTests.swift](Tests/SearchTests/FoldDwellTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/FoldFlingTests.swift](Tests/SearchTests/FoldFlingTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FoldFlingTests.swift](Tests/SearchTests/FoldFlingTests.swift) | Verified | 100% | Four Swift geometry cases run in `FoldFlingTests.generated.cs`. `FoldFlingTests.cs` tests the monitor boundary and negative monitor coordinates. |
 | [Tests/SearchTests/FoldGlassTests.swift](Tests/SearchTests/FoldGlassTests.swift) | macOS only | — | Test for an Apple-specific platform exclusion. |
 | [Tests/SearchTests/FoldIconsEdgeTests.swift](Tests/SearchTests/FoldIconsEdgeTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/FoldIconsSwitchTests.swift](Tests/SearchTests/FoldIconsSwitchTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/FoldStaysPutTests.swift](Tests/SearchTests/FoldStaysPutTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FoldStaysPutTests.swift](Tests/SearchTests/FoldStaysPutTests.swift) | Verified | 100% | `FoldStaysPutTests.generated.cs` covers all five edge policies. `WindowsTabsSmoke.cs` toggles the setting and verifies Ctrl+S folding and restoring. |
 | [Tests/SearchTests/FoldTitleTests.swift](Tests/SearchTests/FoldTitleTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/FoldedColumnDragTests.swift](Tests/SearchTests/FoldedColumnDragTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/FollowFileTests.swift](Tests/SearchTests/FollowFileTests.swift) | Open | 0% | — |
@@ -1421,7 +1421,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/WheelZoomTests.swift](Tests/SearchTests/WheelZoomTests.swift) | Verified | 100% | The sibling xUnit tests exercise all released cases, including zoom direction, additional modifiers, smooth deltas, gestures, and zero movement. |
 | [Tests/SearchTests/WindowCarryTests.swift](Tests/SearchTests/WindowCarryTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/WindowCornersTests.swift](Tests/SearchTests/WindowCornersTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/WindowFieldColumnTests.swift](Tests/SearchTests/WindowFieldColumnTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/WindowFieldColumnTests.swift](Tests/SearchTests/WindowFieldColumnTests.swift) | Verified | 100% | `WindowFieldColumnTests.generated.cs` tests sizing and centering thresholds, and `WindowsTabsSmoke.cs` checks actual WPF placement on both sides. |
 | [Tests/SearchTests/WindowMoveDraftTests.swift](Tests/SearchTests/WindowMoveDraftTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/WindowRoomTests.swift](Tests/SearchTests/WindowRoomTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/WindowTitleTests.swift](Tests/SearchTests/WindowTitleTests.swift) | Open | 0% | — |

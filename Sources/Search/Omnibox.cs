@@ -68,7 +68,7 @@ internal sealed partial class BrowserWindow
         addressOffers = offers;
         stack.Children.Add(offers);
         var anchored = !addressFloating && addressAnchor is { IsLoaded: true };
-        ShowCard(stack, anchored ? addressAnchor : null, addressFloating ? 560 : 345, addressFloating, overAnchor: anchored);
+        ShowCard(stack, anchored ? addressAnchor : null, addressFloating ? Omnibox.FieldWidth : 345, addressFloating, overAnchor: anchored);
         var editing = !switchMode && Active?.Url == Address.Blank ? Active : null;
         box.TextChanged += async (_, _) =>
         {
@@ -294,6 +294,22 @@ internal sealed partial class BrowserWindow
         };
         Design.Use(card, Border.BackgroundProperty, "Ground");
         Design.Use(card, Border.BorderBrushProperty, "Hairline");
+        if (dim && address != null && anchor == null)
+        {
+            void PlaceField()
+            {
+                var column = !top && !barHidden && scene.ColumnDefinitions.Count == 3
+                    ? scene.ColumnDefinitions[Grid.GetColumn(sidebar)].ActualWidth : 0;
+                var inset = Omnibox.ClearsColumn(ActualWidth, column) ? 0 : column;
+                card.Width = Omnibox.Width(ActualWidth - inset);
+                card.Margin = new Thickness(Prefs.SidebarOnRight ? 0 : inset, Math.Min(ActualHeight * .20, 130),
+                    Prefs.SidebarOnRight ? inset : 0, 0);
+            }
+            void Resize(object? sender, SizeChangedEventArgs args) => PlaceField();
+            card.Loaded += (_, _) => { PlaceField(); SizeChanged += Resize; sidebar.SizeChanged += Resize; };
+            card.Unloaded += (_, _) => { SizeChanged -= Resize; sidebar.SizeChanged -= Resize; };
+            PlaceField();
+        }
         if (anchor?.IsLoaded == true && anchor.IsDescendantOf(root))
         {
             var origin = anchor.TranslatePoint(new Point(0, overAnchor ? -3 : anchor.ActualHeight + 3), root);

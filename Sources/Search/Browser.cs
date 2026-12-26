@@ -108,6 +108,13 @@ internal sealed partial class BrowserWindow : Window
         loadingLine.BorderThickness = new Thickness(0);
         Design.Use(loadingLine, Control.ForegroundProperty, "Muted");
         stageSurface.Children.Add(loadingLine);
+        PreviewMouseMove += (_, args) => TrackFoldPointer(args.GetPosition(this));
+        MouseLeave += (_, args) =>
+        {
+            TrackFoldPointer(args.GetPosition(this));
+            lastFoldPoint = null;
+        };
+        Deactivated += (_, _) => lastFoldPoint = null;
         sidebar.MouseLeave += async (_, _) =>
         {
             if (!hiddenRevealed) return;
