@@ -1,104 +1,101 @@
-# Search
+# Search for Windows
 
-A small, fast, quiet web browser for the Mac, by [Office Commun](https://officecommun.com).
+A small, fast, quiet web browser for Windows. This fork brings [Office Commun](https://officecommun.com)’s Search 1.0.30 to Windows with C# and WebView2.
 
-This fork also builds a native [Windows port](README.Windows.md) with WebView2.
+![Search for Windows with four pins, tabs on the left and the Dusk theme on a new tab](.github/screenshot-windows.png)
 
-<!-- windows-parity:begin -->
-## Windows parity
+**[Build for Windows →](#building-it)** · Windows 10 version 2004 or later and Windows 11 · x64 and ARM64
 
-| Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
-| --- | --- | --- | --- | --- | --- | --- |
-| Swift application, build, and plugin files | 45 | 171 | 261 | 10 | 45.3% | 9.4% |
-| Swift regression and test support files | 126 | 108 | 289 | 10 | 44.7% | 24.1% |
-| All v1.0.30 Swift files | 171 | 279 | 550 | 20 | 45.0% | 17.1% |
-| v1.0.30 Settings index | 229 | 53 | 0 | 9 | 100.0% | 81.2% |
-| User-facing features | 14 | 35 | 0 | 1 | 100.0% | 28.6% |
-
-**Windows coverage** includes partial implementations. **Verified parity** counts complete Windows equivalents with test evidence. macOS-only entries remain listed and stay outside both percentages.
-
-[See every Swift file, setting, and tracked feature](WINDOWS-PARITY.md).
-<!-- windows-parity:end -->
-
-![Search, with its tabs down the left and a page taking the rest of the window](.github/screenshot.png)
-
-**[Download for macOS →](https://searchbrowser.app)** · macOS 14 or later · free · 10–11 MB download
-
-Or with [Homebrew](https://brew.sh): `brew install --cask search-browser`
-
-Installed it from `driceroland/tap/search` before? Nothing to change: both casks install the same signed app, and Search updates itself.
+Already have the ZIP? Extract the whole folder and open `Search.exe`. The standard packages include .NET. If Search asks for the [WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download), install it and open Search again.
 
 ---
 
 ## What it is
 
-Search is a browser with nothing in the way. A row of tabs — down the left, or across the top if you prefer — and the page. There is no toolbar, no start page, no sidebar of suggestions, no account to sign into, nothing that wants your attention. You type an address or a few words in one field and you are on the page.
+A row of tabs down the left or across the top, and the page. Press `Ctrl+L` to type an address or a few words. Press `Ctrl+S` to fold the sidebar away when you want the whole window for the page.
 
-It uses **WebKit**, the engine already inside every Mac (it is what Safari runs on). The app takes up about 19 MB on Apple silicon and 21 MB on Intel Macs. There is no second copy of Chromium to download, update and keep in memory.
+On first launch, **Welcome** lets you bring over bookmarks and history, choose where tabs go and try **Set Up Like Arc**. You can undo that preset or skip setup. To return to it later, right-click Search in the Windows notification area and choose **Welcome…**.
 
-It was built by a design studio that spends its whole day in a browser and was tired of the ones that had become products. This one is a tool.
+Press `Alt+F` for the Search menu or `Ctrl+,` for Settings. The tray menu also opens Settings, bookmarks, history, downloads and private tabs. Choose **Exit Search** there to close the app.
 
 ## What it does
 
-- **One field.** Type an address to open a page or a few words to search. Search completes addresses from your history. To see suggestions as you type, turn on **Suggestions from your search engine** in Settings.
-- **Tabs that stay out of the way.** Pin the pages you keep open all day and they shrink to a letter or their icon. Tabs from your last session come back instantly and cost nothing until you click them. `⌘K` lists your open tabs by name.
-- **Keep an important site running.** Enable Keep selected sites awake in Settings › Tabs, then choose Keep This Site Awake in the site card. It prevents sleeping and automatic closure, even under memory pressure, at the cost of more memory. Private choices last only in that tab; manual closing still works.
-- **Up to four pages side by side.** Drag a tab onto a page or press `⌥⌘N` to split it. Choose Tabs › Add Page to Split View to add another pane. Drag a divider to resize the panes. The outline shows which page receives keyboard commands.
-- **Reading mode.** `⇧⌘R` strips a page down to the article.
-- **Hide anything, for good.** `⇧⌘H`, then click a cookie banner, a newsletter overlay, a rail of "related" nonsense — it goes, and it is still gone on that site next time, before the page has drawn a single frame.
-- **An ad blocker that runs before the page.** Third-party trackers and ad networks are stopped at the network level, so there is nothing to render and nothing to slow down. On by default, off per site if something breaks.
-- **Video that follows you.** `⇧⌘P` lifts the video out of the page into a small window that stays above everything, including other apps.
-- **Passwords, in your keychain.** Search offers to save a sign-in once it has actually worked, and offers your saved accounts, and the Mac's passkeys for the site, under the field when you click it — the way Safari does, never filling anything on its own. Everything lives in the macOS keychain, encrypted by the system, readable only by Search. Bring yours in from Chrome, Arc, Dia, Brave or Edge in one click; nothing leaves the Mac. Keep them in Apple's Passwords app instead? Turn it on in Settings › Passwords and its accounts and verification codes come up under their box too.
-- **Verification codes from Messages.** Focus the verification field in a regular HTTPS tab. If macOS offers a recent code, click it to fill the field or press Esc to dismiss the suggestion. A site can mask a code with dots, just like a password; an explicit `one-time-code` field still gets code suggestions. Off unless you turn it on in **Settings › Passwords › Fill in sign-ins › Offer codes from Messages**. For SMS, the text must arrive in Messages on your Mac. Search doesn’t read your conversations.
-- **Light, dark, or the Mac's own.** The frame and the pages follow.
-- **A wall behind the blank tab, if you like.** Settings › Themes paints it with a scenic mural, a pack of stickers, a colour, a gradient or a picture of your own, in light and dark, drawn once and kept so it costs nothing while you browse. Off until you choose one.
-- **Bookmarks, history and downloads.** Each has a searchable panel. Choose Bookmarks › Show Bookmarks, press `⌘Y` for history or `⇧⌘J` for downloads.
-- **Chrome extensions, without Chrome.** Paste a Chrome Web Store link in Settings › Extensions, or open the extension's page in Search and press Add. It runs on WebKit's own extension engine — the one Safari uses — and where Chrome has APIs WebKit doesn't (bookmarks, history, downloads, side panel, offscreen documents, fonts, notifications, speech, OAuth sign-in), Search fills them in itself. They live behind the puzzle button; pin the ones you use often. Building your own? Load its folder as an unpacked extension and press Reload after each change, as in Chrome's developer mode. macOS 15.4 or later.
-- **Updates itself, quietly.** Search checks for updates at launch and about once an hour while open. When it downloads an update, it verifies that Office Commun signed it and installs it for the next launch. Nothing restarts on its own.
+- **One field.** Search completes addresses from your history. Turn on **Settings › Browsing › Suggestions from your search engine** for live suggestions. Set a second engine for `Shift+Enter` if you use two.
+- **Tabs that stay out of the way.** Drag a tab into the pin grid. By default, pins show site icons. Choose **Letters** under **Appearance › Tabs show** for the look above. `Ctrl+K` finds an open tab by name.
+- **Keep an important site running.** Enable **Keep selected sites awake** in **Settings › Tabs**. Open the site card with `Ctrl+I` and choose **Keep this site awake**. Other tabs can sleep when idle.
+- **Up to four pages side by side.** Press `Ctrl+Alt+N` to open a blank pane beside the current page. To use pages you already have open, Ctrl-click two to four tabs first. Drag a divider to resize the panes or double-click it to give both sides equal room.
+- **Spaces and profiles.** Give each project its own tabs, pins and color. Spaces in one profile normally share sign-ins. Choose **New space with separate sign-ins…** when you need two accounts on the same site.
+- **Reading mode.** `Ctrl+Shift+R` puts the article on its own with controls for type size and appearance. Open a local Markdown file with `Ctrl+O` to read or edit it.
+- **Hide a distraction.** Press `Ctrl+Shift+H`, then click a banner or panel. Search remembers what you hid on that site. Press `Ctrl+Shift+U` to review it.
+- **Built-in blocking.** Shield blocks requests to known trackers and ad networks. It starts on. You can pause it for one site or add your own filters under **Privacy**.
+- **Video that follows you.** `Ctrl+Shift+P` floats a video above other windows. Choose Search’s own resizable player or picture-in-picture under **Browsing**.
+- **Saved sign-ins.** On a regular HTTPS page, choose **Manage saved login for this site…** from the Search menu. Search keeps one login per profile and site origin. Choose **Fill saved login** in an empty password field. On Windows 11 you can require Windows Hello before filling.
+- **Verification codes.** Enable **Passwords › Offer codes from Messages**. Copy a code from Phone Link or another messaging app, then right-click an eligible one-time-code field and choose **Paste copied verification code**.
+- **Light, dark or Windows’ own setting.** Pages open in a rounded card by default. Choose **Edge to edge** in **Appearance** to remove the gap. Turn on **Glass** to blur the desktop behind the tabs and frame.
+- **A background for new tabs.** Choose a solid color, a gradient or your own picture under **Themes**. The screenshot uses Dusk. A fresh profile starts with a plain background.
+- **Bookmarks, history and downloads.** Each has a searchable view. Press `Ctrl+Alt+B`, `Ctrl+Y` or `Ctrl+Shift+J`. Downloads can open in a floating list, a side panel or a tab.
+- **Extensions.** Paste a Chrome Web Store link or extension ID in **Settings › Extensions**, or load an unpacked folder. Press `Ctrl+Alt+E` to open the extensions menu. Compatibility depends on which Chromium APIs WebView2 supports.
 
 ## What it doesn't do
 
-On purpose:
-
-- No extension you have to install to feel at home. Blocking ads, hiding clutter, reading mode, picture-in-picture and passwords are built in; extensions are there for everything else.
-- No account and no cloud of ours. Your history and passwords are on your Mac and nowhere else. Sync with iCloud keeps your open tabs, pins, spaces, bookmarks and a few settings in your own iCloud, end to end encrypted: on for a new install once you leave the welcome, where its switch is, and off for a Search you had before until you turn it on.
-- No telemetry, no analytics, no crash reports sent anywhere. The table below covers optional features such as search suggestions, iCloud sync and Handoff.
+- You don’t need a Search account. Optional folder sync uses a folder you choose and manage.
+- The portable ZIP doesn’t update itself. To update, exit Search from the tray, extract the new package into its own folder and start the new `Search.exe`. Your browser data lives separately.
+- Some features are still in progress. The [Windows parity report](WINDOWS-PARITY.md) lists what works, what has been tested and what remains partial.
 
 ## Privacy, concretely
 
-| What | Where it is | Who can read it |
-|---|---|---|
-| Passwords | The macOS login keychain, as ordinary keychain items tagged `Search` | Search, signed by Office Commun. Any other app triggers the system's permission dialog. |
-| History, bookmarks, open tabs, hidden elements | Small JSON files in `~/Library/Application Support/Search/` | You. |
-| Cookies and site data | WebKit's own store for the app | The sites that set them, as in any browser. |
-| Extensions | Unpacked in `~/Library/Application Support/Search/Extensions/`, their data in WebKit's extension store. With **Separate extensions by profile** on, other profiles use their own stores and folders under `ProfileExtensions/`. | Each extension, within the permissions you accepted when adding it. |
-| News by email, the iPhone beta | Only if you type your email and press Join or Ask (the What's New card, the welcome, Settings › About): one HTTPS POST to searchbrowser.app with the address, where you pressed (`app-whats-new`, `app-welcome`, `app-settings`), which Mac download you have and, if ticked, that you want the iPhone beta. Your Mac keeps two yes/no flags, never the address. See `OptIn.swift`. | Office Commun, to send those emails through Resend; every one has a link to stop them, and hello@searchbrowser.app removes the address. |
-| Sync with iCloud | While it is on (Settings › General; on for a new install from the moment you leave the welcome, off for a Search you had before until you turn it on): open tabs, pins, spaces, bookmarks, your search engine (and its suggestions address) and look, in Search's own zone of your private iCloud database, their contents end to end encrypted. Never private tabs, history, passwords, cookies or sign-ins. See `SYNC.md` and `ICloudSync.swift`. | You, on your devices signed in to your Apple Account. Not Office Commun: there is no server of ours. |
-| Handoff | While it is on (Settings › General; on for a new install from the moment you leave the welcome, off for a Search you had before until you turn it on): the address and title of the page in front, handed to macOS, which offers it to your iPhone, iPad and other Macs. Never a private tab. See `Handoff.swift`. | Your devices signed in to your Apple Account, through Apple's Handoff. |
-| Search suggestions | Off by default. When enabled, Search sends partial searches as you type, except in private tabs. It filters out text that looks like a web address, file path, email address or secret key. See [EngineSuggest.swift](Sources/Search/EngineSuggest.swift). | Your search engine’s suggestions service. |
+By default, Search keeps its data under `%LOCALAPPDATA%\Search`. To start with an independent data folder, run `.\Search.exe --data-dir "D:\Search-Test"` from the extracted folder in PowerShell.
 
-A **private tab** (`⇧⌘N`) has its own cookie jar and leaves nothing behind when it closes.
+| What | Where it is | Who can access it |
+| --- | --- | --- |
+| Saved Search logins | `SavedLogins\`, protected with Windows Data Protection for the current user | Search uses your Windows account to unlock these files. Its optional Hello check applies to Search’s fill command. WebView2 and extensions manage their own autofill. |
+| History, bookmarks, open tabs and preferences | Local JSON files, including `library-*.json`, `session.json` and `preferences.json` | Anyone with read access to that data folder. |
+| Cookies and site storage | Profiles inside `WebView2\` | Sites use their own storage. You can opt to share a site’s sign-in cookies across spaces in the same profile. |
+| Extensions | Store packages under `Extensions\`, unpacked extensions in the folders you chose, and extension data in WebView2 | Extensions can access pages and data within their granted permissions. |
+| Folder sync | The folder you select under **General › Sync devices through a folder** | People and devices with access to that folder can read and change synced settings, bookmarks, pins and spaces. Choose a trusted folder. |
+| Search suggestions | Off by default. When enabled, eligible partial queries leave Search as you type in regular tabs. | Your chosen engine’s suggestions service. |
+| Verification codes | The Windows clipboard | Search reads the copied code when you choose the paste command. It doesn’t read your conversations. |
+| News by email | Search sends your email address, signup screen and processor architecture to Search’s mailing service when you join. It includes your beta request if you select that option. | Office Commun receives the signup. Search saves the signup status locally. |
 
-Apps you allow in System Settings › Privacy & Security › Automation can read the address and title of your tabs with AppleScript, a small window's page included, and the name of the space and profile each window is in; private tabs are never shown, and a window with one in front shows neither name.
+A **private tab** (`Ctrl+Shift+N`) uses WebView2 InPrivate browsing. Search leaves private tabs out of saved sessions and browsing history. Files you download stay on disk. Under **Tabs**, you can choose to open private tabs in a separate window.
 
 ## Keyboard
 
-These are the defaults. You can change menu shortcuts in Settings › Keyboard & Mouse › Shortcuts.
+These are the Windows defaults. To change a command or assign one that starts without a shortcut, open **Settings › Keyboard & Mouse › Shortcuts**.
 
-| | |
-|---|---|
-| `⌘N` new window · `⇧⌘W` close window | `⇧⌘N` new private tab |
-| `⌘L` address · `⌘K` switch tab · `⌘T` new tab · `⌘W` close · `⇧⌘T` reopen | `⌘[` `⌘]` back, forward · `⇧⌘[` `⇧⌘]` previous, next tab · `⌘1`–`⌘9` jump |
-| `⇧⌘S` tabs down the left or across the top · `⌘S` fold the sidebar away · `⇧⌘B` bookmark this page | `⇧⌘R` reading mode · `⇧⌘P` float the video · `⇧⌘H` hide something · `⇧⌘U` what is hidden here |
-| `⌘F` find · `⌘D` duplicate tab · `⇧⌘C` copy address · `⇧⌘V` paste and go | `⌘Y` history · `⇧⌘J` downloads · `⌘,` settings · `⌥⌘L` passwords |
+| Action | Shortcut |
+| --- | --- |
+| Search menu · Settings · Exit Search | `Alt+F` · `Ctrl+,` · `Ctrl+Q` |
+| New window · Close window · Full screen | `Ctrl+N` · `Ctrl+Shift+W` · `F11` |
+| New tab · New private tab · Close tab · Reopen closed tab | `Ctrl+T` · `Ctrl+Shift+N` · `Ctrl+W` · `Ctrl+Shift+T` |
+| Focus the address · Switch tab by name · Duplicate tab | `Ctrl+L` · `Ctrl+K` · `Ctrl+D` |
+| Next or previous tab in the switcher | `Ctrl+Tab` · `Ctrl+Shift+Tab` |
+| Previous or next tab by position | `Ctrl+Shift+[` · `Ctrl+Shift+]` |
+| Select a tab · Select a space when Spaces is on | `Ctrl+1` through `Ctrl+9` · `Ctrl+Alt+1` through `Ctrl+Alt+9` |
+| Back · Forward | `Alt+Left` or `Ctrl+[` · `Alt+Right` or `Ctrl+]` |
+| Reload · Reload from origin | `Ctrl+R` · `Ctrl+Alt+R` |
+| Move tabs to the side or top · Fold or show tabs | `Ctrl+Shift+S` · `Ctrl+S` |
+| Split or separate tabs · Focus previous or next pane | `Ctrl+Alt+N` · `Ctrl+Alt+Left` · `Ctrl+Alt+Right` |
+| Bookmark this page · Show bookmarks | `Ctrl+Shift+B` · `Ctrl+Alt+B` |
+| History · Downloads · Passwords · Extensions | `Ctrl+Y` · `Ctrl+Shift+J` · `Ctrl+Alt+L` · `Ctrl+Alt+E` |
+| Copy address · Copy clean link · Paste and go | `Ctrl+Shift+C` · `Ctrl+Alt+Shift+C` · `Ctrl+Shift+V` |
+| Site card · Reading mode · Float video | `Ctrl+I` · `Ctrl+Shift+R` · `Ctrl+Shift+P` |
+| Hide elements · Review hidden elements | `Ctrl+Shift+H` · `Ctrl+Shift+U` |
+| Darken this site · Pause darkening everywhere | `Ctrl+Shift+D` · `Ctrl+Alt+Shift+D` |
+| Find · Next match · Previous match | `Ctrl+F` · `Ctrl+G` · `Ctrl+Shift+G` |
+| Open file · Print | `Ctrl+O` · `Ctrl+P` |
+| Zoom in · Zoom out · Actual size | `Ctrl+=` · `Ctrl+-` · `Ctrl+0` |
+| Web Inspector · Console · Inspect element | `Ctrl+Shift+I` · `Ctrl+Alt+J` · `Ctrl+Alt+C` |
+| Developer Mode for this site · Chromium developer tools | `Ctrl+Alt+Shift+I` · `F12` |
+| Send feedback | `Ctrl+Shift+F` |
 
-Space keys (Control+1–9 by default) and the modifier used to peek at a link can be changed in Settings › Shortcuts while those features are enabled.
+Hold Ctrl while pressing Tab to keep the switcher open. While it’s open, `Ctrl+W` closes the selection, `Ctrl+R` reloads it and `Ctrl+M` toggles mute. Release Ctrl to switch. On a page, Tab moves between links and form fields.
 
-`⌘R` reloads the page; `⌥⌘R` reloads it from origin, checking everything cached with the site again, as Safari's Reload Page From Origin, which is also in a right-click on the reload button.
+In Split View, `Ctrl+W` closes the focused page. Press `Ctrl+Alt+N` again to separate the panes and keep the pages open. `Ctrl+Z` can undo the last split or resize.
 
-Hold Control and press `Tab` to move through the tab switcher. Add Shift to go back. On a page, `Tab` moves between links and form fields.
+Under **Keyboard & Mouse**, turn on **Peek at a link** and Shift-click a link to preview it. You can change the modifier there. To bring up the address field from another app, enable **Open the address field from any app** and choose a **Launcher key**.
 
-In Split View, `⌃⌘←` and `⌃⌘→` move focus left and right. `⌘W` closes the focused tab. Press `⌥⌘N` again or choose Tabs › Separate Split Tabs to keep all the pages open as separate tabs.
+**Spaces & Pins** lets you swap the space and tab number shortcuts. The darkening shortcuts require **Darken pages that stay light**. With Find open, `F3` and `Shift+F3` also step through matches. While editing local Markdown, `Ctrl+S` saves the file and `Ctrl+Shift+S` opens Save As.
 
 ---
 
@@ -106,66 +103,70 @@ In Split View, `⌃⌘←` and `⌃⌘→` move focus left and right. `⌘W` clo
 
 ### Why the source is here
 
-So anyone can read exactly what a browser handling their passwords and history is doing, build it themselves, or fix something that bothers them. The browser has about 169,000 lines of Swift in [Sources/Search](Sources/Search), with one file per concern and no dependencies beyond what Apple ships with macOS.
+You can see how Search handles the pages you visit, build a copy with your own changes and check it against the release. The Windows implementation lives in [Sources/Search](https://github.com/amichyrpi/Search/tree/next/Sources/Search), with the C# files beside their upstream counterparts. The [test suite](https://github.com/amichyrpi/Search/tree/next/Tests) follows the same layout.
 
 ### Building it
 
-- macOS 14 or later, Xcode 16 / Swift 6 toolchain
-- `swift build --product Search` builds the browser. `swift run Search` builds and launches it from the Swift package.
-- `./build.sh` — assembles a real, double-clickable `Search.app` in `build/`, ad-hoc signed so it runs on your own Mac. `SEARCH_DEV=1 ./build.sh` makes it a dev build, on a yellow icon and named for its branch (`Search-split-view` from `claude/split-view-4a6927`), so it's never mistaken for an installed Search or for another worktree's build; `SEARCH_FEATURE=name` picks the name. It shares the installed app's settings and its bundle id, so while both run, a link from another app may land in either.
+Install the [.NET 8 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/8.0) and the [WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download). Open `Search.Windows.sln` in Visual Studio or run these commands from the repository root in PowerShell.
 
-A build you make yourself won't be notarized or carry Office Commun's Developer ID, so the first launch needs a right-click → Open (or an allow in System Settings → Privacy & Security). That's expected — it's the same thing that happens with any app that isn't from the App Store or a notarized DMG. Your own build also keeps its passwords apart from a signed Search's: the keychain tells the two apart by their signatures.
+```powershell
+dotnet build Search.Windows.sln
+dotnet run --project Sources/Search/Search.Windows.csproj -- --data-dir "$PWD\build\windows\dev-profile"
+```
 
-`./build.sh release dmg` also makes `Search.dmg` / `Search.zip`. `./build.sh release ship` additionally notarizes and staples — that step needs a Developer ID certificate and Apple credentials, so it only really does anything for Office Commun's own releases.
+The second command opens a separate development profile. Omit the `--data-dir` argument to use the usual Search data folder.
+
+To make a portable ZIP, choose the command for your processor.
+
+```powershell
+.\build-windows.ps1 -Runtime win-x64
+.\build-windows.ps1 -Runtime win-arm64
+```
+
+The archives are in `build\windows\`. The default build includes the .NET runtime. For machines that already have the .NET 8 Desktop Runtime, add `-FrameworkDependent`.
 
 ### How it's put together
 
-- **SwiftUI** for everything drawn, **AppKit** for the handful of things SwiftUI doesn't reach on macOS (the window's title bar, dragging the window by an empty part of the tab row), **WKWebView** for pages.
-- One `Tab` per page. Search creates web views lazily so it can restore a session without loading every page at launch. WebKit can share a content process across pages.
-- The ad blocker is a `WKContentRuleList` compiled once at launch and enforced inside WebKit's networking, before a request is made — zero cost at run time, unlike a JavaScript blocker.
-- Hidden elements are a per-site list of selectors injected as a stylesheet at document start, so nothing is ever seen appearing and vanishing.
-- Every colour is a light/dark pair in `Design.swift`, resolved by the window's appearance; nothing else in the code knows which mode it is in.
-- Extensions run on `WKWebExtension` (macOS 15.4+). `Crx.swift` fetches an extension from the Chrome Web Store's public update address and checks the CRX3 signature against the extension's id before anything is unpacked. `Extensions.swift` is the browser's side of WebKit's contract — tabs, the window, permissions, popups. `ExtensionShims.swift` adds, at install, a small script to the extension's worker, pages and content scripts: it defines the Chrome APIs WebKit lacks — `userScripts`, `privacy`, `browsingData`, `sessions`, the old FileSystem API and more — as calls answered natively by Search, and mends the places where WebKit behaves differently from Chrome: replies from pages that don't answer, listeners added after a worker starts, workers WebKit loses track of, members and constants it leaves out. Extension pages are served from `chrome-extension://<id>/`, the address they have in Chrome, so servers and sites recognise them. `./bench ext-*` drives all of it from the shell against a test run. `ExtensionNative.swift` speaks Chrome's native messaging to hosts registered in Chrome's `NativeMessagingHosts` folders.
-- `Sources/Search/` is one file per concern: `Vault.swift` is the keychain, `Shield.swift` the ad blocker, `Curtain.swift` the hidden elements, `Session.swift` what comes back at launch, `Updater.swift` the update, `Bench.swift` the test socket, and so on. There's no framework of its own to learn first.
+- **C# and WPF** draw the window, sidebar, tab strip, settings and panels. `Design.cs` defines the shared colors and controls. `Shortcuts.cs` contains the keyboard defaults.
+- **WebView2** hosts pages. Search restores the tab list first and creates web views as you visit tabs. Profiles keep their own website data.
+- **Shield** checks requests against blocking rules. **Hide Elements** remembers selectors for each site and reapplies them when a page opens.
+- **Extensions** run in WebView2. `Crx.cs` checks the downloaded package before Search unpacks it. You can also load a local extension folder and reload it after edits.
+- **Local data** goes through `Store.cs`. `Session.cs` describes windows, spaces and tabs. `PasswordProof.Windows.cs` handles saved Search logins and Windows Hello checks.
 
 ### Testing it without closing it
 
-Turn on **Settings › About › Developer › Let a script drive Search** and click **Copy Token**. Paste the token when the shell's `read` waits for input, then press Return. A fresh token is needed after restarting Search or turning the bench off and on. Test runs (`./bench --test` or `./bench --world NAME`) use their own sockets and need no token.
+Run the unit tests from PowerShell. Add `-Smoke` for the desktop tests, which open the browser with a separate data folder and serve test pages over loopback. The desktop tests require an interactive Windows session.
 
-```sh
-read -rs SEARCH_BENCH_TOKEN
-export SEARCH_BENCH_TOKEN
-tab_id=$(./bench open https://example.com)
-./bench wait "$tab_id"                # until it has loaded
-./bench text "$tab_id"                # the page's text
-./bench shot "$tab_id" out.png        # a picture of it
-./bench click "$tab_id" a             # follow the link on example.com
-./bench probe                         # the window's state: open panels, a modal, every window
-./bench close "$tab_id"               # leave other bench tabs open
+```powershell
+.\Tests\test-windows.ps1
+.\Tests\test-windows.ps1 -Smoke
 ```
 
-Bench tabs are never selected for you, never enter the session or the history, and go when the script says so. It is how this browser is tested while somebody is using it.
+For a small navigation test, enable **Settings › About › Allow local test plans**. Choose **Review plan…**, review the steps and approve the run. Search uses a temporary WebView2 profile and two built-in pages. Here’s a plan you can save as `navigation.json`.
 
-An agent can drive an isolated copy of Search through `./bench-mcp`, an MCP server over the same socket. Run `./build.sh` from the repository root first, then register the server with your client:
-
-```sh
-claude mcp add search-bench -- "$PWD/bench-mcp"
-codex mcp add search-bench -- "$PWD/bench-mcp"
-agy mcp add --type stdio search-bench "$PWD/bench-mcp"
+```json
+{
+  "steps": [
+    {"op":"open","fixture":"first"},
+    {"op":"assertTitle","title":"First test page"},
+    {"op":"open","fixture":"second"},
+    {"op":"wait","ms":200},
+    {"op":"back"},
+    {"op":"assertUrl","url":"search-test://fixtures/first"},
+    {"op":"forward"},
+    {"op":"assertTitle","title":"Second test page"}
+  ]
+}
 ```
 
-Each session starts this checkout's `build/Search.app` hidden, in a test world of its own, and wipes that world when it closes; the browser you use is never in reach. Its tools read a page as roles and names, or as an outline of its sections to open one at a time, click with real mouse events, type and check what the field holds, and wait on a condition, and a handle that has gone stale or a button that is covered is an error, never a guess. `python3 Tests/bench_mcp.py` checks it end to end.
-
-To let an agent use the Search you have open instead, turn on Settings › About › Developer › Let coding agents use Search, and give it `./search-mcp`: `claude mcp add search -- "$PWD/search-mcp"`, or for [Hermes](https://github.com/NousResearch/hermes-agent) `hermes mcp add search -- "$PWD/search-mcp"`. Search asks you in the window each time one connects, shows a pill with Stop while it is there, and keeps it to tabs of its own; the rules are in `Sources/Search/AgentControl.swift`, and `python3 Tests/agent_control.py` checks them in a hidden probe.
-
-`python3 Tests/split_view.py`, after `./build.sh`, checks Split View through the app's own model in a hidden test run with its own settings and files, all removed afterwards. It never makes or shows a window; what can only be seen (dragging onto a page's edge, the divider under the pointer, the motion) is checked by hand on a release candidate.
+To use a coding agent, turn on **Settings › About › Let coding agents use Search** and choose **Copy command**. Configure your MCP client to run that command over stdio. Keep a regular Search window visible. The agent gets a separate window. You review each destination and the text to share. Choose **Stop Agent** or press `Ctrl+Alt+Shift+.` to disconnect.
 
 ### Contributing
 
-If a new or waking tab sometimes stays blank for several seconds, [check for a delay in automatic proxy discovery](CONTRIBUTING.md#a-tab-sometimes-stays-blank-for-several-seconds).
-
-Issues and pull requests are genuinely welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for how this is reviewed and what tends to get merged. The short version: small changes, no new dependencies, nothing that phones home. Found a security problem? Please report it privately, as [SECURITY.md](SECURITY.md) says.
+For a bug report, include your Windows version, processor architecture, WebView2 version and steps to reproduce it. For a change, add a regression test beside the affected feature. Use `python scripts/windows_parity.py --check` to check the coverage tables against their recorded evidence. Report security issues privately through the repository’s Security tab.
 
 ### License
 
-MIT — see [LICENSE](LICENSE). Do what you want with the code. "Search" and the app icon are Office Commun's; please rename a fork before distributing it under another name.
+The code is available under the [MIT license](LICENSE). Office Commun owns the Search name and app icon. Please rename your fork and use your own icon before distributing it.
+
+The Windows package includes [Inter and Inter Display](https://github.com/rsms/inter/releases/tag/v4.1) under the SIL Open Font License and a copy of the [Public Suffix List](https://publicsuffix.org/list/public_suffix_list.dat) under the [Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/).

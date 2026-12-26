@@ -20,8 +20,13 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination $output
 Copy-Item -LiteralPath (Join-Path $root 'Sources/Search/public_suffix_list.dat') -Destination $output
-Copy-Item -LiteralPath (Join-Path $root 'README.Windows.md') -Destination $output
+Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination $output
+$images = New-Item -Path (Join-Path $output '.github') -ItemType Directory -Force
+Copy-Item -LiteralPath (Join-Path $root '.github/screenshot-windows.png') -Destination $images.FullName
 Copy-Item -LiteralPath (Join-Path $root 'WINDOWS-PARITY.md') -Destination $output
-$files = Get-ChildItem -LiteralPath $output | Where-Object { $_.Name -notin @('LICENSE.Markdig', 'Markdig.dll', 'Markdig.pdb') }
+$files = Get-ChildItem -LiteralPath $output | Where-Object {
+    # Don't repack platform-specific guides left by an earlier publish.
+    $_.Name -notlike 'README.*.md' -and $_.Name -notin @('LICENSE.Markdig', 'Markdig.dll', 'Markdig.pdb')
+}
 Compress-Archive -LiteralPath $files.FullName -DestinationPath $zip -Force
 Write-Output $zip

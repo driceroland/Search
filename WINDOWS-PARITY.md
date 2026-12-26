@@ -4,7 +4,7 @@ Baseline `da77e7424f61bd56fe908bc0b00d6252b0d87868`. The file list comes from th
 
 **Verified** requires a Windows equivalent and matching test evidence. **Partial** records a working subset. **Open** records work without a verified equivalent. **macOS only** records Apple-specific behavior covered by the platform exclusions. A partial item counts toward Windows coverage and earns no verified credit.
 
-Regenerate this report and the README summary with `python scripts/windows_parity.py`. Record implementation and test evidence in [the parity manifest](scripts/windows_parity.json).
+Regenerate this report and the summary in [README.Mac.md](README.Mac.md#windows-parity) with `python scripts/windows_parity.py`. Record implementation and test evidence in [the parity manifest](scripts/windows_parity.json).
 
 ## Totals
 

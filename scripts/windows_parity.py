@@ -13,7 +13,7 @@ BEGIN = "<!-- windows-parity:begin -->"
 END = "<!-- windows-parity:end -->"
 AUDIT = ROOT / "WINDOWS-PARITY.md"
 MANIFEST = ROOT / "scripts/windows_parity.json"
-README = ROOT / "README.md"
+README = ROOT / "README.Mac.md"
 
 VERIFIED = "Verified"
 PARTIAL = "Partial"
@@ -140,7 +140,7 @@ def report():
         "# Windows parity for Search v1.0.30",
         f"Baseline `{BASELINE}`. The file list comes from the release tree, and the settings list comes from its Settings index. Windows work can satisfy several Swift files, so coverage measures behavior per upstream file.",
         "**Verified** requires a Windows equivalent and matching test evidence. **Partial** records a working subset. **Open** records work without a verified equivalent. **macOS only** records Apple-specific behavior covered by the platform exclusions. A partial item counts toward Windows coverage and earns no verified credit.",
-        "Regenerate this report and the README summary with `python scripts/windows_parity.py`. Record implementation and test evidence in [the parity manifest](scripts/windows_parity.json).",
+        "Regenerate this report and the summary in [README.Mac.md](README.Mac.md#windows-parity) with `python scripts/windows_parity.py`. Record implementation and test evidence in [the parity manifest](scripts/windows_parity.json).",
         "## Totals", overall,
         "## Swift file coverage by target",
         table(SUMMARY, [(group, *stats(entries)) for group, entries in sorted(sections.items())]),
@@ -158,7 +158,7 @@ def report():
     ])
     readme = README.read_text(encoding="utf-8")
     if readme.count(BEGIN) != 1 or readme.count(END) != 1:
-        raise ValueError("The README must contain one pair of Windows parity markers")
+        raise ValueError("README.Mac.md must contain one pair of Windows parity markers")
     prefix, tail = readme.split(BEGIN, 1)
     _, suffix = tail.split(END, 1)
     return {README: f"{prefix}{BEGIN}\n{short}\n{END}{suffix}", AUDIT: long + "\n"}
