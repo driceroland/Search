@@ -47,7 +47,7 @@ public sealed partial class Browser
     {
         var local = destination.Tabs.Find(tab => !tab.Private && tab.SharedPinUrl == url);
         if (!prefs.PinsSameTab || destination == Space) return local;
-        var incoming = Session.Spaces.Where(space => space != destination && space.Profile == destination.Profile)
+        var incoming = Session.Spaces.Where(space => space != destination && space.SharesStore(destination))
             .SelectMany(space => space.Tabs.Where(tab => !tab.Private && tab.SharedPinUrl == url)
                 .Select(tab => (Space: space, Tab: tab)))
             .OrderByDescending(entry => entry.Space == Space).ThenByDescending(entry => entry.Tab.LastUsed)

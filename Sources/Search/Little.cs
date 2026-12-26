@@ -57,7 +57,8 @@ internal sealed partial class App
         var tab = new Tab { Url = Uri.TryCreate(url, UriKind.Absolute, out var address)
             ? Address.WithoutCredentials(address).AbsoluteUri : url };
         var spaceId = chosenSpace ?? NextRegularWindow(profile)?.CurrentLinkSpace ?? Guid.NewGuid();
-        var space = new Workspace { Id = spaceId, Tabs = [tab], ActiveId = tab.Id, Profile = profile };
+        var space = new Workspace { Id = spaceId, Tabs = [tab], ActiveId = tab.Id, Profile = profile,
+            SeparateSignIns = LinkSpaces().Any(s => s.Id == spaceId && s.Profile == profile && s.SeparateSignIns) };
         if (previous == 0 && !IsTest) previous = GetForegroundWindowForLittle();
         var window = CreateLittle(new WindowSession { Spaces = [space], SpaceId = space.Id }, chosenSpace);
         window.CameOverForLittle(previous);
@@ -401,7 +402,7 @@ internal sealed partial class BrowserWindow
     internal TabPage OpenLittlePopup(TabPage opener, Uri destination, string inheritedProfile)
     {
         var tab = new Tab { Url = destination.AbsoluteUri, Private = opener.Tab.Private };
-        var space = new Workspace { Id = CurrentLinkSpace, Tabs = [tab], ActiveId = tab.Id, Profile = opener.Profile };
+        var space = new Workspace { Id = CurrentLinkSpace, Tabs = [tab], ActiveId = tab.Id, Profile = opener.Profile, SeparateSignIns = browser.Space.SeparateSignIns };
         var preview = app.CreateLittle(new WindowSession { Spaces = [space], SpaceId = space.Id, PrivateWindow = tab.Private },
             ChosenLinkSpace);
         preview.littleOpenerSite = littleCommitted ?? littleOpenerSite ?? opener.Source;
@@ -444,7 +445,8 @@ internal sealed partial class BrowserWindow
             }
             if (selected.HasValue && !Prefs.UsesSpaces) return false;
             var profile = App.ProfileName(destinationSpace?.Profile ?? CurrentProfile);
-            var sameProfile = profile == CurrentProfile;
+            var landing = destinationSpace?.SignInStore(profile) ?? app.NextRegularWindow(profile)?.CurrentSignInStore ?? profile;
+            var sameProfile = profile == CurrentProfile && landing == CurrentSignInStore;
             if (!sameProfile)
             {
                 if (address.Scheme is not ("http" or "https")) return false;
@@ -452,9 +454,10 @@ internal sealed partial class BrowserWindow
                 var navigation = page?.SleepDocument;
                 var check = page == null ? null : await page.CheckSleep();
                 if (!StillHere()) return false;
+                var label = destinationSpace?.Name ?? "the destination space";
                 if ((check is not { Typed: false } || documents.ContainsKey(tab.Id)) &&
-                    MessageBox.Show(this, $"This page will reopen with the sign-ins of {destinationSpace!.Name}. Unsaved form entries may be lost.",
-                        $"Open in {destinationSpace.Name}?", MessageBoxButton.OKCancel, MessageBoxImage.Question,
+                    MessageBox.Show(this, $"This page will reopen with the sign-ins of {label}. Unsaved form entries may be lost.",
+                        $"Open in {label}?", MessageBoxButton.OKCancel, MessageBoxImage.Question,
                         MessageBoxResult.Cancel) != MessageBoxResult.OK) return false;
                 if (!StillHere()) return false;
 
@@ -463,7 +466,8 @@ internal sealed partial class BrowserWindow
             }
             if (ActivePage is { } active && PageFillsScreen(active)) return false;
             var destination = selected is Guid chosen ? app.FindChosenLinkWindow(chosen) : app.RegularWindow(profile);
-            if (destination == null || destination.CurrentProfile != profile || destination.PrivateWindow || destination.Transient ||
+            if (destination == null || destination.CurrentProfile != profile || destination.CurrentSignInStore != landing ||
+                destination.PrivateWindow || destination.Transient ||
                 selected.HasValue && destination.CurrentLinkSpace != selected) return false;
             if (sameProfile)
             {

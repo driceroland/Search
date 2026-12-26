@@ -420,7 +420,8 @@ internal sealed partial class BrowserWindow : Window
         tab.Waiting = tab.PutDown = false;
         if (web.TryGetValue(tab.Id, out var existing)) return existing;
         var space = browser.Session.Spaces.First(space => space.Tabs.Contains(tab));
-        var target = new TabPage(this, app, tab, space.Profile);
+        var target = new TabPage(this, app, tab, space.Profile,
+            inheritedProfile: tab.Private ? null : space.SignInStore(App.ProfileName(space.Profile)));
         web.Add(tab.Id, target);
         return target;
     }

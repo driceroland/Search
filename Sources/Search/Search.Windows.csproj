@@ -11,6 +11,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="AgentBanner.cs;AgentControl.Windows.cs;PasswordProof.Windows.cs;Passwords.cs;MessageCodeTarget.Windows.cs" />
+    <Compile Include="SharedSignIns.Windows.cs;SharedSignInsSettings.cs" />
     <Compile Include="Spaces.cs;Pins.cs;FolderPeek.cs;PinPreview.cs;SideIcons.cs;PinFolderViews.cs" />
     <Compile Include="App.cs;Browser.cs;BrowserPanels.cs;DefaultBrowser.cs;Design.cs;DownloadsFloat.cs;DownloadsPanel.cs;Extensions.cs;Fetching.cs;GlobalUsings.cs;ImportPanel.cs;KeptScroll.cs;Launcher.cs;Lights.cs;WindowCorners.cs;LocalMarkdownView.cs;Omnibox.cs;PageScripts.cs;RemoteMarkdown.cs;Screenshots.cs;Settings.cs;Shortcuts.cs;Side.cs;Tab.cs" />
     <Compile Include="../../Icon/IconSource.cs" Link="IconSource.cs" />

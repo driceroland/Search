@@ -27,7 +27,7 @@ internal sealed partial class BrowserWindow
         if (source != peek && (source.Tab != Active || !browser.Space.Tabs.Contains(source.Tab))) return;
         if (!Peek.IsWeb(target) || target.UserInfo.Length != 0) return;
         var page = new TabPage(this, app, new Tab { Url = target.AbsoluteUri, Private = source.Tab.Private },
-            source.Profile, isPeek: true);
+            source.Profile, isPeek: true, inheritedProfile: source.Tab.Private ? null : source.RuntimeProfile);
         if (source.Tab.IsPin) source.PeekedLink = (target.IdnHost, DateTimeOffset.UtcNow);
         PushPeek(source, page);
     }

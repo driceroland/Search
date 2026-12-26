@@ -653,6 +653,7 @@ internal sealed partial class WpfSettings : UserControl
                 Section("Spaces and profiles", "rectangle.3.group");
                 Toggle("Spaces", Prefs.UsesSpaces, on => { Prefs.UsesSpaces = on; Render(); }, "workspaces profiles");
                 if (Found("Profiles new profile space rename order history sign-ins bookmarks")) ProfileRows();
+                if (Found("Shared sign-ins signins.manage cookies sessions spaces")) SharedSignInsRow();
                 Toggle("Send links to a space", Prefs.SendsLinksToSpaces, on => { Prefs.SendsLinksToSpaces = on; Render(); },
                     "air traffic control open in space routing default space everything else", Prefs.UsesSpaces);
                 if (Prefs.UsesSpaces && Prefs.SendsLinksToSpaces) RoutingSettings(Found);
@@ -715,6 +716,7 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Space name above the tabs", Prefs.SpaceHeading, value => Prefs.SpaceHeading = value);
                 Toggle("Wrap spaces at the ends", Prefs.WrapSpaces, value => Prefs.WrapSpaces = value);
                 Button("Use a named space for related tabs", "New space", () => browser.CreateSpace(false));
+                Button("Start signed out with separate cookies", "New space with separate sign-ins", () => browser.CreateSpace(false, true));
                 Section("Import and export", "\uE8B7");
                 Button("Bring Zen's spaces, pins and open tabs", "Import Zen session", () => browser.ImportSpaces(true));
                 Button("Bring Ardia's spaces and pins", "Import Ardia session", browser.ImportArdia);
@@ -732,6 +734,9 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Offer to save sign-ins", Prefs.SavePasswords, value => Prefs.SavePasswords = value);
                 Toggle("Suggest strong passwords", Prefs.GeneratesPasswords, value => Prefs.GeneratesPasswords = value,
                     "passwords.generate generate new password sign up");
+                PasswordProofSetting(Found);
+                Toggle("Offer codes from Messages", Prefs.OffersMessageCodes, value => Prefs.OffersMessageCodes = value,
+                    "passwords.messages paste copied verification code SMS Phone Link OTP 2FA");
                 Toggle("Offer to fill addresses and other form fields", Prefs.NativeAutofill, value => Prefs.NativeAutofill = value);
                 Button("Clear saved passwords in this profile", "Clear passwords", () => _ = ClearPasswords());
                 break;
@@ -902,11 +907,21 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Enable Chromium developer tools", Prefs.EnableDeveloperTools, value => Prefs.EnableDeveloperTools = value);
                 Toggle("Developer Mode for local sites", Prefs.DeveloperLocal, value => Prefs.DeveloperLocal = value,
                     "developer.local localhost .test cache inspector");
+                Toggle("Let coding agents use Search", app.AgentsEnabled, value =>
+                {
+                    if (!app.SetAgentsEnabled(value)) message.Text = "Search couldn't open the local agent connection.";
+                    Render();
+                }, "developer mcp codex claude agents isolated tabs", !browser.PrivateWindow);
+                if (app.AgentsEnabled)
+                {
+                    Button("Connect a coding agent", "Copy command", () => browser.CopyAgentCommand());
+                    if (app.HasAgent) Button("Coding agent", "Stop Agent", app.StopAgent);
+                }
                 Toggle("Allow local test plans", Prefs.EnableLocalAutomation, value =>
                 {
                     Prefs.EnableLocalAutomation = value;
                     Render();
-                }, "bench automation let a script drive Search coding agents testing isolated tabs");
+                }, "bench automation let a script drive Search testing isolated tabs");
                 if (browser.CanStartLocalAutomation)
                     Button("Run a test plan", "Review plan…", browser.ChooseLocalAutomationPlan);
                 if (browser.IsLocalAutomationRunning)
@@ -1506,12 +1521,15 @@ internal sealed partial class WpfSettings : UserControl
 
     private async Task ClearPasswords()
     {
-        if (!Confirm("Clear saved passwords for the current browser profile?")) return;
+        var logicalProfile = browser.CurrentProfile;
+        if (browser.PrivateWindow || !Confirm("Clear saved passwords for the current browser profile?")) return;
         try
         {
             if (await browser.BrowserProfile() is not { } profile) { message.Text = "Open a regular tab to manage its profile."; return; }
+            if (browser.CurrentProfile != logicalProfile || profile.IsInPrivateModeEnabled) return;
             await profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.PasswordAutosave);
-            message.Text = "Saved passwords cleared.";
+            message.Text = browser.ClearSearchLogins(logicalProfile)
+                ? "Saved passwords cleared." : "Windows logins cleared. Search couldn't clear its own saved logins.";
         }
         catch (Exception error) when (error is InvalidOperationException or COMException) { message.Text = error.Message; }
     }

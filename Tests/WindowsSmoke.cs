@@ -108,6 +108,13 @@ internal static partial class SmokeTest
             await ExerciseUpdater();
             await ExerciseWebTyping(app, baseUrl, timeout.Token);
             await ExerciseStrongPasswords(app, timeout.Token);
+            await ExerciseSignInSettings(app, timeout.Token);
+            await ExercisePasswordProof(app, timeout.Token);
+            await ExerciseMessageCodes(app, baseUrl, timeout.Token);
+            await ExerciseSharedSignIns(app, baseUrl, timeout.Token);
+            await ExerciseSharedSignInsSettings(app, timeout.Token);
+            await ExerciseAgentBanner(app, timeout.Token);
+            await ExerciseAgentBridge(app, timeout.Token);
             await ExerciseLocalAutomation(app, timeout.Token);
             await ExerciseWebMIDI(app, baseUrl, timeout.Token);
             await CheckOptInSettings(timeout.Token);
@@ -254,6 +261,7 @@ internal static partial class SmokeTest
                   "PASS Unicode address copying, recent places, bookmark order, open tabs, completions and Enter selection.\n" +
                   "PASS external links, little window sizing, tab reuse, Ctrl+O and Escape.\n" +
                   "PASS Win32 hotkey registration, global address field, foreground behavior, Shift+Enter and little window launch.\n" +
+                "PASS separate space sign-ins, selective cookie sharing and sign-out, saved login proof, verification codes and agent consent over stdio.\n" +
                 "PASS tray Settings, native captions, WebView2 navigation, wheel zoom, manual scroll restoration, ad hiding, download presentation, duplicate protection, pause/resume, private transfers, screenshot watching, unpacked extensions, private cookies, session privacy, reading mode, Markdown, and address commands.");
         }
         finally

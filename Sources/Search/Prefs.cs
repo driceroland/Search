@@ -306,6 +306,21 @@ public sealed partial class Preferences
     [System.Text.Json.Serialization.JsonPropertyName("sites.keep")] public bool KeepsSignIns { get; set; } = true;
     public bool SaveHistory { get; set; } = true;
     public bool SavePasswords { get; set; }
+    [System.Text.Json.Serialization.JsonPropertyName(MessageCodeTarget.Key)]
+    public bool OffersMessageCodes { get; set; }
+    private bool provePasswordFill;
+    public static event Action? PasswordProofDisabled;
+    [System.Text.Json.Serialization.JsonPropertyName("passwords.fill.prove")]
+    public bool ProvePasswordFill
+    {
+        get => provePasswordFill;
+        set
+        {
+            if (provePasswordFill == value) return;
+            provePasswordFill = value;
+            if (!value) PasswordProofDisabled?.Invoke();
+        }
+    }
     public bool NativeAutofill { get; set; }
     public bool DarkenPages { get; set; }
     public bool PeekLinks { get; set; } = true;

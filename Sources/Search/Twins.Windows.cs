@@ -67,7 +67,7 @@ internal sealed partial class App
         {
             Id = space.Id, Name = space.Name, Profile = space.Profile, Color = space.Color, Icon = space.Icon,
             Gradient = space.Gradient, Strength = space.Strength, LandHere = [.. space.LandHere],
-            DefaultTwinSpace = space.DefaultTwinSpace,
+            DefaultTwinSpace = space.DefaultTwinSpace, SeparateSignIns = space.SeparateSignIns,
             Tabs = space.Tabs.Where(tab => tab.Pinned && !tab.Private).Select(CopyTwinPin).ToList(),
             Groups = space.Groups.Where(group => group.PinFolder).Select(group => new TabGroup
             {

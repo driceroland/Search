@@ -41,6 +41,7 @@ internal sealed partial class TabPage : IDisposable
 
     internal Tab Tab { get; private set; }
     internal bool IsDisposed => disposed;
+    internal string RuntimeProfile => runtimeProfile;
     internal string Profile { get; }
     internal bool IsPeek { get; private set; }
     internal FrameworkElement View => container;
@@ -100,6 +101,8 @@ internal sealed partial class TabPage : IDisposable
             await control.EnsureCoreWebView2Async(app.Runtime, options);
             if (disposed || Core is not { } core) return;
             core.Settings.AreHostObjectsAllowed = false;
+            if (!Tab.Private) await owner.PrepareSharedSignInsAsync(Profile, runtimeProfile);
+            if (disposed) return;
             core.Settings.IsWebMessageEnabled = true;
             core.Settings.AreBrowserAcceleratorKeysEnabled = false;
             await InstallLinkStatus(core);
@@ -114,6 +117,10 @@ internal sealed partial class TabPage : IDisposable
             await app.AttachWebTyping(core);
             if (disposed) return;
             await InstallStrongPasswordMenu(core);
+            if (disposed) return;
+            await InstallPasswordProof(core);
+            if (disposed) return;
+            await InstallMessageCodesAsync(core);
             if (disposed) return;
             await InstallSwipe(core);
             if (disposed) return;

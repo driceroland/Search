@@ -3,6 +3,7 @@
     <TargetFramework>net8.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="AgentControl.cs;PasswordProof.cs;MessageCodeTarget.cs;SharedSignIns.cs" />
     <Compile Include="CustomFilters.cs;FilterRules.cs;FilterResponses.cs;SpaceRoutes.cs;Fold.cs;Omnibox.Layout.cs" />
     <Compile Include="History.cs;ImportArc.generated.cs;InternationalDomain.cs" />
     <Compile Include="AddressCommands.generated.cs;TidyTitles.cs;Scrollbars.cs;PullRequestStatus.cs" />

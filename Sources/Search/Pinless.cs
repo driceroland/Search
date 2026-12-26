@@ -42,7 +42,7 @@ public sealed partial class Browser
     {
         var row = new Workspace
         {
-            Id = Space.Id, Name = Space.Name, Profile = Space.Profile, Color = Space.Color,
+            Id = Space.Id, Name = Space.Name, Profile = Space.Profile, Color = Space.Color, SeparateSignIns = Space.SeparateSignIns,
             Icon = Space.Icon, Gradient = Space.Gradient, Strength = Space.Strength,
             Tabs = [moving], ActiveId = moving.Id
         };

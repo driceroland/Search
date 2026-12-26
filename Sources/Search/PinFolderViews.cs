@@ -471,7 +471,7 @@ internal sealed partial class BrowserWindow
         }
         menu.Items.Add(move);
         var spaces = new MenuItem { Header = "Move Folder to Space" };
-        foreach (var destination in SpaceRows.Where(item => item != space && item.Profile == space.Profile))
+        foreach (var destination in SpaceRows.Where(item => item != space && item.SharesStore(space)))
             spaces.Items.Add(SectionMenuItem(destination.Name, () =>
             {
                 if (browser.MovePinFolder(folder, destination)) FolderChanged();

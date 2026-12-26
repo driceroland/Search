@@ -284,8 +284,12 @@ internal sealed partial class BrowserWindow
     internal async Task<CoreWebView2Profile?> BrowserProfile()
     {
         if (Active?.Private == true) return null;
-        var profile = App.ProfileName(browser.Space.Profile);
-        var existing = web.Values.FirstOrDefault(target => !target.Tab.Private && target.Profile == profile && target.Core is not null);
+        return await StoreProfileAsync(CurrentSignInStore);
+    }
+
+    private async Task<CoreWebView2Profile> StoreProfileAsync(string profile)
+    {
+        var existing = web.Values.FirstOrDefault(target => !target.Tab.Private && target.RuntimeProfile == profile && target.Core is not null);
         if (existing?.Core is { } core) return core.Profile;
         if (!settingsProfiles.TryGetValue(profile, out var initializer))
             settingsProfiles[profile] = initializer = CreateSettingsProfile(profile);

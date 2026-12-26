@@ -192,6 +192,8 @@ internal sealed partial class WpfSettings
         "Menu bar over the page in full screen" => ("\uE737", "Keep the page still when you reveal the menu at the top"),
         "Correct spelling as you type" => ("\uE8C1", "Allow corrections where both Windows and the site support them"),
         "Show inline predictions" => ("\uE765", "Windows manages suggestions above the cursor on supported keyboards"),
+        "Offer codes from Messages" => ("key", "Right-click a verification field on an HTTPS page to paste a code copied from Phone Link or Messages"),
+        "Let coding agents use Search" => ("terminal", "For this session only. Review each site and choose what text to share in an isolated window"),
         "Suggest strong passwords" => ("\uE192", "Right-click an empty new-password field on a secure sign-up form"),
         "Allow local test plans" => ("\uE943", "Review each JSON plan before running it on isolated built-in test pages"),
         "Windows updates" => ("\uE895", "Search " + WindowsUpdater.RunningVersion),

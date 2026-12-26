@@ -637,7 +637,7 @@ internal sealed partial class BrowserWindow
         var tabs = drag.Tab is { } tab ? [tab] : drag.Group is { } carried
             ? source.Tabs.Where(item => item.GroupId == carried.Id).ToArray() : [];
         if (crossing && tabs.Any(item => !browser.CanMoveTabInSpread(source, item, target))) return;
-        var newProfile = crossing && App.ProfileName(source.Profile) != App.ProfileName(target.Profile);
+        var newProfile = crossing && !source.SharesStore(target);
         if (newProfile && (!tabs.All(CanCloseDocument) || tabs.Any(HasLivePage) && MessageBox.Show(this,
             $"Moved pages reopen with the sign-ins of {target.Name}. Unsaved form entries may be lost. Move these pages?",
             "Move to Space", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)) return;

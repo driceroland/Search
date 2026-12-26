@@ -106,7 +106,7 @@ public sealed partial class Workspace
         {
             Id = Id, Name = Name, Profile = Profile, Color = Color, Icon = Icon, Gradient = Gradient, Strength = Strength,
             LandHere = LandHere, Tabs = visible, Groups = Groups,
-            DefaultTwinSpace = DefaultTwinSpace,
+            DefaultTwinSpace = DefaultTwinSpace, SeparateSignIns = SeparateSignIns,
             ActiveId = ActiveId is Guid selected && ids.Contains(selected) ? selected : visible.FirstOrDefault()?.Id,
             SplitWidths = SavedSplitWidths(ids),
             Splits = Splits.Select(split => split.Where(ids.Contains).ToList()).Where(split => split.Count > 1).ToList()
@@ -481,7 +481,7 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
     // its selection and split positions, even when both had the pin open.
     private void ExchangeSharedPins(Workspace destination)
     {
-        var incoming = Session.Spaces.Where(space => space != destination && space.Profile == destination.Profile)
+        var incoming = Session.Spaces.Where(space => space != destination && space.SharesStore(destination))
             .SelectMany(space => space.Tabs.Where(tab => tab.SharedPinUrl is not null && !tab.Private)
                 .Select(tab => (Space: space, Tab: tab)))
             .OrderByDescending(entry => entry.Space == Space).ThenByDescending(entry => entry.Tab.LastUsed)

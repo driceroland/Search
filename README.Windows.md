@@ -16,9 +16,19 @@ In **Appearance**, **Menu bar over the page in full screen** lets the command st
 
 In **Browsing**, **Correct spelling as you type** controls whether editors can use automatic corrections. **Show inline predictions** opens the Windows typing settings. The available suggestions depend on Windows, the keyboard and the page.
 
-In **Passwords**, turn on **Suggest strong passwords**, then right-click an eligible empty new-password field on an HTTPS registration form. Search offers a generated password for that form. WebView2 handles saving and filling passwords.
+In **Passwords**, turn on **Suggest strong passwords**, then right-click an eligible empty new-password field on an HTTPS registration form. Search offers a generated password for that form. WebView2 and extensions manage their own autofill.
+
+To save a login in Search, open a regular HTTPS tab and choose **Manage saved login for this site…** from the main menu. You can save, replace or remove one login per profile and exact site origin. Search protects it using your Windows account. Focus an empty password box on a sign-in form that submits to the same origin and choose **Fill saved login**. You still submit the form yourself.
+
+**Passwords → Require Windows Hello to fill Search logins** requires Windows 11 with Hello configured. A successful check lasts up to one minute in that window. Locking Windows, suspending the computer or disabling the setting clears the approval. If verification is unavailable, Search leaves the form empty. The setting governs only Search-managed logins.
+
+**Passwords → Offer codes from Messages** enables **Paste copied verification code**. Copy a six-digit code or a message with a single clearly labeled numeric code from Phone Link or another messaging app. In a regular HTTPS tab, right-click the empty verification field. Search checks the field again before reading the clipboard. It cannot verify the source of clipboard text. The field must be a single input marked for one-time codes in the main document.
+
+Spaces in the same profile share their web data by default. From the spaces menu, choose **New space with separate sign-ins…** to start with a separate store. Open **Spaces & Pins → Shared sign-ins → Manage sites…** and choose a site to share within this profile. Search uses the current space's cookies when present, then the main store or another space with that site. Changes, including sign-out, can take a few seconds to reach open spaces. Other site storage stays separate. Private tabs never participate. Turning sharing off leaves existing sign-ins in place.
 
 **About → Updates** reports which update service is available for this installation. A packaged installation can use the Microsoft Store or check a configured App Installer source. The portable ZIP has no automatic update feed. Download a new archive to update a portable installation.
+
+**About → Let coding agents use Search** enables a local MCP connection until you turn it off or quit Search. Select **Copy command** and configure your MCP client to launch the copied command over stdio. Keep a regular Search window visible. One local client can use the tools `open`, `read`, `back`, `forward` and `stop`. The client has a separate browsing window. Review the full HTTPS destination before opening it and the exact text before sharing it. Check the preview for private information. Search never grants access to your existing tabs. Use **Stop Agent** in the window, browser menu or tray, or press **Ctrl+Alt+Shift+.** to disconnect.
 
 **About → Allow local test plans** lets you review and run a JSON file in a temporary WebView2 profile. Each plan requires approval. The two built-in pages are isolated from your tabs and accounts. For example, save this as `navigation.json` and choose **Review plan…**.
 
@@ -120,7 +130,7 @@ In **Appearance**, **Fade scroll bars when scrolling stops** applies to native s
 
 In **Spaces & Pins**, turn on **Every space side by side** to browse the tabs in each space, move a tab or group between spaces, and rearrange spaces. Enable **Search's own pages beside the spaces** to keep the overview visible while using Settings, Bookmarks, History, Downloads or Archived Tabs.
 
-Right-click a tab and choose **Open in Side Panel** to keep a website beside the page. The panel shares the current profile's sign-ins. Its saved sites are available from the **Side Panel** menu. **Appearance** controls both toolbars. Private tabs hide the panel.
+Right-click a tab and choose **Open in Side Panel** to keep a website beside the page. The panel uses the current space's sign-in store. Its saved sites are available from the **Side Panel** menu. **Appearance** controls both toolbars. Private tabs hide the panel.
 
 Set **Translation language** in **Browsing**, then right-click a page and choose **Translate Page**. WebView2 needs a local model for the language pair. Search reports unavailable models and keeps the original page. You can stop translation and restore the original text at any time.
 
@@ -276,6 +286,6 @@ The [Swift parity audit](WINDOWS-PARITY.md) tracks every v1.0.30 Swift file and 
 - Right-click **New tab** for a new folder or live folder. Folders can be nested five levels deep. Drag a heading into another folder or use its menu to change the color or move it to another space in the same profile. **Delete Folder** promotes its contents one level. **Delete Folder and Pins** removes the contents too. **Ctrl+Shift+T** reopens the removed pages together.
 - For a live folder, enter a website or an RSS or Atom URL. Search checks for new posts on launch and every 30 minutes while pinned folders are enabled. The last 12 posts stay available after a failed refresh. Feed requests use a separate HTTP client with cookies disabled. JSON exports include feed addresses and cached links. Importing these links creates ordinary pins, so importing a file alone does not subscribe to a feed.
 - WebView2 profile password saving and form fill, signed Chrome Web Store package installation, and unpacked extension management. Ctrl+Alt+E opens the profile's extension menu. Pin actions to the toolbar or address field, open their popups, or dock their side panels and options. Popup sizing uses the v1.0.30 measurement script. Extension compatibility depends on WebView2's supported Chromium APIs. Picture-in-picture uses Chromium's available video support.
-- Remaining v1.0.30 parity includes the complete upstream test suite, legacy browser import formats, Search's custom credential and passkey workflows, dynamic extension APIs and native host integration, the standalone agent tools, Search's separate developer packages, translation and other advanced browser settings, and a Windows update and signing service. Windows uses local profiles in place of iCloud, and WPF renders the frame and tabs.
+- Remaining v1.0.30 parity includes the complete upstream test suite, legacy browser import formats, multi-account credential and passkey workflows, dynamic extension APIs and native host integration, the full set of agent tools, Search's separate developer packages, translation and other advanced browser settings, and a Windows update and signing service. Windows uses local profiles in place of iCloud, and WPF renders the frame and tabs.
 
 The Windows keyboard defaults use **Ctrl** for macOS **Command**. **Ctrl+Alt+1–9** switches spaces, **Ctrl+1–9** selects tabs, **F11** toggles fullscreen, and **F12** opens the Chromium developer tools. Edit the assignments under **Keyboard & Mouse**.

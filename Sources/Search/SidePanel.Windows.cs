@@ -86,7 +86,7 @@ internal sealed partial class BrowserWindow
     private void ShowWebPanel(Uri address)
     {
         if (!CanUseWebPanel) return;
-        if (websitePanel is { } existing && existing.Profile == CurrentProfile &&
+        if (websitePanel is { } existing && existing.Store == CurrentSignInStore &&
             WebPanelSites.SameSite(existing.Arrived ?? existing.First, address))
         {
             CloseWebPanel();
@@ -110,7 +110,7 @@ internal sealed partial class BrowserWindow
     private void DockWebPanel(bool beforeToolbar)
     {
         if (websitePanel is not { } panel) return;
-        if (panel.Profile != CurrentProfile || Transient || PrivateWindow)
+        if (panel.Store != CurrentSignInStore || Transient || PrivateWindow)
         {
             CloseWebPanel();
             return;
@@ -130,7 +130,7 @@ internal sealed partial class BrowserWindow
 
     private void OpenPanelLink(WebsitePanel panel, Uri address, bool promote = false)
     {
-        if (panel != websitePanel || !CanUseWebPanel || panel.Profile != CurrentProfile || fullScreenPage != null) return;
+        if (panel != websitePanel || !CanUseWebPanel || panel.Store != CurrentSignInStore || fullScreenPage != null) return;
         if (promote) CloseWebPanel();
         OpenTab(address.AbsoluteUri);
     }
@@ -162,6 +162,7 @@ internal sealed partial class BrowserWindow
         internal Uri First { get; }
         internal Uri? Arrived { get; private set; }
         internal string Profile { get; }
+        internal string Store { get; }
         private CoreWebView2? Core => disposed ? null : control.CoreWebView2;
 
         internal WebsitePanel(BrowserWindow owner, Uri first, string profile)
@@ -169,6 +170,7 @@ internal sealed partial class BrowserWindow
             this.owner = owner;
             First = first;
             Profile = profile;
+            Store = owner.CurrentSignInStore;
             AutomationProperties.SetAutomationId(View, "WebsiteSidePanel");
             AutomationProperties.SetName(control, "Side panel website");
             AutomationProperties.SetAutomationId(heading, "WebsiteSidePanelHeading");
@@ -309,7 +311,7 @@ internal sealed partial class BrowserWindow
             {
                 var app = owner.app;
                 var options = app.Runtime.CreateCoreWebView2ControllerOptions();
-                options.ProfileName = Profile;
+                options.ProfileName = Store;
                 await control.EnsureCoreWebView2Async(app.Runtime, options);
                 if (Core is not { } core) return;
 

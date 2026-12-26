@@ -30,9 +30,10 @@ internal sealed partial class BrowserWindow
     internal async Task<bool> ClearProfileCookies(string confirmedProfile)
     {
         if (closed || PrivateWindow || Active?.Private != false || CurrentProfile != confirmedProfile) return false;
+        var expectedStore = CurrentSignInStore;
         var profile = await BrowserProfile();
         if (profile == null || profile.IsInPrivateModeEnabled || closed || Active?.Private != false ||
-            CurrentProfile != confirmedProfile || !profile.ProfileName.Equals(confirmedProfile, StringComparison.OrdinalIgnoreCase))
+            CurrentProfile != confirmedProfile || CurrentSignInStore != expectedStore || !profile.ProfileName.Equals(expectedStore, StringComparison.OrdinalIgnoreCase))
             return false;
         await profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.Cookies);
         return true;

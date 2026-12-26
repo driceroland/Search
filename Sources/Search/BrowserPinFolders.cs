@@ -20,7 +20,7 @@ public sealed partial class Browser
     {
         var source = Space;
         if (!folder.PinFolder || !source.Groups.Contains(folder) || target == source ||
-            !Session.Spaces.Contains(target) || target.Profile != source.Profile) return false;
+            !Session.Spaces.Contains(target) || !target.SharesStore(source)) return false;
         var ids = PinTree.Subtree(source, folder.Id);
         var tabs = source.Tabs.Where(tab => tab.GroupId is Guid id && ids.Contains(id)).ToArray();
         if (target.Groups.Any(group => ids.Contains(group.Id)) ||

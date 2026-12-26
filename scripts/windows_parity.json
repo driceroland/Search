@@ -354,11 +354,11 @@
     ],
     "Sources/Search/Vault.swift": [
       "Partial",
-      "WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified."
+      "WindowsSavedLoginStore uses current-user DPAPI per logical profile and HTTPS origin. SignInSettings.WindowsTests.cs checks saving, replacement, reopening and clearing synthetic entries. Broader account and import support remain."
     ],
     "Sources/Search/Passwords.swift": [
       "Partial",
-      "WebView2 handles password saving. StrongPasswords.Windows.cs supplies opt-in generation in eligible HTTPS forms. Native vault management and import are incomplete."
+      "Passwords.cs and PasswordProof.Windows.cs provide explicit add, replace, fill and remove actions for one login per profile and HTTPS origin. Search-managed filling can require Windows Hello. Account lists and import remain."
     ],
     "Sources/Search/Passkeys.swift": [
       "Partial",
@@ -1775,6 +1775,38 @@
     "Tests/SearchTests/WindowCornersTests.swift": [
       "Partial",
       "WindowCorners.WindowsTests.cs and FoldIconsEdgeTests.cs cover folding, restoration, native rendering, themes, maximization and full screen. Intermediate animation frames remain."
+    ],
+    "Sources/Search/AgentControl.swift": [
+      "Partial",
+      "AgentControl.cs and AgentControl.Windows.cs provide a local MCP stdio bridge for open, read, back, forward and stop. A single client uses an isolated window. Multi-agent orchestration and the complete tool set remain."
+    ],
+    "Sources/Search/AgentBanner.swift": [
+      "Partial",
+      "AgentBanner.cs shows the destination, exact text preview and Stop in a dedicated WPF window. Per-tab dots and an embedded sidebar banner remain."
+    ],
+    "Sources/Search/SharedSignIns.swift": [
+      "Partial",
+      "SharedSignIns.cs and SharedSignIns.Windows.cs synchronize cookies for explicitly selected sites across independent stores within one logical profile. WebView2 changes are sampled. Conflict resolution, partitioned cookies and inactive stores need further validation."
+    ],
+    "Sources/Search/SharedSignInsSettings.swift": [
+      "Partial",
+      "SharedSignInsSettings.cs lists sites, cookie counts and spaces with search, confirmation and error recovery. Stopping leaves existing local sign-ins in place. Source selection and sign-out choices remain."
+    ],
+    "Sources/Search/MessageCodeTarget.swift": [
+      "Partial",
+      "MessageCodeTarget.cs and MessageCodeTarget.Windows.cs bind a copied verification code to the active secure document and empty field. The command needs an explicit copy and a single numeric field."
+    ],
+    "Tests/SearchTests/AgentControlTests.swift": [
+      "Partial",
+      "AgentControlTests.cs, AgentBridge.WindowsTests.cs and AgentBanner.WindowsTests.cs cover protocol handling, approval, isolation, redaction and cancellation. The broader Swift tool set remains."
+    ],
+    "Tests/SearchTests/SharedSignInsTests.swift": [
+      "Partial",
+      "SharedSignInsTests.cs and SharedSignIns.WindowsTests.cs exercise site boundaries, separate WebView2 stores, sign-out, private tabs and profile isolation. SharedSignInsSettings.WindowsTests.cs exercises the picker. More conflict cases remain."
+    ],
+    "Tests/SearchTests/MessageCodeTargetTests.swift": [
+      "Partial",
+      "MessageCodeTargetTests.cs and MessageCodeTarget.WindowsTests.cs cover target eligibility, stale documents, focus and selection through the real WebView2 edit menu with a synthetic clipboard. Direct OS suggestions and segmented fields remain."
     ]
   },
   "settings": {
@@ -2148,7 +2180,7 @@
     ],
     "passwords.open": [
       "Partial",
-      "Engine password saving, general autofill and browser-provided WebAuthn behavior are available. Search's custom UI and tests remain."
+      "Manage saved login for this site supports one Search login per profile and HTTPS origin. SignInSettings.WindowsTests.cs exercises real Windows-protected storage with synthetic data. An all-sites manager remains."
     ],
     "passwords.save": [
       "Partial",
@@ -2156,7 +2188,7 @@
     ],
     "passwords.fill": [
       "Partial",
-      "Engine password saving, general autofill and browser-provided WebAuthn behavior are available. Search's custom UI and tests remain."
+      "Fill saved login targets a focused password field on a same-origin HTTPS sign-in form. PasswordProof.WindowsTests.cs covers field and origin changes. Multiple accounts and inline suggestions remain."
     ],
     "contacts.fill": [
       "Partial",
@@ -2925,6 +2957,22 @@
     "inlinePredictions": [
       "Partial",
       "Browsing opens Windows typing settings. Per-browser prediction and hardware keyboard behavior remain unverified."
+    ],
+    "signins.manage": [
+      "Partial",
+      "Choose sites in Shared sign-ins. SharedSignIns.WindowsTests.cs and SharedSignInsSettings.WindowsTests.cs cover separate stores, propagation, sign-out, unsharing and profile isolation. Inactive stores and conflict handling remain."
+    ],
+    "passwords.fill.prove": [
+      "Partial",
+      "Require Windows Hello to fill Search logins gates Search's manual fill on Windows 11. PasswordProofTests.cs and PasswordProof.WindowsTests.cs check denials, reuse and invalidation with injected proof. Live Hello validation remains."
+    ],
+    "passwords.messages": [
+      "Partial",
+      "Offer codes from Messages enables Paste copied verification code for eligible HTTPS fields. MessageCodeTarget.WindowsTests.cs uses a synthetic clipboard. Copying from Phone Link is manual and direct OS suggestions remain."
+    ],
+    "agents": [
+      "Partial",
+      "Let coding agents use Search enables a session-only MCP bridge. AgentBridge.WindowsTests.cs and AgentBanner.WindowsTests.cs exercise a real stdio client, approval, isolation and Stop. One local client at a time, without remembered trust."
     ]
   },
   "features": {
@@ -2978,7 +3026,7 @@
     ],
     "Spaces, profiles and routing": [
       "Partial",
-      "Profiles can share a window, be reordered and renamed, and receive site rules and external links. Deletion, gestures and some device behavior remain."
+      "Profiles, space routing, separate per-space stores and selective sign-in sharing are implemented. Profile deletion, gestures and conflict handling remain."
     ],
     "Arc sidebar and Zen current session imports": [
       "Partial",
@@ -3042,11 +3090,11 @@
     ],
     "Password management and browser-export import": [
       "Partial",
-      "WebView2 provides saving and filling. StrongPasswords.WindowsTests.cs covers generation for an eligible registration form. Vault management and import remain."
+      "WebView2 saving, strong password generation, protected Search logins and optional Windows Hello proof are available. Import, multiple accounts and live biometric verification remain."
     ],
     "Passkeys and verification codes": [
       "Partial",
-      "Normal Chromium WebAuthn is available. Search-specific passkey UI and a Windows verification-code flow remain."
+      "Chromium WebAuthn and explicit paste of copied numeric verification codes are available. Search-specific passkey UI and automatic code suggestions remain."
     ],
     "Extension installation and management": [
       "Partial",
@@ -3086,7 +3134,7 @@
     ],
     "Standalone benches and user-approved automation tools": [
       "Partial",
-      "Opt-in JSON plans run against two isolated WebView2 fixtures with per-run review. General bench actions and live coding-agent integration remain open."
+      "Local test plans and a user-approved stdio MCP bridge run in isolated windows. Tests cover confirmation and Stop. The full command set, multiple agents and remembered trust remain."
     ],
     "Background audio and system media controls": [
       "Partial",
@@ -3094,7 +3142,7 @@
     ],
     "Session-cookie restoration and sign-in policy": [
       "Partial",
-      "Windows has per-profile tracking policy and selective clearing. SessionCookiesTests.cs verified that the runtime drops session-only cookies on a clean restart. Session-only sign-in restoration remains open."
+      "Selected sites can share cookies across separate spaces in a profile, including sign-out. Recovery of session-only cookies after a clean WebView2 shutdown remains open."
     ],
     "Signed Windows update distribution": [
       "Partial",

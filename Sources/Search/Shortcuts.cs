@@ -143,6 +143,7 @@ internal sealed partial class BrowserWindow
 
     internal bool RunShortcut(Key key, ModifierKeys mods)
     {
+        if (app.HasAgent && App.IsStopAgentKey(key, mods)) { app.StopAgent(); return true; }
         if (TakePeekKey(key, mods)) return true;
         if (TakeHistoryPickKey(key, mods)) return true;
         if (key == Key.Escape && mods == ModifierKeys.None && CancelWebInspectorPick()) return true;
@@ -595,6 +596,10 @@ internal sealed partial class BrowserWindow
             ("Spaces and profiles", () => ShowSpaces(anchor)),
             ("", null),
             ("Site card", ShowSiteCard),
+            .. (!PrivateWindow && !Transient && ActivePage is { Tab.Private: false, Source.Scheme: "https" }
+                ? new (string, Action?)[] {
+                    ("Fill saved login", FillSavedLoginForCurrentTab),
+                    ("Manage saved login for this site…", ManageSavedLoginForCurrentTab) } : []),
             ("Find on page", OpenFind),
             ("Reading mode", () => ExecuteCommand("reader")),
             ("Translate Page", TranslatePage),
@@ -625,6 +630,7 @@ internal sealed partial class BrowserWindow
             ("Clear History…", ShowClearHistory),
             ("Downloads", ShowDownloads),
             ("Extensions", () => ExecuteCommand("extensions")),
+            .. (app.HasAgent ? new (string, Action?)[] { ("Stop Agent", app.StopAgent) } : []),
             .. (CanStartLocalAutomation ? new (string, Action?)[] {
                 ("Run local test plan…", ChooseLocalAutomationPlan) } : []),
             .. (IsLocalAutomationRunning ? new (string, Action?)[] {
@@ -689,6 +695,7 @@ internal sealed partial class BrowserWindow
             (space.Name, () => ChangeSpace(space))).ToList();
         choices.Add(("", null));
         choices.Add(("New space…", () => CreateSpace(false)));
+        choices.Add(("New space with separate sign-ins…", () => CreateSpace(false, separateSignIns: true)));
         choices.Add(("New space with separate profile…", () => CreateSpace(true)));
         choices.Add(("Rename this space…", RenameSpace));
         choices.Add(("Change space color…", ColorSpace));
@@ -707,13 +714,13 @@ internal sealed partial class BrowserWindow
         Design.ShowMenu(anchor, Design.Menu(choices));
     }
 
-    internal void CreateSpace(bool separateProfile)
+    internal void CreateSpace(bool separateProfile, bool separateSignIns = false)
     {
-        if (PrivateWindow) { app.RegularWindow(CurrentProfile).CreateSpace(separateProfile); return; }
-        if (AskText(separateProfile ? "New profile space" : "New space", "") is not { Length: > 0 } name) return;
+        if (PrivateWindow) { app.RegularWindow(CurrentProfile).CreateSpace(separateProfile, separateSignIns); return; }
+        if (AskText(separateProfile ? "New profile space" : separateSignIns ? "New space with separate sign-ins" : "New space", "") is not { Length: > 0 } name) return;
         Prefs.UsesSpaces = true;
         if (separateProfile) { app.OpenProfileSpace(this, name); return; }
-        browser.NewSpace(name, false);
+        browser.NewSpace(name, false).SeparateSignIns = separateSignIns;
         CloseAllPeeks();
         Draw();
         app.Dirty();

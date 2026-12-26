@@ -62,6 +62,8 @@ internal sealed partial class App : Application
     public static int Main(string[] args)
     {
         var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Search");
+        if (args is ["--mcp"]) return RunAgentBridge(data);
+        if (args is ["--mcp", "--data-dir", var directory]) return RunAgentBridge(directory);
         string? target = null;
         var test = false;
         var explicitData = false;
@@ -422,6 +424,9 @@ internal sealed partial class App : Application
         menu.Items.Add("New window", null, (_, _) => OpenWindow());
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Settings", null, (_, _) => ShowFront().OpenSettings());
+        var stopAgent = menu.Items.Add("Stop Agent", null, (_, _) => StopAgent());
+        stopAgent.Visible = false;
+        menu.Opening += (_, _) => stopAgent.Visible = HasAgent;
         var update = menu.Items.Add("Update Search", null, (_, _) => ShowFront().ShowSettingsCategory("About"));
         menu.Opening += (_, _) =>
         {
@@ -458,6 +463,8 @@ internal sealed partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        SetAgentsEnabled(false);
+        sharedSignInTimer?.Stop();
         StopUpdates();
         StopFolderSync();
         StopCaptivePortal();

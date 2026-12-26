@@ -227,7 +227,7 @@ internal sealed partial class BrowserWindow
                 var target = await BrowserProfile();
                 if (!IsCurrent()) return;
                 if (target == null || target.IsInPrivateModeEnabled || Active?.Private == true ||
-                    !target.ProfileName.Equals(profile, StringComparison.OrdinalIgnoreCase))
+                    !target.ProfileName.Equals(CurrentSignInStore, StringComparison.OrdinalIgnoreCase))
                 {
                     Status("Open a regular tab to clear its profile's browsing data.");
                     return;
