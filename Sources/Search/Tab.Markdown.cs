@@ -108,7 +108,7 @@ internal sealed partial class BrowserWindow
         if (web.Remove(tab.Id, out var previous)) previous.Dispose();
         tab.Url = Address.WithoutCredentials(target).AbsoluteUri;
         tab.Draft = "";
-        tab.Title = MarkdownFileName(tab.Url);
+        tab.Title = tab.Url == Address.History ? "History" : MarkdownFileName(tab.Url);
         tab.ScrollX = tab.ScrollY = 0;
         if (Active == tab) DismissOverlay();
         Draw();
@@ -220,6 +220,7 @@ internal sealed partial class BrowserWindow
             if (history.Current != null) away.Push(history.Current);
         }
         else if (state.Document is { } document) away.Push(document);
+        else if (tab.Url == Address.History) away.Push(new Uri(Address.History));
         state.Steps(back).Pop();
         ReplaceSurface(tab, state, destination);
     }

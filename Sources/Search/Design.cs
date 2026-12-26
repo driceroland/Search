@@ -11,6 +11,10 @@ internal static class Design
     internal static readonly double IconColumn = Metrics.iconColumn;
     internal const double CardGap = 8;
     internal const double CardRadius = 9.5;
+    // Optical sizes keep the narrow controls legible at the release's point sizes.
+    // Older versions of Windows fall back to the static family.
+    internal static readonly FontFamily SmallText = new("Segoe UI Variable Small, Segoe UI");
+    internal static readonly FontFamily DisplayText = new("Segoe UI Variable Display, Segoe UI");
     internal static readonly FontFamily Symbols = new("Segoe MDL2 Assets");
     private static readonly Lazy<ControlTemplate> StandardButton = new(() => ButtonTemplate(false));
     private static readonly Lazy<ControlTemplate> CloseButton = new(() => ButtonTemplate(true));
@@ -89,23 +93,39 @@ internal static class Design
         return button;
     }
 
-    internal static readonly Lazy<ControlTemplate> SidebarRow = new(() => ButtonTemplate(false, "RowHover"));
-    internal static readonly Lazy<ControlTemplate> SidebarPin = new(() => ButtonTemplate(false, "PinHover"));
-    internal static readonly Lazy<ControlTemplate> SidebarSelection = new(() => ButtonTemplate(false, null));
+    internal static readonly Lazy<ControlTemplate> SidebarRow = new(() => ButtonTemplate(false, "RowHover", sidebar: true));
+    internal static readonly Lazy<ControlTemplate> SidebarPin = new(() => ButtonTemplate(false, "PinHover", sidebar: true));
+    internal static readonly Lazy<ControlTemplate> SidebarSelection = new(() => ButtonTemplate(false, null, sidebar: true));
 
-    private static ControlTemplate ButtonTemplate(bool close, string? hoverKey = "Hover")
+    internal static readonly Lazy<ControlTemplate> FilledPill = new(() => ButtonTemplate(false, null, sidebar: true, pill: true));
+    internal static readonly Lazy<ControlTemplate> QuietPill = new(() => ButtonTemplate(false, "Hover", sidebar: true, pill: true));
+
+    private static ControlTemplate ButtonTemplate(bool close, string? hoverKey = "Hover", bool sidebar = false, bool pill = false)
     {
         var border = new FrameworkElementFactory(typeof(Border), "Surface");
         border.SetBinding(Border.CornerRadiusProperty, new Binding(nameof(FrameworkElement.Tag)) { RelativeSource = RelativeSource.TemplatedParent });
         border.SetBinding(Border.BackgroundProperty, new Binding(nameof(Control.Background)) { RelativeSource = RelativeSource.TemplatedParent });
-        border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-        border.SetBinding(Border.BorderBrushProperty, new Binding(nameof(Control.BorderBrush)) { RelativeSource = RelativeSource.TemplatedParent });
+        // Draw the edge over the fill. A transparent WPF border otherwise takes
+        // a point from every side, opening six-point seams between four-point tiles.
+        var edge = sidebar ? new FrameworkElementFactory(typeof(Border), "Edge") : border;
+        edge.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+        edge.SetBinding(Border.BorderBrushProperty, new Binding(nameof(Control.BorderBrush)) { RelativeSource = RelativeSource.TemplatedParent });
         var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
         presenter.SetBinding(FrameworkElement.MarginProperty, new Binding(nameof(Control.Padding)) { RelativeSource = RelativeSource.TemplatedParent });
         presenter.SetBinding(FrameworkElement.HorizontalAlignmentProperty, new Binding(nameof(Control.HorizontalContentAlignment)) { RelativeSource = RelativeSource.TemplatedParent });
         presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        border.AppendChild(presenter);
-        var template = new ControlTemplate(typeof(Button)) { VisualTree = border };
+        FrameworkElementFactory root = border;
+        if (sidebar)
+        {
+            root = new FrameworkElementFactory(typeof(Grid));
+            edge.SetBinding(Border.CornerRadiusProperty, new Binding(nameof(FrameworkElement.Tag)) { RelativeSource = RelativeSource.TemplatedParent });
+            edge.SetValue(UIElement.IsHitTestVisibleProperty, false);
+            root.AppendChild(border);
+            root.AppendChild(edge);
+            root.AppendChild(presenter);
+        }
+        else border.AppendChild(presenter);
+        var template = new ControlTemplate(typeof(Button)) { VisualTree = root };
         if (hoverKey != null)
         {
             var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
@@ -113,10 +133,11 @@ internal static class Design
             template.Triggers.Add(hover);
         }
         var focus = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
-        focus.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("Muted"), "Surface"));
-        template.Triggers.Add(focus);
+        focus.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("Muted"), sidebar ? "Edge" : "Surface"));
+        // A keyboard focus ring should not darken the rim of the default action.
+        if (!pill || SystemParameters.HighContrast) template.Triggers.Add(focus);
         var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
-        disabled.Setters.Add(new Setter(UIElement.OpacityProperty, .45, "Surface"));
+        disabled.Setters.Add(new Setter(UIElement.OpacityProperty, pill ? .55 : .45, "Surface"));
         template.Triggers.Add(disabled);
         return template;
     }
@@ -175,7 +196,10 @@ internal static class Design
         return animation;
     }
 
-    internal static Border Segmented(string name, string first, string second, bool useSecond, Action<bool> choose)
+    internal static Border Segmented(string name, string first, string second, bool useSecond, Action<bool> choose) =>
+        Segmented(name, [first, second], useSecond ? 1 : 0, index => choose(index == 1));
+
+    internal static Border Segmented(string name, IReadOnlyList<string> options, int selected, Action<int> choose)
     {
         var offset = new TranslateTransform();
         var chosen = new Border
@@ -192,49 +216,50 @@ internal static class Design
         var track = new Border { Child = body, CornerRadius = new CornerRadius(9), Padding = new Thickness(2) };
         AutomationProperties.SetName(track, name);
         Use(track, Border.BackgroundProperty, "Wash");
-        var left = Option(first, false);
-        var right = Option(second, true);
-        right.Margin = new Thickness(2, 0, 0, 0);
-        choices.Children.Add(left);
-        choices.Children.Add(right);
-        left.Checked += (_, _) => Select(false);
-        right.Checked += (_, _) => Select(true);
+        for (var i = 0; i < options.Count; i++)
+        {
+            var index = i;
+            var option = Option(options[i], i);
+            if (i > 0) option.Margin = new Thickness(2, 0, 0, 0);
+            choices.Children.Add(option);
+            option.Checked += (_, _) => Select(index);
+        }
         choices.Loaded += (_, _) => Place(false);
         choices.SizeChanged += (_, _) => Place(false);
         return track;
 
-        RadioButton Option(string title, bool value)
+        RadioButton Option(string title, int value)
         {
-            var label = Text(title, value == useSecond ? "Ink" : "Muted", 11.5);
+            var label = Text(title, value == selected ? "Ink" : "Muted", 11.5);
             // Reserve the selected weight so the strip stays still during the slide.
             label.FontWeight = FontWeights.Medium;
             label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             label.MinWidth = Math.Ceiling(label.DesiredSize.Width);
-            label.FontWeight = value == useSecond ? FontWeights.Medium : FontWeights.Regular;
+            label.FontWeight = value == selected ? FontWeights.Medium : FontWeights.Regular;
             var surface = new FrameworkElementFactory(typeof(Border));
             surface.SetValue(Border.PaddingProperty, new Thickness(10, 5, 10, 5));
             surface.SetValue(Border.BackgroundProperty, Brushes.Transparent);
             surface.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
             var button = new RadioButton
             {
-                Content = label, IsChecked = value == useSecond,
+                Content = label, IsChecked = value == selected,
                 Template = new ControlTemplate(typeof(RadioButton)) { VisualTree = surface }
             };
             AutomationProperties.SetName(button, title);
             return button;
         }
 
-        void Select(bool value)
+        void Select(int value)
         {
-            if (value == useSecond) return;
-            useSecond = value;
+            if (value == selected) return;
+            selected = value;
             Place(true);
             choose(value);
         }
 
         void Place(bool animate)
         {
-            var current = useSecond ? right : left;
+            var current = (RadioButton)choices.Children[selected];
             if (current.ActualWidth <= 0) return;
             foreach (var button in choices.Children.OfType<RadioButton>())
             {
@@ -245,7 +270,42 @@ internal static class Design
             var width = chosen.Width;
             chosen.Width = current.ActualWidth;
             chosen.BeginAnimation(FrameworkElement.WidthProperty, animate ? Settle(width, chosen.Width) : null);
-            Slide(offset, TranslateTransform.XProperty, useSecond ? left.ActualWidth + 2 : 0, animate: animate);
+            Slide(offset, TranslateTransform.XProperty, current.TranslatePoint(new Point(), choices).X, animate: animate);
+        }
+    }
+
+    internal static CheckBox Tick(string title, bool on, double size = 12)
+    {
+        var label = Text(title, "Ink", size);
+        label.Margin = new Thickness(7, 0, 0, 0);
+        var mark = Text("✓", "Ground", 10);
+        mark.FontWeight = FontWeights.Bold;
+        mark.HorizontalAlignment = HorizontalAlignment.Center;
+        var face = new Border
+        {
+            Width = 14, Height = 14, CornerRadius = new CornerRadius(4),
+            BorderThickness = new Thickness(1), Child = mark
+        };
+        var line = new StackPanel { Orientation = Orientation.Horizontal, Children = { face, label } };
+        var check = new CheckBox
+        {
+            Content = line, IsChecked = on,
+            Template = new ControlTemplate(typeof(CheckBox)) { VisualTree = new FrameworkElementFactory(typeof(ContentPresenter)) }
+        };
+        AutomationProperties.SetName(check, title);
+        check.Checked += (_, _) => Paint();
+        check.Unchecked += (_, _) => Paint();
+        check.IsEnabledChanged += (_, _) => Paint();
+        Paint();
+        return check;
+
+        void Paint()
+        {
+            var selected = check.IsChecked == true;
+            Use(face, Border.BackgroundProperty, selected ? "Ink" : "Ground");
+            Use(face, Border.BorderBrushProperty, selected ? "Ink" : "Faint");
+            mark.Visibility = selected ? Visibility.Visible : Visibility.Hidden;
+            line.Opacity = check.IsEnabled ? 1 : .55;
         }
     }
 

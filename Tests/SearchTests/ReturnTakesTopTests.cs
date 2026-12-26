@@ -180,6 +180,7 @@ internal static partial class SmokeTest
         var settings = VisualChildren(window).OfType<WpfSettings>().Single();
         var search = VisualChildren(settings).OfType<TextBox>().Single(box => AutomationProperties.GetName(box) == "Find a setting");
         search.Text = "bookmarks after";
+        await WaitForSettingsSearch(window, settings, search.Text, token);
         await Idle(window, token);
         var toggle = VisualChildren(settings).OfType<CheckBox>().Single(box =>
             AutomationProperties.GetName(box) == "Bookmarks after places you've been");

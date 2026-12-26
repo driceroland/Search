@@ -2,7 +2,15 @@
 
 Search for Windows uses a native C# and WPF frame with the Microsoft Edge WebView2 Evergreen Runtime. The port uses macOS release `v1.0.30` (`da77e742`) for feature and visual reference. The red, yellow and green lights close, minimize and maximize or restore the window. They turn vertically with the icons-only sidebar. Hover over the green light on Windows 11 for Snap Layouts. In full screen, green exits full screen and yellow is disabled.
 
-Drag the sidebar edge inward past 96 pixels to switch to icons. Pull it out 24 pixels to restore titles, press **Ctrl+S** to recover the previous width, or double-click the edge to reset it. Under **Appearance**, you can disable narrowing, add navigation to the narrow strip, or choose **Icons only** to keep navigation visible. The active icon's close button appears after half a second. You can put it in the center for immediate access or add corner buttons to background tabs. Pins are excluded.
+Press **Alt+F** or right-click the empty title area to open the Search menu. The sidebar footer shows Bookmarks on a fresh profile. Its other buttons appear as you add profiles and extensions or use spaces and downloads.
+
+The first launch opens **Welcome**. Bring in bookmarks and history, choose the sidebar or tab strip, and review Windows shortcuts and default browser settings. **Skip** keeps your current choices. To run setup again, choose **Welcome…** from the tray menu.
+
+A fresh profile uses the system light or dark palette. With the sidebar visible, pages open in a rounded card. In **Settings → Appearance**, choose **As a card** or **Edge to edge** and set **Tabs show** to **Site icons** (the default) or **Letters**. A tab can still show a letter while a site's icon is unavailable. Spaces and Home themes can add colour.
+
+Drag the sidebar edge inward past 96 pixels to switch to icons. Pull it out 24 pixels to restore titles, press **Ctrl+S** to recover the previous width, or double-click the edge to reset it. In **Appearance → Advanced → The column**, you can disable narrowing or add navigation to the narrow strip. Choose **Icons only** under **Appearance** to keep navigation visible. The active icon's close button appears after half a second. You can put it in the center for immediate access or add corner buttons to background tabs. Pins are excluded.
+
+In **Appearance → Advanced → Buttons**, choose which navigation and footer buttons to show. With tabs across the top, **Tabs across the top** controls the navigation position and bar height.
 
 The browser and floating video windows have a one-pixel outline and use the Windows desktop shadow. The outline follows light, dark and high contrast themes and disappears in full screen or when maximized. Shadow visibility follows your Windows visual effects settings.
 
@@ -116,7 +124,7 @@ The C# files are beside the corresponding Swift files in `Sources/Search`. The a
 
 ## Tabs and filtering
 
-In the icons-only sidebar, turn on **Opened icons as one pill per tab** in **Appearance** for a separate title, close button and speaker area on each expanded row. The window controls stay stacked on the sidebar.
+With automatic hiding off, open **Appearance → Advanced → The column** and turn on **Ctrl+S makes the column icons only**, then **Opened icons as one pill per tab** for a separate title, close button and speaker area on each expanded row. The window controls stay stacked on the sidebar.
 
 On supported Windows 11 precision touchpads, hold a horizontal swipe to choose a page from history. **Keyboard & Mouse** controls the picker and haptic taps. **Tabs** controls whether swiping back from a link's first page closes that tab.
 

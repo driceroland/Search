@@ -542,7 +542,9 @@ internal sealed partial class BrowserWindow
         var original = page.Tab.Url;
         entry.CustomItemSelected += (_, _) => Dispatcher.BeginInvoke(() =>
         {
-            if (!closed && page.Profile == CurrentProfile && original == page.Tab.Url) BookmarkTab(page.Tab);
+            if (!closed && !page.IsDisposed && Prefs.BookmarksFromMenu && page.Profile == CurrentProfile &&
+                original == page.Tab.Url && (page == peek || browser.Space.Panes.Contains(page.Tab.Id)))
+                BookmarkTab(page.Tab);
         });
         items.Insert(reload + 1, entry);
     }

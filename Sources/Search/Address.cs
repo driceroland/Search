@@ -9,6 +9,7 @@ public static partial class Address
     public const string Blank = "about:blank";
     public const string Settings = "search://settings/";
     public const string Downloads = "search://downloads/";
+    public const string History = "search://history/";
 
     public static Uri Resolve(string text, SearchEngine engine, bool forceSearch = false)
     {
@@ -89,7 +90,7 @@ public static partial class Address
         return url;
     }
 
-    public static bool IsInternal(string? address) => address is Settings or Downloads;
+    public static bool IsInternal(string? address) => address is Settings or Downloads or History;
 
     public static bool IsPage(Uri? uri) => IsWebContent(uri) || IsInternal(uri?.AbsoluteUri);
 

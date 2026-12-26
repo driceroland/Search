@@ -168,7 +168,29 @@ public sealed partial class Preferences
     [System.Text.Json.Serialization.JsonPropertyName("tabs.switcherBehindFirst")] public bool SwitcherBehindFirst { get; set; }
     public bool TabNumberStays { get; set; }
     [System.Text.Json.Serialization.JsonPropertyName("tabs.shortcuts")] public bool ShowsTabShortcuts { get; set; }
-    public TabKeyPins TabKeyPins { get; set; }
+    private TabKeyPins? tabKeyPins;
+    private TabKeyPins? releaseTabKeyPins;
+    private bool legacyLeavesOutPins;
+    public TabKeyPins TabKeyPins
+    {
+        get => tabKeyPins ?? releaseTabKeyPins ?? (legacyLeavesOutPins ? TabKeyPins.None : TabKeyPins.All);
+        set => tabKeyPins = value;
+    }
+
+    [System.Text.Json.Serialization.JsonPropertyName("tabs.keysPins")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReleaseTabKeyPins
+    {
+        get => null;
+        set => releaseTabKeyPins = value switch
+        {
+            "all" => TabKeyPins.All, "squares" => TabKeyPins.Squares, "none" => TabKeyPins.None, _ => null
+        };
+    }
+
+    [System.Text.Json.Serialization.JsonPropertyName("tabs.keysLeaveOutPins")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool LegacyLeavesOutPins { get => false; set => legacyLeavesOutPins = value; }
     [System.Text.Json.Serialization.JsonIgnore] public bool ShowsPinSquares => Layout == TabLayout.Sidebar && !IconColumn;
     [System.Text.Json.Serialization.JsonIgnore] public bool ShowsPinRows => ListPins && Layout == TabLayout.Sidebar;
     [System.Text.Json.Serialization.JsonIgnore] public bool ShowsListedPinTiles => ShowsPinRows && ListedPinTiles;
@@ -210,7 +232,7 @@ public sealed partial class Preferences
     public bool ReturnTakesTop { get; set; }
     public bool AddressAbovePage { get; set; }
     public bool ShowFullAddress { get; set; } = true;
-    public bool ShowAddressOnActiveTab { get; set; }
+    public bool ShowAddressOnActiveTab { get; set; } = true;
     public bool ShowBookmarksBar { get; set; }
     public bool BookmarksInSidebar { get; set; }
     public bool BookmarksIconsOnly { get; set; }
@@ -231,7 +253,7 @@ public sealed partial class Preferences
         get => StartsFresh ? StartupMode.NewTab : StartupMode.ContinueLast;
         set => StartsFresh = value == StartupMode.NewTab;
     }
-    private bool keepWindowOpen = true;
+    private bool keepWindowOpen;
     private bool closeWindowWithPage;
     public bool KeepWindowOpen
     {
@@ -260,7 +282,7 @@ public sealed partial class Preferences
     public bool FrontLinksBeside { get; set; } = true;
     public bool FloatingNewTab { get; set; }
     public bool CloseGroupedTabs { get; set; }
-    public bool CloseToPreviousTab { get; set; } = true;
+    public bool CloseToPreviousTab { get; set; }
     public bool DimSleepingTabs { get; set; }
     public int CloseAfterHours { get; set; }
     public bool LaunchInTray { get; set; }
@@ -272,6 +294,7 @@ public sealed partial class Preferences
     public bool AlwaysShowDownloads { get; set; }
     public bool ShowDownloadSpeed { get; set; }
     public bool DownloadIcons { get; set; }
+    public string ScreenshotFolder { get; set; } = "";
     public bool ScreenshotsInDownloads { get; set; }
     public DownloadsOpening DownloadsOpening { get; set; }
     public bool PreviewMarkdown { get; set; } = true;
@@ -302,7 +325,7 @@ public sealed partial class Preferences
     private List<string> popupSites = [];
     public List<string> PopupSites { get => popupSites; set => popupSites = value ?? []; }
     public bool StripTracking { get; set; } = true;
-    public bool GlobalPrivacyControl { get; set; }
+    public bool GlobalPrivacyControl { get; set; } = true;
     [System.Text.Json.Serialization.JsonPropertyName("sites.keep")] public bool KeepsSignIns { get; set; } = true;
     public bool SaveHistory { get; set; } = true;
     public bool SavePasswords { get; set; }
@@ -346,7 +369,10 @@ public sealed partial class Preferences
     public LittleFrame? LastLittleFrame { get; set; }
 
     // Older preferences files lack this key and retain their original tab behavior.
-    public static Preferences FreshInstall() => new() { OpenLinksInLittle = true };
+    // Profiles created before Welcome already chose their settings.
+    public bool Welcomed { get; set; } = true;
+    public string SettingsPage { get; set; } = "General";
+    public static Preferences FreshInstall() => new() { OpenLinksInLittle = true, Welcomed = false };
     public bool EnableDeveloperTools { get; set; } = true;
     public Dictionary<string, string> Shortcuts { get; set; } = new(StringComparer.Ordinal);
 }

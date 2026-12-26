@@ -252,6 +252,7 @@ internal static partial class SmokeTest
             foreach (var term in new[] { "behind", "sidebar", "translucent" })
             {
                 query.Text = term;
+                await WaitForSettingsSearch(window, settings, query.Text, token);
                 await Layout();
                 Check(VisualChildren(settings).OfType<CheckBox>().Any(box => AutomationProperties.GetName(box) == "Show behind the tabs"),
                     "Find the background switch by " + term);

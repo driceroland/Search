@@ -62,6 +62,7 @@ internal static partial class SmokeTest
             foreach (var phrase in new[] { "userscript", "greasemonkey", "tampermonkey", "page scripts" })
             {
                 find.Text = phrase;
+                await WaitForSettingsSearch(window, settings, find.Text, token);
                 await Idle(window, token);
                 Check(Switch() != null, "Find the user script switch with " + phrase);
             }

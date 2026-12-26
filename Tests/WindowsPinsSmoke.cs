@@ -68,6 +68,7 @@ internal static partial class SmokeTest
         })
         {
             search.Text = words;
+            await WaitForSettingsSearch(window, settings, search.Text, token);
             await Idle(window, token);
             Check(VisualChildren(settings).OfType<TextBlock>().Any(text => text.Text == label), "Settings search for " + words);
         }

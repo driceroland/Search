@@ -364,11 +364,11 @@ internal sealed partial class BrowserWindow
         Design.Use(mark, Border.BorderBrushProperty, "Tile");
         AutomationProperties.SetName(mark, count + " unread");
         mark.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        var canvas = new Canvas { Width = 16, Height = 16 };
+        var canvas = new Canvas { Width = icon.Width, Height = icon.Height };
         canvas.Children.Add(icon);
         canvas.Children.Add(mark);
-        Canvas.SetLeft(mark, 18 - mark.DesiredSize.Width / 2);
+        Canvas.SetLeft(mark, icon.Width + 2 - mark.DesiredSize.Width / 2);
         Canvas.SetTop(mark, -7);
-        return new Border { Child = canvas, Width = 16, Height = 16 };
+        return new Border { Child = canvas, Width = icon.Width, Height = icon.Height };
     }
 }

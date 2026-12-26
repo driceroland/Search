@@ -14,11 +14,12 @@
     <Compile Include="AgentBanner.cs;AgentControl.Windows.cs;PasswordProof.Windows.cs;Passwords.cs;MessageCodeTarget.Windows.cs" />
     <Compile Include="SharedSignIns.Windows.cs;SharedSignInsSettings.cs" />
     <Compile Include="Spaces.cs;Pins.cs;FolderPeek.cs;PinPreview.cs;SideIcons.cs;PinFolderViews.cs" />
-    <Compile Include="App.cs;Browser.cs;BrowserPanels.cs;DefaultBrowser.cs;Design.cs;DownloadsFloat.cs;DownloadsPanel.cs;Extensions.cs;Fetching.cs;GlobalUsings.cs;ImportPanel.cs;KeptScroll.cs;Launcher.cs;Lights.cs;WindowCorners.cs;LocalMarkdownView.cs;Omnibox.cs;PageScripts.cs;RemoteMarkdown.cs;Screenshots.cs;Settings.cs;Shortcuts.cs;Side.cs;Tab.cs" />
+    <Compile Include="App.cs;Browser.cs;BrowserPanels.cs;DefaultBrowser.cs;Design.cs;DownloadsFloat.cs;DownloadsPanel.cs;Extensions.cs;Fetching.cs;GlobalUsings.cs;ImportPanel.cs;KeptScroll.cs;Launcher.cs;Lights.cs;WindowCorners.cs;LocalMarkdownView.cs;Omnibox.cs;PageScripts.cs;RemoteMarkdown.cs;Screenshots.cs;Settings.cs;Shortcuts.cs;Side.cs;TabBar.cs;Tab.cs" />
     <Compile Include="../../Icon/IconSource.cs" Link="IconSource.cs" />
     <Compile Include="../../Tests/WindowsSmoke.cs" Link="WindowsSmoke.cs" />
     <Compile Include="ShieldSettings.cs;Windows.cs;SpaceRouteSettings.cs" />
     <Compile Include="Little.cs;HotKey.cs;AddressLauncher.Windows.cs" />
+    <Compile Include="AtRest.Windows.cs" />
     <Compile Include="SpaceSwipe.cs" />
     <Compile Include="BlockedPopups.Views.cs" />
     <Compile Include="WebsitePopup.cs" />
@@ -49,7 +50,7 @@
     <Compile Include="MenuBarOverPage.Windows.cs;Typing.Windows.cs;StrongPasswords.Windows.cs;Updater.Windows.cs;LocalAutomation.Windows.cs" />
     <Compile Include="../../Tests/SearchTests/SitePanelFrameRateTests.cs" Link="SitePanelFrameRateTests.cs" />
     <Compile Include="WebMIDI.Windows.cs;WebMIDIScript.cs;WebMIDI.Input.Windows.cs" />
-    <Compile Include="Links.cs;OptIn.Windows.cs;WhatsNew.Windows.cs" />
+    <Compile Include="Links.cs;OptIn.Windows.cs;Welcome.cs;Welcome.Import.cs;WhatsNew.Windows.cs" />
     <Compile Include="TabSwitcher.Windows.cs" />
     <Compile Include="SplitControls.cs;SplitTabItem.cs;SiteStyles.Windows.cs;UserScripts.Windows.cs" />
     <Compile Include="HomeGrid.Windows.cs;HomeTheme.Windows.cs;HomeTiles.Windows.cs;Icons.cs" />

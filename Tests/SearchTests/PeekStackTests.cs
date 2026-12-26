@@ -146,6 +146,20 @@ internal static partial class SmokeTest
             var temporary = await Front("/temporary");
             window.Select(first);
             Check(temporary.IsDisposed && window.FrontPeek == null, "The default puts a peek away on switching tabs.");
+
+            var extra = new Tab { Url = origin + "/fourth-pane" };
+            space.Tabs.Add(extra);
+            var full = new[] { first.Id, two.Tab.Id, other.Id, extra.Id };
+            space.Splits = [full.ToList()];
+            space.SplitShapes = [new(full, SplitAxis.Horizontal, [2, 2], [.5, .5], [.5, .5, .5, .5])];
+            window.RefreshPreferences();
+            window.PeekLink(window.GetPage(first), new Uri(origin + "/peek-full"));
+            var overFullSplit = await Front("/peek-full");
+            Invoke(window, "Open peek in Split View");
+            await Idle(window, token);
+            Check(window.Active == overFullSplit.Tab && window.GetPage(overFullSplit.Tab) == overFullSplit &&
+                !overFullSplit.IsPeek && space.Splits.Single().SequenceEqual(full),
+                "At the four-pane limit the split button keeps the same live peek as a separate tab.");
         }
         finally
         {

@@ -141,9 +141,18 @@ internal sealed partial class BrowserWindow
     internal bool IsSwitcherGesture(Key key, ModifierKeys mods) =>
         Shortcuts.Any(s => s.Id is "nextTab" or "previousTab" && MatchesShortcut(s, key, mods));
 
+    internal Shortcut? ShortcutOwner(Key key, ModifierKeys mods, string except) => Shortcuts.FirstOrDefault(
+        shortcut => shortcut.Id != except && MatchesShortcut(shortcut, key, mods));
+
     internal bool RunShortcut(Key key, ModifierKeys mods)
     {
+        if (Welcoming) return false;
+        if (key is not (Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or
+            Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin) && (key != Key.Z || mods != Ctrl))
+            browser.ForgetCloseUndo();
         if (app.HasAgent && App.IsStopAgentKey(key, mods)) { app.StopAgent(); return true; }
+        if (key == Key.F && mods == ModifierKeys.Alt) { ShowMainMenu(chrome); return true; }
+        if (overlay.Visibility != Visibility.Visible && (spreadSettings ?? settings)?.KeepsKey(key, mods) == true) return false;
         if (TakePeekKey(key, mods)) return true;
         if (TakeHistoryPickKey(key, mods)) return true;
         if (key == Key.Escape && mods == ModifierKeys.None && CancelWebInspectorPick()) return true;
@@ -153,7 +162,7 @@ internal sealed partial class BrowserWindow
         if (HandlePageFullScreenKey(key, mods)) return true;
         if (key == Key.Escape && CancelPageCapture()) return true;
         if (key == Key.Z && mods == Ctrl && (peek ?? ActivePage)?.UndoPicking() == true) return true;
-        if (key == Key.Z && mods == Ctrl && TakeSplitUndo()) return true;
+        if (key == Key.Z && mods == Ctrl && Prefs.UndoReopensTab && (TakeSplitUndo() || TakeCloseUndo())) return true;
         if (key == Key.Escape && mods == ModifierKeys.None && CancelSplitResize()) return true;
         if (nameEditor?.IsKeyboardFocusWithin == true && key is Key.Escape or Key.Enter) return false;
         if (key == Key.Escape && EscapeHomeSite()) return true;
@@ -197,7 +206,8 @@ internal sealed partial class BrowserWindow
         if (key is >= Key.D1 and <= Key.D9)
         {
             var index = key - Key.D1;
-            if (mods == (Prefs.UsesSpaces && Prefs.SpacesOnControl ? Ctrl | Alt : Ctrl) && SelectNumberedTab(index)) return true;
+            if (mods == (Prefs.UsesSpaces && Prefs.SpacesOnControl ? Ctrl | Alt : Ctrl) &&
+                (SelectNumberedSplit(index) || SelectNumberedTab(index))) return true;
         }
         if (key == Key.F3 && findTerm is not null)
         {
@@ -283,7 +293,7 @@ internal sealed partial class BrowserWindow
             case "tabs.closeOthers": CloseSet(TabCloseAction.Others, Active); break;
             case "tabs.rename": if (Active != null) RenameFromMenu(Active); break;
             case "tabs.visitedBack": case "tabs.visitedForward":
-                if (browser.VisitedTab(id == "tabs.visitedBack") is { } visited) Select(visited);
+                if (browser.VisitedTab(id == "tabs.visitedBack") is { } visited) Select(browser.SplitEntry(visited));
                 break;
             case "bookmarks.bar": Prefs.ShowBookmarksBar = !Prefs.ShowBookmarksBar; app.PreferencesChanged(); break;
             case "reopen": ReopenPages(); break;
@@ -363,7 +373,27 @@ internal sealed partial class BrowserWindow
 
     private void CycleTab(int step)
     {
-        if (browser.StepTab(step) is { } tab) Select(tab);
+        var shared = PrivateWindow || browser.HidesPins ? [] : Library.SharedPins.Select(pin =>
+            SharedPage(pin) ?? new Tab { SharedPinUrl = pin.Url }).ToArray();
+        if (browser.StepTab(step, shared) is not { } tab) return;
+        if (!browser.Space.Tabs.Contains(tab) && Library.SharedPins.Find(pin => pin.Url == tab.SharedPinUrl) is { } pin)
+            OpenSharedPin(pin);
+        else Select(browser.SplitEntry(tab));
+    }
+
+    private bool SelectNumberedSplit(int index)
+    {
+        if (browser.Space.Splits.Count == 0) return false;
+        var targets = TabTargets();
+        var shared = CountSharedTargets;
+        var slot = Browser.NumberIndex(index + 1, shared + targets.Count) - shared;
+        if (slot < 0) return false;
+        var target = targets[slot];
+        var pane = browser.SplitEntry(target.Page);
+        if (pane == target.Page) return false;
+        if (browser.PreviousForNumber(pane) is { } previous) Select(previous);
+        else Select(pane, keepFolded: target.Folded);
+        return true;
     }
 
     private void Fold()
@@ -587,7 +617,7 @@ internal sealed partial class BrowserWindow
             ("New private tab", () => ExecuteCommand("private")),
             ("New window", () => ExecuteCommand("window")),
             (browser.RecentlyClosed.FirstOrDefault() is { Count: > 1 } group &&
-                (ClosedWindowEntries.FirstOrDefault()?.At ?? DateTimeOffset.MinValue) < group.At
+                (app.OneWindowClosedEntries(CurrentProfile).FirstOrDefault()?.At ?? DateTimeOffset.MinValue) < group.At
                 ? "Reopen " + group.Title : "Reopen closed tab", () => ExecuteCommand("reopen")),
             ("Switch tab…", OpenSwitcher),
             ("Previous Visited Tab", () => ExecuteCommand("tabs.visitedBack")),
@@ -645,6 +675,7 @@ internal sealed partial class BrowserWindow
                 ("Search update…", () => ShowSettingsCategory("About")) } : []),
             ("Settings", OpenSettings),
             ("What's New…", OpenWhatsNew),
+            ("Welcome…", ShowWelcome),
             ("Send Feedback", WriteFeedback),
             ("Exit Search", app.ExitSearch)
         ]);

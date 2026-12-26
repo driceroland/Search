@@ -285,7 +285,7 @@ public sealed class TidyTitles
 
     private static string? Named(Tab tab) => tab.Name is { Length: > 0 } name ? name : null;
     private static string PageTitle(Tab tab) => tab.Title is { Length: > 0 } title ? title :
-        tab.Url == Address.Blank ? "New tab" : Address.Display(tab.Url);
+        tab.Url == Address.Blank ? "New Tab" : Address.Display(tab.Url);
 
     public static int Relevance(Tab tab, string whole, IReadOnlyList<string> words, bool fuzzy = false)
     {

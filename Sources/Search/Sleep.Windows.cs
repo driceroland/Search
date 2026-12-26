@@ -61,6 +61,7 @@ internal sealed partial class TabPage
     // a file name, or the contents of the user's session storage.
     private async Task InstallSleepGuard(CoreWebView2 core)
     {
+        Tab.Suspended = false;
         var drafts = PageDrafts.Script.Replace("window.webkit.messageHandlers.officeDrafts.postMessage(true);", "void 0;",
             StringComparison.Ordinal);
         core.WebMessageReceived += SleepActivityChanged;
@@ -69,7 +70,8 @@ internal sealed partial class TabPage
         // The probe tracks the resulting request and stream through their end.
         try { core.ScreenCaptureStarting += (_, _) => sleepRevision++; }
         catch (Exception error) when (IsSleepRuntimeError(error)) { }
-        await core.AddScriptToExecuteOnDocumentCreatedAsync(drafts + "\n" + SleepProbeScript(sleepProbe));
+        await core.AddScriptToExecuteOnDocumentCreatedAsync(drafts + "\n" + SleepProbeScript(sleepProbe) +
+            "\n" + TabUndoScript(sleepProbe));
     }
 
     private void WatchSleepFrame(object? sender, CoreWebView2FrameCreatedEventArgs args)
@@ -87,6 +89,11 @@ internal sealed partial class TabPage
     {
         if (disposed) return;
         var message = args.WebMessageAsJson;
+        if (message == $"\"{sleepProbe}:close-undo\"" || message == $"\"{sleepProbe}:close-undo-cancel\"")
+        {
+            owner.CloseUndoFromPage(this, message == $"\"{sleepProbe}:close-undo\"");
+            return;
+        }
         var active = message == $"\"{sleepProbe}:busy\"";
         if (!active && message != $"\"{sleepProbe}:idle\"") return;
         // Revoke an earlier answer while another frame or split pane is answering.
@@ -283,6 +290,7 @@ internal sealed partial class TabPage
             sleepHeldDraft = check.Typed;
             var success = await core.TrySuspendAsync();
             if (disposed || !success || !core.IsSuspended) return false;
+            Tab.Suspended = true;
             sleepNeedsRefresh = true;
             if (visible || SleepState != document)
             {
@@ -324,6 +332,7 @@ internal sealed partial class TabPage
         }
         catch (Exception error) when (IsSleepRuntimeError(error)) { return false; }
 
+        Tab.Suspended = false;
         wakeForActivity = false;
         // Showing the controller can resume it before this handler runs.
         if (notice.Text == WakeFailure) notice.Visibility = Visibility.Collapsed;
@@ -371,6 +380,7 @@ internal sealed partial class BrowserWindow
 
     private void SetupSleep()
     {
+        WatchCloseUndo();
         foreach (var tab in browser.Session.Spaces.SelectMany(space => space.Tabs).Where(tab => tab.Awake))
             Prefs.KeepAwake(tab, true);
         Loaded += (_, _) =>
@@ -435,7 +445,7 @@ internal sealed partial class BrowserWindow
     {
         if (app.Fetches.Running(space.Profile).Any(item => item.SourceTab == tab.Id)) return "downloading";
         if (documents.TryGetValue(tab.Id, out var document) && document.HasChanges) return "holding something typed";
-        if (browser.Space.Tabs.Any(child => browser.Space.Panes.Contains(child.Id) && child.OpenedFrom == tab.Id))
+        if (browser.Space.Tabs.Any(child => browser.Space.Panes.Contains(child.Id) && child.LinkOpener == tab.Id))
             return "the page on screen came from it";
         return web.GetValueOrDefault(tab.Id)?.BusyReason();
     }
@@ -486,8 +496,7 @@ internal sealed partial class BrowserWindow
         if (leaveFront)
         {
             if (tab != Active || browser.Space.Panes.Count != 1) return "page changed";
-            var before = browser.Space.Tabs.Where(candidate => candidate != tab && !candidate.PutDown && candidate.OpenedFrom != tab.Id)
-                .MaxBy(candidate => candidate.LastLook);
+            var before = browser.TabToLeaveFor(tab, sleeping: true);
             if (before == null) OpenTab();
             else Select(before, focus: false);
             touched = tab.LastLook;
@@ -519,40 +528,76 @@ internal sealed partial class BrowserWindow
 
 internal sealed partial class WpfSettings
 {
-    private void AddSleepSettings(string query, Func<string, bool> found, Action<string, bool, Action<bool>, string, bool> toggle)
+    private void AddSleepSettings(string query, Func<string, bool> found)
     {
-        if (found("How soon tabs sleep background idle memory sleep pace suspended later sooner"))
+        tabSleepFocus = null;
+        var saving = new TabSettingLine("tabs.sleep.selfSaving", SelfSavingSleepTitle, Prefs.SleepsSelfSaving,
+            value => Prefs.SleepsSelfSaving = value, "Google Docs Sheets Slides autosave typed forms",
+            Prefs.SleepTabs ? null : "Only when tabs are set to sleep");
+        var showPace = query.Length == 0 || found($"{TabSleepTitle} How soon tabs sleep tabs.sleep tabs.sleep.pace " +
+            "background idle memory discard suspend ram never later normal sooner");
+        if (showPace)
         {
-            string Title(int minutes) => minutes switch
-            {
-                0 => "Never", 120 => "Later", 30 => "Normal", 10 => "Sooner", _ => $"After {minutes} minutes"
-            };
             var active = Prefs.SleepTabs ? Prefs.SleepAfterMinutes : 0;
-            var options = new[] { 0, 120, 30, 10 };
-            var picker = Picker("How soon tabs sleep", Title(active), options.Select<int, (string, Action?)>(minutes =>
-                (Title(minutes), () =>
+            var panel = new StackPanel();
+            System.Windows.Automation.AutomationProperties.SetAutomationId(panel, "tabs.sleep");
+            var segments = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
+            foreach (var (minutes, title) in new (int, string)[]
+            {
+                (0, "Never"), ((int)SleepPace.Later, "Later"), ((int)SleepPace.Normal, "Normal"), ((int)SleepPace.Sooner, "Sooner")
+            })
+            {
+                var button = Design.Button(Design.Text(title, minutes == active ? "Ink" : "Muted", 11.5), title, () =>
                 {
+                    if (minutes == active) return;
                     Prefs.SleepTabs = minutes != 0;
                     if (minutes > 0) Prefs.SleepAfterMinutes = minutes;
                     Changed();
                     Render();
-                })));
-            picker.ToolTip = active switch
+                    if (tabSleepFocus is { IsVisible: true } selected) selected.Focus();
+                }, minutes == active ? "Ground" : "Wash");
+                System.Windows.Automation.AutomationProperties.SetItemStatus(button, minutes == active ? "Selected" : "");
+                button.MinHeight = 24;
+                button.Padding = new Thickness(3, 3, 3, 3);
+                button.Tag = new CornerRadius(7);
+                segments.Children.Add(button);
+                if (minutes == active) tabSleepFocus = button;
+            }
+            var track = new Border
+            {
+                Child = segments, CornerRadius = new CornerRadius(9), Padding = new Thickness(2)
+            };
+            Design.Use(track, Border.BackgroundProperty, "Wash");
+            var choices = new Grid();
+            choices.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = 340 });
+            choices.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            choices.Children.Add(track);
+            var detail = Design.Text(active switch
             {
                 0 => "Every tab keeps its page, however long you leave it.",
-                120 => "After two hours away.", 30 => "After half an hour away.",
-                10 => "After ten minutes away.", _ => Title(active)
-            };
-            Row("How soon tabs sleep", picker);
+                120 => "After two hours away, a tab rests and wakes when you go back to it.",
+                30 => "After half an hour away, a tab rests and wakes when you go back to it.",
+                10 => "After ten minutes away, a tab rests and wakes when you go back to it.",
+                _ => $"After {active} minutes away, a tab rests and wakes when you go back to it."
+            }, "Muted", 11);
+            detail.Margin = new Thickness(0, 6, 0, 0);
+            detail.TextWrapping = TextWrapping.Wrap;
+            panel.Children.Add(choices);
+            panel.Children.Add(detail);
+            if (Prefs.SleepTabs)
+            {
+                var option = TabLine(saving);
+                option.Margin = new Thickness(0, 8, 0, 0);
+                panel.Children.Add(option);
+            }
+            Row(TabSleepTitle, panel, wide: true);
         }
-        if (Prefs.SleepTabs || query.Length != 0)
-            toggle("Sleep pages that save by themselves", Prefs.SleepsSelfSaving, value => Prefs.SleepsSelfSaving = value,
-                "Google Docs Sheets Slides autosave typed forms", Prefs.SleepTabs);
-        toggle("Ring kept-awake tabs in their icon’s colours", Prefs.RingsKeptAwakeTabs,
-            value => Prefs.RingsKeptAwakeTabs = value, "Keep this site awake favicon color pins", true);
-        toggle("Show tab memory on hover", Prefs.ShowsTabMemory, value => Prefs.ShowsTabMemory = value,
-            "RAM process memory working set", true);
-        if (!found("Close tabs you leave alone archive inactive tabs auto close clean up")) return;
+        if (query.Length != 0 && (!showPace || !Prefs.SleepTabs) && found($"{saving.Title} {saving.Key} {saving.Words}"))
+        {
+            var (symbol, detail) = RowPresentation(saving.Title);
+            Row(saving.Title, TabLineToggle(saving), presentation: (symbol, saving.Needs ?? detail));
+        }
+        if (!found("Close tabs you leave alone tabs.close.after archive inactive tabs auto close clean up")) return;
         string Life(TabLife time) => time switch
         {
             TabLife.Never => "Never", TabLife.HalfDay => "After 12 hours", TabLife.Day => "After a day",
@@ -562,4 +607,6 @@ internal sealed partial class WpfSettings
             Enum.GetValues<TabLife>().Select<TabLife, (string, Action?)>(time =>
                 (Life(time), () => { Prefs.CloseAfterHours = (int)time; Changed(); Render(); }))));
     }
+
+    private Button? tabSleepFocus;
 }

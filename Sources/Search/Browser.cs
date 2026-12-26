@@ -119,6 +119,7 @@ internal sealed partial class BrowserWindow : Window
             if (args.WidthChanged && !CancelSplitResize()) RefreshSplitStage();
         };
         cardBody.Children.Add(stageSurface);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(stageCard, "PageCard");
         stageCard.Child = cardBody;
         EnableMarkdownDrop();
         loadingLine.Height = 2;
@@ -153,7 +154,7 @@ internal sealed partial class BrowserWindow : Window
             TidyTitlesRefresh();
             sleepTimer.Start();
             if (!Transient) StartFeedRefresh();
-            if (!app.IsTest && !WebsitePopup && Active?.Url == Address.Blank &&
+            if (!app.IsTest && !Welcoming && !WebsitePopup && Active?.Url == Address.Blank &&
                 browser.Space.Tabs.Count == 1 && !app.HasLaunchTarget)
                 _ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
                 {
@@ -325,6 +326,7 @@ internal sealed partial class BrowserWindow : Window
             return app.RegularWindow(CurrentProfile).OpenTab(url, isPrivate || PrivateWindow, focus, foreground, guess);
         if (url == Address.Settings) return OpenSettingsTab();
         if (url == Address.Downloads) return OpenDownloadsTab();
+        if (url == Address.History) return OpenHistoryTab();
         var previous = Active;
         isPrivate |= PrivateWindow || focus && Prefs.NewTabsPrivate;
         var carry = focus && isPrivate && previous is { Url: not Address.Blank } ? WordsToCarry() ?? "" : "";
@@ -509,6 +511,7 @@ internal sealed partial class BrowserWindow : Window
         if (!Uri.TryCreate(url, UriKind.Absolute, out var target) || !Address.IsPage(target)) return;
         if (target.AbsoluteUri == Address.Settings) { OpenSettings(); return; }
         if (target.AbsoluteUri == Address.Downloads) { OpenDownloadsTab(); return; }
+        if (target.AbsoluteUri == Address.History) { ShowLibrary(LibraryPage.History); return; }
         if (Address.IsInternal(Active?.Url)) { OpenTab(target.AbsoluteUri, guess: guess); return; }
         if (Active is { } current && NavigateMarkdown(current, target)) return;
         DismissOverlay();
@@ -610,7 +613,7 @@ internal sealed partial class BrowserWindow : Window
 
     private void Draw()
     {
-        if (closed) return;
+        if (closed || Welcoming) return;
         browser.LeaveHiddenPin();
         if (AnnouncedTab is { } id && (!Prefs.SaysOpenedBehind || Active?.Id == id ||
             !browser.Space.Tabs.Any(item => item.Id == id))) HideStatus();
@@ -664,6 +667,7 @@ internal sealed partial class BrowserWindow : Window
                 {
                     Address.Settings => SettingsView(tab),
                     Address.Downloads => DownloadsTabView(),
+                    Address.History => HistoryTabView(tab),
                     Address.Blank when !web.ContainsKey(tab.Id) => MakeHome(tab),
                     _ => MarkdownSurface(tab) ?? GetPage(tab).View
                 };
@@ -694,6 +698,7 @@ internal sealed partial class BrowserWindow : Window
 
     internal void OpenSettings()
     {
+        if (Welcoming) FinishWelcome();
         if (!TakeBySpacesSpread(SpreadPlace.Settings)) OpenSettingsTab();
     }
 

@@ -86,7 +86,7 @@ internal sealed partial class BrowserWindow
         var column = new DownloadsPanel(app, this, CurrentProfile, () =>
         {
             if (Active is { Url: Address.Downloads } active) CloseTab(active, single: true);
-        }) { Margin = new Thickness(0, 35, 0, 0) };
+        }, fullPage: true) { Margin = new Thickness(0, 35, 0, 0) };
         var page = new Grid();
         Design.Use(page, Panel.BackgroundProperty, "Ground");
         page.Children.Add(column);
@@ -435,19 +435,32 @@ internal sealed partial class BrowserWindow
 
     internal void CopyDownloadAddress(string address) => CopyAddress(address);
 
-    internal void DragDownload(DependencyObject source, string path)
+    internal static DataObject? DownloadDragData(Download record) => record.Status == "Completed" && File.Exists(record.Path)
+        ? new DataObject(DataFormats.FileDrop, new[] { record.Path }) : null;
+
+    private IEnumerable<TabPage> DownloadDropPages() =>
+        browser.Space.Panes.Select(id => web.GetValueOrDefault(id)).Append(peek).OfType<TabPage>()
+            .Where(target => target.View.IsVisible);
+
+    internal void DragDownload(DependencyObject source, Download record)
     {
-        var pages = browser.Space.Panes.Select(id => web.GetValueOrDefault(id)).Append(peek).OfType<TabPage>().ToArray();
+        if (DownloadDragData(record) is not { } data) return;
+        var pages = app.DownloadDropWindows().SelectMany(window => window.DownloadDropPages()).ToArray();
         try
         {
             foreach (var target in pages) target.AcceptFileDrop(true);
-            DragDrop.DoDragDrop(source, new DataObject(DataFormats.FileDrop, new[] { path }), DragDropEffects.Copy);
+            DragDrop.DoDragDrop(source, data, DragDropEffects.Copy);
         }
         finally
         {
             foreach (var target in pages) target.AcceptFileDrop(false);
         }
     }
+}
+
+internal sealed partial class App
+{
+    internal IEnumerable<BrowserWindow> DownloadDropWindows() => windows.Where(window => window.IsVisible && !window.IsClosed);
 }
 
 internal static class DownloadsPlacement

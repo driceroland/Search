@@ -105,7 +105,7 @@ internal sealed partial class BrowserWindow
             ? web.GetValueOrDefault(tab.Id)?.Favicon as BitmapSource : null;
         button.Loaded += async (_, _) =>
         {
-            if (button.Template.FindName("Surface", button) is Border surface)
+            if (button.Template.FindName("Edge", button) is Border surface)
             {
                 var scale = Math.Min(button.ActualHeight, button.ActualWidth);
                 surface.BorderThickness = new Thickness(scale * 1.5 / 34);

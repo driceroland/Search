@@ -4,6 +4,8 @@ namespace Search.Windows;
 
 internal sealed partial class BrowserWindow
 {
+    private static string BookmarkCount(int count) => count == 1 ? "1 bookmark" : $"{count:N0} bookmarks";
+
     private void BookmarksChanged()
     {
         app.Dirty();

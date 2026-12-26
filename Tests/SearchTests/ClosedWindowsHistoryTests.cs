@@ -64,4 +64,32 @@ public sealed class ClosedWindowsHistoryTests
         Assert.Equal(25, archive.Entries.Count);
         Assert.Empty(archive.All("Other"));
     }
+
+    [Fact]
+    public void PurgingTheRecoveryCopyKeepsForgottenWindowsOutAfterReload()
+    {
+        using var scratch = new TemporaryStore();
+        var archive = new ClosedWindows();
+        var now = DateTimeOffset.UtcNow;
+        archive.Remember(Window(), "Default", now.AddDays(-2));
+        archive.Remember(Window(), "Default", now);
+        archive.Remember(Window("Other"), "Other", now);
+        var after = archive.All("Default").First().Id;
+        scratch.Store.Write("closed-windows", archive);
+        scratch.Store.Write("closed-windows", archive);
+
+        archive.Forget("Default", now);
+        scratch.Store.Write("closed-windows", archive, keepBackup: !archive.PurgeBackup);
+        var restored = scratch.Store.Read("closed-windows", () => new ClosedWindows());
+        Assert.Null(restored.Take(after, "Default"));
+        Assert.Equal(now.AddDays(-2), Assert.Single(restored.All("Default")).At);
+        Assert.Single(restored.All("Other"));
+        Assert.False(File.Exists(Path.Combine(scratch.Store.DirectoryPath, "closed-windows.json.bak")));
+    }
+
+    private sealed class TemporaryStore : IDisposable
+    {
+        public Store Store { get; } = new(Directory.CreateTempSubdirectory("Search-closed-windows-").FullName);
+        public void Dispose() => Directory.Delete(Store.DirectoryPath, recursive: true);
+    }
 }

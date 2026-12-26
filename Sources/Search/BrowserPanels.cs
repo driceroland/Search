@@ -59,6 +59,7 @@ internal sealed partial class BrowserWindow
         if (PrivateWindow) { app.RegularWindow(CurrentProfile).ShowLibrary(kind); return; }
         if (kind == LibraryPage.Downloads) { ShowDownloads(); return; }
         if (TakeBySpacesSpread(kind == LibraryPage.History ? SpreadPlace.History : SpreadPlace.Bookmarks)) return;
+        if (kind == LibraryPage.History) { OpenHistoryTab(); return; }
         CloseDownloadsPopup();
         DismissOverlay();
         ClosePeek();
@@ -69,7 +70,7 @@ internal sealed partial class BrowserWindow
             accessory.Children.Clear();
             accessory.Width = 0;
         });
-        ShowAccessory(panel, kind == LibraryPage.History ? 344 : 315);
+        ShowAccessory(panel);
     }
 
     private DockPanel BuildLibraryPanel(LibraryPage kind, Action dismiss)
@@ -126,7 +127,10 @@ internal sealed partial class BrowserWindow
         string path;
         if (folder)
         {
-            var directory = new OpenFolderDialog { Title = "Choose a bookmarks export folder" };
+            var directory = new OpenFolderDialog
+            {
+                Title = "Choose a bookmarks export folder", InitialDirectory = app.Fetches.FolderFor(this)
+            };
             if (directory.ShowDialog(this) != true) return;
             path = directory.FolderName;
         }
@@ -135,7 +139,8 @@ internal sealed partial class BrowserWindow
             var dialog = new OpenFileDialog
             {
                 Title = replace ? "Replace bookmarks from file" : "Import bookmarks",
-                Filter = "Bookmarks HTML or Safari ZIP|*.html;*.htm;*.zip"
+                InitialDirectory = app.Fetches.FolderFor(this),
+                Filter = replace ? "Bookmarks HTML|*.html;*.htm" : "Bookmarks HTML or Safari ZIP|*.html;*.htm;*.zip"
             };
             if (dialog.ShowDialog(this) != true) return;
             path = dialog.FileName;
@@ -170,15 +175,13 @@ internal sealed partial class BrowserWindow
             DismissOverlay();
             if (incoming.Roots.Count == 0) { Status("No bookmarks or folders to import."); return; }
             if (replace && (library.Bookmarks.Count > 0 || library.BookmarkFolders.Count > 0) &&
-                MessageBox.Show(this, $"Replace this profile’s bookmarks with {incoming.Count:N0} imported bookmarks? " +
+                MessageBox.Show(this, $"Replace {BookmarkCount(library.Bookmarks.Count)} in this profile with {BookmarkCount(incoming.Count)} from the file?\n\n" +
                     BookmarksExport.ReplacingDetail(incoming.Dropped), "Replace bookmarks", MessageBoxButton.OKCancel,
                     MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
             if (closed || Library != library) return;
             var count = replace ? archive.Replace(library, incoming) : library.MergeBookmarks(incoming.Roots, incoming.Source);
-            app.Dirty();
-            DrawChrome();
-            ShowLibrary(LibraryPage.Bookmarks);
-            Status($"{count:N0} bookmarks imported." + (incoming.Dropped == 0 ? "" : $" {incoming.Dropped:N0} links skipped."));
+            BookmarksChanged();
+            Status($"{BookmarkCount(count)} imported." + (incoming.Dropped == 0 ? "" : $" {incoming.Dropped:N0} links skipped."));
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception error) when (BookmarkFileError(error)) { if (!closed && !request.IsCancellationRequested) Status(error.Message); }
@@ -231,12 +234,17 @@ internal sealed partial class BrowserWindow
 
     internal void ExportBookmarks()
     {
+        if (PrivateWindow || Transient) { app.RegularWindow(CurrentProfile).ExportBookmarks(); return; }
         var library = Library;
         var several = SpaceRows.Concat(app.OtherSpaces(this)).Any(space => App.ProfileName(space.Profile) != CurrentProfile);
         var name = library.ProfileLabel ?? (CurrentProfile == "Default" ? "Personal" : browser.Space.Name);
-        var dialog = new SaveFileDialog { Filter = "Bookmarks HTML|*.html", FileName = BookmarksExport.FileName(name, several), DefaultExt = ".html" };
+        var dialog = new SaveFileDialog
+        {
+            Title = "Export Bookmarks", Filter = "Bookmarks HTML|*.html", InitialDirectory = app.Fetches.FolderFor(this),
+            FileName = BookmarksExport.FileName(name, several), DefaultExt = ".html"
+        };
         if (dialog.ShowDialog(this) != true) return;
-        try { Status($"{BookmarksExport.Write(library, dialog.FileName):N0} bookmarks exported."); }
+        try { Status($"{BookmarkCount(BookmarksExport.Write(library, dialog.FileName))} exported."); }
         catch (Exception error) when (BookmarkFileError(error)) { Status(error.Message); }
     }
 

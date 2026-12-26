@@ -43,7 +43,7 @@ internal sealed partial class BrowserWindow
 
     private void PlaceToolbarButtons(double available)
     {
-        var puzzle = ExtensionButtonsVisible && !Prefs.HideExtensionsButton;
+        var puzzle = ShowExtensionDoor;
         // Reserve the download button so a new transfer cannot push the controls off the edge.
         buttonsUp = !icons && Prefs.ButtonsAtTop &&
             available >= 35 + (Prefs.HideBookmarksButton ? 0 : 28) + (puzzle ? 28 : 0);

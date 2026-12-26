@@ -135,6 +135,7 @@ internal sealed partial class TabPage : IDisposable
             ObserveZoom(core);
             core.NavigationStarting += NavigationStarting;
             core.NavigationCompleted += NavigationCompleted;
+            core.ContentLoading += (_, args) => privacyNavigation.DocumentLoaded(args.NavigationId);
             core.DOMContentLoaded += (_, _) =>
             {
                 owner.LittleNavigationCommitted(this);
@@ -272,7 +273,7 @@ internal sealed partial class TabPage : IDisposable
         var location = pending ?? navigationSite ?? Source;
         var privateHost = Tab.Private ? location?.IdnHost ?? "" : "";
         var privateSite = Tab.Private && location is not null ? owner.Site(this, location) : null;
-        var config = PageScripts.DocumentStart(app.Prefs, app.Library(Profile), privateHost, privateSite, channel, IsPeek);
+        var config = PageScripts.DocumentStart(app.Prefs, app.Library(Profile), privateHost, privateSite, channel, IsPeek, Tab.Private);
         config += MediaDocumentStart(location);
         config += InputDocumentStart();
         config += WebMIDIDocumentStart();
@@ -409,8 +410,6 @@ internal sealed partial class TabPage : IDisposable
         CancelPicker();
         ResetReader();
         notice.Visibility = Visibility.Collapsed;
-        if (app.Prefs.GlobalPrivacyControl && url.Scheme is "http" or "https")
-            args.RequestHeaders.SetHeader("Sec-GPC", "1");
         owner.PageChanged(this);
     }
 
@@ -492,11 +491,10 @@ internal sealed partial class TabPage : IDisposable
     {
         if (disposed || !Uri.TryCreate(args.Request.Uri, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
             return;
-        ObserveHTTPSRequest(args, uri);
+        PrivacyNavigation.ApplySignal(args.Request.Headers, app.Prefs.GlobalPrivacyControl || Tab.Private);
+        if (privacyNavigation.Redirect(args, uri, app.Runtime, app.Prefs, Tab.Private)) return;
         ObserveDownloadRequest(args);
         var firstParty = navigationSite ?? Source;
-        if (app.Prefs.GlobalPrivacyControl)
-            args.Request.Headers.SetHeader("Sec-GPC", "1");
         if (args.ResourceContext == CoreWebView2WebResourceContext.Document && uri == firstParty) return;
         if (firstParty is not { Scheme: "http" or "https" } || !ShieldEnabled(firstParty)) return;
         var blocked = Shield.Blocks(uri, firstParty);

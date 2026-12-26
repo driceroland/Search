@@ -84,7 +84,7 @@ public sealed partial class Browser
             CloseTogether(() =>
             {
                 foreach (var tab in tabs.Reverse()) CloseOne(tab);
-            }, tabs.Length == 1 ? TabCloseAction.Single : TabCloseAction.Selected);
+            }, tabs.Length == 1 ? TabCloseAction.Single : TabCloseAction.Selected, undo: false);
             return;
         }
 

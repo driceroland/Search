@@ -1,4 +1,5 @@
 using System.Windows.Automation;
+using System.Windows.Data;
 
 namespace Search.Windows;
 
@@ -25,8 +26,7 @@ internal sealed partial class BrowserWindow
     {
         var home = new Grid { ClipToBounds = true };
         var wall = HomeWall();
-        var spaceHome = UsesSpaceHome(tab);
-        if (spaceHome || HomeCoversChrome(wall != null)) home.Background = Brushes.Transparent;
+        if (HomeCoversChrome(wall != null)) home.Background = Brushes.Transparent;
         else
         {
             Design.Use(home, Panel.BackgroundProperty, "Ground");
@@ -34,19 +34,33 @@ internal sealed partial class BrowserWindow
         }
         var high = Prefs.NewTabFieldHigh && browser.Space.Panes.Count == 1;
         var tuning = wall == null || high ? null : Prefs.HomeTuning;
-        var label = Design.Text(tab.Draft.Length > 0 ? tab.Draft : "Search or enter an address", "Muted",
-            17 * (tuning?.Scale ?? 1));
-        var resting = Design.Button(label, "New tab field", () => { Select(tab, focus: false); FocusAddress(true); }, "Tile");
+        var label = Design.Text(tab.Draft.Length > 0 ? tab.Draft : "Enter a web address", "Ink",
+            Omnibox.FieldFontSize * (tuning?.Scale ?? 1));
+        label.FontFamily = Design.SmallText;
+        label.Opacity = tab.Draft.Length > 0 || SystemParameters.HighContrast ? 1 : .3;
+        var resting = Design.Button(label, "New tab field", () => { Select(tab, focus: false); FocusAddress(true); }, "Ground");
+        resting.Template = Design.SidebarSelection.Value;
+        Design.Use(resting, Control.BorderBrushProperty, "Hairline");
+        if (!SystemParameters.HighContrast)
+            resting.Effect = AddressMotion.FieldShadow(tuning?.FieldClarity ?? 0);
         resting.HorizontalAlignment = HorizontalAlignment.Center;
         resting.HorizontalContentAlignment = HorizontalAlignment.Left;
         resting.VerticalAlignment = VerticalAlignment.Top;
-        resting.Padding = new Thickness(18, 0, 12, 0);
-        resting.Tag = new CornerRadius(14);
+        resting.Padding = new Thickness(22 * (tuning?.Scale ?? 1), 0, 22 * (tuning?.Scale ?? 1), 0);
+        resting.Tag = new CornerRadius(14 * (tuning?.Scale ?? 1));
         if (tuning != null) resting.Background = HomeFieldBrush(tuning.FieldClarity);
-        if (spaceHome) StyleSpaceHomeField(resting, label);
         home.Tag = resting;
         var hidden = tab == Active && FloatingAddressVisible;
         if (hidden) resting.Visibility = Visibility.Hidden;
+        if (wall == null && !SystemParameters.HighContrast)
+        {
+            var glow = AddressMotion.FieldGlow(Prefs);
+            glow.HorizontalAlignment = resting.HorizontalAlignment;
+            glow.VerticalAlignment = resting.VerticalAlignment;
+            foreach (var property in new[] { WidthProperty, HeightProperty, MarginProperty, VisibilityProperty })
+                glow.SetBinding(property, new Binding(property.Name) { Source = resting });
+            home.Children.Add(glow);
+        }
         home.Children.Add(resting);
 
         var sites = new SitesPanel(tab, null)
@@ -59,8 +73,7 @@ internal sealed partial class BrowserWindow
         if (hidden) sites.Visibility = Visibility.Collapsed;
         home.SizeChanged += (_, _) =>
         {
-            var field = spaceHome ? SpaceHomeField(home.ActualWidth, home.ActualHeight, high) :
-                HomeBackground.Field(home.ActualWidth, home.ActualHeight, tuning, high);
+            var field = HomeBackground.Field(home.ActualWidth, home.ActualHeight, tuning, high);
             resting.Width = sites.Width = field.Width;
             resting.Height = field.Height;
             resting.Margin = new Thickness(0, field.Top, 0, 0);
@@ -73,6 +86,17 @@ internal sealed partial class BrowserWindow
             var y = bottom + (Prefs.HomeTiles ? 14 : 10);
             sites.Margin = new Thickness(0, y, 0, 0);
             sites.MaxHeight = Math.Max(0, home.ActualHeight - y - 16);
+        };
+        home.LayoutUpdated += (_, _) =>
+        {
+            if (!home.IsDescendantOf(root) || !double.IsFinite(resting.Width)) return;
+            var x = Prefs.FieldOnWindow && browser.Space.Panes.Count == 1
+                ? Omnibox.WindowCentreOffset(root.ActualWidth, home.TranslatePoint(new Point(), root).X,
+                    home.ActualWidth, resting.Width)
+                : 0;
+            if (resting.Margin.Left == x) return;
+            resting.Margin = new Thickness(x, resting.Margin.Top, -x, 0);
+            sites.Margin = new Thickness(x, sites.Margin.Top, -x, 0);
         };
         return home;
     }
@@ -87,12 +111,13 @@ internal sealed partial class BrowserWindow
         PopulateHomeSites(sites);
         box.TextChanged += (_, _) =>
         {
+            if (previewingOffer) return;
             if (box.Text.Length != 0) sites.Visibility = Visibility.Collapsed;
             else PopulateHomeSites(sites);
         };
     }
 
-    private SitesPanel? FieldSites => (address?.Parent as StackPanel)?.Children.OfType<SitesPanel>().FirstOrDefault();
+    private SitesPanel? FieldSites => addressStack?.Children.OfType<SitesPanel>().FirstOrDefault();
 
     private IEnumerable<SitesPanel> RestingSites() => paneBorders.Select(pane => pane.Child).OfType<Grid>()
         .SelectMany(grid => grid.Children.OfType<SitesPanel>());
@@ -126,7 +151,7 @@ internal sealed partial class BrowserWindow
     private bool FocusHomeSite(Key key, ModifierKeys modifiers)
     {
         if (modifiers != ModifierKeys.None && !(key == Key.Tab && modifiers == Shift) ||
-            addressOffers is not { } offers || address?.Text.Length != 0 ||
+            addressOffers is not { } offers || addressDraft.Length != 0 ||
             FieldSites is not { IsVisible: true, Editing: false, Stops.Count: > 0 } sites) return false;
         var noPick = offers.SelectedIndex < 0 || launching && offers.SelectedIndex == 0;
         var index = key switch
@@ -139,6 +164,8 @@ internal sealed partial class BrowserWindow
         };
         if (index < 0) return false;
         offers.SelectedIndex = -1;
+        SetCompletion(null);
+        ShowOfferPreview(null);
         sites.Stops[index].Focus();
         return true;
     }
@@ -150,7 +177,7 @@ internal sealed partial class BrowserWindow
         sites.Editing = false;
         var tab = sites.Tab;
         var blank = tab.Url == Address.Blank;
-        var typed = sites.Field?.Text ?? tab.Draft;
+        var typed = sites.Field == address && sites.Field != null ? addressDraft : sites.Field?.Text ?? tab.Draft;
         if (Prefs.HomeTiles && HomeTiles.Showing(true, blank, launching && sites.Field != null, false, typed))
             AddHomeTiles(sites);
         else if (!Prefs.HomeTiles && Prefs.HomeBookmarks && HomeGrid.ShowsSites(blank, typed))

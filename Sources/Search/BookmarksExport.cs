@@ -51,7 +51,8 @@ public sealed class BookmarksExport
 
     public static string ReplacingDetail(int dropped)
     {
-        const string recovery = "Search will save a recovery copy of the current bookmarks and folders first.";
+        const string recovery = "This replaces every bookmark and folder in the profile. Search will save a recovery copy first. " +
+            "With folder sync on, the change also reaches your other devices.";
         return dropped switch
         {
             <= 0 => recovery,

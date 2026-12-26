@@ -40,6 +40,7 @@ internal static partial class SmokeTest
         })
         {
             search.Text = words;
+            await WaitForSettingsSearch(window, settings, search.Text, token);
             await Idle(window, token);
             Check(VisualChildren(settings).OfType<TextBlock>().Any(text => text.Text == label),
                 $"Find {label} by searching Settings for {words}.");
@@ -50,6 +51,7 @@ internal static partial class SmokeTest
         foreach (var phrase in new[] { "snappy spaces", "space spring", "motion" })
         {
             search.Text = phrase;
+            await WaitForSettingsSearch(window, settings, search.Text, token);
             await Idle(window, token);
             var spring = VisualChildren(settings).OfType<CheckBox>().Single(box =>
                 AutomationProperties.GetName(box) == "Snappier space switches");
@@ -64,6 +66,7 @@ internal static partial class SmokeTest
             prefs.SnappySpaces = false;
         }
         search.Text = "folded stays";
+        await WaitForSettingsSearch(window, settings, search.Text, token);
         await Idle(window, token);
         var toggle = VisualChildren(settings).OfType<CheckBox>().Single(box =>
             AutomationProperties.GetName(box) == "Only Ctrl+S brings the folded column back");
@@ -87,6 +90,8 @@ internal static partial class SmokeTest
         Check(prefs.Sidebar == SidebarState.Full, "Ctrl+S restores the folded column.");
         prefs.FoldStaysPut = false;
         prefs.SidebarWidth = 260;
+        var motion = prefs.InstantMotion;
+        prefs.InstantMotion = true;
         window.Width = 752;
         foreach (var right in new[] { false, true })
         {
@@ -97,13 +102,15 @@ internal static partial class SmokeTest
             await Idle(window, token);
             var input = VisualChildren(window).OfType<TextBox>().Single(box =>
                 box.IsVisible && AutomationProperties.GetName(box) == "Search or enter an address");
-            var field = (Border)((StackPanel)input.Parent).Parent;
+            var field = VisualChildren(window).OfType<Border>().Single(element =>
+                AutomationProperties.GetAutomationId(element) == "FloatingAddressField" && element.IsAncestorOf(input));
             var left = field.TranslatePoint(new Point(), window).X;
             var distance = right ? window.ActualWidth - left - field.ActualWidth : left;
             Check(distance >= 273 && Math.Abs(field.ActualWidth - (window.ActualWidth - 288)) < 2,
                 "The floating field clears a 260-pixel sidebar on either side. Space left " + distance + ", width " + field.ActualWidth);
             window.RunShortcut(Key.Escape, ModifierKeys.None);
         }
+        prefs.InstantMotion = motion;
         (window.Width, prefs.Layout, prefs.Sidebar, prefs.SidebarOnRight, prefs.SidebarWidth,
             prefs.FoldToIcons, prefs.HideSidebarUntilHover) = original;
         window.RefreshPreferences();

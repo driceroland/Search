@@ -58,16 +58,16 @@ internal sealed partial class BrowserWindow
         return button;
     }
 
-    private FrameworkElement MakeSpaceButtons()
+    private FrameworkElement MakeSpaceButtons(bool separatePlus = false, double? room = null)
     {
         var list = SpaceRows.Where(item => Prefs.SpaceButtonsEveryProfile || item.Profile == browser.Space.Profile).ToArray();
-        var vertical = icons;
+        var vertical = icons || OpeningIcons;
         var row = new StackPanel { Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal };
-        var width = Math.Max(100, Prefs.SidebarWidth - 16);
-        var fit = vertical || top ? 9 : Math.Max(1, (int)((width - (Prefs.SpacePlus ? 28 : 0) - (Prefs.SpaceDots ? 12 : 0)) /
+        var width = room ?? Math.Max(100, Prefs.SidebarWidth - 16);
+        var fit = separatePlus ? list.Length : vertical || top ? 9 : Math.Max(1, (int)((width - (Prefs.SpacePlus ? 28 : 0) - (Prefs.SpaceDots ? 12 : 0)) /
             (Prefs.SpaceDots ? 16 : 22)));
         var shown = list[SpaceButtons.Around(Array.IndexOf(list, browser.Space), list.Length, fit)];
-        var slots = SpaceButtons.Slots(true, shown.Length, Prefs.SpacePlus);
+        var slots = SpaceButtons.Slots(true, shown.Length, Prefs.SpacePlus && !separatePlus);
         var size = Math.Clamp(width / slots - 2, 20, 26);
         foreach (var space in shown)
         {
@@ -89,7 +89,7 @@ internal sealed partial class BrowserWindow
             if (current) Design.Use(button, Control.BackgroundProperty, "Wash");
             row.Children.Add(button);
         }
-        if (Prefs.SpacePlus) row.Children.Add(Design.Button("+", "New space", () => CreateSpace(false)));
+        if (Prefs.SpacePlus && !separatePlus) row.Children.Add(Design.Button("+", "New space", () => CreateSpace(false)));
         row.HorizontalAlignment = HorizontalAlignment.Center;
         return row;
 

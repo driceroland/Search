@@ -100,6 +100,7 @@ let windowsSourceFiles = [
     "Omnibox.cs", "PageScripts.cs", "Prefs.cs", "Reader.js", "RemoteMarkdown.cs",
     "Search.Core.csproj", "Search.Windows.csproj", "Session.cs", "Settings.cs", "SettingsTransfer.cs",
     "Screenshots.cs", "Shield.cs", "Shield.json", "Shortcuts.cs", "Side.cs", "Store.cs", "Tab.cs", "WheelZoom.cs",
+    "AtRest.Windows.cs", "AtRest.cs", "TabBar.cs", "Welcome.Import.cs", "Welcome.cs",
     "app.manifest",
 ]
 
@@ -228,6 +229,12 @@ let package = Package(
                       "DeveloperLite.WindowsTests.cs", "DeveloperLiteTests.cs", "ExtensionSiteAccess.WindowsTests.cs",
                       "ExtensionSiteAccessTests.cs", "ExtensionSiteGrantTests.cs", "ExtensionSitePatternsTests.cs",
                       "Proxy.WindowsTests.cs", "ProxyTests.cs", "SideBar.WindowsTests.cs",
+                      "AddressField.WindowsTests.cs", "AtRest.WindowsTests.cs", "AtRestTests.cs",
+                      "BookmarkNativeMenu.WindowsTests.cs", "ConsumerPrivacy.WindowsTests.cs",
+                      "HistoryCache.WindowsTests.cs", "Screenshots.WindowsTests.cs",
+                      "SettingsParity.WindowsTests.cs", "SuggestionRowWordsTests.cs", "TabBar.WindowsTests.cs",
+                      "TabCloseParity.WindowsTests.cs", "TabCloseParityTests.cs", "TabsSettings.WindowsTests.cs",
+                      "Welcome.WindowsTests.cs", "WelcomeImport.WindowsTests.cs",
                       "Twins.WindowsTests.cs", "TwinsTests.cs",
                       "CardEdge.WindowsTests.cs", "LocalAutomation.WindowsTests.cs", "LocalAutomationTests.cs",
                       "MenuBarOverPage.WindowsTests.cs", "MenuBarOverPageTests.cs", "StrongPasswords.WindowsTests.cs",

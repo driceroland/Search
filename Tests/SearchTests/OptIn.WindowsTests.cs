@@ -86,6 +86,25 @@ internal static partial class SmokeTest
             Click(Button(reopenedBeta, "Ask for another address"));
             Check(Controls<TextBox>(reopenedNews).Single().Text.Length == 0 && Controls<TextBox>(reopenedBeta).Single().Text.Length == 0 &&
                 site.Seen.Count == 3, "Adding another address opens empty forms and sends nothing.");
+
+            foreach (var includeBeta in new[] { false, true })
+            {
+                var welcomeStore = new Store(Path.Combine(path, includeBeta ? "with-beta" : "news-only"));
+                var welcome = new OptInSettingsField(welcomeStore, false, client, privacyPages.Add, welcome: true);
+                var tick = Controls<CheckBox>(welcome).Single();
+                Check(tick.IsChecked == true && Button(welcome, "Join").IsEnabled == false,
+                    "The beta choice starts on and never submits the Welcome form by itself.");
+                tick.IsChecked = includeBeta;
+                Controls<TextBox>(welcome).Single().Text = "welcome@example.com";
+                var before = site.Seen.Count;
+                Click(Button(welcome, "Join"));
+                Check(site.Seen.Count == before + 1 && site.Seen.Last().Source == "app-welcome" &&
+                    site.Seen.Last().Keys.Contains("ios_beta") == includeBeta && !tick.IsEnabled,
+                    "Welcome submits only the selected lists and locks the choice while sending.");
+                site.Reply(HttpStatusCode.OK);
+                await Until(() => OptIn.Joined(welcomeStore), token);
+                Check(OptIn.AskedBeta(welcomeStore) == includeBeta, "Only the selected signup flags are remembered.");
+            }
         }
         finally
         {

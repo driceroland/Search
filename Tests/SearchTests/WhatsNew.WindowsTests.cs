@@ -49,6 +49,7 @@ internal static partial class SmokeTest
             var search = VisualChildren(settings).OfType<TextBox>()
                 .Single(item => AutomationProperties.GetName(item) == "Find a setting");
             search.Text = "update popup";
+            await WaitForSettingsSearch(window, settings, search.Text, token);
             await Idle(window, token);
             Check(UpdateToggle(settings).IsChecked == false,
                 "Settings search finds one preference and reflects the note's opt-out.");

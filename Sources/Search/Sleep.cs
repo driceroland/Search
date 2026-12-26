@@ -30,6 +30,7 @@ public sealed partial class Preferences
 
 public sealed partial class Tab
 {
+    [JsonIgnore] public bool Suspended { get; set; }
     [JsonIgnore] public HashSet<string> PrivateAwakeSites { get; } = [];
     [JsonIgnore] public string? AwakeHost => Uri.TryCreate(Url, UriKind.Absolute, out var address) &&
         address.Scheme is "http" or "https" && address.Host.Length != 0 ? address.IdnHost.ToLowerInvariant() : null;

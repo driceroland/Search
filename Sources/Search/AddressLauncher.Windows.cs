@@ -1,7 +1,7 @@
-using System.Globalization;
 using System.Text;
 using System.Windows.Automation;
 using System.Windows.Data;
+using System.Windows.Documents;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 
@@ -23,6 +23,14 @@ internal sealed partial class BrowserWindow
         if (field is RestingAddressButton line) line.Refresh();
     }
 
+    private Uri? RestAddress(Tab? tab)
+    {
+        if (tab == null) return null;
+        var page = peek?.Tab == tab ? peek : web.GetValueOrDefault(tab.Id);
+        if (page != null) return page.Source;
+        return Uri.TryCreate(tab.Url, UriKind.Absolute, out var saved) ? saved : null;
+    }
+
     private sealed class RestingAddressButton : Button
     {
         private static readonly ControlTemplate LineTemplate = MakeTemplate();
@@ -31,7 +39,7 @@ internal sealed partial class BrowserWindow
         private readonly bool inColumn;
         private readonly Grid labelRoom = new();
         private readonly DockPanel labelGroup = new();
-        private readonly AddressLabel label = new();
+        private readonly AtRestLabel label = new("AddressLineLabel");
         private readonly Button link;
         private readonly Button settings;
         private readonly Border fill = new() { IsHitTestVisible = false };
@@ -96,17 +104,18 @@ internal sealed partial class BrowserWindow
 
         internal void Refresh()
         {
-            address = Target?.Url ?? Address.Blank;
-            web = Uri.TryCreate(address, UriKind.Absolute, out var url) && url.Scheme is "http" or "https";
+            var url = owner.RestAddress(Target);
+            address = url == null ? Address.Blank : Address.WithoutCredentials(url).AbsoluteUri;
+            web = url?.Scheme is "http" or "https";
             siteOnly = web && !owner.Prefs.ShowFullAddress;
             var usePill = AddressLine.Look(siteOnly, owner.Prefs.ArcSidebar, inColumn) == AddressLine.Style.Pill;
+            var rest = AtRest.Of(url);
             var shown = url != null && address != Address.Blank ? Address.Displayed(url, siteOnly) : "";
-            label.SetText(shown.Length == 0 ? "Search or enter address" : shown, siteOnly);
-            AutomationProperties.SetHelpText(this, shown.Length == 0 ? "Search or enter address" : shown);
             label.FontSize = siteOnly ? 13 : 12;
-            label.FontWeight = siteOnly ? FontWeights.Medium : FontWeights.Normal;
             Design.Use(label, Control.ForegroundProperty, shown.Length == 0 ? "Faint" :
-                siteOnly || owner.Prefs.HighContrastTabs ? "Ink" : "Muted");
+                siteOnly || rest?.Warns == true || owner.Prefs.HighContrastTabs ? "Ink" : "Muted");
+            label.SetText(shown.Length == 0 ? "Search or enter address" : shown, rest);
+            AutomationProperties.SetHelpText(this, AutomationProperties.GetName(label));
             settings.Visibility = web ? Visibility.Visible : Visibility.Collapsed;
             ((DockPanel)labelRoom.Parent).Margin = new Thickness(10, 0, web ? 4 : 10, 0);
             SetLinkPosition(usePill);
@@ -226,76 +235,146 @@ internal sealed partial class BrowserWindow
         }
     }
 
-    private sealed class AddressLabel : Control
+    private void PaintAddressSite()
     {
-        private string words = "";
-        private bool trimHead;
-
-        internal AddressLabel()
+        if (siteButton == null || siteBadge == null) return;
+        siteButton.Visibility = siteOffer != null ? Visibility.Visible : Visibility.Collapsed;
+        if (siteOffer is { } offered)
         {
-            Focusable = false;
-            FlowDirection = FlowDirection.LeftToRight;
-            ClipToBounds = true;
-            AutomationProperties.SetAutomationId(this, "AddressLineLabel");
+            var prompt = "Search " + offered.Name;
+            siteButton.Content = OfferWords(prompt, "", AddressMark(OfferKind.Search, offered.Url("x")?.AbsoluteUri), "Tab", true);
+            AutomationProperties.SetName(siteButton, prompt + ", press Tab");
         }
-
-        internal void SetText(string text, bool head)
+        siteBadge.Visibility = siteChip != null ? Visibility.Visible : Visibility.Collapsed;
+        if (siteChip is { } locked)
         {
-            if (text == words && head == trimHead) return;
-            words = text;
-            trimHead = head;
-            AutomationProperties.SetName(this, text);
-            InvalidateMeasure();
-            InvalidateVisual();
+            siteBadge.Content = OfferWords(locked.Name, "", AddressMark(OfferKind.Search, locked.Url("x")?.AbsoluteUri));
+            AutomationProperties.SetName(siteBadge, "Searching " + locked.Name + ", click to remove");
         }
-
-        private FormattedText Format(string text) => new(
-            text.All(char.IsAscii) ? text : "\u200e" + text,
-            CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            new Typeface(FontFamily, FontStyle, FontWeight, FontStretch), FontSize, Foreground,
-            VisualTreeHelper.GetDpi(this).PixelsPerDip);
-
-        protected override Size MeasureOverride(Size availableSize)
-        {
-            var text = Format(words);
-            return new Size(Math.Min(availableSize.Width, text.WidthIncludingTrailingWhitespace), text.Height);
-        }
-
-        protected override void OnRender(DrawingContext drawing)
-        {
-            if (ActualWidth <= 0 || Foreground == null) return;
-            drawing.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
-            var text = Format(words);
-            if (text.WidthIncludingTrailingWhitespace > ActualWidth)
-                text = Format(AddressLine.Truncate(words, trimHead, ActualWidth, value => Format(value).WidthIncludingTrailingWhitespace));
-            drawing.DrawText(text, new Point(0, (ActualHeight - text.Height) / 2));
-        }
+        UpdateAddressPrompt();
     }
 
-    private void ShowInlineAddress(FrameworkElement anchor, TextBox input, StackPanel suggestions)
+    private static readonly Lazy<ControlTemplate> AddressRowTemplate = new(() =>
     {
-        CloseExtensionPopup();
-        overlay.Children.Clear();
-        overlay.MouseDown -= OutsideCard;
-        overlay.Background = null;
-        overlay.Visibility = Visibility.Visible;
+        var face = new FrameworkElementFactory(typeof(Border), "Surface");
+        face.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+        face.SetValue(Border.CornerRadiusProperty, new CornerRadius(9));
+        face.SetBinding(Border.PaddingProperty,
+            new Binding(nameof(Padding)) { RelativeSource = RelativeSource.TemplatedParent });
+        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        presenter.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+        face.AppendChild(presenter);
+        var template = new ControlTemplate(typeof(ListBoxItem)) { VisualTree = face };
+        State(IsMouseOverProperty, "Hover");
+        State(ListBoxItem.IsSelectedProperty, "Wash");
+        return template;
 
-        input.MinHeight = 0;
-        input.FontSize = 12;
-        input.Padding = new Thickness(10, 0, 10, 0);
-        var field = new Border
+        void State(DependencyProperty property, string brush)
         {
-            CornerRadius = new CornerRadius(9), HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Top, Child = input
+            var trigger = new Trigger { Property = property, Value = true };
+            trigger.Setters.Add(new Setter(Border.BackgroundProperty, new DynamicResourceExtension(brush), "Surface"));
+            template.Triggers.Add(trigger);
+        }
+    });
+
+    private ListBoxItem MakeOfferRow(Offer offer)
+    {
+        var isCommand = offer.Kind is OfferKind.Command or OfferKind.Blank or OfferKind.Extension;
+        var line = OfferWords(offer.Label, isCommand ? "" : offer.Detail, AddressMark(offer.Kind, offer.Url),
+            isCommand ? offer.Detail : "");
+        var endMark = offer.Kind switch
+        {
+            OfferKind.Bookmark => "bookmark",
+            OfferKind.Pin => "pin",
+            _ => null
         };
-        Design.Use(field, Border.BackgroundProperty, "Hover");
-        AutomationProperties.SetAutomationId(field, "InlineAddressField");
-        var list = suggestions.Children.OfType<ListBox>().FirstOrDefault();
-        if (list?.Items.Count == 0) list.Visibility = Visibility.Collapsed;
-        var popup = AddressMotion.Card(suggestions, 5, 18, .07, 6);
-        popup.HorizontalAlignment = HorizontalAlignment.Left;
-        popup.VerticalAlignment = VerticalAlignment.Top;
-        AutomationProperties.SetAutomationId(popup, "InlineAddressSuggestions");
+        if (endMark != null)
+        {
+            var mark = endMark == "pin" ? AddressMotion.Glyph(endMark, 10) : Symbols.Draw(endMark, size: 10);
+            mark.Margin = new Thickness(10, 0, 0, 0);
+            mark.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(mark, Dock.Right);
+            line.Children.Insert(line.Children.Count - 1, mark);
+        }
+        var row = new ListBoxItem
+        {
+            Tag = offer, Content = line, Template = AddressRowTemplate.Value, MinHeight = 34,
+            Padding = new Thickness(12, 9, 12, 9), HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Focusable = false, IsTabStop = false
+        };
+        AutomationProperties.SetName(row, offer.Label);
+        AutomationProperties.SetHelpText(row, offer.Detail);
+        return row;
+    }
+
+    private FrameworkElement AddressMark(OfferKind kind, string? url)
+    {
+        var mark = new Grid { Width = 14, Height = 14, VerticalAlignment = VerticalAlignment.Center };
+        Uri.TryCreate(url, UriKind.Absolute, out var link);
+        var canUseIcon = kind is not (OfferKind.Searched or OfferKind.Command or OfferKind.Blank or OfferKind.Extension) &&
+            Active?.Private != true && link is { Scheme: "http" or "https" };
+        if (canUseIcon && (app.TileIcons.Cached(CurrentProfile, link!, Library) ??
+            web.Values.FirstOrDefault(page => !page.Tab.Private && !page.IsPeek && page.Source == link && page.Favicon != null)?.Favicon) is { } cached)
+            mark.Children.Add(new Image { Source = cached });
+        else if (kind is OfferKind.Search or OfferKind.Command)
+            mark.Children.Add(AddressMotion.Glyph(kind == OfferKind.Search ? "search" : "command", 10));
+        else if (kind is OfferKind.Blank or OfferKind.Extension or OfferKind.Searched)
+        {
+            var glyph = kind == OfferKind.Blank ? "return" : kind == OfferKind.Extension ?
+                "puzzlepiece.extension" : "clock.arrow.circlepath";
+            mark.Children.Add(kind == OfferKind.Extension ? Symbols.Draw(glyph, size: 10) : AddressMotion.Glyph(glyph, 10));
+        }
+        else
+        {
+            var host = Omnibox.WithoutWww(link?.Host ?? "");
+            var letter = host.Length == 0 ? "•" : System.Globalization.StringInfo.GetNextTextElement(host).ToUpperInvariant();
+            var initial = Design.Text(letter, "Muted", 9);
+            initial.HorizontalAlignment = HorizontalAlignment.Center;
+            initial.VerticalAlignment = VerticalAlignment.Center;
+            var plate = new Border { CornerRadius = new CornerRadius(3), Child = initial };
+            Design.Use(plate, Border.BackgroundProperty, "Tile");
+            mark.Children.Add(plate);
+        }
+        mark.IsHitTestVisible = false;
+        return mark;
+    }
+
+    private static DockPanel OfferWords(string lead, string detail, FrameworkElement mark, string key = "", bool keyBadge = false)
+    {
+        var line = new DockPanel();
+        mark.Margin = new Thickness(0, 0, 10, 0);
+        DockPanel.SetDock(mark, Dock.Left);
+        line.Children.Add(mark);
+        if (key.Length != 0)
+        {
+            var shortcut = Design.Text(key, "Muted", keyBadge ? 11 : 12);
+            var badge = new Border { Child = shortcut, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            if (keyBadge)
+            {
+                badge.CornerRadius = new CornerRadius(5);
+                badge.BorderThickness = new Thickness(1);
+                badge.Padding = new Thickness(6, 0, 6, 0);
+                Design.Use(badge, Border.BorderBrushProperty, "Hairline");
+            }
+            DockPanel.SetDock(badge, Dock.Right);
+            line.Children.Add(badge);
+        }
+        var words = Design.Text(lead, "Ink", 13);
+        words.VerticalAlignment = VerticalAlignment.Center;
+        if (detail.Length != 0)
+        {
+            var after = new Run("\u2002\u2002" + detail) { FontSize = 12 };
+            after.SetResourceReference(TextElement.ForegroundProperty, "Muted");
+            words.Inlines.Add(after);
+        }
+        line.Children.Add(words);
+        return line;
+    }
+
+    private Border MakeAddressSuggestions(StackPanel suggestions, bool inline)
+    {
+        var popup = AddressMotion.Card(suggestions, 5, 20, .07, 6);
+        AutomationProperties.SetAutomationId(popup, inline ? "InlineAddressSuggestions" : "FloatingAddressSuggestions");
         var style = new Style(typeof(Border));
         var empty = new MultiDataTrigger();
         foreach (UIElement element in suggestions.Children)
@@ -307,14 +386,162 @@ internal sealed partial class BrowserWindow
         {
             if (popup.IsVisible) AddressMotion.Appear(popup, Prefs);
         };
+        return popup;
+    }
+
+    private void ShowFloatingAddress(StackPanel stack, TextBox input, DockPanel editor, Border suggestions)
+    {
+        var field = AddressMotion.Card(editor, 0, 24, .06, 8);
+        field.Padding = new Thickness(21, 0, 21, 0);
+        field.Height = Omnibox.FieldHeight;
+        addressSurface = field;
+        AutomationProperties.SetAutomationId(field, "FloatingAddressField");
+        suggestions.Margin = new Thickness(0, Omnibox.SuggestionGap, 0, 0);
+        // Keep the glow independent of the editor so its pulse never scales text or the caret.
+        if (!switchMode && !SystemParameters.HighContrast && HomeWall() == null)
+            stack.Children.Add(new Grid { Children = { AddressMotion.FieldGlow(Prefs), field } });
+        else stack.Children.Add(field);
+        stack.Children.Add(suggestions);
+        stack.HorizontalAlignment = HorizontalAlignment.Center;
+        stack.VerticalAlignment = VerticalAlignment.Top;
+        overlay.Background = Brushes.Transparent;
+        overlay.Visibility = Visibility.Visible;
+        overlay.MouseDown -= OutsideCard;
+        overlay.MouseDown += OutsideCard;
+        var cover = new Border { Opacity = .74, IsHitTestVisible = false };
+        Design.Use(cover, Border.BackgroundProperty, "Ground");
+        AutomationProperties.SetAutomationId(cover, "AddressPageCover");
+        overlay.Children.Add(cover);
+        overlay.Children.Add(stack);
+
+        void PlaceField()
+        {
+            var width = overlay.ActualWidth;
+            var height = overlay.ActualHeight;
+            var column = !top && !barHidden && scene.ColumnDefinitions.Count == 3
+                ? scene.ColumnDefinitions[Grid.GetColumn(sidebar)].ActualWidth : 0;
+            var blank = Active?.Url == Address.Blank;
+            var onWindow = Prefs.FieldOnWindow && !blank;
+            var inset = onWindow && Omnibox.ClearsColumn(width, column) ? 0 : column;
+            var left = Prefs.SidebarOnRight ? 0 : inset;
+            var right = Prefs.SidebarOnRight ? inset : 0;
+            var y = Omnibox.FieldTop(height, blank ? Prefs.NewTabFieldHigh : onWindow);
+            var highBlank = blank && paneBorders.Count <= 1 && Prefs.NewTabFieldHigh;
+            var pane = paneBorders.FirstOrDefault(item => Equals(item.Tag, Active?.Id));
+            if ((blank || paneBorders.Count > 1 && !onWindow) &&
+                pane?.Child is FrameworkElement { IsLoaded: true } activePane)
+            {
+                var at = activePane.TranslatePoint(new Point(), overlay);
+                left = Math.Max(0, at.X);
+                right = Math.Max(0, width - left - activePane.ActualWidth);
+                y = Math.Max(0, at.Y + Omnibox.FieldTop(activePane.ActualHeight, highBlank));
+            }
+            stack.Width = Omnibox.Width(width - left - right);
+            stack.Margin = new Thickness(left, y, right, 0);
+            if (blank && !switchMode)
+            {
+                // The home editor shares the resting field's theme and geometry.
+                field.Width = stack.Width;
+                field.Margin = stack.Margin;
+                TuneHomeCard(field, left, right);
+                stack.Width = field.Width;
+                stack.Margin = field.Margin;
+                field.ClearValue(WidthProperty);
+                field.Margin = new Thickness(0);
+                field.ClearValue(MaxHeightProperty);
+                input.MinHeight = 0;
+                y = stack.Margin.Top;
+            }
+            if (blank && paneBorders.Count <= 1 && Prefs.FieldOnWindow)
+            {
+                var room = stack.Margin;
+                var offset = Omnibox.WindowCentreOffset(width, room.Left, width - room.Left - room.Right, stack.Width);
+                stack.Margin = new Thickness(room.Left + offset, room.Top, room.Right - offset, 0);
+            }
+            var scale = input.FontSize / Omnibox.FieldFontSize;
+            field.Height = Omnibox.FieldHeight * scale;
+            field.Padding = new Thickness(18 * scale, 0, 18 * scale, 0);
+            if (addressOffers != null)
+                addressOffers.MaxHeight = Math.Clamp(height - y - field.Height - Omnibox.SuggestionGap - 22 -
+                    (siteOffer != null ? siteButton?.ActualHeight ?? 0 : 0), 0, 330);
+
+            var target = onWindow ? null : paneBorders.Count > 1 ? pane : stageCard;
+            if (target is { IsLoaded: true } && target.IsDescendantOf(root))
+            {
+                var at = target.TranslatePoint(new Point(), overlay);
+                cover.Margin = new Thickness(Math.Max(0, at.X), Math.Max(0, at.Y),
+                    Math.Max(0, width - at.X - target.ActualWidth), Math.Max(0, height - at.Y - target.ActualHeight));
+                cover.CornerRadius = target.CornerRadius;
+            }
+            else cover.Margin = new Thickness(0);
+            cover.Visibility = blank ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        void Resize(object? sender, SizeChangedEventArgs args) => PlaceField();
+        stack.Loaded += (_, _) =>
+        {
+            PlaceField();
+            overlay.SizeChanged += Resize;
+            sidebar.SizeChanged += Resize;
+            stage.SizeChanged += Resize;
+            if (siteButton != null) siteButton.SizeChanged += Resize;
+            AddressMotion.Appear(field, Prefs);
+        };
+        var site = siteButton;
+        stack.Unloaded += (_, _) =>
+        {
+            overlay.SizeChanged -= Resize;
+            sidebar.SizeChanged -= Resize;
+            stage.SizeChanged -= Resize;
+            if (site != null) site.SizeChanged -= Resize;
+        };
+    }
+
+    private void RefuseAddress(string reason)
+    {
+        if (address == null || addressSurface is not { } field) return;
+        AutomationProperties.SetHelpText(address, reason);
+        field.BorderBrush = SystemParameters.HighContrast ? SystemColors.HighlightBrush :
+            new SolidColorBrush(Color.FromArgb(89, 255, 0, 0));
+        if (!AddressMotion.Animates(Prefs)) return;
+        var shake = new TranslateTransform();
+        field.RenderTransform = shake;
+        var animation = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+        double[] positions = [0, -6, 5, -4, 3, -2, 1, 0];
+        for (var index = 0; index < positions.Length; index++)
+            animation.KeyFrames.Add(new LinearDoubleKeyFrame(positions[index], KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(index * 70))));
+        shake.BeginAnimation(TranslateTransform.XProperty, animation);
+    }
+
+    private void ShowInlineAddress(FrameworkElement anchor, TextBox input, FrameworkElement editor, Border popup)
+    {
+        CloseExtensionPopup();
+        overlay.Children.Clear();
+        overlay.MouseDown -= OutsideCard;
+        overlay.Background = null;
+        overlay.Visibility = Visibility.Visible;
+
+        var field = new Border
+        {
+            CornerRadius = new CornerRadius(9), HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top, Child = editor, Padding = new Thickness(8, 0, 6, 0),
+            BorderThickness = new Thickness(1)
+        };
+        Design.Use(field, Border.BackgroundProperty, "Hover");
+        Design.Use(field, Border.BorderBrushProperty, "Hover");
+        addressSurface = field;
+        AutomationProperties.SetAutomationId(field, "InlineAddressField");
+        var list = addressOffers;
+        popup.HorizontalAlignment = HorizontalAlignment.Left;
+        popup.VerticalAlignment = VerticalAlignment.Top;
         overlay.Children.Add(field);
         overlay.Children.Add(popup);
 
         var rest = anchor as RestingAddressButton;
-        if (rest != null) rest.Opacity = 0;
+        if (rest != null) { rest.Opacity = 0; rest.IsHitTestVisible = false; }
         void Place(object? sender, EventArgs e)
         {
-            if (!anchor.IsDescendantOf(root)) return;
+            if (!anchor.IsDescendantOf(root)) { DismissOverlay(); return; }
             var at = anchor.TranslatePoint(new Point(), root);
             field.Width = popup.Width = Math.Max(0, anchor.ActualWidth);
             field.Height = anchor.ActualHeight;
@@ -330,20 +557,20 @@ internal sealed partial class BrowserWindow
         }
         MouseButtonEventHandler outside = (_, args) =>
         {
-            if (args.ChangedButton is not (MouseButton.Left or MouseButton.Right) ||
-                field.IsMouseOver || popup.IsMouseOver) return;
+            if (args.ChangedButton is not (MouseButton.Left or MouseButton.Right) || field.IsMouseOver || popup.IsMouseOver ||
+                input.ContextMenu?.IsOpen == true) return;
             DismissOverlay();
         };
         var down = Mouse.PreviewMouseDownEvent;
         AddHandler(down, outside, handledEventsToo: true);
         anchor.LayoutUpdated += Place;
-        Place(null, EventArgs.Empty);
         releaseInlineAddress = () =>
         {
             RemoveHandler(down, outside);
             anchor.LayoutUpdated -= Place;
-            if (rest != null) rest.ClearValue(OpacityProperty);
+            if (rest != null) { rest.ClearValue(OpacityProperty); rest.ClearValue(IsHitTestVisibleProperty); }
         };
+        Place(null, EventArgs.Empty);
     }
 
     private void DismissInlineAddress()
@@ -384,6 +611,44 @@ internal static class AddressMotion
         EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
     };
 
+    internal static DropShadowEffect FieldShadow(double clarity) => new()
+    {
+        Direction = 270, BlurRadius = 24, ShadowDepth = 8, Opacity = .06 * (1 - clarity)
+    };
+
+    // Omnibox.swift's Breath is a blurred copy of the field behind an opaque
+    // surface. Use ink so the light and dark palettes get opposite glows.
+    internal static Border FieldGlow(Preferences prefs)
+    {
+        var glow = new Border
+        {
+            CornerRadius = new CornerRadius(26), IsHitTestVisible = false,
+            Effect = new BlurEffect { Radius = 52 }, Opacity = .05,
+            RenderTransformOrigin = new Point(.5, .5)
+        };
+        AutomationProperties.SetAutomationId(glow, "AddressGlow");
+        Design.Use(glow, Border.BackgroundProperty, "Ink");
+        if (!Animates(prefs)) return glow;
+        var scale = new ScaleTransform();
+        glow.RenderTransform = scale;
+        glow.IsVisibleChanged += (_, _) =>
+        {
+            // The Home placeholder stays mounted behind the focused field.
+            // It should not keep three repeating clocks alive while hidden.
+            var visible = glow.IsVisible;
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, visible ? Pulse(.97, 1.03) : null);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, visible ? Pulse(.97, 1.03) : null);
+            glow.BeginAnimation(UIElement.OpacityProperty, visible ? Pulse(.0325, .05) : null);
+        };
+        return glow;
+
+        static DoubleAnimation Pulse(double from, double to) => new(from, to, TimeSpan.FromSeconds(2.6))
+        {
+            AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+        };
+    }
+
     internal static Border Card(FrameworkElement content, double padding, double blur, double shadow, double depth)
     {
         var card = new Border
@@ -407,6 +672,9 @@ internal static class AddressMotion
             "sliders" => "M1,2.5 H6 M8,2.5 H11 M6,1 V4 M1,6 H3 M5,6 H11 M5,4.5 V7.5 M1,9.5 H7 M9,9.5 H11 M7,8 V11",
             "search" => "M7.8,7.8 L11,11 M8.7,5 A3.7,3.7 0 1 1 1.3,5 A3.7,3.7 0 1 1 8.7,5 Z",
             "command" => "M4,4 H2.5 A1.5,1.5 0 1 1 4,2.5 V9.5 A1.5,1.5 0 1 1 2.5,8 H9.5 A1.5,1.5 0 1 1 8,9.5 V2.5 A1.5,1.5 0 1 1 9.5,4 H4",
+            "return" => "M10,2 V7 H2 M5,4 L2,7 L5,10",
+            "clock.arrow.circlepath" => "M2,4 A4.5,4.5 0 1 1 1.8,8 M2,1.5 V4 H4.5 M6,3.5 V6 L8,7",
+            "pin" => "M6,9 V12 M3,1 H9 M4,1 V5 L2,8 V9 H10 V8 L8,5 V1",
             _ => throw new ArgumentOutOfRangeException(nameof(glyph))
         };
         var mark = new System.Windows.Shapes.Path

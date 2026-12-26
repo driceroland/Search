@@ -70,7 +70,8 @@ internal static partial class SmokeTest
             Check(Find("Downloads page", Spread()) != null && window.Active == front, "Downloads opens beside the tray without opening a tab.");
             window.ShowSettingsCategory("Spaces & Pins");
             await Layout();
-            Check(Find("Settings page", Spread()) != null && Find("Every space side by side", Find("Settings page", Spread())) is CheckBox,
+            Check(Find("Settings page", Spread()) is { } settingsPage && VisualChildren(settingsPage).OfType<CheckBox>()
+                .Any(toggle => toggle.IsVisible && toggle.IsChecked == true && AutomationProperties.GetName(toggle) == "Every space side by side"),
                 "Settings category requests target the Settings panel in the spread.");
             window.CloseSettings();
             await Layout();

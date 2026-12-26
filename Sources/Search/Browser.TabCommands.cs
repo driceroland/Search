@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 
 namespace Search.Windows;
@@ -20,6 +21,33 @@ internal sealed partial class App
     }
 }
 
+internal sealed partial class TabPage
+{
+    private static string TabUndoScript(string channel) => $$"""
+        (() => {
+          const send = globalThis.chrome?.webview?.postMessage?.bind(globalThis.chrome.webview);
+          if (!send) return;
+          let edits = 0;
+          addEventListener("input", e => {
+            if (!e.isTrusted) return;
+            edits++;
+            send("{{channel}}:close-undo-cancel");
+          }, true);
+          addEventListener("pointerdown", e => {
+            if (e.isTrusted) send("{{channel}}:close-undo-cancel");
+          }, true);
+          addEventListener("keydown", e => {
+            if (!e.isTrusted || ["Control", "Shift", "Alt", "Meta"].includes(e.key)) return;
+            if (!e.repeat && e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "z") {
+              const before = edits;
+              setTimeout(() => send(!e.defaultPrevented && edits === before
+                ? "{{channel}}:close-undo" : "{{channel}}:close-undo-cancel"), 0);
+            } else send("{{channel}}:close-undo-cancel");
+          }, true);
+        })();
+        """;
+}
+
 internal sealed partial class BrowserWindow
 {
     private int tabClickTicket;
@@ -27,37 +55,12 @@ internal sealed partial class BrowserWindow
     internal TextBox? TabNameEditor => nameEditor;
     internal void ForgetClosedPages(string profile, DateTimeOffset cutoff) => browser.ForgetClosedPages(profile, cutoff);
 
-    private IEnumerable<ClosedWindows.Entry> ClosedWindowEntries =>
-        PrivateWindow || Transient ? [] : app.OneWindowClosedEntries(CurrentProfile);
-
-    private void AddRecentlyClosed(Panel panel)
-    {
-        if (PrivateWindow || Transient) return;
-        var pages = browser.RecentlyClosed.Select(item =>
-            (item.At, item.Title, Open: (Action)(() => ReopenPages(item.Id))));
-        var windows = ClosedWindowEntries.Select(item =>
-            (item.At, Title: $"Multiple Tabs ({item.TabCount})", Open: (Action)(() =>
-            {
-                if (app.ReopenWindow(item.Id, CurrentProfile) != null) ShowLibrary(LibraryPage.History);
-            })));
-        var list = new StackPanel();
-        foreach (var entry in pages.Concat(windows).OrderByDescending(entry => entry.At).Take(12))
-        {
-            var row = Design.Button(Design.Text(entry.Title), "Reopen " + entry.Title, entry.Open);
-            row.HorizontalContentAlignment = HorizontalAlignment.Left;
-            list.Children.Add(row);
-        }
-        if (list.Children.Count == 0) return;
-        panel.Children.Add(new Expander
-        {
-            Header = Design.Text("Recently closed", "Ink", 14), Content = list, Margin = new Thickness(3, 5, 3, 8)
-        });
-    }
-
     private void ReopenPages(Guid? id = null)
     {
         if (PrivateWindow || Transient) return;
-        if (!id.HasValue && ClosedWindowEntries.FirstOrDefault() is { } recent &&
+        // A merged window can be restored from its surviving sibling even
+        // when History only lists entries belonging to the current profile.
+        if (!id.HasValue && app.OneWindowClosedEntries(CurrentProfile).FirstOrDefault() is { } recent &&
             recent.At > (browser.RecentlyClosed.FirstOrDefault()?.At ?? DateTimeOffset.MinValue))
         {
             app.ReopenWindow(recent.Id, CurrentProfile);
@@ -104,8 +107,42 @@ internal sealed partial class BrowserWindow
         RemoveDocument(item);
         ForgetSwitcherPreview(item.Id);
         if (web.Remove(item.Id, out var target)) target.Dispose();
+        item.Suspended = false;
         privateSites.Remove(item.Id);
         item.Popups.Close();
+    }
+
+    private void WatchCloseUndo()
+    {
+        PreviewMouseDown += (_, _) => browser.ForgetCloseUndo();
+        Deactivated += (_, _) => browser.ForgetCloseUndo();
+    }
+
+    private bool TakeCloseUndo()
+    {
+        if (ActivePage?.View.IsKeyboardFocusWithin == true) return false;
+        if (Keyboard.FocusedElement is PasswordBox or TextBoxBase { CanUndo: true })
+        {
+            browser.ForgetCloseUndo();
+            return false;
+        }
+        return ReopenLastEdit();
+    }
+
+    private bool ReopenLastEdit()
+    {
+        if (closed || PrivateWindow || Transient || peek != null || extensionPanel != null ||
+            overlay.Visibility == Visibility.Visible && !(address is { Text.Length: 0 } && Active?.Url == Address.Blank))
+            return false;
+        if (browser.LastCloseToUndo is not Guid id) return false;
+        ReopenPages(id);
+        return true;
+    }
+
+    internal void CloseUndoFromPage(TabPage page, bool undo)
+    {
+        if (closed || !IsActive || !browser.Space.Panes.Contains(page.Tab.Id)) return;
+        if (!undo || !ReopenLastEdit()) browser.ForgetCloseUndo();
     }
 
     private void CloseSet(TabCloseAction kind, Tab? anchor = null)
@@ -124,7 +161,7 @@ internal sealed partial class BrowserWindow
 
     private void CloseFront()
     {
-        if (overlay.Visibility == Visibility.Visible)
+        if (address != null || overlay.Visibility == Visibility.Visible)
         {
             var keep = address == null || launching ||
                 Active?.Url != Address.Blank && !Prefs.CloseUnderField;
@@ -134,7 +171,7 @@ internal sealed partial class BrowserWindow
         if (peek != null) { DismissPeek(); return; }
         if (extensionPanel != null) { CloseExtensionPanel(); return; }
         if (Active is not { } tab) return;
-        if (browser.Selection.Count > 1)
+        if (browser.Selection.Count != 0)
         {
             var selected = browser.Space.Tabs.Where(item => browser.Selection.Contains(item.Id)).ToArray();
             if (selected.Any(item => item.IsPin || browser.ShouldPutAway(item)))
@@ -156,14 +193,16 @@ internal sealed partial class BrowserWindow
             CloseRequested();
             return;
         }
-        if (browser.Space.Tabs.Count == 1 && tab.Url == Address.Blank && !tab.IsPin &&
-            !PrivateWindow && !Transient && browser.KeepsEmptyTab)
+        if (!PrivateWindow && !Transient && browser.KeepsBlankOnClose(tab))
         {
+            browser.ForgetCloseUndo();
             tab.Draft = "";
             FocusAddress(true);
             return;
         }
         CloseTab(tab, single: true);
+        if (!closed && tab.Url != Address.Blank && Active?.Url == Address.Blank && Prefs.FloatingNewTab)
+            FocusAddress(true);
     }
 
     private bool PutAway(Tab tab, bool force = false)

@@ -126,7 +126,8 @@ public sealed class CloseTabsBelowTests
         browser.ExtendSelection(tabs[5], false);
         Assert.Equal([tabs[1], tabs[4], tabs[6], tabs[7]], browser.Closing(TabCloseAction.Others, tabs[3]));
         browser.CloseTabs(TabCloseAction.Clear);
-        Assert.Equal(tabs[..2], browser.Space.Tabs);
+        Assert.Equal(tabs[..2], browser.Space.Tabs.Where(tab => tab.Url != Address.Blank));
+        Assert.Equal(Address.Blank, browser.Active!.Url);
         browser.CloseTabs(TabCloseAction.Group, tabs[1]);
         Assert.Equal("Closed Group", browser.RecentlyClosed[0].Title);
         browser.Reopen();

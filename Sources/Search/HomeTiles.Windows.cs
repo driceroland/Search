@@ -46,44 +46,6 @@ internal sealed class HomeTileDrag(Library profile, IReadOnlyList<Bookmark> tile
 
 internal sealed partial class BrowserWindow
 {
-    private bool UsesSpaceHome(Tab tab) => !SystemParameters.HighContrast && !PrivateWindow && !tab.Private &&
-        tab.Url == Address.Blank && !web.ContainsKey(tab.Id) && browser.Space.Panes.Count == 1 &&
-        Prefs.HomeTheme is null && CurrentTheme == HomeTheme.Off;
-
-    internal static HomeField SpaceHomeField(double width, double height, bool high)
-    {
-        var field = HomeBackground.Field(width, height, null, high);
-        return field with { Width = Math.Min(field.Width, Math.Max(280, width * .54)) };
-    }
-
-    private static void StyleSpaceHomeField(Button resting, TextBlock label)
-    {
-        Design.Use(resting, Control.BackgroundProperty, "Ground");
-        Design.Use(resting, Control.BorderBrushProperty, "Hairline");
-        resting.Padding = new Thickness(22, 0, 16, 0);
-        label.FontSize = 16;
-    }
-
-    private void PaintSpaceHome()
-    {
-        Design.Use(chrome, Panel.BackgroundProperty, "Ground");
-        var space = browser.Space;
-        if (space.Gradient is not { Drawn.Length: >= 2 } && string.IsNullOrWhiteSpace(space.Color))
-        {
-            var dark = Design.IsDark(Prefs.Look);
-            const SpaceStrength strength = SpaceStrength.Vivid;
-            var wash = GradientBrush(SpaceGradient.Presets["Lagoon"], strength, dark);
-            wash.Opacity = strength.Opacity(dark);
-            wash.Freeze();
-            var wall = new Border { Background = wash, IsHitTestVisible = false };
-            Grid.SetRowSpan(wall, 2);
-            Panel.SetZIndex(wall, -10);
-            chrome.Children.Insert(0, wall);
-        }
-        stageCard.Background = Brushes.Transparent;
-        stageCard.BorderThickness = new Thickness(0);
-    }
-
     // Measure chips at their intrinsic text width, then centre each line.
     // A standard WrapPanel only centres the block as a whole.
     private sealed class HomeFlowPanel : Panel

@@ -105,7 +105,52 @@ internal static partial class SmokeTest
             Check(!VisualChildren(window).OfType<Button>().Any(button => button.IsVisible &&
                 AutomationProperties.GetName(button) == "Show all peeks"), "The overview setting gates the Mission Control button.");
 
-            Check(window.RunShortcut(Key.Enter, ModifierKeys.Control) && !one.IsPeek && window.GetPage(one.Tab) == one &&
+            await one.Execute("""
+                (() => {
+                globalThis.peekTestKey = null;
+                addEventListener('keydown', e => {
+                    if (e.key === 'Enter' && e.ctrlKey) {
+                        peekTestKey = e.defaultPrevented;
+                        if (document.activeElement?.id === 'peekTestEditor') document.activeElement.blur();
+                    }
+                });
+                const editor = document.createElement('textarea');
+                editor.id = 'peekTestEditor';
+                document.body.append(editor);
+                editor.focus();
+                })();
+                """);
+            async Task PageEnter(int modifiers)
+            {
+                foreach (var type in new[] { "rawKeyDown", "keyUp" })
+                    await one.Core!.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", $$"""
+                        {"type":"{{type}}","modifiers":{{modifiers}},"key":"Enter","code":"Enter","windowsVirtualKeyCode":13}
+                        """).WaitAsync(token);
+                await Idle(window, token);
+            }
+            await PageEnter(2);
+            Check(one.IsPeek && await one.Execute("peekTestKey") == "false",
+                "Ctrl+Enter reaches a Peek's text area, even when its handler moves focus.");
+            await one.Execute("""
+                (() => {
+                peekTestKey = null;
+                const host = document.createElement('div');
+                document.body.append(host);
+                const root = host.attachShadow({mode:'open'});
+                const editor = document.createElement('div');
+                editor.contentEditable = 'true';
+                root.append(editor);
+                editor.focus();
+                })();
+                """);
+            await PageEnter(3);
+            Check(one.IsPeek && await one.Execute("peekTestKey") == "false",
+                "Ctrl+Alt+Enter reaches the editable element inside a Peek's shadow root.");
+            await one.Execute("document.activeElement.shadowRoot.activeElement.blur(); peekTestKey = null");
+            await PageEnter(2);
+            Check(await one.Execute("peekTestKey") == "true", "The page shortcut takes Ctrl+Enter outside an editor.");
+            if (one.IsPeek && !one.View.IsKeyboardFocusWithin) window.RunShortcut(Key.Enter, ModifierKeys.Control);
+            Check(!one.IsPeek && window.GetPage(one.Tab) == one &&
                 await one.Execute("window.peekCardMarker") == "17", "Ctrl+Enter keeps a Peek with its original WebView.");
             window.Select(first);
             window.PeekLink(opener, new Uri(origin + "/loading"));

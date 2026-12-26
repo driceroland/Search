@@ -10,6 +10,8 @@ internal sealed class DownloadsPanel : DockPanel
     private readonly App app;
     private readonly BrowserWindow owner;
     private readonly bool floating;
+    private readonly TextBlock? footerNote;
+    private readonly Button clear;
     private readonly TextBox? filter;
     private readonly StackPanel rows = new();
     private readonly ScrollViewer scroll;
@@ -20,7 +22,7 @@ internal sealed class DownloadsPanel : DockPanel
     internal string Profile { get; }
     internal event Action? ListChanged;
 
-    internal DownloadsPanel(App app, BrowserWindow owner, string profile, Action close, bool floating = false)
+    internal DownloadsPanel(App app, BrowserWindow owner, string profile, Action close, bool floating = false, bool fullPage = false)
     {
         this.app = app;
         this.owner = owner;
@@ -54,15 +56,25 @@ internal sealed class DownloadsPanel : DockPanel
 
         footer = new StackPanel();
         AddRule(footer);
-        var clear = SmallButton("Clear list", "Clear finished downloads", () =>
+        clear = SmallButton("Clear list", "Clear finished downloads", () =>
         {
             app.Library(Profile).Downloads.Clear();
             app.Dirty();
             app.Fetches.Refresh(Profile);
         }, fill: "Tile");
         clear.HorizontalAlignment = HorizontalAlignment.Right;
-        clear.Margin = new Thickness(12, 8, 12, 8);
-        footer.Children.Add(clear);
+        var footerActions = new DockPanel { Margin = new Thickness(12, 8, 12, 8) };
+        DockPanel.SetDock(clear, Dock.Right);
+        footerActions.Children.Add(clear);
+        if (fullPage)
+        {
+            footerNote = Design.Text("", "Muted", 12);
+            footerNote.VerticalAlignment = VerticalAlignment.Center;
+            footerNote.TextWrapping = TextWrapping.Wrap;
+            footerNote.Margin = new Thickness(0, 0, 8, 0);
+            footerActions.Children.Add(footerNote);
+        }
+        footer.Children.Add(footerActions);
         DockPanel.SetDock(footer, Dock.Bottom);
         Children.Add(footer);
 
@@ -95,7 +107,15 @@ internal sealed class DownloadsPanel : DockPanel
         rows.Children.Clear();
         var query = filter?.Text.Trim() ?? "";
         var completed = app.Library(Profile).Downloads;
-        footer.Visibility = completed.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        clear.Visibility = completed.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        footer.Visibility = footerNote is not null || completed.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (footerNote is not null)
+        {
+            var folder = Path.TrimEndingDirectorySeparator(app.Fetches.FolderFor(owner));
+            var name = Path.GetFileName(folder);
+            footerNote.Text = completed.Count > 0 ? "Clearing the list leaves the files where they are" :
+                $"Files land in {(name.Length == 0 ? folder : name)}";
+        }
         AddGroup("Current downloads", app.Fetches.Listed(Profile).Where(item => Matches(item.Record, query)).Select(ActiveRow));
         AddGroup("Completed", completed.Where(item => Matches(item, query)).Select(FinishedRow));
         if (rows.Children.Count == 0)
@@ -263,7 +283,8 @@ internal sealed class DownloadsPanel : DockPanel
         var details = new List<string>();
         if (!exists) details.Add("File missing");
         if (record.Status != "Completed") details.Add(record.Status);
-        if (Uri.TryCreate(Loot.AddressOf(record.Url), UriKind.Absolute, out var source))
+        if (record.IsScreenshot) details.Add("Screenshot");
+        else if (Uri.TryCreate(Loot.AddressOf(record.Url), UriKind.Absolute, out var source))
             details.Add(Address.Displayed(source, siteOnly: true));
         if (record.At != default) details.Add(record.At.LocalDateTime.ToString("g"));
         var detail = Design.Text(string.Join(" · ", details), "Muted", 11.5);
@@ -286,7 +307,7 @@ internal sealed class DownloadsPanel : DockPanel
         AddAddressMenu(row, record.Url, playable ? () => Launch(record.Path) : null);
         if (playable)
         {
-            EnableOpenAndDrag(row, tools, record.Path);
+            EnableOpenAndDrag(row, tools, record);
             row.KeyDown += (_, args) =>
             {
                 if (args.OriginalSource != row || args.Key != Key.Enter) return;
@@ -412,19 +433,23 @@ internal sealed class DownloadsPanel : DockPanel
         if (!watch) timer.Stop();
     }
 
-    private void EnableOpenAndDrag(FrameworkElement row, FrameworkElement tools, string path)
+    private void EnableOpenAndDrag(FrameworkElement row, FrameworkElement tools, Download record)
     {
         Point? pressed = null;
         bool OnAction(MouseButtonEventArgs args) => args.OriginalSource is DependencyObject source &&
             (source == tools || tools.IsAncestorOf(source));
-        row.PreviewMouseLeftButtonDown += (_, args) => pressed = OnAction(args) ? null : args.GetPosition(row);
+        row.PreviewMouseLeftButtonDown += (_, args) =>
+        {
+            if (!OnAction(args) && row.CaptureMouse()) pressed = args.GetPosition(row);
+        };
         row.PreviewMouseLeftButtonUp += (_, args) =>
         {
             if (pressed == null) return;
             pressed = null;
-            if (!OnAction(args)) Launch(path);
+            row.ReleaseMouseCapture();
+            if (!OnAction(args) && new Rect(row.RenderSize).Contains(args.GetPosition(row))) Launch(record.Path);
         };
-        row.MouseLeave += (_, _) => pressed = null;
+        row.LostMouseCapture += (_, _) => pressed = null;
         row.MouseMove += (_, args) =>
         {
             if (pressed is not { } start || args.LeftButton != MouseButtonState.Pressed) return;
@@ -432,12 +457,14 @@ internal sealed class DownloadsPanel : DockPanel
             if (Math.Abs(point.X - start.X) < SystemParameters.MinimumHorizontalDragDistance &&
                 Math.Abs(point.Y - start.Y) < SystemParameters.MinimumVerticalDragDistance) return;
             pressed = null;
-            if (File.Exists(path)) owner.DragDownload(row, path);
+            row.ReleaseMouseCapture();
+            owner.DragDownload(row, record);
         };
     }
 
     private static bool Matches(Download item, string query) => item.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-        item.Url.Contains(query, StringComparison.OrdinalIgnoreCase);
+        item.Url.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+        item.IsScreenshot && "Screenshot".Contains(query, StringComparison.OrdinalIgnoreCase);
 
     private void Launch(string path)
     {

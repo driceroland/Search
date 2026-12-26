@@ -132,29 +132,24 @@ internal sealed partial class BrowserWindow
     private void TuneHomeCard(Border card, double left, double right)
     {
         if (address == null || Active == null) return;
-        var spaceHome = UsesSpaceHome(Active);
-        if ((!spaceHome && HomeWall() == null) ||
+        if (Active.Url != Address.Blank ||
             paneBorders.FirstOrDefault(pane => Equals(pane.Tag, Active.Id))?.Child is not FrameworkElement pane ||
             !pane.IsLoaded) return;
         var high = Prefs.NewTabFieldHigh && browser.Space.Panes.Count == 1;
-        var field = spaceHome ? SpaceHomeField(pane.ActualWidth, pane.ActualHeight, high) :
-            HomeBackground.Field(pane.ActualWidth, pane.ActualHeight, Prefs.HomeTuning, high);
+        var tuning = high || HomeWall() == null ? null : Prefs.HomeTuning;
+        var field = HomeBackground.Field(pane.ActualWidth, pane.ActualHeight, tuning, high);
         var y = pane.TranslatePoint(new Point(), root).Y + field.Top;
         card.Width = field.Width;
         card.Margin = new Thickness(left, y, right, 0);
         card.MaxHeight = Math.Max(field.Height, ActualHeight - y - 10);
         card.CornerRadius = new CornerRadius(14 * field.Scale);
-        address.FontSize = 17 * field.Scale;
+        address.FontSize = Omnibox.FieldFontSize * field.Scale;
         address.MinHeight = Math.Max(24, field.Height - 16);
-        if (spaceHome)
-        {
-            Design.Use(card, Border.BackgroundProperty, "Ground");
-            card.Effect = null;
-        }
-        else if (!high)
+        if (tuning != null)
         {
             card.Background = HomeFieldBrush(Prefs.HomeTuning.FieldClarity);
-            if (Prefs.HomeTuning.FieldClarity > 0) card.Effect = null;
+            if (card.Effect is System.Windows.Media.Effects.DropShadowEffect shadow)
+                shadow.Opacity = .06 * (1 - tuning.FieldClarity);
         }
     }
 }

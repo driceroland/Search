@@ -141,6 +141,13 @@ internal static partial class SmokeTest
             window.ShowSettingsCategory("Appearance");
             await Idle(window, token);
             var settings = VisualChildren(window).OfType<WpfSettings>().Single();
+            var advanced = VisualChildren(settings).OfType<Button>().Single(b =>
+                AutomationProperties.GetName(b) == "Advanced Appearance settings");
+            if (AutomationProperties.GetItemStatus(advanced) != "Expanded")
+            {
+                advanced.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                await Idle(window, token);
+            }
             var toggle = VisualChildren(settings).OfType<CheckBox>().Single(box => AutomationProperties.GetName(box) == setting);
             Check(toggle.IsEnabled && toggle.IsChecked == prefs.OpenedIconPills, "Appearance shows the current pill setting.");
             toggle.IsChecked = enabled;

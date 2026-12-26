@@ -157,6 +157,11 @@ internal sealed partial class BrowserWindow
         private double? draggingWidth;
         private Uri? pending;
         private ulong navigation;
+        private readonly PrivacyNavigation privacyNavigation = new();
+        private string? documentScript;
+        private bool? scriptSignal;
+        private Task documentScriptUpdate = Task.CompletedTask;
+        private long scriptRevision;
 
         internal DockPanel View { get; } = new();
         internal Uri First { get; }
@@ -209,7 +214,7 @@ internal sealed partial class BrowserWindow
                     owner.Status("Enter a website address for the Side Panel.");
                     return;
                 }
-                Run(core => core.Navigate(Address.Reachable(target).AbsoluteUri));
+                Navigate(target);
                 control.Focus();
             };
             toolbar.Children.Add(input);
@@ -270,6 +275,7 @@ internal sealed partial class BrowserWindow
             heading.Visibility = withToolbar ? Visibility.Collapsed : Visibility.Visible;
             control.DefaultBackgroundColor = Design.IsDark(owner.Prefs.Look)
                 ? System.Drawing.Color.FromArgb(28, 28, 28) : System.Drawing.Color.White;
+            _ = UpdateDocumentScript();
             SizeToRoom();
         }
 
@@ -354,7 +360,16 @@ internal sealed partial class BrowserWindow
                     _ = owner.Dispatcher.BeginInvoke(() => { if (owner.websitePanel == this) owner.CloseWebPanel(); });
                 };
                 core.NavigationStarting += NavigationStarting;
-                core.ContentLoading += (_, args) => { if (args.NavigationId == navigation && !args.IsErrorPage) CommitAddress(core); };
+                core.ServerCertificateErrorDetected += (_, args) =>
+                {
+                    if (Uri.TryCreate(args.RequestUri, UriKind.Absolute, out var address))
+                        privacyNavigation.CertificateError(address);
+                };
+                core.ContentLoading += (_, args) =>
+                {
+                    privacyNavigation.DocumentLoaded(args.NavigationId);
+                    if (args.NavigationId == navigation && !args.IsErrorPage) CommitAddress(core);
+                };
                 core.SourceChanged += (_, args) => { if (!args.IsNewDocument && Arrived != null) CommitAddress(core); };
                 core.HistoryChanged += (_, _) => RefreshAddress();
                 core.DOMContentLoaded += (_, args) =>
@@ -363,7 +378,14 @@ internal sealed partial class BrowserWindow
                 };
                 core.NavigationCompleted += (_, args) =>
                 {
-                    if (disposed || args.NavigationId != navigation || args.IsSuccess ||
+                    if (disposed || args.NavigationId != navigation) return;
+                    var failure = args.IsSuccess ? NavigationFailure.Other : WindowsCaptivePortal.WebFailure(args.WebErrorStatus);
+                    if (privacyNavigation.Complete(args.NavigationId, pending, args.HttpStatusCode, failure) is { } fallback)
+                    {
+                        Run(current => current.Navigate(fallback.AbsoluteUri));
+                        return;
+                    }
+                    if (args.IsSuccess ||
                         args.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
                     Fail("Search couldn't load this website.");
                 };
@@ -376,13 +398,46 @@ internal sealed partial class BrowserWindow
                 core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All,
                     CoreWebView2WebResourceRequestSourceKinds.All);
                 core.WebResourceRequested += ResourceRequested;
-                await core.AddScriptToExecuteOnDocumentCreatedAsync(PageScripts.DocumentStart(app.Prefs, app.Library(Profile),
-                    "", null, "", peekWindow: true));
-                if (!disposed) Run(current => current.Navigate(Address.Reachable(First).AbsoluteUri));
+                await UpdateDocumentScript();
+                if (!disposed) Navigate(First);
             }
             catch (Exception error) when (Unavailable(error))
             {
                 if (!disposed) Fail("Search couldn't open this website in the Side Panel.");
+            }
+        }
+
+        private void Navigate(Uri target) => Run(core =>
+            core.Navigate(privacyNavigation.Prepare(Address.Reachable(target), owner.Prefs).AbsoluteUri));
+
+        private Task UpdateDocumentScript()
+        {
+            if (Core is not { } core) return Task.CompletedTask;
+            var signal = owner.Prefs.GlobalPrivacyControl;
+            if (scriptSignal == signal) return documentScriptUpdate;
+            scriptSignal = signal;
+            var revision = ++scriptRevision;
+            return documentScriptUpdate = ReplaceDocumentScript(core, revision);
+        }
+
+        private async Task ReplaceDocumentScript(CoreWebView2 core, long revision)
+        {
+            try
+            {
+                var next = await core.AddScriptToExecuteOnDocumentCreatedAsync(PageScripts.DocumentStart(
+                    owner.Prefs, owner.app.Library(Profile), "", null, "", peekWindow: true));
+                if (disposed) return;
+                if (revision != scriptRevision)
+                {
+                    core.RemoveScriptToExecuteOnDocumentCreated(next);
+                    return;
+                }
+                if (documentScript != null) core.RemoveScriptToExecuteOnDocumentCreated(documentScript);
+                documentScript = next;
+            }
+            catch (Exception error) when (Unavailable(error))
+            {
+                if (revision == scriptRevision) scriptSignal = null;
             }
         }
 
@@ -394,17 +449,19 @@ internal sealed partial class BrowserWindow
                 args.Cancel = true;
                 return;
             }
+            privacyNavigation.Starting(address, args.NavigationId, args.IsRedirected, args.IsUserInitiated,
+                args.NavigationKind == CoreWebView2NavigationKind.NewDocument);
             pending = address;
             navigation = args.NavigationId;
             notice.Visibility = Visibility.Collapsed;
-            if (owner.Prefs.GlobalPrivacyControl) args.RequestHeaders.SetHeader("Sec-GPC", "1");
         }
 
         private void ResourceRequested(object? sender, CoreWebView2WebResourceRequestedEventArgs args)
         {
             if (disposed || WebPanelSites.OpenAddress(args.Request.Uri) is not { } url) return;
             var prefs = owner.Prefs;
-            if (prefs.GlobalPrivacyControl) args.Request.Headers.SetHeader("Sec-GPC", "1");
+            PrivacyNavigation.ApplySignal(args.Request.Headers, prefs.GlobalPrivacyControl);
+            if (privacyNavigation.Redirect(args, url, owner.app.Runtime, prefs)) return;
             if ((pending ?? Arrived) is not { } firstParty || url == firstParty && args.ResourceContext == CoreWebView2WebResourceContext.Document ||
                 !ShieldEnabled(firstParty)) return;
             var blocked = Shield.Blocks(url, firstParty);

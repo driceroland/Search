@@ -216,8 +216,7 @@ internal sealed partial class App : Application
         library.LearnedSearches = [];
         Loot.ForgetAddresses(library.Downloads);
         Fetches.ForgetAddresses(profile);
-        purgeLibraryBackups.Add(profile);
-        Save();
+        SaveHistoryRemoval(profile, forgetSessionBackup: true);
     }
 
     internal static string ProfileName(string profile) =>
@@ -260,6 +259,8 @@ internal sealed partial class App : Application
         window.Activated += (_, _) => Dispatcher.BeginInvoke(ConfigureLauncher);
         window.Deactivated += (_, _) => Dispatcher.BeginInvoke(ConfigureLauncher);
         front = window;
+        if (!Prefs.Welcomed && !window.PrivateWindow && !window.Transient &&
+            !windows.Any(other => other.Welcoming)) window.ShowWelcome();
         if (show) window.Show();
         return window;
     }
@@ -340,31 +341,7 @@ internal sealed partial class App : Application
         Dirty();
     }
 
-    private void ConfigureScreenshots()
-    {
-        if (!Prefs.ScreenshotsInDownloads)
-        {
-            screenshots?.Dispose();
-            screenshots = null;
-            return;
-        }
-        if (screenshots is not null) return;
-        var folder = IsTest ? Path.Combine(DataPath, "screenshots") : WindowsFolders.Screenshots;
-        try { screenshots = new Screenshots(folder, Dispatcher, AddScreenshot); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            front?.Status("Couldn't watch the Screenshots folder. " + error.Message);
-        }
-    }
-
-    private void AddScreenshot(string path)
-    {
-        if (front?.Active?.Private == true) return;
-        var profile = front?.CurrentProfile ?? "Default";
-        Loot.Add(Library(profile).Downloads, new Download(Path.GetFileName(path), "", path, "Completed", DateTimeOffset.UtcNow));
-        Fetches.Refresh(profile);
-        Dirty();
-    }
+    private void ConfigureScreenshots() => ConfigureScreenshotDownloads(Prefs.ScreenshotFolder);
 
     internal void Dirty()
     {
@@ -389,10 +366,8 @@ internal sealed partial class App : Application
                 store.Write("closed-windows", RecentlyClosedWindows, keepBackup: !RecentlyClosedWindows.PurgeBackup);
                 RecentlyClosedWindows.Saved();
             }
-            if (Prefs.RestoreSession)
-                store.Write("session", SavedWindows());
-            else
-                store.Write("session", new List<WindowSession>());
+            store.Write("session", Prefs.RestoreSession ? SavedWindows() : [], keepBackup: !purgeSessionBackup);
+            purgeSessionBackup = false;
             foreach (var (profile, library) in libraries)
             {
                 store.Write("library-" + profile, library, keepBackup: !purgeLibraryBackups.Contains(profile));
@@ -424,6 +399,7 @@ internal sealed partial class App : Application
         menu.Items.Add("New window", null, (_, _) => OpenWindow());
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Settings", null, (_, _) => ShowFront().OpenSettings());
+        menu.Items.Add("Welcome…", null, (_, _) => ShowFront().ShowWelcome());
         var stopAgent = menu.Items.Add("Stop Agent", null, (_, _) => StopAgent());
         stopAgent.Visible = false;
         menu.Opening += (_, _) => stopAgent.Visible = HasAgent;

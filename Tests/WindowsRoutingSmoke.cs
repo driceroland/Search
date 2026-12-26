@@ -19,6 +19,7 @@ internal static partial class SmokeTest
         foreach (var phrase in new[] { "air traffic control", "open in space", "routing", "default space", "everything else" })
         {
             search.Text = phrase;
+            await WaitForSettingsSearch(window, settings, search.Text, token);
             await Idle(window, token);
             Check(VisualChildren(settings).OfType<CheckBox>().Any(box => AutomationProperties.GetName(box) == "Send links to a space"),
                 "Search settings finds the routing switch with " + phrase);

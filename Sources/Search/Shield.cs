@@ -18,6 +18,23 @@ public static class Shield
         "x-amz-signature", "x-goog-signature", "signature", "sig"
     };
 
+    // Click identifiers used by ad networks. Campaign and sharing tags are kept on navigation.
+    private static readonly HashSet<string> NavigationClickIds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "fbclid", "gclid", "dclid", "gbraid", "wbraid", "msclkid", "ttclid", "twclid", "yclid"
+    };
+
+    public static Uri RemoveClickIdentifiers(Uri address)
+    {
+        if (address.Scheme is not ("http" or "https") || address.Query.Length < 2) return address;
+        var fields = address.Query[1..].Split('&');
+        var kept = fields.Where(field => !NavigationClickIds.Contains(QueryName(field))).ToArray();
+        return kept.Length == fields.Length ? address : new UriBuilder(address) { Query = string.Join('&', kept) }.Uri;
+    }
+
+    private static string QueryName(string field) =>
+        Uri.UnescapeDataString(field.Split('=', 2)[0].Replace('+', ' '));
+
     private static JsonDocument LoadRules()
     {
         using var resource = typeof(Shield).Assembly.GetManifestResourceStream("Search.Core.Shield.json")
@@ -64,7 +81,7 @@ public static class Shield
         if (address.Scheme is not ("http" or "https") || address.Query.Length < 2)
             return address;
         var fields = address.Query[1..].Split('&');
-        var names = fields.Select(field => Uri.UnescapeDataString(field.Split('=', 2)[0].Replace('+', ' '))).ToArray();
+        var names = fields.Select(QueryName).ToArray();
         if (names.Any(Signatures.Contains)) return address;
         var share = HostMatches(address.IdnHost, "youtube.com") || HostMatches(address.IdnHost, "youtu.be") ||
             HostMatches(address.IdnHost, "spotify.com");

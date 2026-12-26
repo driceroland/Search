@@ -161,74 +161,154 @@ internal sealed partial class BrowserWindow
     }
 }
 
-internal sealed partial class TabPage
+internal sealed class PrivacyNavigation
 {
     private sealed record HTTPSAttempt(Uri Target, Uri? OriginalHTTP = null);
-    private HTTPSAttempt? issuedHTTPS;
+    private (Uri Target, HTTPSAttempt? Attempt)? issued;
     private (ulong Id, HTTPSAttempt Attempt)? loadingHTTPS;
+    private (ulong Id, HTTPSAttempt Attempt)? redirectToHTTPS;
+    private (ulong Id, Uri Address, bool TryHTTPS)? documentRequest;
 
-    private Uri PrepareHTTPSNavigation(Uri url)
+    internal static void ApplySignal(CoreWebView2HttpRequestHeaders headers, bool enabled)
     {
-        // Go supplies WebView2 with a fresh browser-owned GET. NavigationStarting also
-        // sees forms, redirects and history navigations with no reliable method signal.
-        var guessed = BrowserWindow.TakeHTTPSGuess(Tab, url);
-        loadingHTTPS = null;
-        var upgraded = HTTPSFirst.Upgrade(url, app.Prefs.TriesHTTPSFirst &&
-            url != CaptivePortal.LoginPage);
-        issuedHTTPS = upgraded != null ? new(upgraded, url) : guessed ? new(url) : null;
-        return upgraded ?? url;
+        const string name = "Sec-GPC";
+        if (enabled) headers.SetHeader(name, "1");
+        else if (headers.Contains(name)) headers.RemoveHeader(name);
     }
 
-    private void TrackHTTPSNavigation(Uri url, CoreWebView2NavigationStartingEventArgs args)
+    internal Uri Prepare(Uri url, Preferences prefs, bool privateBrowsing = false, bool guessed = false)
     {
-        if (args.IsRedirected)
+        var clean = Clean(url, prefs, privateBrowsing);
+        var upgraded = Upgrade(clean, prefs);
+        var target = upgraded ?? clean;
+        loadingHTTPS = null;
+        redirectToHTTPS = null;
+        documentRequest = null;
+        issued = (target, upgraded != null ? new(upgraded, clean) : guessed ? new(clean) : null);
+        return target;
+    }
+
+    internal void Starting(Uri url, ulong id, bool redirected, bool userInitiated, bool newDocument)
+    {
+        var browserRequest = !redirected && issued is { } browser && SameRequest(browser.Target, url);
+        if (redirected)
         {
-            if (loadingHTTPS?.Id == args.NavigationId) loadingHTTPS = null;
-            return;
+            if (redirectToHTTPS is { } upgrade && upgrade.Id == id && SameRequest(upgrade.Attempt.Target, url))
+                loadingHTTPS = upgrade;
+            else if (loadingHTTPS?.Id == id)
+                loadingHTTPS = null;
+        }
+        else
+        {
+            loadingHTTPS = browserRequest && newDocument && issued?.Attempt is { } attempt ? (id, attempt) : null;
+            issued = null;
+        }
+        redirectToHTTPS = null;
+        documentRequest = url.Scheme is "http" or "https"
+            ? (id, url, !browserRequest && !redirected && userInitiated && newDocument)
+            : null;
+    }
+
+    internal bool Redirect(CoreWebView2WebResourceRequestedEventArgs args, Uri url, CoreWebView2Environment runtime,
+        Preferences prefs, bool privateBrowsing = false)
+    {
+        if (documentRequest is not { } document || !SameRequest(document.Address, url) ||
+            args.ResourceContext != CoreWebView2WebResourceContext.Document ||
+            args.RequestedSourceKind != CoreWebView2WebResourceRequestSourceKinds.Document) return false;
+        var request = args.Request;
+        var headers = request.Headers;
+        if (headers.Contains("Sec-Fetch-Dest") && headers.GetHeader("Sec-Fetch-Dest") is "iframe" or "frame") return false;
+        documentRequest = null;
+        if (request.Method != "GET" || request.Content != null)
+        {
+            if (loadingHTTPS?.Id == document.Id) loadingHTTPS = null;
+            return false;
         }
 
-        loadingHTTPS = issuedHTTPS is { } issued && issued.Target == url &&
-            args.NavigationKind == CoreWebView2NavigationKind.NewDocument ? (args.NavigationId, issued) : null;
-        issuedHTTPS = null;
+        var clean = Clean(document.Address, prefs, privateBrowsing);
+        var upgraded = document.TryHTTPS ? Upgrade(clean, prefs) : null;
+        var target = upgraded ?? clean;
+        if (SameRequest(document.Address, target)) return false;
+
+        // A redirect retains WebView2's own navigation, including its referrer and history entry.
+        // Only a matching top-level GET can be redirected. POSTs and subframes keep their request.
+        args.Response = runtime.CreateWebResourceResponse(null, 307, "Temporary Redirect",
+            $"Location: {target.AbsoluteUri}\r\nCache-Control: no-store");
+        if (upgraded != null) redirectToHTTPS = (document.Id, new(upgraded, clean));
+        return true;
     }
+
+    internal void CertificateError(Uri url)
+    {
+        if (loadingHTTPS is { } loading && SameRequest(loading.Attempt.Target, url)) loadingHTTPS = null;
+    }
+
+    internal Uri? Complete(ulong id, Uri? url, int httpStatus, NavigationFailure failure)
+    {
+        DocumentLoaded(id);
+        if (loadingHTTPS is not { } loading || loading.Id != id) return null;
+        loadingHTTPS = null;
+        var attempt = loading.Attempt;
+        if (httpStatus != 0 || url == null || !SameRequest(url, attempt.Target) ||
+            HTTPSGuess.Fallback(attempt.Target, attempt.Target, failure) is not { } fallback) return null;
+
+        var target = attempt.OriginalHTTP ?? fallback;
+        issued = (target, null);
+        return target;
+    }
+
+    internal void DocumentLoaded(ulong id)
+    {
+        if (documentRequest?.Id == id) documentRequest = null;
+    }
+
+    private static Uri Clean(Uri url, Preferences prefs, bool privateBrowsing) =>
+        prefs.StripTracking || privateBrowsing ? Shield.RemoveClickIdentifiers(url) : url;
+
+    private static Uri? Upgrade(Uri url, Preferences prefs) =>
+        HTTPSFirst.Upgrade(url, prefs.TriesHTTPSFirst && url != CaptivePortal.LoginPage);
+
+    private static bool SameRequest(Uri first, Uri second) =>
+        Uri.Compare(first, second, UriComponents.HttpRequestUrl, UriFormat.UriEscaped, StringComparison.Ordinal) == 0;
+}
+
+internal sealed partial class TabPage
+{
+    private readonly PrivacyNavigation privacyNavigation = new();
+
+    private Uri PrepareHTTPSNavigation(Uri url) =>
+        privacyNavigation.Prepare(url, app.Prefs, Tab.Private, BrowserWindow.TakeHTTPSGuess(Tab, url));
+
+    private void TrackHTTPSNavigation(Uri url, CoreWebView2NavigationStartingEventArgs args) =>
+        privacyNavigation.Starting(url, args.NavigationId, args.IsRedirected, args.IsUserInitiated,
+            args.NavigationKind == CoreWebView2NavigationKind.NewDocument);
 
     private void ObserveCaptivePortal(CoreWebView2 core)
     {
         core.ServerCertificateErrorDetected += (_, args) =>
         {
-            if (Uri.TryCreate(args.RequestUri, UriKind.Absolute, out var url))
-            {
-                if (loadingHTTPS is { } loading && loading.Attempt.Target == url) loadingHTTPS = null;
-                if (CaptivePortal.MayBeIntercepted(url.IdnHost)) app.Portal.CheckNow();
-            }
+            if (!Uri.TryCreate(args.RequestUri, UriKind.Absolute, out var url)) return;
+            privacyNavigation.CertificateError(url);
+            if (CaptivePortal.MayBeIntercepted(url.IdnHost)) app.Portal.CheckNow();
         };
-    }
-
-    private void ObserveHTTPSRequest(CoreWebView2WebResourceRequestedEventArgs args, Uri url)
-    {
-        if (loadingHTTPS is { } loading && loading.Attempt.Target == url &&
-            args.ResourceContext == CoreWebView2WebResourceContext.Document &&
-            (args.Request.Method != "GET" || args.Request.Content != null)) loadingHTTPS = null;
     }
 
     private bool CompleteNetworkNavigation(CoreWebView2NavigationCompletedEventArgs args)
     {
         if (args.NavigationId != currentNavigationId) return false;
-        var attempt = loadingHTTPS is { } loading && loading.Id == args.NavigationId ? loading.Attempt : null;
-        loadingHTTPS = null;
+        var failure = args.IsSuccess ? NavigationFailure.Other : WindowsCaptivePortal.WebFailure(args.WebErrorStatus);
+        var fallback = privacyNavigation.Complete(args.NavigationId, navigationSite, args.HttpStatusCode, failure);
         if (args.IsSuccess)
         {
             app.Portal.CheckSoon();
             return false;
         }
 
-        var failure = WindowsCaptivePortal.WebFailure(args.WebErrorStatus);
         if (CaptivePortal.LooksLikeGateway(failure)) app.Portal.CheckNow();
-        if (attempt == null || Core is not { } core || args.HttpStatusCode != 0 || navigationSite != attempt.Target ||
-            HTTPSGuess.Fallback(attempt.Target, attempt.Target, failure) is not { } fallback) return false;
+        if (fallback == null || Core is not { } core) return false;
 
         // The retry bypasses Go so the original HTTP URL cannot be upgraded again.
-        pending = attempt.OriginalHTTP ?? fallback;
+        pending = fallback;
         core.Navigate(pending.AbsoluteUri);
         return true;
     }

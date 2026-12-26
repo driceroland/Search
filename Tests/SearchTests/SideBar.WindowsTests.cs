@@ -57,9 +57,27 @@ internal static partial class SmokeTest
             window.UpdateLayout();
         }
 
+        void CheckGrip(bool right, bool cards)
+        {
+            var edge = VisualChildren(window).OfType<System.Windows.Controls.Primitives.Thumb>()
+                .Single(item => AutomationProperties.GetAutomationId(item) == "ColumnEdge");
+            var pill = (Border)edge.Template.FindName("Grip", edge);
+            var expected = prefs.SidebarWidth - (cards ? 4.5 : .5);
+            Check(edge.ActualWidth == 12 && pill.Width == 4 && Math.Abs(Centre(pill).X -
+                (right ? window.ActualWidth - expected : expected)) < 1 && Math.Abs(Centre(pill).Y - window.ActualHeight / 2) < 1,
+                "The full-height resize target puts its pill in the card gutter or on the page hairline.");
+            edge.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseEnterEvent });
+            Check((double)pill.GetAnimationBaseValue(FrameworkElement.HeightProperty) == 40 &&
+                (double)pill.GetAnimationBaseValue(UIElement.OpacityProperty) == 1, "The grip grows under the pointer.");
+            edge.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseLeaveEvent });
+            Check((double)pill.GetAnimationBaseValue(FrameworkElement.HeightProperty) == 28 &&
+                (double)pill.GetAnimationBaseValue(UIElement.OpacityProperty) == 0, "Leaving the edge conceals the grip.");
+        }
+
         try
         {
             await Layout();
+            CheckGrip(false, true);
             var names = new[] { "Close", "Minimize", "Maximize", "Fold or show tabs (Ctrl+S)", "Back (Ctrl+[)",
                 "Forward (Ctrl+])", "Reload (Ctrl+R)" };
             var controls = names.Select(name => Centre(Find(name))).ToArray();
@@ -78,15 +96,16 @@ internal static partial class SmokeTest
             lights.SetSnapHover(false);
 
             var tiles = pins.Select(tab => Bounds(Find(tab.Label))).ToArray();
-            Check(Math.Abs(tiles[0].Left - 9) < 1 && Math.Abs(tiles[1].Left - tiles[0].Right - 4) < 1 &&
-                Math.Abs(tiles[2].Left - tiles[1].Right - 4) < 1 && Math.Abs(tiles[2].Top - tiles[0].Top) < 1 &&
-                Math.Abs(tiles[3].Left - tiles[0].Left) < 1 && Math.Abs(tiles[3].Top - tiles[0].Bottom - 4) < 1,
-                "The full sidebar shows three tiles across with even gutters and a left-aligned last row.");
+            Check(tiles.Select((tile, i) => Math.Abs(tile.Left - (10 + 54 * i)) < 1 &&
+                Math.Abs(tile.Top - 52) < 1 && Math.Abs(tile.Height - 34) < 1 && Math.Abs(tile.Width - 50) < 1).All(fits => fits),
+                "Four compact pins fit a 232-point column in one balanced row with ten-point outer and four-point inner gutters.");
             var heading = Find(folder.Name);
             Check(heading.ActualHeight == 28 && VisualChildren(heading).OfType<FrameworkElement>()
                 .Any(item => AutomationProperties.GetAutomationId(item) == "SectionDisclosure") &&
                 VisualChildren(heading).OfType<TextBlock>().Any(label => label.Text == folder.Name && label.FontWeight == FontWeights.Medium),
                 "The folder heading has separate chevron, folder icon and medium label.");
+            Check(Math.Abs(Bounds(heading).Top - 96) < 1 && Math.Abs(Bounds(heading).Left - 10) < 1,
+                "The first folder begins ten points below the pin block, aligned to the pins.");
             var row = Find(home.Label);
             Check(row.BorderBrush is SolidColorBrush { Color.A: 0 } &&
                 Find("Minimize").BorderBrush is SolidColorBrush { Color.A: 0 },
@@ -99,9 +118,9 @@ internal static partial class SmokeTest
             {
                 var field = Find("New tab field");
                 var add = Find("Add a site");
-                Check(field.Parent is Grid { Background: SolidColorBrush { Color.A: 0 } } pane &&
-                    Math.Abs(field.ActualWidth - BrowserWindow.SpaceHomeField(pane.ActualWidth, pane.ActualHeight, false).Width) < 1,
-                    "Default Home shows the space background through the pane and scales the centered field.");
+                Check(field.Parent is Grid { Background: SolidColorBrush { Color.A: 255 } } pane &&
+                    Math.Abs(field.ActualWidth - HomeBackground.Field(pane.ActualWidth, pane.ActualHeight, null, false).Width) < 1,
+                    "With no theme the Home page keeps its own solid ground and the standard field width.");
                 Check(add.ActualHeight == 28 && Math.Abs(Centre(field).X - Centre(add).X) < 1 &&
                     Bounds(add).Top > Bounds(field).Bottom, "The small Add control is centered beneath the Home address pill.");
             }
@@ -140,12 +159,25 @@ internal static partial class SmokeTest
                 prefs.Look = Look.Dark;
             }
 
+            prefs.ShowSidebarButton = prefs.ShowForward = prefs.ShowBack = prefs.ShowReload = false;
+            window.RefreshPreferences();
+            await Layout();
+            Check(!VisualChildren(window).OfType<Button>().Any(b => b.IsVisible &&
+                names.Skip(3).Contains(AutomationProperties.GetName(b))) && Math.Abs(Centre(Find("Close")).X - 26) < 1,
+                "Hiding the fold, back, forward and reload controls leaves the caption at the same position.");
+            prefs.ShowSidebarButton = prefs.ShowForward = prefs.ShowBack = prefs.ShowReload = true;
             prefs.SidebarOnRight = true;
             window.RefreshPreferences();
             await Layout();
             Check(Centre(Find("Minimize")).X > window.ActualWidth / 2 &&
                 Centre(Find("Minimize")).X > Centre(Find("Close")).X,
                 "Moving the sidebar to the right preserves traffic light order.");
+            CheckGrip(true, true);
+            prefs.PageCard = false;
+            window.RefreshPreferences();
+            await Layout();
+            CheckGrip(true, false);
+            prefs.PageCard = true;
             prefs.Sidebar = SidebarState.Icons;
             window.RefreshPreferences();
             await Layout();

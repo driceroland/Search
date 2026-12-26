@@ -67,6 +67,7 @@ internal static partial class SmokeTest
         var settings = VisualChildren(window).OfType<WpfSettings>().Single();
         var search = VisualChildren(settings).OfType<TextBox>().Single(box => AutomationProperties.GetName(box) == "Find a setting");
         search.Text = "My filters";
+        await WaitForSettingsSearch(window, settings, search.Text, token);
         await Idle(window, token);
         var editor = VisualChildren(settings).OfType<TextBox>().Single(box => AutomationProperties.GetName(box) == "My filters");
         Check(editor.Text.Contains("custom-slot") && editor.AcceptsReturn, "The filter editor shows saved rules.");

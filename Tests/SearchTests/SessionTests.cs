@@ -24,7 +24,7 @@ public sealed class SessionTests
         browser.Close(third);
         Assert.Equal(new[] { first.Id, second.Id, fourth.Id }, browser.Space.Panes);
         browser.Close(fourth);
-        Assert.Equal(first, browser.Active);
+        Assert.Equal(second, browser.Active);
         browser.Separate();
         Assert.Single(browser.Space.Panes);
         Assert.Equal(3, browser.Space.Tabs.Count);
@@ -73,8 +73,8 @@ public sealed class SessionTests
         var ordinary = browser.Active!;
         var group = new TabGroup();
         browser.Space.Groups.Add(group);
-        var first = browser.Open();
-        var second = browser.Open();
+        var first = browser.Open("https://example.test/first");
+        var second = browser.Open("https://example.test/second");
         first.GroupId = second.GroupId = group.Id;
         Assert.Equal(2, browser.Close(second).Count);
         Assert.Equal(ordinary, browser.Active);

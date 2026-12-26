@@ -48,6 +48,7 @@ internal sealed partial class BrowserWindow
 
     private void PushPeek(TabPage source, TabPage page)
     {
+        page.WatchPeekEnter();
         var owner = source == peek ? peekFrom!.Value : source.Tab.Id;
         if (source != peek)
         {
@@ -210,8 +211,11 @@ internal sealed partial class BrowserWindow
         knobs.Children.Add(PeekKnob("\uE711", "Close peek", DismissPeek));
         knobs.Children.Add(PeekKnob("\uE8A7", "Open peek as tab", () =>
             KeepPeek(Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))));
-        if (CanSplitPeek) knobs.Children.Add(PeekKnob("\uE89F", "Open peek in Split View", () => KeepPeek(true)));
-        if (Prefs.PeekOverview) knobs.Children.Add(PeekKnob("\uE80A", "Show all peeks", ShowPeekOverview));
+        var split = PeekKnob(SplitDirectionIcon(across: true, size: 13), "Open peek in Split View", () => KeepPeek(true));
+        split.ToolTip = "Open peek in Split View (Ctrl+Alt+Enter)";
+        knobs.Children.Add(split);
+        if (Prefs.PeekOverview)
+            knobs.Children.Add(PeekKnob(Symbols.Draw("rectangle.3.group", "Ink", 13), "Show all peeks", ShowPeekOverview));
 
         peekTitle = Design.Text(Address.Display(target.Tab.Url), "Muted", 12);
         var field = Design.Button(peekTitle, "Peek address", () => FocusAddress(true));
@@ -232,11 +236,6 @@ internal sealed partial class BrowserWindow
         AttachPeekPinch(content, target, peekFan);
     }
 
-    private bool CanSplitPeek =>
-        browser.Space.Tabs.Find(tab => tab.Id == peekFrom) is { } from &&
-        !Address.IsInternal(from.Url) &&
-        (browser.Space.Splits.Find(split => split.Contains(from.Id))?.Count ?? 1) < SplitLayout.Limit;
-
     private void RefreshPeekFan()
     {
         if (peekFan is not { } fan || peekFrom is not { } from || !peekStacks.TryGetValue(from, out var pages)) return;
@@ -249,9 +248,12 @@ internal sealed partial class BrowserWindow
         }));
     }
 
-    private static Button PeekKnob(string glyph, string label, Action click, double size = 28)
+    private static Button PeekKnob(string glyph, string label, Action click, double size = 28) =>
+        PeekKnob(Design.Icon(glyph, "Ink", 11), label, click, size);
+
+    private static Button PeekKnob(FrameworkElement icon, string label, Action click, double size = 28)
     {
-        var button = Design.Button(Design.Icon(glyph, "Ink", 11), label, click, "Ground");
+        var button = Design.Button(icon, label, click, "Ground");
         button.Width = button.Height = button.MinHeight = size;
         button.Padding = new Thickness(0);
         button.Margin = new Thickness(0, 0, 0, 8);
@@ -460,6 +462,74 @@ internal sealed class PeekFan(Border page, StackPanel knobs) : Grid
 
 internal sealed partial class TabPage
 {
+    private string? peekEnterScriptId;
+    private string PeekEnterKey => "search-peek-enter-" + inputChannel;
+
+    internal void WatchPeekEnter() => control.CoreWebView2InitializationCompleted += async (_, args) =>
+    {
+        if (!args.IsSuccess || !IsPeek || Core is not { } core) return;
+        var source = $$"""
+            (() => {
+              if (window !== window.top || !/^https?:$/.test(location.protocol)) return;
+              const key = Symbol.for('Search.peekEnter');
+              if (globalThis[key]) return;
+              const lifetime = globalThis[key] = new AbortController();
+              const send = chrome.webview.postMessage.bind(chrome.webview);
+              addEventListener('keydown', e => {
+                if (!e.isTrusted || e.defaultPrevented || e.repeat || e.isComposing || e.key !== 'Enter' ||
+                    !e.ctrlKey || e.shiftKey || e.metaKey || document.designMode === 'on' ||
+                    document.fullscreenElement || document.pointerLockElement || document.hidden) return;
+                const path = e.composedPath();
+                if (path.some(el => el.isContentEditable || el.matches?.('textarea, select, [role="textbox"]') ||
+                    el.matches?.('input') && !/^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/.test(el.type)))
+                  return;
+                e.preventDefault();
+                send('{{PeekEnterKey}}:' + (e.altKey ? 'split' : 'tab'));
+              }, {capture: true, signal: lifetime.signal});
+            })()
+            """;
+        try
+        {
+            core.WebMessageReceived += PeekEnterMessage;
+            var id = await core.AddScriptToExecuteOnDocumentCreatedAsync(source);
+            if (disposed) return;
+            if (!IsPeek)
+            {
+                core.RemoveScriptToExecuteOnDocumentCreated(id);
+                return;
+            }
+            peekEnterScriptId = id;
+            await Execute(source);
+        }
+        catch (Exception error) when (error is COMException or InvalidOperationException) { }
+    };
+
+    private void PeekEnterMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs args)
+    {
+        if (!IsPeek || heldPeek || disposed || !control.IsKeyboardFocusWithin ||
+            !Uri.TryCreate(args.Source, UriKind.Absolute, out var from) || Source != from ||
+            !Peek.IsWeb(from)) return;
+        var message = args.WebMessageAsJson;
+        var prefix = "\"" + PeekEnterKey + ":";
+        if (message != prefix + "split\"" && message != prefix + "tab\"") return;
+        var navigation = currentNavigationId;
+        _ = control.Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            if (IsPeek && !heldPeek && !disposed && navigation == currentNavigationId && Source == from)
+                owner.KeepPeekFromPage(this, message.EndsWith("split\"", StringComparison.Ordinal));
+        });
+    }
+
+    private void StopPeekEnter(CoreWebView2 core)
+    {
+        core.WebMessageReceived -= PeekEnterMessage;
+        if (peekEnterScriptId is not { } id) return;
+        peekEnterScriptId = null;
+        try { core.RemoveScriptToExecuteOnDocumentCreated(id); }
+        catch (Exception error) when (error is COMException or InvalidOperationException) { }
+        _ = Execute("globalThis[Symbol.for('Search.peekEnter')]?.abort()");
+    }
+
     private bool heldPeek;
     private bool mutedBeforeHold;
     private Task? peekCapture;
@@ -530,6 +600,7 @@ internal sealed partial class TabPage
         Tab.SoundChanged += PlayerSoundChanged;
         if (Core is { } core)
         {
+            StopPeekEnter(core);
             core.FrameCreated += MediaFrameCreated;
             pinMode = null;
             UpdatePinMode();

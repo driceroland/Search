@@ -20,7 +20,7 @@ internal sealed partial class WpfSettings
         {
             if (await browser.BrowserProfile() is not { } profile) return;
             var saved = await profile.GetNonDefaultPermissionSettingsAsync();
-            if (!rows.Children.Contains(host) || browser.IsClosed) return;
+            if (!host.IsDescendantOf(contentRows) || browser.IsClosed) return;
             host.Children.Clear();
             foreach (var record in saved.OrderBy(item => item.PermissionOrigin, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(item => item.PermissionKind))
@@ -32,7 +32,7 @@ internal sealed partial class WpfSettings
                 var line = new DockPanel { Margin = new Thickness(7, 4, 7, 4) };
                 var reset = Design.Button("Reset", $"Reset {name} for {origin}", async () =>
                 {
-                    if (!rows.Children.Contains(host)) return;
+                    if (!host.IsDescendantOf(contentRows)) return;
                     try
                     {
                         await profile.SetPermissionStateAsync(record.PermissionKind, origin, CoreWebView2PermissionState.Default);

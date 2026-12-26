@@ -65,7 +65,7 @@ internal sealed partial class BrowserWindow
     {
         if (Address.IsInternal(tab.Url)) return mark;
         var size = tile ? 13 : 11;
-        var surface = new Canvas { Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
+        var surface = new Canvas { Width = mark.Width, Height = mark.Height, VerticalAlignment = VerticalAlignment.Center };
         surface.Children.Add(mark);
         var button = Design.Button("", "", () => ToggleMute(tab), "Wash");
         button.DataContext = tileControl;
@@ -74,8 +74,8 @@ internal sealed partial class BrowserWindow
         button.Padding = new Thickness(0);
         button.MinHeight = button.Height = button.Width = size;
         button.Click += (_, args) => args.Handled = true;
-        Canvas.SetLeft(button, 16 - size / 2.0 - 1);
-        Canvas.SetTop(button, 16 - size / 2.0 - 1);
+        Canvas.SetLeft(button, mark.Width - size / 2.0 - 1);
+        Canvas.SetTop(button, mark.Height - size / 2.0 - 1);
         surface.Children.Add(button);
 
         void Refresh()

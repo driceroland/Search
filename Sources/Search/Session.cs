@@ -109,6 +109,8 @@ public sealed partial class Workspace
             DefaultTwinSpace = DefaultTwinSpace, SeparateSignIns = SeparateSignIns,
             ActiveId = ActiveId is Guid selected && ids.Contains(selected) ? selected : visible.FirstOrDefault()?.Id,
             SplitWidths = SavedSplitWidths(ids),
+            SplitShapes = SavedSplitShapes(ids),
+            SplitFocus = SavedSplitFocus(ids),
             Splits = Splits.Select(split => split.Where(ids.Contains).ToList()).Where(split => split.Count > 1).ToList()
         };
     }
@@ -141,6 +143,8 @@ public sealed partial class Workspace
         }
         Splits = splits;
         SplitWidths = SavedSplitWidths(ids);
+        SplitShapes = SavedSplitShapes(ids);
+        SplitFocus = SavedSplitFocus(ids);
         PinTree.Normalize(this);
     }
 
@@ -153,6 +157,8 @@ public sealed partial class Workspace
         var tabs = Tabs.Select(tab => tab.Id).ToHashSet();
         Splits = Splits.Where(split => split.Count >= 2 && split.All(tabs.Contains)).ToList();
         SplitWidths = SavedSplitWidths(tabs);
+        SplitShapes = SavedSplitShapes(tabs);
+        SplitFocus = SavedSplitFocus(tabs);
         var retained = Tabs.Where(tab => tab.GroupId != null).Select(tab => tab.GroupId!.Value).ToHashSet();
         foreach (var group in Groups.Where(group => group.IsLive)) retained.Add(group.Id);
         // Keep the entire folder path for a nested pin, including an otherwise empty parent.
@@ -274,14 +280,17 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
         CloseTogether(() =>
         {
             foreach (var tab in loose) CloseOne(tab);
-        }, TabCloseAction.Clear);
+        }, TabCloseAction.Clear, undo: false);
         space.Splits.RemoveAll(split => broken.Contains(split));
-        space.SplitWidths = space.SavedSplitWidths(space.Tabs.Select(tab => tab.Id).ToHashSet());
+        var retained = space.Tabs.Select(tab => tab.Id).ToHashSet();
+        space.SplitWidths = space.SavedSplitWidths(retained);
+        space.SplitFocus = space.SavedSplitFocus(retained);
         if (Active?.Url != Address.Blank) Open();
     }
 
     public Tab Open(string url = Address.Blank, bool isPrivate = false, bool select = true)
     {
+        ForgetCloseUndo();
         var active = Active;
         var tab = new Tab { Url = url, Private = isPrivate || Session.PrivateWindow };
         var tabs = Space.Tabs;
@@ -299,6 +308,7 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
 
     public Tab LaunchTab(string url = Address.Blank, bool isPrivate = false)
     {
+        ForgetCloseUndo();
         var tabs = Space.Tabs;
         var active = Active;
         isPrivate |= prefs.NewTabsPrivate || Session.PrivateWindow;
@@ -342,6 +352,7 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
     {
         var tabs = Space.Tabs;
         if (!tabs.Contains(source)) throw new ArgumentException("The source belongs to a different space.", nameof(source));
+        ForgetCloseUndo();
         var split = Space.Splits.Find(pair => pair.Contains(source.Id));
         var members = split is null ? [source] : tabs.Where(item => split.Contains(item.Id)).ToArray();
         if (controlClick && prefs.GroupControlLinks && members.All(item => !item.Private && !item.IsPin && item.GroupId == null))
@@ -374,8 +385,14 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
         Selection.Clear();
         if (tab != Active && tab.OpenedFrom != Active?.Id && Active?.OpenedFrom != tab.Id)
             foreach (var item in Space.Tabs) item.OpenedFrom = null;
-        if (tab != Active) RememberLeaving(Active);
+        if (tab != Active)
+        {
+            ForgetCloseUndo();
+            RememberLeaving(Active);
+            if (Space.ActiveId is { } leaving) Space.RememberSplitFocus(leaving);
+        }
         Space.ActiveId = tab.Id;
+        Space.RememberSplitFocus(tab.Id);
         VisitActiveRow();
         foreach (var member in PinUnit(tab)) member.PutDown = false;
         tab.LastUsed = DateTimeOffset.UtcNow;
@@ -407,25 +424,58 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
         var index = space.Tabs.IndexOf(tab);
         if (index < 0)
             return;
+        ForgetCloseUndo();
         ForgetSplitUndo();
-        if (remember && !tab.Private && !Address.IsInternal(tab.Url))
-            RememberClosed(space, tab, index);
+        var front = tab == Active;
+        var back = front ? PreviousForClose(tab) : null;
+        var itsOwnWindow = space.Tabs.All(item => item == tab || Hides(item));
+        var onlyPins = space.Tabs.All(item => item == tab || item.IsPin);
+        var openPin = onlyPins && (tab.Url == Address.Blank || prefs.CloseToPreviousTab && back?.IsPin == true)
+            ? back is { IsPin: true } ? back : DrawnTabs.FirstOrDefault(item =>
+                item != tab && item.IsPin && IsAwakeTab(item))
+            : null;
+        var onlyRestingPins = onlyPins && !DrawnTabs.Any(item => item != tab && IsAwakeTab(item));
+        var lastBlankCloses = tab.Url == Address.Blank && (itsOwnWindow || onlyRestingPins);
+        if (remember && KeepsBlankOnClose(tab))
+        {
+            tab.Draft = "";
+            return;
+        }
+        var leaveBlank = front && remember && !Session.PrivateWindow && tab.Url != Address.Blank &&
+            !ClosesWindowWithPage(tab) && (itsOwnWindow || OnlyKeptBeside(tab) ||
+                onlyPins && openPin == null && prefs.NewTabAfterLast);
+        var action = remember && !tab.Private && tab.Url != Address.Blank
+            ? RememberClosed(space, tab, index) : (Guid?)null;
         var split = space.Splits.Find(candidate => candidate.Contains(tab.Id));
-        split?.Remove(tab.Id);
-        if (split?.Count < 2)
-            space.Splits.Remove(split);
+        var splitIndex = split?.IndexOf(tab.Id) ?? -1;
+        var splitPartner = split is { Count: > 1 } && splitIndex >= 0
+            ? split[splitIndex + 1 < split.Count ? splitIndex + 1 : splitIndex - 1] : (Guid?)null;
+        RemoveSplitMember(tab);
         space.Tabs.RemoveAt(index);
         Switcher.Forget(tab.Id);
         Selection.Remove(tab.Id);
-        if (space.ActiveId == tab.Id)
+        if (tab.GroupId is Guid group && !space.Tabs.Any(item => item.GroupId == group))
+            space.Groups.RemoveAll(item => item.Id == group && !item.PinFolder);
+        if (front)
         {
-            var available = space.Tabs.Where(candidate => !candidate.PutDown && (!candidate.IsPin || !candidate.Waiting)).ToList();
-            var neighbour = available.ElementAtOrDefault(Math.Min(index, available.Count - 1))?.Id;
-            space.ActiveId = split?.FirstOrDefault() is Guid sibling && sibling != Guid.Empty
-                ? sibling : goingBack ? Switcher.LastViewedForSwipe(available) ?? neighbour
-                    : prefs.CloseToPreviousTab ? available.MaxBy(candidate => candidate.LastUsed)?.Id : neighbour;
-            VisitActiveRow();
+            var partner = splitPartner is Guid sibling ? space.Tabs.Find(item => item.Id == sibling) : null;
+            Tab? neighbour = space.Tabs.ElementAtOrDefault(Math.Min(index, space.Tabs.Count - 1));
+            if (neighbour != null && Hides(neighbour)) neighbour = DrawnTabs.LastOrDefault();
+            var next = partner ?? openPin ?? (goingBack || prefs.CloseToPreviousTab || Address.IsInternal(tab.Url) ||
+                back?.Id == tab.LinkOpener ? back : null) ?? neighbour;
+            if (partner == null && leaveBlank)
+            {
+                next = new Tab();
+                space.Tabs.Insert(index, next);
+            }
+            if (next != null && !(remember && (lastBlankCloses || Session.PrivateWindow && itsOwnWindow))) Select(next);
+            else
+            {
+                space.ActiveId = null;
+                VisitActiveRow();
+            }
         }
+        if (batch == null) lastClose = action;
     }
 
     // A stored split may contain non-adjacent tabs, including shared pins.
@@ -461,7 +511,11 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
         Selection.Clear();
         if (!Session.Spaces.Contains(space))
             throw new ArgumentException("The space belongs to another window.", nameof(space));
-        if (space.Id != Session.SpaceId) ForgetSplitUndo();
+        if (space.Id != Session.SpaceId)
+        {
+            ForgetCloseUndo();
+            ForgetSplitUndo();
+        }
         if (prefs.PinsSameTab && space.Id != Session.SpaceId && Session.Spaces.Any(row => row.Id == Session.SpaceId))
             ExchangeSharedPins(space);
         Session.SpaceId = space.Id;
@@ -504,7 +558,9 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
             foreach (var split in space.Splits)
             {
                 var index = split.IndexOf(from.Id);
-                if (index >= 0) split[index] = to.Id;
+                if (index < 0) continue;
+                split[index] = to.Id;
+                space.ReplaceSplitFocus(from.Id, to.Id);
             }
         }
     }

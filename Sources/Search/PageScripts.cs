@@ -6,7 +6,7 @@ namespace Search.Windows;
 internal static class PageScripts
 {
     internal static string DocumentStart(Preferences prefs, Library library, string privateHost,
-        SitePreferences? privateSite, string channel, bool peekWindow = false)
+        SitePreferences? privateSite, string channel, bool peekWindow = false, bool privateBrowsing = false)
     {
         var siteMap = privateSite is null && privateHost.Length == 0 ? library.Sites :
             privateSite is null ? new Dictionary<string, SitePreferences>() :
@@ -21,7 +21,7 @@ internal static class PageScripts
             dark = prefs.DarkenPages && Design.IsDark(prefs.Look),
             peek = prefs.PeekLinks, modifier = LinkModifier(prefs.PeekModifier), peekWindow,
             split = !peekWindow && prefs.AltClickSplits,
-            globalPrivacyControl = prefs.GlobalPrivacyControl
+            globalPrivacyControl = prefs.GlobalPrivacyControl || privateBrowsing
         });
         return StartWithScroll.Replace("__SEARCH_OPTIONS__", options, StringComparison.Ordinal);
     }
@@ -37,13 +37,14 @@ internal static class PageScripts
     private const string Start = """
         (() => {
           "use strict";
-          if (!/^https?:$/.test(location.protocol)) return;
           const config = __SEARCH_OPTIONS__;
-          const host = location.hostname.toLowerCase();
-          if (config.globalPrivacyControl) {
+          const webDocument = /^https?:$/.test(location.protocol);
+          // WebView2 can run document-start scripts before an iframe's URL leaves about:blank.
+          if (config.globalPrivacyControl && (webDocument || location.href === 'about:blank')) {
             Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: () => true, configurable: true });
           }
-          if (window !== window.top) return;
+          if (!webDocument || window !== window.top) return;
+          const host = location.hostname.toLowerCase();
           __SEARCH_KEPT_SCROLL__
           const site = Object.hasOwn(config.sites, host) ? config.sites[host] : {};
           const sheet = new CSSStyleSheet();

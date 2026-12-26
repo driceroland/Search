@@ -28,7 +28,7 @@ internal sealed class CardEdge : Border
         InvalidateVisual();
     }
 
-    // Both Home painters use a transparent background when the wallpaper continues into the chrome.
+    // Home uses a transparent background when the wallpaper continues into the chrome.
     internal bool HasCard => CornerRadius.TopLeft > 0 && Background is { Opacity: > 0 } &&
         Background is not SolidColorBrush { Color.A: 0 };
 

@@ -81,6 +81,7 @@ internal static partial class SmokeTest
             foreach (var query in new[] { "tab key", "keyboard navigation", "highlight each item" })
             {
                 Search().Text = query;
+                await WaitForSettingsSearch(window, view, query, token);
                 await ExpectOffset(0, "Search results start at the top without changing the saved section offset.");
                 Check(!selection.IsVisible && VisualChildren(rail).OfType<Button>().Any(item =>
                     AutomationProperties.GetName(item) == "Keyboard & Mouse" &&
@@ -178,7 +179,7 @@ internal static partial class SmokeTest
                 foreach (var words in new[] { "arc", "auto archive", "peek" })
                 {
                     Search().Text = words;
-                    await Idle(window, token);
+                    await WaitForSettingsSearch(window, View(), words, token);
                     Check(Action("Set Up Like Arc").IsEnabled, $"Arc setup is searchable by {words}.");
                 }
                 Search().Clear();

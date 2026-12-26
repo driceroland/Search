@@ -63,6 +63,24 @@ internal static partial class SmokeTest
             window.ShowEdgeColumn(false);
             window.ExecuteCommand("sidebar");
             Check(!window.HasSquareCorners && p.Sidebar == SidebarState.Full, "Ctrl+S restores normal corners.");
+            var docked = await Bounds();
+            p.HideSidebarUntilHover = p.FoldStaysPut = true;
+            window.RefreshPreferences();
+            var hidden = await Bounds();
+            Check(hidden.Width > docked.Width && !window.IsFloatingColumn && p.Sidebar == SidebarState.Full,
+                "Automatic hiding gives the full width to the page without changing tab placement.");
+            window.ShowEdgeColumn(true);
+            Check(hidden == await Bounds() && window.IsFloatingColumn,
+                "A saved manual-fold restriction does not prevent automatic edge reveal.");
+            window.ShowEdgeColumn(false);
+            Check(window.RunShortcut(Key.S, ModifierKeys.Control), "Ctrl+S handles a column hidden until hover.");
+            await Idle(window, token);
+            Check(docked == await Bounds() && !window.IsFloatingColumn && p.HideSidebarUntilHover,
+                "Ctrl+S keeps the column out without changing the saved preference.");
+            Check(window.RunShortcut(Key.S, ModifierKeys.Control), "A second Ctrl+S returns to automatic hiding.");
+            await Idle(window, token);
+            Check(hidden == await Bounds(), "The whole page width returns after undocking.");
+            p.HideSidebarUntilHover = p.FoldStaysPut = false;
             p.FoldToIcons = true;
             window.ExecuteCommand("sidebar");
             var strip = await Bounds();

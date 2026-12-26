@@ -8,6 +8,7 @@ internal static partial class SmokeTest
     {
         Check(app.IsTest, "Downloads visuals use an isolated test profile.");
         CheckDownloadsPlacement();
+        await ExerciseScreenshotWatcher(app, token);
         var prefs = app.Prefs;
         var saved = (prefs.Layout, prefs.Sidebar, prefs.SidebarOnRight, prefs.SidebarWidth, prefs.AlwaysShowAddress,
             prefs.AddressAbovePage, prefs.HideSidebarUntilHover, prefs.ButtonsAtTop,
@@ -70,8 +71,9 @@ internal static partial class SmokeTest
                 Check(card.Background is SolidColorBrush { Color.R: 0x1c }, "The floating card inherits the dark palette.");
 
             var missing = Path.Combine(app.DataPath, "windows-downloads-visual-fixture");
-            void Keep(int index) => history.Add(new Download($"Fixture {index} with a long filename.txt",
-                "http://127.0.0.1/downloads-visual-fixture", missing, "Completed", DateTimeOffset.UtcNow));
+            void Keep(int index) => history.Add(index == 0 ? Screenshots.Record(missing) :
+                new Download($"Fixture {index} with a long filename.txt", "http://127.0.0.1/downloads-visual-fixture",
+                    missing, "Completed", DateTimeOffset.UtcNow));
             for (var index = 0; index < 3; index++) Keep(index);
             app.Fetches.Refresh(window.CurrentProfile);
             await LayoutDownloads();
@@ -80,6 +82,8 @@ internal static partial class SmokeTest
                 VisualChildren(list).OfType<TextBlock>().Any(label => label.Text == "Completed") &&
                 VisualChildren(list).OfType<TextBlock>().Any(label => label.Text.Contains("File missing", StringComparison.Ordinal)),
                 "Completed files grow the card in place and show missing files in their own group.");
+            Check(VisualChildren(list).OfType<TextBlock>().Any(label => label.Text.Contains("· Screenshot", StringComparison.Ordinal)),
+                "The Downloads list identifies a screenshot after its file is moved.");
 
             for (var index = 3; index < 18; index++) Keep(index);
             app.Fetches.Refresh(window.CurrentProfile);

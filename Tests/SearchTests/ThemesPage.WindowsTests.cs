@@ -169,6 +169,7 @@ internal static partial class SmokeTest
 
             var search = Control<TextBox>("Find a setting");
             search.Text = "translucent";
+            await WaitForSettingsSearch(window, Settings(), search.Text, token);
             await Layout();
             Check(Visible<CheckBox>().Any(box => Named(box, "Show behind the tabs")),
                 "The existing Settings search still finds the behind-tabs preference.");

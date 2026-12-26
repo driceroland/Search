@@ -7,6 +7,7 @@ internal static partial class SmokeTest
 {
     private static async Task ExerciseSplitResize(App app, string origin, CancellationToken token)
     {
+        await ExerciseRememberedSplitFocus(app, origin, token);
         var snapped = false;
         var widths = new[] { 400d, 600d, 350d };
         var next = SplitLayout.ResizeNeighbours(widths, 0, 86, snap: true, ref snapped);
@@ -100,11 +101,58 @@ internal static partial class SmokeTest
             await SplitKey();
             Check(space.Panes.Count == 1 && window.Active == focused && space.Tabs.Count == 4,
                 "Separating the new pair retains focus, the original document and the new tab.");
+
+            space.Splits = [ids];
+            space.SplitShapes = [new(ids.ToArray(), SplitAxis.Horizontal, [1, 2], [.5, .5], [1, .4, .6])];
+            window.Select(tabs[0]);
+            window.Height = 720;
+            window.RefreshPreferences();
+            await Idle(window, token);
+            dividers = Dividers();
+            var vertical = dividers.Single(item => item.ResizeDirection == GridResizeDirection.Columns);
+            var horizontal = dividers.Single(item => item.ResizeDirection == GridResizeDirection.Rows);
+            var first = pages[0].View.TranslatePoint(new Point(), window);
+            var second = pages[1].View.TranslatePoint(new Point(), window);
+            var third = pages[2].View.TranslatePoint(new Point(), window);
+            Check(vertical.ActualWidth == SplitLayout.Gutter && horizontal.ActualHeight == SplitLayout.Gutter &&
+                first.X < second.X && Math.Abs(second.X - third.X) < 2 && third.Y > second.Y,
+                "The stage draws a single full-height page and two stacked pages with separate resize axes.");
+            divider = horizontal;
+            KeyPress(Key.Down);
+            await Idle(window, token);
+            var mixed = space.ShapeFor(space.Panes);
+            Check(mixed.Across[1] > .4 && mixed.Along.SequenceEqual(new[] { .5, .5 }),
+                "The vertical arrow resizes the stacked pages without changing the columns.");
+            Check(window.UndoSplitSize(), "The cross-lane resize can be undone.");
+            await Idle(window, token);
+            Check(Math.Abs(space.ShapeFor(space.Panes).Across[1] - .4) < 1e-8,
+                "Undo restores the stack's saved share.");
         }
         finally
         {
             window.CloseRequested();
             prefs.Layout = layout;
         }
+    }
+
+    private static async Task ExerciseRememberedSplitFocus(App app, string origin, CancellationToken token)
+    {
+        var tabs = Enumerable.Range(0, 3).Select(i => new Tab { Url = origin + $"/split-focus-{i}" }).ToArray();
+        var space = new Workspace { Tabs = tabs.ToList(), ActiveId = tabs[2].Id,
+            Splits = [[tabs[0].Id, tabs[1].Id]], SplitFocus = [tabs[1].Id] };
+        tabs[0].LastUsed = tabs[1].LastUsed.AddDays(1);
+        var session = new WindowSession { SpaceId = space.Id, Spaces = [space] };
+        var window = app.OpenWindow(session.Snapshot(), show: false);
+        window.ShowActivated = false;
+        window.ShowInTaskbar = false;
+        window.Show();
+        try
+        {
+            await Idle(window, token);
+            Check(window.RunShortcut(Key.D1, app.Prefs.UsesSpaces && app.Prefs.SpacesOnControl
+                    ? ModifierKeys.Control | ModifierKeys.Alt : ModifierKeys.Control) &&
+                window.Active?.Id == tabs[1].Id, "A numbered split row opens its saved pane after the window is restored.");
+        }
+        finally { window.Close(); }
     }
 }

@@ -25,6 +25,7 @@ internal static partial class SmokeTest
         var window = app.OpenWindow();
         try
         {
+            await ExerciseWelcome(app, window, timeout.Token);
             app.Prefs.DownloadFolder = Directory.CreateDirectory(Path.Combine(app.DataPath, "downloads")).FullName;
             using (var trayMenu = app.CreateTrayMenu())
             {
@@ -50,6 +51,8 @@ internal static partial class SmokeTest
             await ExerciseHistory(app, baseUrl, timeout.Token);
             await ExerciseHistoryVisuals(app, baseUrl, timeout.Token);
             await ExerciseHistoryRefresh(app, baseUrl, timeout.Token);
+            await ExerciseBookmarkNativeMenu(app, baseUrl, timeout.Token);
+            await ExerciseHistoryCache(app, baseUrl, timeout.Token);
             await ExerciseSleepActivity(app, baseUrl, timeout.Token);
             await ExerciseTabCommands(app, baseUrl, timeout.Token);
             await ExerciseShortcutHints(app, timeout.Token);
@@ -58,12 +61,19 @@ internal static partial class SmokeTest
             await ExerciseHomeTiles(app, baseUrl, timeout.Token);
             await ExerciseFaviconMemory(app, baseUrl, timeout.Token);
             await ExerciseSidebarVisuals(app, timeout.Token);
+            await ExerciseTabBar(app, timeout.Token);
+            await ExerciseTabCloseParity(app, baseUrl, timeout.Token);
             await ExerciseWindowCorners(app, timeout.Token);
             await ExerciseFolderHeadings(app, timeout.Token);
             ExerciseCardEdge();
             ExerciseSymbols();
+            ExerciseWelcomeImportFixtures();
             ExerciseRestingLights();
             await ExerciseSettingsScroll(app, timeout.Token);
+            await ExerciseSettingsParity(app, timeout.Token);
+            await ExerciseTabsSettings(app, timeout.Token);
+            await ExerciseAtRest(app, baseUrl, timeout.Token);
+            await ExerciseConsumerPrivacy(app, timeout.Token);
             await ExerciseThemesPage(app, timeout.Token);
             await ExerciseAltClick(app, baseUrl, timeout.Token);
             await ExerciseOpenedBehind(app, baseUrl, timeout.Token);
@@ -225,12 +235,16 @@ internal static partial class SmokeTest
             await ExerciseRoutingVisuals(window, app, baseUrl, timeout.Token);
             await ExerciseFloatingAddress(window, app, timeout.Token);
             await ExerciseAddressLineLaunch(window, app, baseUrl, timeout.Token);
+            await ExerciseAddressFieldVisuals(window, app, baseUrl, timeout.Token);
             await ExerciseSuggestedPlaces(window, app, baseUrl, timeout.Token);
             await ExerciseLittleWindows(window, app, baseUrl, timeout.Token);
             await ExerciseLittleWindowInteractions(window, app, baseUrl, timeout.Token);
             await ExerciseLauncher(window, app, baseUrl, timeout.Token);
             await ExerciseLauncherVisuals(window, app, baseUrl, timeout.Token);
-            File.WriteAllText(Path.Combine(app.DataPath, "smoke-test.txt"), "PASS space transfer, gradients, space buttons, shared pins and profiles.\n" +
+            File.WriteAllText(Path.Combine(app.DataPath, "smoke-test.txt"), "PASS first-run Welcome, skippable setup, profile import, layout choices and tray replay.\n" +
+                "PASS native sidebar, resize grip, fresh footer, site icons, page card, address glow and field geometry.\n" +
+                "PASS Settings search, keyboard reassignment, advanced panels, privacy signals and cache clearing.\n" +
+                "PASS space transfer, gradients, space buttons, shared pins and profiles.\n" +
                 "PASS website pop-ups, profile isolation, origin exceptions, permission cancellation and sizing.\n" +
                 "PASS narrow sidebar, icon close buttons, extension pins, action popup sizing and docked panels.\n" +
                 "PASS profile history, tab and window recovery, inline rename, media playback and Spotify row layouts.\n" +

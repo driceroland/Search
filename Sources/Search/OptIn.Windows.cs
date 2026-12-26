@@ -11,6 +11,8 @@ internal sealed partial class WpfSettings
 
     private void AddOptInSettings(Func<string, bool> found)
     {
+        // Keep drafts and in-flight requests alive when a setting rebuilds the group.
+        if (optInRows.Parent is Panel oldGroup) oldGroup.Children.Remove(optInRows);
         optInRows.Children.Clear();
         if (found("News by email newsletter mailing list subscribe updates by email"))
             optInRows.Children.Add(newsOptIn ??= Build(false));
@@ -28,30 +30,35 @@ internal sealed class OptInSettingsField : Border
 {
     private readonly Store store;
     private readonly bool betaOnly;
+    private readonly bool welcome;
     private readonly OptIn.Client? client;
     private readonly Action<Uri>? openPrivacy;
     private readonly StackPanel form = new() { Margin = new Thickness(0, 7, 0, 0) };
 
-    internal OptInSettingsField(Store store, bool betaOnly, OptIn.Client? client, Action<Uri>? openPrivacy)
+    internal OptInSettingsField(Store store, bool betaOnly, OptIn.Client? client, Action<Uri>? openPrivacy, bool welcome = false)
     {
         this.store = store;
         this.betaOnly = betaOnly;
+        this.welcome = welcome;
         this.client = client;
         this.openPrivacy = openPrivacy;
 
-        Margin = new Thickness(7, 4, 7, 4);
-        Padding = new Thickness(12, 9, 12, 9);
-        CornerRadius = new CornerRadius(8);
-        BorderThickness = new Thickness(1);
-        Design.Use(this, BackgroundProperty, "Frame");
-        Design.Use(this, BorderBrushProperty, "Hairline");
+        if (!welcome)
+        {
+            Margin = new Thickness(7, 4, 7, 4);
+            Padding = new Thickness(12, 9, 12, 9);
+            CornerRadius = new CornerRadius(8);
+            BorderThickness = new Thickness(1);
+            Design.Use(this, BackgroundProperty, "Frame");
+            Design.Use(this, BorderBrushProperty, "Hairline");
+        }
 
         var title = Line(betaOnly ? "Search for iPhone beta" : "News by email", "Ink", 13);
         title.FontWeight = FontWeights.SemiBold;
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level2);
         var detail = Line(betaOnly ? "Ask for the iPhone beta, sent to your email."
             : "Rare emails about useful new features and big updates.");
-        Child = new StackPanel { Children = { title, detail, form } };
+        Child = welcome ? form : new StackPanel { Children = { title, detail, form } };
 
         if (Remembered())
         {
@@ -75,11 +82,13 @@ internal sealed class OptInSettingsField : Border
     {
         form.Children.Clear();
         var action = betaOnly ? "Ask" : "Join";
-        var list = betaOnly ? OptIn.List.IPhoneBeta : OptIn.List.News;
-        var disclosure = Line(betaOnly
+        var beta = welcome ? Design.Tick("Also send me the iPhone beta", true) : null;
+        var disclosure = Line(welcome
+            ? "Join sends your email, signup choices, Windows architecture and signup source to searchbrowser.app. You can start browsing without signing up."
+            : betaOnly
             ? "Ask sends your email and the app-settings source to searchbrowser.app for beta access and occasional beta news."
             : "Join sends your email, the app-settings source, and your Windows architecture to searchbrowser.app. News is delivered through Resend.");
-        form.Children.Add(disclosure);
+        if (!welcome) form.Children.Add(disclosure);
 
         var email = Design.Entry(betaOnly ? "Email address for the iPhone beta" : "Email address for news");
         AutomationProperties.SetHelpText(email, disclosure.Text);
@@ -91,8 +100,22 @@ internal sealed class OptInSettingsField : Border
         var field = new Grid { Children = { email, placeholder } };
         var entry = new DockPanel
         {
-            MaxWidth = 340, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 7, 0, 0)
+            MaxWidth = welcome ? 420 : 340, HorizontalAlignment = welcome ? HorizontalAlignment.Left : HorizontalAlignment.Stretch,
+            Margin = new Thickness(0, welcome ? 0 : 7, 0, 0)
         };
+        if (welcome)
+        {
+            email.FontSize = placeholder.FontSize = 12.5;
+            email.Background = Brushes.Transparent;
+            email.BorderThickness = new Thickness(0);
+            email.Padding = new Thickness(8, 0, 8, 0);
+            placeholder.Margin = new Thickness(10, 0, 0, 0);
+            placeholder.Opacity = .75;
+            var surface = new Border { CornerRadius = new CornerRadius(8) };
+            Design.Use(surface, BackgroundProperty, "Wash");
+            field.Children.Insert(0, surface);
+            entry.SetBinding(WidthProperty, new System.Windows.Data.Binding(nameof(ActualWidth)) { Source = form });
+        }
 
         var suggestionLine = new WrapPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 3, 0, 0) };
         var suggestion = "";
@@ -111,12 +134,37 @@ internal sealed class OptInSettingsField : Border
         Button? submit = null;
         submit = Design.Button(action, action, () => _ = Submit(), "Tile");
         submit.IsEnabled = false;
-        submit.Margin = new Thickness(7, 0, 0, 0);
+        submit.Margin = new Thickness(welcome ? 8 : 7, 0, 0, 0);
+        if (welcome)
+        {
+            submit.Template = Design.FilledPill.Value;
+            submit.SetResourceReference(FocusVisualStyleProperty, SystemParameters.FocusVisualStyleKey);
+            submit.Tag = new CornerRadius(12);
+            submit.Height = submit.MinHeight = 24;
+            submit.FontSize = 11.5;
+            submit.Padding = new Thickness(10, 0, 10, 0);
+            Design.Use(submit, Control.ForegroundProperty, "Ground");
+            Design.Use(submit, Control.BackgroundProperty, "Ink");
+            email.PreviewKeyDown += (_, e) =>
+            {
+                if (e.Key != Key.Enter) return;
+                e.Handled = true;
+                _ = Submit();
+            };
+        }
         DockPanel.SetDock(submit, Dock.Right);
         entry.Children.Add(submit);
         entry.Children.Add(field);
         form.Children.Add(entry);
         form.Children.Add(suggestionLine);
+        if (beta != null)
+        {
+            beta.Margin = new Thickness(0, 8, 0, 0);
+            form.Children.Add(beta);
+            disclosure.Margin = new Thickness(0, 10, 0, 0);
+            disclosure.FontSize = 11.5;
+            form.Children.Add(disclosure);
+        }
         form.Children.Add(status);
 
         var finePrint = new WrapPanel { Margin = new Thickness(0, 5, 0, 0) };
@@ -158,11 +206,15 @@ internal sealed class OptInSettingsField : Border
             button.IsEnabled = false;
             email.IsEnabled = false;
 
-            var failure = await client.Send(email.Text, list, OptIn.Source.Settings);
+            var list = beta?.IsChecked == true ? OptIn.List.NewsWithIPhoneBeta :
+                betaOnly ? OptIn.List.IPhoneBeta : OptIn.List.News;
+            if (beta != null) beta.IsEnabled = false;
+            var failure = await client.Send(email.Text, list, welcome ? OptIn.Source.Welcome : OptIn.Source.Settings);
             sending = false;
             if (failure is { } problem)
             {
-                button.Content = action;
+                button.Content = welcome ? "Try again" : action;
+                if (beta != null) beta.IsEnabled = true;
                 button.IsEnabled = true;
                 email.IsEnabled = true;
                 status.Text = OptIn.FailureLine(problem);

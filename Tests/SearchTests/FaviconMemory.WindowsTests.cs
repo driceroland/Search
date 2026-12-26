@@ -59,6 +59,9 @@ internal static partial class SmokeTest
             var icon = await Poll(() => page.Favicon as BitmapSource, token,
                 "Selecting Site icons updates the current document without a reload.");
             Check(app.TileIcons.Cached(profile, url) == icon, "The normal page contributed its icon to this profile.");
+            await Poll(() => VisualChildren(window).OfType<Image>().FirstOrDefault(image =>
+                    image.IsVisible && image.Source == icon && image.Clip is RectangleGeometry),
+                token, "The tab displays the real WebView2 icon with rounded corners.");
             const string other = "Other profile";
             app.TileIcons.Keep(other, url, icon);
             app.ClearHistory(profile);
@@ -66,6 +69,14 @@ internal static partial class SmokeTest
                 app.TileIcons.Cached(other, url) == icon, "Clearing history releases only its decoded cache. Open pages retain their icons.");
             app.TileIcons.Forget(other);
 
+            app.Prefs.SiteIcons = false;
+            window.RefreshPreferences();
+            await Idle(window, token);
+            Check(!VisualChildren(window).OfType<Image>().Any(image => image.IsVisible && image.Source == icon),
+                "Selecting Letters replaces an already loaded site icon in the tab.");
+            app.Prefs.SiteIcons = true;
+            window.RefreshPreferences();
+            await Idle(window, token);
             var png = new PngBitmapEncoder();
             png.Frames.Add(BitmapFrame.Create(icon));
             using var buffer = new MemoryStream();

@@ -96,6 +96,7 @@ internal sealed partial class BrowserWindow
         button.Padding = new Thickness(4);
         button.Height = Prefs.RoomyTabs && !icons ? 38 : 32;
         if (!Prefs.ArcSidebar || top || icons) button.Width = icons ? 32 : Prefs.RoomyTabs ? 42 : 34;
+        if (top) SizeStripPin(button);
         if (OpeningIcons) ConfigureOpenedIconRow(button, shown, icon, live != null && live == Active, true);
         button.PreviewMouseLeftButtonDown += (_, args) =>
         {
@@ -197,7 +198,7 @@ internal sealed partial class BrowserWindow
     {
         var grid = new Canvas
         {
-            Margin = new Thickness(0, 0, 0, 5), HorizontalAlignment = HorizontalAlignment.Stretch,
+            Margin = new Thickness(0, 0, 0, listed ? Metrics.tabGap : ArcColumn ? 12 : 10), HorizontalAlignment = HorizontalAlignment.Stretch,
             AllowDrop = true, Background = Brushes.Transparent
         };
         var ghost = new Border { IsHitTestVisible = false, Opacity = .65, Visibility = Visibility.Collapsed };
@@ -213,7 +214,7 @@ internal sealed partial class BrowserWindow
         grid.Children.Add(ghost);
         void Arrange(double width)
         {
-            var cells = SidebarPinCells(buttons.Count, width, Prefs, listed);
+            var cells = PinDrop.Cells(buttons.Count, Math.Max(20, width), Prefs, listed);
             for (var i = 0; i < buttons.Count; i++)
             {
                 var button = buttons[i];
@@ -222,7 +223,7 @@ internal sealed partial class BrowserWindow
                 Canvas.SetTop(button, cell.Y);
                 button.Width = cell.Width;
                 button.Height = cell.Height;
-                button.Tag = new CornerRadius(PinDrop.Radius(Prefs.PinCorner, Math.Min(cell.Width, cell.Height)));
+                button.Tag = new CornerRadius(ArcColumn && !listed ? 12 : PinDrop.Radius(Prefs.PinCorner, Math.Min(cell.Width, cell.Height)));
             }
             grid.Height = cells[^1].Y + cells[^1].Height;
         }
@@ -238,7 +239,7 @@ internal sealed partial class BrowserWindow
             if (DraggedTab(args) is not { } moved || moved.Private || Address.IsInternal(moved.Url)) return;
             var here = moved.Pinned && (listed ? moved.PinnedAsRow && moved.GroupId is null :
                 !Prefs.ShowsPinRows || !moved.PinnedAsRow);
-            var cells = SidebarPinCells(buttons.Count + (here ? 0 : 1), grid.ActualWidth, Prefs, listed);
+            var cells = PinDrop.Cells(buttons.Count + (here ? 0 : 1), grid.ActualWidth, Prefs, listed);
             var point = args.GetPosition(grid);
             var sharedCount = listed ? 0 : Library.SharedPins.Count;
             var slot = PinDrop.LocalSlot(PinDrop.GridSlot(point.X, point.Y, cells), cells.Length, sharedCount);
@@ -260,28 +261,10 @@ internal sealed partial class BrowserWindow
             Canvas.SetTop(ghost, cell.Y);
             ghost.Width = cell.Width;
             ghost.Height = cell.Height;
-            ghost.CornerRadius = new CornerRadius(PinDrop.Radius(Prefs.PinCorner, Math.Min(cell.Width, cell.Height)));
+            ghost.CornerRadius = new CornerRadius(ArcColumn && !listed ? 12 : PinDrop.Radius(Prefs.PinCorner, Math.Min(cell.Width, cell.Height)));
             if (ghost.Visibility != Visibility.Visible) ghost.Child = MakeTabBadge(moved);
             ghost.Visibility = Visibility.Visible;
         }
-    }
-
-    internal static PinCell[] SidebarPinCells(int count, double width, Preferences prefs, bool listed = false)
-    {
-        width = Math.Max(20, width);
-        if (listed || prefs.ArcSidebar) return PinDrop.Cells(count, width, prefs, listed);
-
-        const double gap = 4;
-        var square = prefs.RoomyTabs && prefs.RoomySquares ? 44 : 34;
-        var minimum = square * (prefs.PinSize == PinSize.Large ? 2 : 1);
-        var columns = Math.Clamp((int)((width + gap) / (minimum + gap)), 1, 3);
-        var tileWidth = (width - (columns - 1) * gap) / columns;
-        var tileHeight = Math.Min(square, tileWidth);
-        var cells = new PinCell[count];
-        for (var index = 0; index < count; index++)
-            cells[index] = new PinCell(index % columns * (tileWidth + gap), index / columns * (tileHeight + gap),
-                tileWidth, tileHeight);
-        return cells;
     }
 
     private bool PinLooksAsleep(Tab tab)

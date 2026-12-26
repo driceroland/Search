@@ -33,11 +33,20 @@ internal sealed partial class BrowserWindow
             ClosePeekMission();
             return true;
         }
-        if (peek == null || PeekMissionVisible || overlay.Visibility == Visibility.Visible ||
-            peekInField != null || findBox?.IsKeyboardFocusWithin == true ||
+        if (peek is not { } page || !CanKeepPeekWithKey(page) || page.View.IsKeyboardFocusWithin ||
             key != Key.Enter || mods != Ctrl && mods != (Ctrl | Alt)) return false;
         KeepPeek(mods.HasFlag(Alt));
         return true;
+    }
+
+    private bool CanKeepPeekWithKey(TabPage page) => !closed && page == peek && !page.IsDisposed &&
+        !PeekMissionVisible && overlay.Visibility != Visibility.Visible && peekInField == null &&
+        findBox?.IsKeyboardFocusWithin != true &&
+        Keyboard.FocusedElement is not (System.Windows.Controls.Primitives.TextBoxBase or PasswordBox);
+
+    internal void KeepPeekFromPage(TabPage page, bool beside)
+    {
+        if (IsActive && page.View.IsKeyboardFocusWithin && CanKeepPeekWithKey(page)) KeepPeek(beside);
     }
 
     private void ShowPeekOverview()

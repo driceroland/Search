@@ -301,4 +301,31 @@ public sealed class BookmarksExportTests : IDisposable
         Assert.Equal(["Un", "Deux"], incoming.Roots.Select(n => n.Label));
         Assert.Single(scratch.GetFileSystemInfos());
     }
+
+    [Fact]
+    public void ReadsLocalizedExportFolderInOrderAndCancelsWithoutChangingExistingBookmarks()
+    {
+        var export = Directory.CreateDirectory(At("Export Safari"));
+        export.CreateSubdirectory("Maison");
+        export.CreateSubdirectory("Travail/Deeper");
+        File.WriteAllText(At(export.Name, "Travail", "Signets.HTML"), "<dl><a href='https://two.example/'>Deux</a></dl>");
+        File.WriteAllText(At(export.Name, "Maison", "Signets.htm"),
+            "<dl><a href='https://one.example/'>Un</a><a href='file:///local'>Local</a></dl>");
+        File.WriteAllText(At(export.Name, "Travail", "Deeper", "Ignored.html"), "<dl><a href='https://ignored.example/'>Ignored</a></dl>");
+        File.WriteAllText(At(export.Name, ".hidden.html"), "<dl><a href='https://hidden.example/'>Hidden</a></dl>");
+
+        var parsed = BookmarksExport.Read(export.FullName);
+        Assert.Equal(export.Name, parsed.Source);
+        Assert.Equal(2, parsed.Count);
+        Assert.Equal(1, parsed.Dropped);
+        Assert.Equal(["Un", "Deux"], parsed.Roots.Select(row => row.Label));
+
+        var library = new Library();
+        library.AddBookmark("Original", "original.example");
+        var before = library.ExportBookmarks();
+        using var cancel = new CancellationTokenSource();
+        Assert.Throws<OperationCanceledException>(() => library.MergeBookmarks(
+            BookmarksExport.Read(export.FullName, cancel.Token, (_, _) => cancel.Cancel()).Roots, parsed.Source));
+        Assert.Equal(before, library.ExportBookmarks());
+    }
 }

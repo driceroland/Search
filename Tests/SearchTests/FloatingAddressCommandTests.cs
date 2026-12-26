@@ -54,7 +54,8 @@ internal static partial class SmokeTest
             window.FocusAddress(true);
             await Idle(window, token);
             var input = AddressEditor(window);
-            var field = (Border)((StackPanel)input.Parent).Parent;
+            var field = VisualChildren(window).OfType<Border>().Single(border => border.IsVisible &&
+                AutomationProperties.GetAutomationId(border) == "FloatingAddressField" && input.IsDescendantOf(border));
             var middle = field.TranslatePoint(new Point(field.ActualWidth / 2, 0), window).X;
             var expected = (window.ActualWidth + (centered && Omnibox.ClearsColumn(window.ActualWidth, 240) ? 0 : 240)) / 2;
             Check(Math.Abs(middle - expected) < 2, "The field centers on the selected page or window.");
@@ -69,6 +70,7 @@ internal static partial class SmokeTest
             prefs.AlwaysShowAddress = on;
             search.Clear();
             search.Text = "floating address";
+            await WaitForSettingsSearch(window, settings, search.Text, token);
             await Idle(window, token);
             var toggle = VisualChildren(settings).OfType<CheckBox>().Single(box =>
                 AutomationProperties.GetName(box) == "Ctrl+L opens the floating address field");

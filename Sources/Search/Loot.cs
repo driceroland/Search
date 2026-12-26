@@ -3,7 +3,11 @@ using System.Text.RegularExpressions;
 
 namespace Search.Core;
 
-public sealed record Download(string Name, string Url, string Path, string Status, DateTimeOffset At = default);
+public sealed record Download(string Name, string Url, string Path, string Status, DateTimeOffset At = default)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsScreenshot { get; init; }
+}
 
 // Request data lives with the live transfer only. Never store request bodies, credentials
 // or headers in Downloads, or replay a form submission as a second purchase.

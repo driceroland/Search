@@ -134,14 +134,15 @@ internal sealed partial class BrowserWindow
         heading.Height = compact ? 18 : horizontal ? 28 : !folder ? 24 : Prefs.RoomyTabs ? 36 : 28;
         heading.MinHeight = 0;
         heading.Margin = horizontal ? new Thickness(0, 0, SectionRowGap, 0) : new Thickness(0, 0, 0, SectionRowGap);
-        heading.Padding = compact ? new Thickness(0) : new Thickness(9, 0, 9, 0);
+        heading.Padding = compact ? new Thickness(0) : new Thickness(folder && !horizontal ? 10 : 9, 0, 9, 0);
         heading.HorizontalContentAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         if (folder && !horizontal && !compact)
             line.Margin = new Thickness(depth * PinFolderIndent, 0, 0, 0);
 
         var showArrow = compact || !horizontal && (!folder || !arc);
         var hoverArrow = showArrow && !compact && !folder;
-        var arrow = showArrow ? Symbols.Draw("chevron.down", size: compact ? 6.5 : folder && Prefs.RoomyTabs ? 9.5 : 9) : null;
+        var arrow = showArrow ? Symbols.Draw("chevron.down", Prefs.HighContrastTabs ? "Ink" : "Muted",
+            compact ? 6.5 : folder ? 10 : 9) : null;
         if (arrow is not null)
         {
             var rotation = new RotateTransform(group.Collapsed ? -90 : 0);
@@ -170,7 +171,7 @@ internal sealed partial class BrowserWindow
         FrameworkElement? markIcon = null;
         if (folder && !compact)
         {
-            markIcon = DrawFolderMark(group, mark * (arc ? .85 : .8));
+            markIcon = DrawFolderMark(group, mark * (group.Collapsed && !group.IsLive ? 1 : arc ? .85 : .8));
             var cell = new Grid { Width = mark, Margin = new Thickness(0, 0, arc ? 10 : 8, 0) };
             cell.Children.Add(markIcon);
             line.Children.Add(cell);

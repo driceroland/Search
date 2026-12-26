@@ -74,6 +74,7 @@ public sealed partial class Browser
     public void PutDownPin(Tab tab)
     {
         if (!tab.IsPin || !Space.Tabs.Contains(tab)) return;
+        ForgetCloseUndo();
         var unit = PinUnit(tab);
         foreach (var member in unit)
         {
@@ -89,8 +90,7 @@ public sealed partial class Browser
         }
         if (Active is { } active && unit.Contains(active))
         {
-            var next = Space.Tabs.Where(candidate => !candidate.IsPin || !candidate.PutDown && !candidate.Waiting)
-                .MaxBy(candidate => candidate.LastUsed);
+            var next = TabToLeaveFor(active);
             if (next is null) Open();
             else Select(next);
         }
@@ -146,10 +146,15 @@ public sealed partial class Browser
 
     public Tab? PreviousForNumber(Tab tab)
     {
-        if (!tab.IsPin || tab != Active || prefs.TabNumberStays || !lastLeft.TryGetValue(Space.Id, out var history))
-            return null;
+        return !tab.IsPin || tab != Active || prefs.TabNumberStays ? null :
+            PreviouslyLeft(tab, candidate => !Hides(candidate) && !candidate.PutDown);
+    }
+
+    private Tab? PreviouslyLeft(Tab tab, Func<Tab, bool> available)
+    {
+        if (!lastLeft.TryGetValue(Space.Id, out var history)) return null;
         return history.Where(id => id != tab.Id).Select(id => Space.Tabs.Find(candidate => candidate.Id == id))
-            .FirstOrDefault(candidate => candidate is { PutDown: false });
+            .FirstOrDefault(candidate => candidate != null && available(candidate));
     }
 
     public IReadOnlyList<Tab> TabKeyOrder()
@@ -162,15 +167,24 @@ public sealed partial class Browser
         return pins.Where(item => !item.PinnedAsRow).Concat(listed).Concat(rows.Where(item => !item.IsPin)).ToArray();
     }
 
-    public Tab? StepTab(int step)
+    public Tab? StepTab(int step, IReadOnlyList<Tab>? sharedTabs = null)
     {
-        var tabs = TabKeyOrder();
-        var index = Active is { } current ? Array.IndexOf(tabs.ToArray(), PinUnit(current)[0]) : -1;
+        if (Active == null || step == 0) return null;
+        var pairedOff = Space.Splits.SelectMany(split => split.Skip(1)).ToHashSet();
+        var shared = sharedTabs ?? [];
+        var sharedUrls = shared.Select(tab => tab.SharedPinUrl).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var tabs = shared.Concat(TabKeyOrder().Where(tab => !pairedOff.Contains(tab.Id) &&
+            (tab.SharedPinUrl == null || !sharedUrls.Contains(tab.SharedPinUrl)))).ToArray();
+        var anchor = Space.Panes.FirstOrDefault();
+        var index = Array.FindIndex(tabs, tab => tab.Id == anchor);
         if (index < 0) return null;
-        for (var n = 1; n < tabs.Count; n++)
+        for (var n = 1; n < tabs.Length; n++)
         {
-            var next = tabs[(index + Math.Sign(step) * n + tabs.Count) % tabs.Count];
-            if (prefs.CountsForTabKeys(next)) return next;
+            var next = tabs[(index + Math.Sign(step) * n + tabs.Length) % tabs.Length];
+            if (!prefs.CountsForTabKeys(next) || !next.IsPin && next.GroupId is Guid id &&
+                Space.Groups.Exists(group => group.Id == id && group.Collapsed && !group.PinFolder)) continue;
+            var split = Space.Splits.Find(group => group.FirstOrDefault() == next.Id);
+            return split == null ? next : Space.Tabs.Where(tab => split.Contains(tab.Id)).MaxBy(tab => tab.LastUsed);
         }
         return null;
     }

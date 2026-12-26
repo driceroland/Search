@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows.Automation;
@@ -15,6 +16,8 @@ namespace Search.Windows;
 
 internal sealed partial class App
 {
+    private bool purgeSessionBackup;
+
     internal void ClearHistorySince(string profile, DateTimeOffset cutoff)
     {
         if (cutoff > DateTimeOffset.UtcNow) return;
@@ -26,20 +29,76 @@ internal sealed partial class App
         foreach (var item in Fetches.Listed(profile))
             if (item.Record.At >= cutoff) item.Record = item.Record with { Url = "" };
         Fetches.Refresh(profile);
-        SaveHistoryRemoval(profile);
+        SaveHistoryRemoval(profile, forgetSessionBackup: true);
     }
 
-    internal void SaveHistoryRemoval(string profile)
+    internal void SaveHistoryRemoval(string profile, bool forgetSessionBackup = false)
     {
         // A recovery copy made just before deletion must not bring the forgotten pages back.
-        TileIcons.Forget(ProfileName(profile));
+        purgeSessionBackup |= forgetSessionBackup;
         purgeLibraryBackups.Add(ProfileName(profile));
         Save();
     }
+
+    internal string[] BrowsingDataStores(string profile) => windows
+        .Where(window => !window.PrivateWindow && !window.Transient && !window.IsClosed)
+        .SelectMany(window => window.SpaceRows)
+        .Concat(closedWindows.Concat(RecentlyClosedWindows.Entries.Select(entry => entry.Session))
+            .SelectMany(OneWindow.Members).SelectMany(window => window.Spaces))
+        .Where(space => ProfileName(space.Profile) == profile)
+        .Select(space => space.SignInStore(profile)).Prepend(profile).Distinct(StringComparer.Ordinal).ToArray();
 }
 
 internal sealed partial class BrowserWindow
 {
+    private readonly ConditionalWeakTable<Tab, Grid> historyTabs = new();
+
+    private Tab OpenHistoryTab()
+    {
+        if (PrivateWindow || Transient) return app.RegularWindow(CurrentProfile).OpenHistoryTab();
+        CloseDownloadsPopup();
+        CloseDownloadSidePanel();
+        if (libraryPanel == LibraryPage.Bookmarks)
+        {
+            libraryPanel = null;
+            accessory.Children.Clear();
+            accessory.Width = 0;
+        }
+        DismissOverlay();
+        ClosePeek();
+        if (findTerm is not null) CloseFind();
+        var tab = browser.Space.Tabs.Find(item => item.Url == Address.History) ?? browser.Open(Address.History);
+        tab.Title = "History";
+        browser.Select(tab);
+        Draw();
+        return tab;
+    }
+
+    private Grid HistoryTabView(Tab tab) => historyTabs.GetValue(tab, current =>
+    {
+        var panel = SidePanel();
+        panel.Margin = new Thickness(0, 35, 0, 0);
+        var header = new DockPanel { Margin = new Thickness(22, 18, 22, 14) };
+        var close = Design.Button(Symbols.Draw("xmark", "Muted", 11), "Close history", () => CloseTab(current, single: true));
+        close.MinHeight = close.Width = 22;
+        close.Padding = new Thickness(0);
+        DockPanel.SetDock(close, Dock.Right);
+        header.Children.Add(close);
+        var title = Design.Text("History", "Ink", 17);
+        title.FontWeight = FontWeights.SemiBold;
+        header.Children.Add(title);
+        DockPanel.SetDock(header, Dock.Top);
+        panel.Children.Add(header);
+        ShowHistoryPanel(panel);
+
+        var page = new Grid();
+        AutomationProperties.SetName(page, "History page");
+        Design.Use(page, Panel.BackgroundProperty, "Ground");
+        page.Children.Add(panel);
+        page.SizeChanged += (_, args) => panel.MaxWidth = OwnPageMetrics.listWidth(600, args.NewSize.Width);
+        return page;
+    });
+
     internal async void ImportHistory()
     {
         if (PrivateWindow) { app.RegularWindow(CurrentProfile).ImportHistory(); return; }
@@ -180,11 +239,12 @@ internal sealed partial class BrowserWindow
 
         bool Choice(out DateTimeOffset? cutoff)
         {
+            cutoff = null;
+            if (span.SelectedIndex < 0) return false;
             var choice = (HistorySpan)span.SelectedIndex;
             var now = DateTimeOffset.Now;
             if (choice == HistorySpan.Custom)
             {
-                cutoff = null;
                 if (!History.TryCustom(date.SelectedDate, time.Text, now, out var from)) return false;
                 cutoff = from;
                 return true;
@@ -203,7 +263,10 @@ internal sealed partial class BrowserWindow
             {
                 HistorySpan.All => "Everywhere you have been in this profile",
                 HistorySpan.Custom => $"Pages visited since {cutoff:g}, and their earlier visits",
-                _ => "Pages visited in this range, and their earlier visits"
+                HistorySpan.Today => "Pages visited today, and their earlier visits",
+                HistorySpan.TodayAndYesterday => "Pages visited today and yesterday, and their earlier visits",
+                HistorySpan.LastHour => "Pages visited in the last hour, and their earlier visits",
+                _ => $"Pages visited in the {History.Title(choice).ToLowerInvariant()}, and their earlier visits"
             };
         }
 
@@ -224,17 +287,8 @@ internal sealed partial class BrowserWindow
             content.IsEnabled = false;
             try
             {
-                var target = await BrowserProfile();
-                if (!IsCurrent()) return;
-                if (target == null || target.IsInPrivateModeEnabled || Active?.Private == true ||
-                    !target.ProfileName.Equals(CurrentSignInStore, StringComparison.OrdinalIgnoreCase))
-                {
-                    Status("Open a regular tab to clear its profile's browsing data.");
-                    return;
-                }
-                var kinds = CoreWebView2BrowsingDataKinds.DiskCache | (signingOut
-                    ? CoreWebView2BrowsingDataKinds.AllSite : CoreWebView2BrowsingDataKinds.CacheStorage);
-                await target.ClearBrowsingDataAsync(kinds);
+                if (signingOut) await ClearBrowsingSitesAsync(profile);
+                else await ClearBrowsingCacheAsync();
                 if (IsCurrent()) Status(signingOut ? "Signed out of everything." : "Cache cleared.");
             }
             catch (Exception error) when (error is InvalidOperationException or COMException or NotImplementedException)
@@ -245,24 +299,88 @@ internal sealed partial class BrowserWindow
         }
     }
 
+    internal Task ClearBrowsingCacheAsync() => ClearBrowsingStoresAsync(CurrentProfile,
+        CoreWebView2BrowsingDataKinds.DiskCache | CoreWebView2BrowsingDataKinds.CacheStorage);
+
+    private async Task ClearBrowsingSitesAsync(string profile)
+    {
+        await app.SignInGate.WaitAsync();
+        try
+        {
+            await ClearBrowsingStoresAsync(profile,
+                CoreWebView2BrowsingDataKinds.AllSite | CoreWebView2BrowsingDataKinds.DiskCache);
+        }
+        finally
+        {
+            foreach (var key in app.SignInVersions.Keys.Where(key => key.Profile == profile).ToArray())
+                app.SignInVersions.Remove(key);
+            app.SignInGate.Release();
+        }
+    }
+
+    private async Task ClearBrowsingStoresAsync(string profile, CoreWebView2BrowsingDataKinds kinds)
+    {
+        if (PrivateWindow || Transient)
+        {
+            await app.RegularWindow(profile).ClearBrowsingStoresAsync(profile, kinds);
+            return;
+        }
+        var stores = app.BrowsingDataStores(profile);
+        await Task.WhenAll(stores.Select(async name =>
+        {
+            var target = await StoreProfileAsync(name);
+            if (target.IsInPrivateModeEnabled || !target.ProfileName.Equals(name, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("The selected browsing data store changed.");
+            await target.ClearBrowsingDataAsync(kinds);
+        }));
+    }
+
     internal void FollowHistory(Visit item, ModifierKeys modifiers)
     {
         if (History.Kept(item.Url) is not { } link) return;
         var other = modifiers.HasFlag(ModifierKeys.Control);
         var foreground = !other || modifiers.HasFlag(ModifierKeys.Shift);
-        if (foreground)
-        {
-            if (spreadPlace == SpreadPlace.History) CloseSpacesSpread();
-            libraryPanel = null;
-            accessory.Children.Clear();
-            accessory.Width = 0;
-        }
+        if (foreground && spreadPlace == SpreadPlace.History) CloseSpacesSpread();
         if (other) OpenTab(link.AbsoluteUri, Active?.Private == true, foreground: foreground);
+        else if (Active is { Url: Address.History } tab)
+        {
+            var state = MarkdownFor(tab);
+            state.Back.Push(new Uri(Address.History));
+            state.Forward.Clear();
+            ReplaceSurface(tab, state, link);
+        }
         else Navigate(link.AbsoluteUri);
     }
 
     private Func<Key, ModifierKeys, bool>? historyPickKeys;
     private readonly List<Func<bool>> historyClearingPanels = [];
+
+    private IEnumerable<ClosedWindows.Entry> ClosedWindowEntries => PrivateWindow || Transient ? [] :
+        app.OneWindowClosedEntries(CurrentProfile).Where(entry => entry.Profile == CurrentProfile ||
+            OneWindow.Members(entry.Session).Any(window => window.Spaces.Any(space => space.Profile == CurrentProfile)));
+
+    private sealed record RecentlyClosedRow(string Title, Action Open);
+
+    private static Expander RecentlyClosedExpander(IEnumerable<RecentlyClosedRow> entries, bool expanded)
+    {
+        var list = new StackPanel();
+        foreach (var entry in entries)
+        {
+            var title = Design.Text(entry.Title);
+            title.TextTrimming = TextTrimming.CharacterEllipsis;
+            var row = Design.Button(title, "Reopen " + entry.Title, entry.Open);
+            row.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            list.Children.Add(row);
+        }
+        var expander = new Expander
+        {
+            Header = Design.Text("Recently Closed", "Ink", 14), IsExpanded = expanded,
+            Content = new ScrollViewer { Content = list, MaxHeight = 155, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+            Margin = new Thickness(3, 5, 3, 8)
+        };
+        AutomationProperties.SetName(expander, "Recently Closed");
+        return expander;
+    }
 
     internal bool TakeHistoryPickKey(Key key, ModifierKeys modifiers) => historyPickKeys?.Invoke(key, modifiers) == true;
 
@@ -394,16 +512,21 @@ internal sealed partial class BrowserWindow
         void RefreshRecent()
         {
             if (!IsCurrent() || PrivateWindow || Transient) return;
-            var ids = browser.RecentlyClosed.Select(item => (item.Id, item.At))
-                .Concat(ClosedWindowEntries.Select(item => (item.Id, item.At)))
-                .OrderByDescending(item => item.At).Take(12).Select(item => item.Id).ToArray();
+            var windows = ClosedWindowEntries.Take(10).ToArray();
+            var tabs = browser.RecentlyClosed.Take(10).ToArray();
+            var ids = windows.Select(item => item.Id).Concat(tabs.Select(item => item.Id)).ToArray();
             if (!closedIds.SequenceEqual(ids))
             {
                 var expanded = closedPages.Children.OfType<Expander>().FirstOrDefault()?.IsExpanded == true;
                 closedIds = ids;
                 closedPages.Children.Clear();
-                AddRecentlyClosed(closedPages);
-                if (closedPages.Children.OfType<Expander>().FirstOrDefault() is { } expander) expander.IsExpanded = expanded;
+                if (ids.Length > 0)
+                {
+                    var rows = windows.Select(item => new RecentlyClosedRow($"Multiple Tabs ({item.TabCount})",
+                        () => app.ReopenWindow(item.Id, profile))).Concat(tabs.Select(item =>
+                        new RecentlyClosedRow(item.Title, () => ReopenPages(item.Id))));
+                    closedPages.Children.Add(RecentlyClosedExpander(rows, expanded));
+                }
             }
             var enabled = Prefs.CloseAfterHours > 0;
             if (offersArchive == enabled) return;

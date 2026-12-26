@@ -50,6 +50,7 @@ internal static partial class SmokeTest
             window.Activate();
             window.ShowLibrary(LibraryPage.History);
             await Layout();
+            var historyTab = window.Active;
             var search = Named<TextBox>("Search history");
             var visitsList = Named<ItemsControl>("History visits");
             var scroll = VisualChildren(visitsList).OfType<ScrollViewer>().Single();
@@ -93,7 +94,7 @@ internal static partial class SmokeTest
             Check(Named<Button>(visits[0].Title).Focus(), "A visit can receive keyboard focus.");
             Invoke(window, "Remove " + visits[0].Title);
             await Layout();
-            Check(HasText("9 pages") && library.History.All(item => item.Key != visits[0].Key) && window.Active == tab,
+            Check(HasText("9 pages") && library.History.All(item => item.Key != visits[0].Key) && window.Active == historyTab,
                 "The row remove action forgets the visit without navigating.");
 
             window.ShowArchive();
@@ -105,7 +106,7 @@ internal static partial class SmokeTest
             Check(Named<Button>("Reopen " + remove.Title).Focus(), "An archived tab can receive keyboard focus.");
             Invoke(window, "Remove " + remove.Title);
             await Layout();
-            Check(library.ArchivedTabs.Count == 2 && HasText("2 tabs") && window.Active == tab,
+            Check(library.ArchivedTabs.Count == 2 && HasText("2 tabs") && window.Active == historyTab,
                 "The Archive row action removes just that entry.");
             Invoke(window, "Reopen " + reopen.Title);
             await Layout();

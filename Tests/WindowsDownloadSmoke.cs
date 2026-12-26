@@ -99,6 +99,8 @@ internal static partial class SmokeTest
         Check(transfer.Spotlit, "An in-progress duplicate highlights its existing row.");
         await Idle(window, token);
         Check(window.Active?.Url == Address.Downloads, "Downloads can open in its own tab.");
+        Check(VisualChildren(window).OfType<TextBlock>().Any(label => label.Text == "Clearing the list leaves the files where they are"),
+            "The Downloads tab explains what clearing the list does.");
         Check(window.Capture().Spaces.SelectMany(space => space.Tabs).All(tab => tab.Url != Address.Downloads),
             "The Downloads tab is omitted from session restoration.");
         await Poll(() => VisualChildren(window).OfType<TextBlock>().FirstOrDefault(text => text.Text.Contains("/s")),
@@ -161,8 +163,10 @@ internal static partial class SmokeTest
         await File.WriteAllBytesAsync(temp, [1, 2, 3], token);
         var shot = Path.Combine(screenshotFolder, "Screenshot 1.png");
         File.Move(temp, shot);
-        await Poll(() => window.Library.Downloads.FirstOrDefault(item => item.Path == shot), token,
+        var captured = await Poll(() => window.Library.Downloads.FirstOrDefault(item => item.Path == shot), token,
             "The screenshot did not appear in Downloads.");
+        Check(captured.IsScreenshot && captured.Url == "" && window.Library.Downloads[0] == captured,
+            "A new local screenshot goes first in the profile's list and has no web address.");
         Check(window.Library.Downloads.All(item => item.Path != existing), "The screenshot watcher ignores images already in the folder.");
         app.Prefs.ScreenshotsInDownloads = false;
         app.PreferencesChanged();

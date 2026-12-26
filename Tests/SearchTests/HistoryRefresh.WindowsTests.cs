@@ -31,6 +31,7 @@ internal static partial class SmokeTest
 
         BrowserWindow? observer = null;
         BrowserWindow? editor = null;
+        BrowserWindow? restored = null;
         try
         {
             observer = Open();
@@ -76,8 +77,22 @@ internal static partial class SmokeTest
                 archiveSearch.Text == "shared archive" && Math.Abs(archiveScroll.VerticalOffset - archiveOffset) < 1,
                 "An automatically archived tab appears in another window's open Archive without resetting its filter or scroll.");
 
+            var closedPage = editor.OpenTab(origin + "/live-history-closed");
+            closedPage.Name = "Recently closed fixture page";
+            var accepted = editor.RunShortcut(Key.W, ModifierKeys.Control);
+            await Idle(editor, token);
+            Check(accepted && !editor.IsClosed && editor.Active != closedPage,
+                "Closing a named tab creates a recent close in this window.");
+            app.RecentlyClosedWindows.Remember(ClosedSession(profile, 2), profile, now.AddDays(-2));
+            app.RecentlyClosedWindows.Remember(ClosedSession(profile, 1), profile, now);
+            app.RecentlyClosedWindows.Remember(ClosedSession(otherProfile, 3), otherProfile, now);
             editor.ShowClearHistory();
             await Idle(editor, token);
+            Named<Expander>(editor, "Recently Closed").IsExpanded = true;
+            await Idle(editor, token);
+            Check(HasButton(editor, "Reopen " + closedPage.Name) && HasButton(editor, "Reopen Multiple Tabs (1)") &&
+                HasButton(editor, "Reopen Multiple Tabs (2)") && !HasButton(editor, "Reopen Multiple Tabs (3)"),
+                "Recently Closed shows this window's named tab and this profile's saved windows.");
             var editorSearch = Named<TextBox>(editor, "Search history");
             editorSearch.Text = "shared history";
             var range = Named<ComboBox>(editor, "Clear history time range");
@@ -92,10 +107,27 @@ internal static partial class SmokeTest
             range.SelectedIndex = (int)HistorySpan.LastHour;
             Invoke(editor, "Confirm clear history");
             await WaitForText(observer, "80 tabs");
+            using (var redraw = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                redraw.CancelAfter(TimeSpan.FromSeconds(4));
+                await Poll(() => !HasButton(editor, "Reopen Multiple Tabs (1)") ? editor : null, redraw.Token,
+                    "Recently Closed still showed the erased window.");
+            }
             Check(editorSearch.Text == "shared history" && HasText(editor, "100 pages") &&
                 library.History.SequenceEqual(visits) && library.ArchivedTabs.SequenceEqual(archived) &&
-                otherLibrary.History.SequenceEqual([recentVisit]) && otherLibrary.ArchivedTabs.SequenceEqual([otherArchived]),
-                "Clearing the past hour removes the visit and archived tab from the current profile and refreshes the other window.");
+                otherLibrary.History.SequenceEqual([recentVisit]) && otherLibrary.ArchivedTabs.SequenceEqual([otherArchived]) &&
+                !HasButton(editor, "Reopen " + closedPage.Name) && !HasButton(editor, "Reopen Multiple Tabs (1)") &&
+                HasButton(editor, "Reopen Multiple Tabs (2)") && app.RecentlyClosedWindows.All(otherProfile).Single().TabCount == 3,
+                "Clearing the past hour removes visits, archived tabs and recently closed tabs and windows in this profile and refreshes the other window.");
+
+            Invoke(editor, "Reopen Multiple Tabs (2)");
+            await Idle(editor, token);
+            restored = app.NextRegularWindow(profile);
+            Check(restored != null && restored != editor && restored != observer && restored.SpaceRows.Single().Tabs.Count == 2 &&
+                restored.SpaceRows.Single().Tabs.Count(tab => tab.IsPin) == 1 && !app.RecentlyClosedWindows.All(profile).Any(),
+                "Reopening an older window brings it forward with its pin intact and consumes its Recently Closed entry.");
+            restored!.CloseRequested();
+            editor.Activate();
 
             editor.ShowArchive();
             await Idle(editor, token);
@@ -107,11 +139,20 @@ internal static partial class SmokeTest
         }
         finally
         {
+            if (restored is { IsClosed: false } && restored != editor && restored != observer) restored.CloseRequested();
             if (editor is { IsClosed: false }) editor.CloseRequested();
             if (observer is { IsClosed: false }) observer.CloseRequested();
             app.ClearHistory(profile);
             app.ClearHistory(otherProfile);
             (prefs.SaveHistory, prefs.CloseAfterHours, prefs.MirrorsTabs) = saved;
+        }
+
+        WindowSession ClosedSession(string owner, int count)
+        {
+            var tabs = Enumerable.Range(0, count).Select(index => new Tab { Url = origin + "/closed-window-" + index }).ToList();
+            tabs[0].SetPin(true);
+            var space = new Workspace { Profile = owner, ActiveId = tabs[0].Id, Tabs = tabs };
+            return new WindowSession { SpaceId = space.Id, Spaces = [space] };
         }
 
         BrowserWindow Open(Tab? parked = null)
@@ -132,6 +173,9 @@ internal static partial class SmokeTest
             .FirstOrDefault(element => element.IsVisible && element.Text == text);
 
         static bool HasText(BrowserWindow window, string text) => FindText(window, text) != null;
+
+        static bool HasButton(BrowserWindow window, string name) => VisualChildren(window).OfType<Button>()
+            .Any(button => button.IsVisible && AutomationProperties.GetName(button) == name);
 
         async Task WaitForText(BrowserWindow window, string text)
         {

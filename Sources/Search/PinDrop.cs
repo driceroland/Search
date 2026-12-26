@@ -56,13 +56,18 @@ public static class PinDrop
         PinCorner.Sharp => 2, PinCorner.Boxy => 5, PinCorner.Round => 13, _ => 9
     }) / 34;
 
+    public static double Square(Preferences prefs, bool listed)
+    {
+        double side = prefs.ArcSidebar && !listed ? prefs.RoomyTabs ? 48 : 46 : prefs.RoomyTabs && prefs.RoomySquares ? 44 : 34;
+        return listed ? Math.Round(side * .8) : side;
+    }
+
     public static PinCell[] Cells(int count, double room, Preferences prefs, bool listed = false)
     {
         if (count < 1) return [];
         var arc = prefs.ArcSidebar && !listed;
         double gap = arc ? 7 : 4;
-        double square = arc ? prefs.RoomyTabs ? 48 : 46 : prefs.RoomyTabs && prefs.RoomySquares ? 44 : 34;
-        if (listed) square = Math.Round(square * .8);
+        var square = Square(prefs, listed);
         var wide = !listed && prefs.PinSize == PinSize.Large ? 2 : arc ? 1.35 : 1;
         var fits = (int)((room + gap) / (square * wide + gap));
         var columns = Math.Clamp(fits, 1, 4);

@@ -165,4 +165,257 @@ public sealed class SplitLayoutTests
         Assert.Empty(browser.Space.Splits);
         Assert.True(browser.Split(t[2], t[0]));
     }
+
+    [Fact]
+    public void WholeEdgeDropKeepsTheOldRowAsOneResizedLane()
+    {
+        var browser = Open(4, out var t);
+        Assert.True(browser.PairTabs(t[0], t[1]));
+        Assert.True(browser.ResizeSplit([.65, .35]));
+        Assert.True(browser.DropOnPane(t[2], t[1], SplitEdge.Bottom, whole: true));
+
+        var shape = browser.Space.ShapeFor(browser.Space.Panes);
+        Assert.Equal(SplitAxis.Vertical, shape.Axis);
+        Assert.Equal([2, 1], shape.Lanes);
+        Assert.Equal([t[0].Id, t[1].Id, t[2].Id], shape.Tabs);
+        Assert.Equal([.65, .35, 1], shape.Across);
+        Assert.Null(browser.PreviewPaneDrop(t[3], t[2], SplitEdge.Right, whole: true));
+        Assert.False(shape.Fits(506, 800));
+        Assert.False(shape.Fits(1200, 326));
+        Assert.True(shape.Fits(507, 327));
+
+        var geometry = shape.Geometry(1007, 607);
+        Assert.Equal(new SplitFrame(0, 0, 650, 300), geometry.Pages[0]);
+        Assert.Equal(new SplitFrame(657, 0, 350, 300), geometry.Pages[1]);
+        Assert.Equal(new SplitFrame(0, 307, 1007, 300), geometry.Pages[2]);
+        Assert.Collection(geometry.Seams,
+            seam => Assert.Equal(new SplitSeam(0, 0, true, new(650, 0, 7, 300)), seam),
+            seam => Assert.Equal(new SplitSeam(null, 0, false, new(0, 300, 1007, 7)), seam));
+
+        Assert.Empty(browser.UndoSplitEdit()!);
+        Assert.True(browser.Space.ShapeFor(browser.Space.Panes).IsRow);
+        Assert.Equal(.65, browser.Space.PaneShare(t[0].Id), 8);
+    }
+
+    [Fact]
+    public void CarryingTwoStackedGroupsMakesAFourPaneGridAndUndoRestoresBothGroups()
+    {
+        var browser = Open(5, out var t);
+        var destination = new TabGroup();
+        var original = new TabGroup();
+        browser.Space.Groups.AddRange([destination, original]);
+        t[0].GroupId = t[1].GroupId = destination.Id;
+        t[2].GroupId = t[3].GroupId = original.Id;
+        Assert.True(browser.DropOnPane(t[1], t[0], SplitEdge.Bottom));
+        Assert.True(browser.ResizeSplit([.6, .4]));
+        Assert.True(browser.DropOnPane(t[3], t[2], SplitEdge.Bottom));
+        Assert.True(browser.ResizeSplit([.35, .65]));
+        Assert.True(browser.DropOnPane(t[3], t[0], SplitEdge.Right, carrySplit: true));
+
+        var shape = browser.Space.ShapeFor(browser.Space.Panes);
+        Assert.Equal(SplitAxis.Horizontal, shape.Axis);
+        Assert.Equal([2, 2], shape.Lanes);
+        Assert.Equal([.6, .4, .35, .65], shape.Across);
+        Assert.Equal(t.Take(4).Select(tab => tab.Id), shape.Tabs);
+        Assert.All(t.Take(4), tab => Assert.Equal(destination.Id, tab.GroupId));
+        Assert.Same(t[3], browser.Active);
+        Assert.False(browser.CanAddSplitPane(t[3]));
+        Assert.False(browser.DropOnPane(t[4], t[3], SplitEdge.Right, whole: true));
+
+        Assert.Empty(browser.UndoSplitEdit()!);
+        Assert.Equal(2, browser.Space.Splits.Count);
+        Assert.Contains(original, browser.Space.Groups);
+        Assert.Equal(original.Id, t[2].GroupId);
+        Assert.Equal(.6, browser.Space.ShapeFor(browser.Space.Splits[0]).Along[0], 8);
+        Assert.Equal(.35, browser.Space.ShapeFor(browser.Space.Splits[1]).Along[0], 8);
+
+        Assert.True(browser.DropOnPane(t[3], t[0], SplitEdge.Right, carrySplit: true));
+        Assert.True(browser.DropOnPane(t[0], t[2], SplitEdge.Bottom));
+        Assert.Equal(4, browser.Space.Panes.Count);
+        Assert.Empty(browser.UndoSplitEdit()!);
+        Assert.Equal(shape.Tabs, browser.Space.Panes);
+
+        Assert.True(browser.LeaveSplit(t[0]));
+        Assert.Equal([1, 2], browser.Space.ShapeFor(browser.Space.Panes).Lanes);
+        Assert.Empty(browser.UndoSplitEdit()!);
+        Assert.Equal(shape.Across, browser.Space.ShapeFor(browser.Space.Panes).Across);
+    }
+
+    [Fact]
+    public void EachDividerResizesItsOwnAxisAndTheShapeSurvivesAWorkspaceSnapshot()
+    {
+        var browser = Open(4, out var t);
+        Assert.True(browser.DropOnPane(t[1], t[0], SplitEdge.Bottom));
+        Assert.True(browser.DropOnPane(t[2], t[0], SplitEdge.Right, whole: true));
+        Assert.True(browser.DropOnPane(t[3], t[2], SplitEdge.Bottom));
+        var shape = browser.Space.ShapeFor(browser.Space.Panes);
+        var geometry = shape.Geometry(1007, 707);
+        var leftSeam = Assert.Single(geometry.Seams, seam => seam.Lane == 0);
+        Assert.False(leftSeam.Upright);
+        Assert.True(browser.ResizeSplit(shape.Resize(leftSeam, [400, 300])));
+        var resized = browser.Space.ShapeFor(browser.Space.Panes);
+        Assert.Equal(shape.Along, resized.Along);
+        Assert.Equal(shape.Across[2..], resized.Across[2..]);
+        Assert.True(browser.UndoSplitSize());
+        Assert.Equal(shape.Across, browser.Space.ShapeFor(browser.Space.Panes).Across);
+
+        Assert.True(browser.ResizeSplit(shape.Resize(leftSeam, [400, 300])));
+        var clone = JsonSerializer.Deserialize<Workspace>(JsonSerializer.Serialize(browser.Space.Snapshot()))!;
+        clone.Validate();
+        Assert.Equal(resized.Tabs, clone.Panes);
+        Assert.Equal(resized.Geometry(1007, 707).Pages, clone.ShapeFor(clone.Panes).Geometry(1007, 707).Pages);
+
+        browser.Select(t[3]);
+        browser.CloseOne(t[3], remember: false);
+        Assert.Same(t[2], browser.Active);
+        Assert.Equal([2, 1], browser.Space.ShapeFor(browser.Space.Panes).Lanes);
+        Assert.True(browser.LeaveSplit(t[2]));
+        var vertical = browser.Space.ShapeFor(browser.Space.Splits.Single());
+        Assert.Equal(SplitAxis.Vertical, vertical.Axis);
+        Assert.Equal(4d / 7, vertical.Along[0], 8);
+    }
+
+    [Fact]
+    public void PeeksAndLinksCanJoinTheOriginatingLaneEvenWhenAnotherPaneHasFocus()
+    {
+        var browser = Open(5, out var t);
+        Assert.True(browser.DropOnPane(t[1], t[0], SplitEdge.Bottom));
+        Assert.Same(t[1], browser.Active);
+        Assert.True(browser.PairTabs(t[0], t[2], beside: true));
+        Assert.Equal([t[0].Id, t[2].Id, t[1].Id], browser.Space.Panes);
+        Assert.Equal([2, 1], browser.Space.ShapeFor(browser.Space.Panes).Lanes);
+        Assert.Same(t[2], browser.Active);
+        Assert.True(browser.PairTabs(t[1], t[3], beside: true));
+        Assert.Equal([2, 2], browser.Space.ShapeFor(browser.Space.Panes).Lanes);
+        Assert.False(browser.PairTabs(t[0], t[4], beside: true));
+        Assert.Contains(t[4], browser.Space.Tabs);
+    }
+
+    [Fact]
+    public void AnOpenTabFillsABlankPaneWithoutChangingItsGeometry()
+    {
+        var browser = Open(5, out var t);
+        Assert.True(browser.DropOnPane(t[1], t[0], SplitEdge.Bottom));
+        Assert.True(browser.ResizeSplit([.6, .4]));
+        Assert.True(browser.DropOnPane(t[2], t[0], SplitEdge.Right, whole: true));
+        Assert.True(browser.SplitWithNewTab(t[2]));
+        var blank = browser.Active!;
+        var before = browser.Space.ShapeFor(browser.Space.Panes);
+        t[3].Private = true;
+        Assert.False(browser.FillSplitPane(blank, t[3]));
+        Assert.False(browser.FillSplitPane(blank, t[0]));
+        Assert.True(browser.FillSplitPane(blank, t[4]));
+        var after = browser.Space.ShapeFor(browser.Space.Panes);
+        Assert.Equal(before.Tabs.Select(id => id == blank.Id ? t[4].Id : id), after.Tabs);
+        Assert.Equal(before.Geometry(1007, 907).Pages, after.Geometry(1007, 907).Pages);
+        Assert.DoesNotContain(blank, browser.Space.Tabs);
+        Assert.Same(t[4], browser.Active);
+    }
+
+    [Fact]
+    public void ReopeningARemovedPaneRestoresTheMixedSplitAndItsDividerShares()
+    {
+        var browser = Open(4, out var t);
+        Assert.True(browser.DropOnPane(t[1], t[0], SplitEdge.Bottom));
+        Assert.True(browser.ResizeSplit([.4, .6]));
+        Assert.True(browser.DropOnPane(t[2], t[0], SplitEdge.Right, whole: true));
+        var shape = browser.Space.ShapeFor(browser.Space.Panes);
+        Assert.Equal([2, 1], shape.Lanes);
+
+        browser.CloseOne(t[0]);
+        Assert.True(browser.Space.ShapeFor(browser.Space.Panes).IsRow);
+        Assert.Same(t[0], browser.Reopen());
+        var reopened = browser.Space.ShapeFor(browser.Space.Panes);
+        Assert.Equal(shape.Tabs, reopened.Tabs);
+        Assert.Equal(shape.Geometry(1200, 900).Pages, reopened.Geometry(1200, 900).Pages);
+    }
+
+    [Fact]
+    public void ReorderingASplitRowMovesEveryPageAndKeepsItsShape()
+    {
+        var browser = Open(4, out var t);
+        var group = new TabGroup();
+        browser.Space.Groups.Add(group);
+        t[3].GroupId = group.Id;
+        Assert.True(browser.DropOnPane(t[1], t[0], SplitEdge.Bottom));
+        Assert.True(browser.ResizeSplit([.4, .6]));
+        var initial = browser.Space.ShapeFor(browser.Space.Panes);
+        Assert.True(browser.MoveSplitRow(t[1], t[3], after: true));
+        Assert.Equal([t[2], t[3], t[0], t[1]], browser.Space.Tabs);
+        Assert.Equal(group.Id, t[0].GroupId);
+        Assert.Equal(group.Id, t[1].GroupId);
+        Assert.Same(initial, browser.Space.ShapeFor(browser.Space.Panes));
+        Assert.Empty(browser.UndoSplitEdit()!);
+        Assert.Equal(t, browser.Space.Tabs);
+        Assert.Null(t[0].GroupId);
+        Assert.Null(t[1].GroupId);
+    }
+
+    [Fact]
+    public void InactiveSplitsRestoreTheirFocusedPaneAndForgetRemovedPrivatePanes()
+    {
+        var browser = Open(6, out var t);
+        Assert.True(browser.PairTabs(t[0], t[1]));
+        Assert.True(browser.PairTabs(t[2], t[3]));
+        Assert.True(browser.DropOnPane(t[4], t[2], SplitEdge.Bottom));
+        browser.Select(t[3]);
+        browser.Select(t[5]);
+        t[0].LastUsed = t[2].LastUsed = DateTimeOffset.UtcNow.AddDays(1);
+        t[3].Private = true;
+
+        var json = JsonSerializer.Serialize(browser.Session.Snapshot());
+        var restored = new Browser(JsonSerializer.Deserialize<WindowSession>(json)!, new Preferences());
+        restored.Restore();
+        Tab Page(int index) => restored.Space.Tabs.Single(tab => tab.Id == t[index].Id);
+        Assert.Same(Page(5), restored.Active);
+        Assert.Same(Page(1), restored.SplitEntry(Page(0)));
+        Assert.Same(Page(2), restored.SplitEntry(Page(2)));
+        Assert.DoesNotContain(t[3].Id, restored.Space.SplitFocus);
+    }
+
+    [Fact]
+    public void MovingASettledPanePartsOnlyThatPaneAndUndoRestoresTheInactiveSplit()
+    {
+        var browser = Open(5, out var t);
+        Assert.True(browser.DropOnPane(t[1], t[0], SplitEdge.Bottom));
+        Assert.True(browser.DropOnPane(t[2], t[0], SplitEdge.Right, whole: true));
+        var shape = browser.Space.ShapeFor(browser.Space.Panes);
+        browser.Select(t[1]);
+        browser.Select(t[4]);
+        var group = new TabGroup();
+        browser.Space.Groups.Add(group);
+        t[3].GroupId = group.Id;
+
+        Assert.False(browser.MoveSplitRow(t[1], t[0], after: false, separate: true));
+        Assert.True(browser.MoveSplitRow(t[1], t[3], after: true, separate: true));
+        var remaining = browser.Space.Splits.Single();
+        Assert.Equal([t[0].Id, t[2].Id], remaining);
+        Assert.Equal([t[0], t[2], t[3], t[1], t[4]], browser.Space.Tabs);
+        Assert.Equal(group.Id, t[1].GroupId);
+        Assert.Same(t[4], browser.Active);
+
+        Assert.Empty(browser.UndoSplitEdit()!);
+        Assert.Equal(t, browser.Space.Tabs);
+        Assert.Null(t[1].GroupId);
+        Assert.Same(shape, browser.Space.ShapeFor(browser.Space.Splits.Single()));
+        Assert.Same(t[1], browser.SplitEntry(t[0]));
+    }
+
+    [Theory]
+    [InlineData(20, 300, SplitEdge.Left)]
+    [InlineData(990, 300, SplitEdge.Right)]
+    [InlineData(500, 35, SplitEdge.Top)]
+    [InlineData(500, 585, SplitEdge.Bottom)]
+    [InlineData(500, 300, null)]
+    public void TheStageChoosesTheNearestAllowedEdgeAndLeavesItsCenterFree(double x, double y, SplitEdge? edge) =>
+        Assert.Equal(edge, SplitLayout.DropEdge(new(0, 0, 1000, 600), x, y));
+
+    [Fact]
+    public void AShownEdgeHasSlackAndForbiddenEdgesStayOutOfTheDropZone()
+    {
+        var frame = new SplitFrame(0, 0, 1000, 600);
+        Assert.Null(SplitLayout.DropEdge(frame, 410, 300));
+        Assert.Equal(SplitEdge.Left, SplitLayout.DropEdge(frame, 410, 300, SplitEdge.Left));
+        Assert.Null(SplitLayout.DropEdge(frame, 500, 4, allowed: SplitShape.IsAcross));
+    }
 }
