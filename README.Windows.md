@@ -35,6 +35,8 @@ The C# files are beside the corresponding Swift files in `Sources/Search`. The a
 
 ## Tabs and filtering
 
+Turn on **Snappier space switches** in **Appearance** for a faster transition when you click a space or use a shortcut. Precision scrolling keeps its normal response. **Reduce animations** skips the transition.
+
 Press **Ctrl+S** to fold the sidebar. Move the pointer to the edge to see tabs over the page. Under **Appearance**, you can limit the reveal to the keyboard, show a rounded card, choose square corners while folded, or enable sliding. Windows animation preferences and **Reduce animations** affect the transition.
 
 Choose **Put Tab to Sleep** in a tab menu or assign it a shortcut. Adjust idle time, exceptions, memory on hover and automatic closing in **Tabs**. Search keeps pages awake for active transfers and unsaved edits. Sleeping uses WebView2 suspension. **Archived Tabs** holds up to 500 recent automatically closed pages per profile for 30 days. Clearing history also clears matching archive entries.
@@ -117,6 +119,8 @@ Press **Ctrl+Y** to search history and reopen closed tabs or windows. Use Ctrl a
 
 ## Media and Markdown
 
+Press **Ctrl+Shift+P** to float a video. Under **Browsing**, choose Search’s own resizable window or system picture-in-picture. Search’s window has a compact view and can return you to the original tab and space. Turn off automatic floating for an individual site in its site menu. The Google Meet option uses a live view of the existing call page.
+
 Press **Ctrl+Shift+R** for reading mode. Use its controls for text size and appearance. **Read the site's own Markdown** in **Browsing** allows Search to request a same-origin Markdown version when you enter reading mode. If no suitable copy is available, Search uses the article on the page.
 
 **Appearance** controls the background player and the optional Spotify row. **Browsing** includes autoplay choices and video shortcuts. Space toggles playback and the arrow keys seek five seconds on supported media. WebView2 can still decline autoplay. **Keyboard & Mouse** can keep media keys on a paused tab. Desktop tests use real HTML media and a simulated Spotify session. Physical media keys and a live Spotify session need separate testing.
@@ -143,7 +147,7 @@ The checked-in `*.candidate.cs` files sit beside their Swift originals and are o
 
 The Windows builds also include reviewed `*.generated.cs` files. `scripts/windows_regressions.py` translates selected XCTest classes into executable xUnit cases against Search.Core. It checks every test method in each selected class and fails on unsupported syntax or an unexpected omission. Native desktop checks cover the explicitly excluded AppKit cases. `scripts/windows_tables.py` generates the Arc and Zen icon mappings, built-in site searches, engine names, search URLs and suggestion endpoints from the pinned Swift release.
 
-The application also compiles selected Swift methods and constants through `scripts/windows_bindings.py`. These include sidebar widths, drag thresholds and menu labels, bookmark bar overflow, wheel input, tab strip scrolling, settings and list widths, and the HTTP sign-in host check. Generated tables also include history data and media scripts. The test generator compiles 113 cases from 20 release fixtures, including all 34 Markdown parser tests. Windows CI rebuilds these translations in memory and rejects any mismatch.
+The application compiles selected Swift methods and constants through `scripts/windows_bindings.py`. These include sidebar widths, drag thresholds and menu labels, bookmark bar overflow, wheel input, space transitions, tab strip scrolling, settings and list widths, and the HTTP sign-in host check. Generated tables also include history data and media scripts. The test generator compiles 122 cases from 22 release fixtures, including all 34 Markdown parser tests. Windows CI rebuilds these translations in memory and rejects any mismatch.
 
 Run the following checks after changing a translation. Omit `--check` to regenerate the approved outputs.
 

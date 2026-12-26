@@ -16,7 +16,7 @@ internal sealed partial class TabPage
 
     private bool TryGlide(MouseWheelEventArgs args) =>
         StartWheelGlide(args.Delta, SystemParameters.WheelScrollLines, args.GetPosition(control),
-            Keyboard.Modifiers, args.StylusDevice != null, !SystemParameters.ClientAreaAnimation);
+            Keyboard.Modifiers, args.StylusDevice != null, app.Prefs.InstantMotion || !SystemParameters.ClientAreaAnimation);
 
     internal bool StartWheelGlide(int delta, int lines, Point point, ModifierKeys modifiers, bool precise, bool reduceMotion)
     {

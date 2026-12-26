@@ -4,7 +4,7 @@ using Microsoft.Web.WebView2.Wpf;
 
 namespace Search.Windows;
 
-internal sealed class FindIndicator(Canvas layer)
+internal sealed class FindIndicator(Canvas layer, Preferences prefs)
 {
     private CancellationTokenSource? showing;
     private Border? bubble;
@@ -36,7 +36,7 @@ internal sealed class FindIndicator(Canvas layer)
         view.PreviewKeyDown += OnKey;
         try
         {
-            var motion = SystemParameters.ClientAreaAnimation;
+            var motion = !prefs.InstantMotion && SystemParameters.ClientAreaAnimation;
             if (target.Gliding && motion) await Task.Delay(267, display.Token);
             if (!view.IsVisible || !layer.IsVisible || display.IsCancellationRequested) return;
             var scale = target.Scale * view.ZoomFactor;
@@ -75,7 +75,7 @@ internal sealed class FindIndicator(Canvas layer)
             }
 
             await Task.Delay(800, display.Token);
-            if (display.IsCancellationRequested || bubble == null) return;
+            if (display.IsCancellationRequested || bubble == null || !motion) return;
             bubble.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(150)));
             await Task.Delay(150, display.Token);
         }

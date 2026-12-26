@@ -74,6 +74,9 @@ public sealed partial class Preferences
     public bool SlidesColumn { get; set; }
     public bool ColumnStill { get; set; }
     public bool InstantMotion { get; set; }
+    [System.Text.Json.Serialization.JsonPropertyName("motion.snappySpaces")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SnappySpaces { get; set; }
     public bool ShowSidebarButton { get; set; }
     public bool ExtensionsAtTop { get; set; }
     public bool ExtensionsAtAddress { get; set; }

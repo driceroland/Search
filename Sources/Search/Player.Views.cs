@@ -290,7 +290,7 @@ internal sealed partial class BrowserWindow
         return container;
     }
 
-    private static FrameworkElement Marquee(string text, double size)
+    private FrameworkElement Marquee(string text, double size)
     {
         var label = Design.Text(text, "Muted", size);
         label.TextTrimming = TextTrimming.None;
@@ -301,7 +301,7 @@ internal sealed partial class BrowserWindow
         slide.MouseEnter += (_, _) =>
         {
             var distance = label.ActualWidth - slide.ActualWidth;
-            if (distance <= 1 || !SystemParameters.ClientAreaAnimation) return;
+            if (distance <= 1 || Prefs.InstantMotion || !SystemParameters.ClientAreaAnimation) return;
             shift.BeginAnimation(TranslateTransform.XProperty,
                 new DoubleAnimation(0, -distance, TimeSpan.FromSeconds(Math.Max(2, distance / 28)))
                 {

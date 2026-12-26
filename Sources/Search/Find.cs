@@ -180,7 +180,7 @@ internal sealed partial class BrowserWindow
 
         internal FindPill(BrowserWindow browser)
         {
-            Indicator = new FindIndicator(Layer);
+            Indicator = new FindIndicator(Layer, browser.Prefs);
             Layer.Children.Add(this);
             CornerRadius = new CornerRadius(24);
             BorderThickness = new Thickness(1);

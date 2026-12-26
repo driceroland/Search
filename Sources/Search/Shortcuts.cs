@@ -637,13 +637,15 @@ internal sealed partial class BrowserWindow
         app.Dirty();
     }
 
-    internal void ChangeSpace(Workspace space)
+    internal void ChangeSpace(Workspace space, bool precise = false)
     {
+        var direction = Math.Sign(browser.Session.Spaces.IndexOf(space) - browser.Session.Spaces.IndexOf(browser.Space));
         DismissOverlay();
         CloseAllPeeks();
         ReleaseFind();
         browser.SwitchSpace(space);
         Draw();
+        SlideToSpace(direction, precise);
         if (libraryPanel == LibraryPage.Downloads) { CloseDownloadSidePanel(); ShowDownloadsSidePanel(toggle: false); }
         else if (libraryPanel is { } panel) ShowLibrary(panel);
         app.Dirty();

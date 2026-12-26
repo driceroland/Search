@@ -71,7 +71,7 @@ internal sealed partial class WpfSettings : UserControl
         rows.Margin = new Thickness(23, 24, 23, 26);
         scroll.Content = rows;
         System.Windows.Automation.AutomationProperties.SetName(scroll, "Settings section");
-        position = new ScrollKept(scroll, () => Prefs.WheelGlides);
+        position = new ScrollKept(scroll, () => Prefs.WheelGlides && !Prefs.InstantMotion);
         main.Children.Add(scroll);
         Content = frame;
         search.TextChanged += (_, _) => Render();
@@ -180,6 +180,8 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Save power in Energy Saver", Prefs.SavePower, value => Prefs.SavePower = value,
                     "motion light low power mode battery sleep sooner");
                 Toggle("Reduce animations", Prefs.InstantMotion, value => Prefs.InstantMotion = value, "motion instant");
+                Toggle("Snappier space switches", Prefs.SnappySpaces, value => Prefs.SnappySpaces = value,
+                    "motion snappy spaces spring animation faster shortcut");
                 Toggle("Animate downloads", Prefs.AnimatesDownloads, value => Prefs.AnimatesDownloads = value,
                     "motion download file fly checkmark");
                 Choice("Look", Prefs.Look, value => Prefs.Look = value);
@@ -344,7 +346,7 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Show YouTube’s Skip Ad in floating video", Prefs.FloatYouTubeSkipAd, value => Prefs.FloatYouTubeSkipAd = value);
                 Toggle("Minimize the floating video", Prefs.FloatMinimizes, value => Prefs.FloatMinimizes = value);
                 Toggle("Flick the floating video to a corner", Prefs.FloatFlicks, value => Prefs.FloatFlicks = value);
-                Toggle("Google Meet's own mini window", Prefs.MeetPiP, value => Prefs.MeetPiP = value);
+                Toggle("Google Meet mini window", Prefs.MeetPiP, value => Prefs.MeetPiP = value);
                 Toggle("Space and arrow keys control videos", Prefs.VideoKeys, value => Prefs.VideoKeys = value, "video keyboard spacebar seek");
                 if (Found("Search engine"))
                 {

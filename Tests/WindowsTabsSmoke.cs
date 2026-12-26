@@ -9,6 +9,25 @@ internal static partial class SmokeTest
         var prefs = app.Prefs;
         var settings = VisualChildren(window).OfType<WpfSettings>().Single();
         var search = VisualChildren(settings).OfType<TextBox>().Single(box => AutomationProperties.GetName(box) == "Find a setting");
+        const string snappyKey = "motion.snappySpaces";
+        Check(!prefs.SnappySpaces && !System.Text.Json.JsonSerializer.Serialize(prefs).Contains(snappyKey, StringComparison.Ordinal),
+            "The faster spring is optional and its default isn't written to disk.");
+        foreach (var phrase in new[] { "snappy spaces", "space spring", "motion" })
+        {
+            search.Text = phrase;
+            await Idle(window, token);
+            var spring = VisualChildren(settings).OfType<CheckBox>().Single(box =>
+                AutomationProperties.GetName(box) == "Snappier space switches");
+            Check(spring.IsChecked == false, "Find the default motion preference by " + phrase);
+            if (phrase != "motion") continue;
+            spring.IsChecked = true;
+            spring.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var saved = System.Text.Json.JsonSerializer.Serialize(prefs);
+            Check(saved.Contains(snappyKey, StringComparison.Ordinal) &&
+                System.Text.Json.JsonSerializer.Deserialize<Preferences>(saved)?.SnappySpaces == true,
+                "The space switch spring round-trips through the release setting.");
+            prefs.SnappySpaces = false;
+        }
         search.Text = "folded stays";
         await Idle(window, token);
         var toggle = VisualChildren(settings).OfType<CheckBox>().Single(box =>

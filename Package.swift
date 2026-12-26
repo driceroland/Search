@@ -224,6 +224,7 @@ let package = Package(
                       "PrivacyPermissionListTests.cs",
                       "WebsitePopupTests.cs", "BlockedPopupsTests.cs",
                       "TabRunWheelTests.cs", "SpaceWheelTests.cs",
+                      "SnappySpacesTests.generated.cs",
                       "LauncherTests.cs",
                       "LittleWindowFrameTests.cs", "LittleLinksDefaultTests.cs",
                       "CustomFiltersTests.cs", "FilterRulesTests.cs", "FilterResponsesTests.cs",

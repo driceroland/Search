@@ -99,7 +99,7 @@ internal sealed partial class TabPage
 
     private void RefreshInputSettings()
     {
-        if (!app.Prefs.WheelGlides) StopWheelGlide();
+        if (!app.Prefs.WheelGlides || app.Prefs.InstantMotion) StopWheelGlide();
         if (Core is not { IsSuspended: false } core) return;
         try { core.PostWebMessageAsJson(InputSettings(++inputRevision)); }
         catch (Exception error) when (error is COMException or InvalidOperationException) { }

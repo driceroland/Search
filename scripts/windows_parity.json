@@ -62,7 +62,7 @@
     ],
     "Sources/Search/AddressLine.swift": [
       "Partial",
-      "Side.cs and Omnibox.cs implement resting and editable fields, separate command and click behavior, and site-only display. Page colors and pane toolbars remain."
+      "AddressLine.cs and the WebView2 toolbar fixtures cover both widths, pane placement, display modes and page tint. Complete editing and focus behavior remains."
     ],
     "Sources/Search/AtRest.swift": [
       "Partial",
@@ -241,8 +241,8 @@
       "DownloadsFloat.cs and WindowsDownloadSmoke.cs exercise the floating list, actions, byte progress and dismissal. Detailed upstream anchor and drag tests remain."
     ],
     "Sources/Search/DownloadFlight.swift": [
-      "Open",
-      "The Windows frame has a progress indicator and completion flash. The optional click-to-download-button animation remains."
+      "Verified",
+      "DownloadFlight.cs and DownloadFlight.Windows.cs implement click age checks, arc geometry, completion and folded edge presentation. WindowsDownloadSmoke.cs checks a live transfer and reduced motion."
     ],
     "Sources/Search/Curtain.swift": [
       "Partial",
@@ -306,11 +306,11 @@
     ],
     "Sources/Search/NativePiP.swift": [
       "Partial",
-      "A page command requests Chromium picture-in-picture. Search's separate video window and media controls remain open."
+      "NativePiP.cs implements video selection and native picture-in-picture requests. The live test exercises Search's own window. The platform window and cross-origin frames still need coverage."
     ],
     "Sources/Search/Float.swift": [
       "Partial",
-      "A page command requests Chromium picture-in-picture. Search's separate video window and media controls remain open."
+      "Live WebView2 floating windows support tab and space changes, resizing, minimizing, corner gestures and return to source. Display transitions and call handling remain partially tested."
     ],
     "Sources/Search/Player.swift": [
       "Partial",
@@ -858,7 +858,7 @@
     ],
     "Sources/Search/SpaceSwipe.swift": [
       "Partial",
-      "SpaceSwipe.cs handles thumb buttons, horizontal wheel input in the sidebar, top row movement and edge feedback. Touch gesture tracking, previews and the new-space card remain."
+      "SpaceSwipe.generated.cs now includes v1.0.30 spring and offset calculations. The WPF implementation follows these curves for discrete switches. Continuous trackpad tracking remains."
     ],
     "Tests/SearchTests/SpaceWheelTests.swift": [
       "Partial",
@@ -1413,8 +1413,56 @@
       "FoldIconsEdgeTests.cs tests Ctrl+S, compact titles over a fixed page, opt-out, both edges and interrupted slides. Exact icon tile positions and additional folded state changes remain."
     ],
     "Tests/SearchTests/FoldDwellTests.swift": [
+      "Verified",
+      "Seven release methods translated into FoldDwellTests.generated.cs plus the adjacent-display case in FoldDwellTests.cs. FoldIconsEdgeTests.cs checks page hit targets."
+    ],
+    "Sources/Search/Toolbar.swift": [
       "Partial",
-      "FoldDwellTests.cs covers the shared 50 ms interval, animation timing and card placement. The wide edge, screen and page target checks need more coverage."
+      "Toolbar.Windows.cs supplies navigation controls, tint, extension placement and folded access. Desktop tests cover placement and sampling. Detailed hit-target and layout comparisons remain."
+    ],
+    "Sources/Search/IconBackdrop.swift": [
+      "Partial",
+      "IconBackdrop.cs and IconBackdrop.Windows.cs implement contrast plates, cached outline images and color selection. Complete icon invalidation and border checks remain."
+    ],
+    "Sources/Search/MeetPiP.swift": [
+      "Partial",
+      "MeetPiP.cs detects a call at the secure Meet origin. Search keeps the live call in a resized window. Google Meet's own document picture-in-picture flow is unverified."
+    ],
+    "Tests/SearchTests/ArcToolbarTests.swift": [
+      "Verified",
+      "ArcToolbarTests.cs and ArcToolbar.WindowsTests.cs cover the seven release cases, including translucent grounds, mid-gray contrast, logo rejection, title attachment and both address modes."
+    ],
+    "Tests/SearchTests/ToolbarTests.swift": [
+      "Partial",
+      "ToolbarTests.cs and live WPF cases verify availability, placement, toggling and folded access. The exact menu and title placement cases remain."
+    ],
+    "Tests/SearchTests/IconBackdropTests.swift": [
+      "Partial",
+      "Both IconBackdrop fixtures cover raster plates, contrast thresholds, caching, malformed images and pin outlines. Updates across all icon changes remain."
+    ],
+    "Tests/SearchTests/SnappySpacesTests.swift": [
+      "Verified",
+      "Two generated spring tests and WindowsTabsSmoke.cs verify the speed override, settling in both directions, settings search, default omission and persisted opt-in."
+    ],
+    "Tests/SearchTests/DownloadFlightTests.swift": [
+      "Verified",
+      "DownloadFlightTests.cs covers the release geometry and timing cases, with real folded download and completion checks in WindowsDownloadSmoke.cs."
+    ],
+    "Tests/SearchTests/FloatResizeTests.swift": [
+      "Partial",
+      "FloatResizeTests.cs covers aspect-preserving edges, diagonal resizing, work areas and saved frame visibility. Multiple physical displays and cursor movement remain."
+    ],
+    "Tests/SearchTests/FloatDisplaysTests.swift": [
+      "Partial",
+      "FloatResizeTests.cs covers aspect-preserving edges, diagonal resizing, work areas and saved frame visibility. Multiple physical displays and cursor movement remain."
+    ],
+    "Tests/SearchTests/FloatUnseenTests.swift": [
+      "Partial",
+      "FloatUnseenTests.cs checks automatic and explicit floating with a real local video, returning to a split or another space, compact mode and same-origin frames. Timing and system picture-in-picture cases remain."
+    ],
+    "Tests/SearchTests/MeetPiPTests.swift": [
+      "Partial",
+      "MeetPiPTests.cs limits call detection by origin and validates site settings, grounding and privacy. No live call is exercised."
     ]
   },
   "settings": {
@@ -1728,11 +1776,11 @@
     ],
     "float.style": [
       "Partial",
-      "Reading mode, Chromium picture-in-picture, and basic fullscreen work through the Windows page."
+      "Both the Search window and Chromium picture-in-picture can be selected. The native Chromium presentation needs end-to-end testing."
     ],
     "float.own": [
-      "Partial",
-      "Reading mode, Chromium picture-in-picture, and basic fullscreen work through the Windows page."
+      "Verified",
+      "FloatUnseenTests.cs exercises automatic video, tab changes, split views, returning across spaces and exclusion of grounded sites."
     ],
     "fullscreen.keepsWindow": [
       "Verified",
@@ -2352,11 +2400,11 @@
     ],
     "motion.instant": [
       "Partial",
-      "The preference bypasses sidebar transitions. Additional motion and scrolling effects remain."
+      "The switch covers folds, space changes, Find, player labels, downloads and smooth scrolling. Some native OS transitions are independent."
     ],
     "motion.extras": [
       "Partial",
-      "The slide, reduced animation and Energy Saver controls work. Download and space switch animations remain."
+      "The slide, download, space spring, instant and Energy Saver controls work. The nested layout still differs."
     ],
     "motion.light": [
       "Partial",
@@ -2373,6 +2421,42 @@
     "hiding.shapes": [
       "Verified",
       "CurtainTests.cs and HidePatternTests.cs exercise opt-in persistence, dragging, resizing, undo and restoration."
+    ],
+    "motion.snappySpaces": [
+      "Verified",
+      "Generated release tests exercise the spring. WindowsTabsSmoke.cs finds the switch by three queries and verifies persistence and the default."
+    ],
+    "motion.downloads": [
+      "Verified",
+      "The download tests cover animation eligibility, press expiry, completion, both edges and bypassing animation in instant mode."
+    ],
+    "address.pageColour": [
+      "Verified",
+      "ArcToolbar.WindowsTests.cs exercises full and site-only addresses, real page color sampling after attachment and both widths."
+    ],
+    "address.width": [
+      "Verified",
+      "ArcToolbar.WindowsTests.cs exercises full and site-only addresses, real page color sampling after attachment and both widths."
+    ],
+    "pins.colours": [
+      "Partial",
+      "IconBackdrop.WindowsTests.cs checks visible outlines and contrast plates. The complete set of inactive and replaced icons remains."
+    ],
+    "float.minimize": [
+      "Verified",
+      "FloatUnseenTests.cs verifies switching to a compact video window and restoring the original size."
+    ],
+    "float.youtubeSkipAd": [
+      "Partial",
+      "The option is exposed and the floating video can relay the site's control. Live YouTube behavior remains unverified."
+    ],
+    "meet.pip": [
+      "Partial",
+      "MeetPiPTests.cs checks origin and setting isolation. Search uses the existing live page for a call. A real meeting remains untested."
+    ],
+    "note.flick": [
+      "Partial",
+      "Floating video supports a corner gesture. Geometry is tested, physical touchpad input remains."
     ]
   },
   "features": {
@@ -2470,7 +2554,7 @@
     ],
     "Picture-in-picture and video controls": [
       "Partial",
-      "WebView2 native picture-in-picture tracks pending and active players. Automatic floating and custom window controls remain."
+      "Search can float a live video, resize it, bring it back across spaces and use per-site exceptions. Native system presentation, live Meet and playback on external services remain unverified."
     ],
     "Element hiding and site styles": [
       "Partial",

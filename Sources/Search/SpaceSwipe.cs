@@ -55,19 +55,19 @@ internal sealed partial class BrowserWindow
         var along = WheelSteps.along(x, y, sidebar, pen);
         if (along == 0) return false;
         var step = wheel.feed(along, !precise, pen, Environment.TickCount64 / 1000.0);
-        if (step != 0) MoveBySpace((int)step);
+        if (step != 0) MoveBySpace((int)step, precise);
         return true;
     }
 
     private bool CanStepSpaces => Prefs.UsesSpaces && !PrivateWindow && !little &&
         tabScroller is { IsVisible: true } && !closed;
 
-    private bool MoveBySpace(int step)
+    private bool MoveBySpace(int step, bool precise = false)
     {
         if (!CanStepSpaces) return false;
         if (browser.AdjacentSpace(step) is { } next)
-            ChangeSpace(next);
-        else if (tabScroller?.Content is FrameworkElement list && SystemParameters.ClientAreaAnimation)
+            ChangeSpace(next, precise);
+        else if (tabScroller?.Content is FrameworkElement list && !Prefs.InstantMotion && SystemParameters.ClientAreaAnimation)
         {
             var travel = SpaceSwipe.blockedGive(-step * Math.Min(list.ActualWidth, 120), Prefs.Layout == TabLayout.Sidebar);
             if (travel == 0) return true;
@@ -79,5 +79,28 @@ internal sealed partial class BrowserWindow
             });
         }
         return true;
+    }
+
+    // Animate the tab list only. The WebView and caption buttons stay in place.
+    private void SlideToSpace(int direction, bool precise)
+    {
+        if (direction == 0 || Prefs.InstantMotion || !SystemParameters.ClientAreaAnimation ||
+            tabScroller?.Content is not FrameworkElement list || barHidden) return;
+        var distance = direction * (top ? 120 : LiveColumnWidth);
+        var glide = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+        // A wheel packet has no finger velocity. Keep the default release
+        // curve for those switches, irrespective of the click/key preference.
+        var snappy = Prefs.SnappySpaces && !precise;
+        for (var frame = 0; frame < 60; frame++)
+        {
+            double seconds = frame / 120.0;
+            var x = SwipeGlide.offset(seconds, distance, null, snappy);
+            var settled = Math.Abs(x) < .1;
+            glide.KeyFrames.Add(new LinearDoubleKeyFrame(settled ? 0 : x, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(seconds))));
+            if (settled) break;
+        }
+        var slide = new TranslateTransform();
+        list.RenderTransform = slide;
+        slide.BeginAnimation(TranslateTransform.XProperty, glide);
     }
 }
