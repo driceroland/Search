@@ -807,8 +807,14 @@ enum DuskColours {
       // where the writing looks the same without it, else the site's own.
       // `theirs`: what already named that colour before the edit isn't ours.
       // The span stays, saying nothing: taken out, Undo would lose its place.
-      var theirs = new WeakMap();
-      var says = function (el) { return el.style.getPropertyValue('color') + '/' + el.style.getPropertyValue('background-color'); };
+      // A coloured word deleted, WebKit gives its colour to what is typed
+      // next, as <font color>, where a reader's browser makes another colour
+      // of an oklch. `shownAs`: each colour the writing names, and how it
+      // shows here, so the word's own can be given back once it is gone.
+      var theirs = new WeakMap(), shownAs = {};
+      var ours = function (v) { return !!v && v.indexOf('oklch(') === 0; };
+      var inkOf = function (el) { return el.style.getPropertyValue('color') || el.tagName === 'FONT' && el.getAttribute('color') || ''; };
+      var says = function (el) { return inkOf(el) + '/' + el.style.getPropertyValue('background-color'); };
       var writingIn = function (e) {
         var el = e.composedPath ? e.composedPath()[0] : e.target;
         if (el && el.nodeType !== 1) el = el.parentElement;
@@ -816,10 +822,22 @@ enum DuskColours {
         while (el.parentElement && el.parentElement.isContentEditable) el = el.parentElement;
         return el;
       };
-      var coloured = '[style*="color"]';
+      var coloured = '[style*="color"], font[color]';
       var noteTheirs = function (e) {
         var host = showing && writingIn(e);
-        if (host) host.querySelectorAll(coloured).forEach(function (el) { theirs.set(el, says(el)); });
+        if (!host) return;
+        host.querySelectorAll(coloured).forEach(function (el) {
+          theirs.set(el, says(el));
+          // Read once a colour, not once a key: a long mail names few.
+          var ink = inkOf(el);
+          if (!ink || shownAs[ink] || leave.test(ink) || ink.indexOf('var(') >= 0) return;
+          var shown = getComputedStyle(el).color;
+          if (ours(shown)) shownAs[ink] = shown;
+        });
+      };
+      var named = function (shown) {
+        var ink = Object.keys(shownAs).find(function (k) { return shownAs[k] === shown; });
+        return ink && hex.test(ink) ? '#' + ink : ink;
       };
       var ourColours = function (e) {
         var host = showing && writingIn(e);
@@ -828,15 +846,19 @@ enum DuskColours {
         if (!fresh.length) return;
         var dark = getComputedStyle(host).color, plain = null;
         fresh.forEach(function (el) {
-          var ground = el.style.getPropertyValue('background-color');
-          if (ground.indexOf('oklch(') === 0) el.style.removeProperty('background-color');
-          var ink = el.style.getPropertyValue('color');
-          if (ink && (ink === dark || ink.indexOf('oklch(') === 0)) {
+          ['background-color', 'caret-color'].forEach(function (part) {
+            if (ours(el.style.getPropertyValue(part))) el.style.removeProperty(part);
+          });
+          var ink = inkOf(el);
+          if (ink && (ink === dark || ours(ink))) {
             el.style.removeProperty('color');
-            if (getComputedStyle(el).color !== dark) {
+            if (ours(el.getAttribute('color'))) el.removeAttribute('color');
+            var now = getComputedStyle(el).color, site = now === ink ? '' : named(ink);
+            if (!site && now !== ink && now !== dark) {
               if (plain === null) plain = aside(function () { return getComputedStyle(host).color; });
-              el.style.setProperty('color', plain);
+              site = plain;
             }
+            if (site) el.style.setProperty('color', site);
           }
           if (!el.getAttribute('style')) el.removeAttribute('style');
           theirs.set(el, says(el));
