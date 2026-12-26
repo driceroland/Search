@@ -517,17 +517,39 @@ struct SideBar: View {
                 }
                 // One row for each tab playing out of sight, the newest on top.
                 ForEach(browser.players, id: \.id) { tab in
-                    PlayerRow(browser: browser, prefs: prefs, tab: tab)
-                        .padding(.horizontal, 10)
-                        .padding(.bottom, SideBar.playerGap)
-                        .transition(.opacity)
+                    if prefs.expandPlayers {
+                        HoverPlayer(height: prefs.sideRow) {
+                            PlayerRow(browser: browser, prefs: prefs, tab: tab, bordered: false)
+                        } detail: { dragging in
+                            WebPlayerDetail(browser: browser, tab: tab, dragging: dragging)
+                        }
+                            .padding(.horizontal, 10)
+                            .padding(.bottom, SideBar.playerGap)
+                            .transition(.opacity)
+                    } else {
+                        PlayerRow(browser: browser, prefs: prefs, tab: tab)
+                            .padding(.horizontal, 10)
+                            .padding(.bottom, SideBar.playerGap)
+                            .transition(.opacity)
+                    }
                 }
                 // The Spotify app's song, beside the tabs' rows (Spotify.swift).
                 if spotifyHere {
-                    SpotifyRow(prefs: prefs, player: spotify)
-                        .padding(.horizontal, 10)
-                        .padding(.bottom, SideBar.playerGap)
-                        .transition(.opacity)
+                    if prefs.expandPlayers {
+                        HoverPlayer(height: SpotifyRow.height(prefs: prefs)) {
+                            SpotifyRow(prefs: prefs, player: spotify, bordered: false)
+                        } detail: { dragging in
+                            SpotifyPlayerDetail(player: spotify, dragging: dragging)
+                        }
+                            .padding(.horizontal, 10)
+                            .padding(.bottom, SideBar.playerGap)
+                            .transition(.opacity)
+                    } else {
+                        SpotifyRow(prefs: prefs, player: spotify)
+                            .padding(.horizontal, 10)
+                            .padding(.bottom, SideBar.playerGap)
+                            .transition(.opacity)
+                    }
                 }
                 // A newer Search waiting: "Update ready" and Restart, just
                 // above the doors (UpdateNotice).

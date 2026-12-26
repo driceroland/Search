@@ -87,6 +87,8 @@ struct SpotifySource {
     var activate: () -> Void
     /// False for the shared player in a test run: it never starts a timer.
     var polls = true
+    var timeline: () async -> MediaTimeline? = { nil }
+    var seek: (Double) -> Void = { _ in }
 
     static let live = SpotifySource(
         running: { SpotifyBridge.running?.processIdentifier },
@@ -96,7 +98,9 @@ struct SpotifySource {
             guard SpotifyBridge.running != nil else { return }
             SpotifyBridge.shared.send(command)
         },
-        activate: { SpotifyBridge.running?.activate(options: []) }
+        activate: { SpotifyBridge.running?.activate(options: []) },
+        timeline: { await SpotifyBridge.shared.timeline() },
+        seek: { SpotifyBridge.shared.seek($0) }
     )
 
     static let quiet = SpotifySource(
@@ -201,6 +205,39 @@ final class SpotifyBridge: @unchecked Sendable {
         }
         return (result.stringValue, nil)
     }
+
+    // Read timing only while the card is open. AppleScript rounds position to
+    // milliseconds so locale decimal separators never affect parsing.
+    static let timingScript = """
+    with timeout of 2 seconds
+      tell application id "com.spotify.client"
+        set elapsedMS to round (player position * 1000)
+        return (elapsedMS as text) & "|" & ((duration of current track) as text)
+      end tell
+    end timeout
+    """
+
+    static func timing(_ text: String) -> MediaTimeline? {
+        let fields = text.split(separator: "|")
+        guard fields.count == 2, let ms = Double(fields[0]), let duration = Double(fields[1]) else { return nil }
+        return MediaTimeline(ms / 1000, duration / 1000)
+    }
+
+    func timeline() async -> MediaTimeline? {
+        await withCheckedContinuation { continuation in
+            queue.async { continuation.resume(returning: Self.run(Self.timingScript).0.flatMap(Self.timing)) }
+        }
+    }
+
+    static func seekScript(_ seconds: Double) -> String {
+        """
+        with timeout of 2 seconds
+          tell application id "com.spotify.client" to set player position to (\(Int(seconds * 1000)) / 1000)
+        end timeout
+        """
+    }
+
+    func seek(_ seconds: Double) { queue.async { _ = Self.run(Self.seekScript(seconds)) } }
 
     static let queryScript = """
     with timeout of 5 seconds
@@ -429,6 +466,17 @@ final class SpotifyPlayer: ObservableObject {
         if track != nil { state = .playing }
     }
 
+    func timingFromRow() async -> MediaTimeline? {
+        guard showsRow, permission == .allowed, source.running() != nil else { return nil }
+        return await source.timeline()
+    }
+
+    func seekFromRow(_ seconds: Double) {
+        guard seconds.isFinite, (0...1e10).contains(seconds), showsRow,
+              permission == .allowed, source.running() != nil else { return }
+        source.seek(seconds)
+    }
+
     /// The row's previous track. Works while paused from the row too, as
     /// Spotify's own player buttons do; the next look tells what it plays.
     func previousFromRow() {
@@ -469,6 +517,7 @@ struct SpotifyRow: View {
     @Environment(\.greys) private var greys
     @ObservedObject var prefs: Preferences
     @ObservedObject var player: SpotifyPlayer
+    var bordered = true
 
     @State private var hovering = false
     /// Each line of the taller row slides only under its own pointer, not
@@ -478,7 +527,7 @@ struct SpotifyRow: View {
     /// The thin row's one line slides under its pointer too.
     @State private var hoveringLabel = false
 
-    private static let icon: NSImage? = {
+    static let icon: NSImage? = {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: SpotifyBridge.bundleID) else { return nil }
         return NSWorkspace.shared.icon(forFile: url.path)
     }()
@@ -517,10 +566,12 @@ struct SpotifyRow: View {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(hovering ? greys.hover : .clear)
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .strokeBorder(Palette.hairline, lineWidth: 1)
-        )
+        .overlay {
+            if bordered {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(Palette.hairline, lineWidth: 1)
+            }
+        }
         // The close badge sits on the card's top-right corner as a whole,
         // straddling the hairline, rather than on the cover inside it.
         .overlay(alignment: .topTrailing) {
@@ -555,6 +606,7 @@ struct SpotifyRow: View {
     private var thinLine: some View {
         HStack(spacing: 8) {
             Mark(icon: Self.icon, letter: "S", size: prefs.roomyTabs ? 17 : 15)
+                .playerPart(.icon)
             MarqueeText(text: player.label, size: prefs.sideTitle,
                         colour: titleColour, hovering: hoveringLabel)
                 .onHover { hoveringLabel = $0 }
@@ -566,6 +618,7 @@ struct SpotifyRow: View {
     private var compactLine: some View {
         HStack(spacing: 0) {
             Mark(icon: Self.icon, letter: "S", size: prefs.roomyTabs ? 17 : 15)
+                .playerPart(.icon)
             Spacer(minLength: 4)
             transport
         }
@@ -585,11 +638,14 @@ struct SpotifyRow: View {
     private var transport: some View {
         HStack(spacing: 1) {
             SpotifyControlButton(symbol: "backward.fill", help: "Previous") { player.previousFromRow() }
+                .playerPart(.back)
             SpotifyControlButton(symbol: player.pausedFromHere ? "play.fill" : "pause.fill",
                                  help: player.pausedFromHere ? "Play" : "Pause") {
                 if player.pausedFromHere { player.playFromRow() } else { player.pauseFromRow() }
             }
+            .playerPart(.play)
             SpotifyControlButton(symbol: "forward.fill", help: "Next") { player.nextFromRow() }
+                .playerPart(.forward)
         }
     }
 }
