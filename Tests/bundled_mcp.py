@@ -32,10 +32,22 @@ def main():
         assert "hunter2" not in json.dumps(fields)
         typed, err = a.tool("type", element=node(fields, "textbox", "Name")["element"], text="Ada")
         assert not err, typed
+        # Use the same stdio client after Search lets go. Only an explicit
+        # idle notice can start a new approval on the next tool call.
+        agents("idle", after=1, letGo=4)
+        assert until(lambda: not agents().get("sessions"), 8)
+        agents("idle")
+        n = a.send("tools/call", {"name": "list_tabs", "arguments": {}})
+        assert until(lambda: agents().get("state") == "asking")
+        assert agents()["client"] == "Codex"
+        agents("allow")
+        listing, err = said("list_tabs", {}, a.answer(n))
+        assert not err, listing
         agents("stop")
         assert until(lambda: not agents().get("sessions"))
         assert a.rpc("tools/call", {"name": "list_tabs"})["isError"]
 
+        assert not agents().get("sessions")
         time.sleep(11)  # The ten seconds of quiet after Stop.
         b = Client(bundled=True)
         clients.append(b)
@@ -44,7 +56,7 @@ def main():
         agents("deny")
         denied, err = said("open_tab", {}, b.answer(n))
         assert err and code(denied) == "not_allowed", denied
-        print("Bundled MCP: discovery, validation, consent, reading, typing, Stop and denial passed.")
+        print("Bundled MCP: discovery, validation, consent, reading, typing, idle reconnect, Stop and denial passed.")
     finally:
         for client in clients:
             client.close()

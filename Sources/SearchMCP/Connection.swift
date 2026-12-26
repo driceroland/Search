@@ -116,8 +116,21 @@ final class Connection {
         }
     }
 
+    // Search sends one last, unnumbered line before closing an idle
+    // session. Read it before sending anything: never replay a tool call,
+    // reconnect on Stop, or interrupt a pending approval.
+    private func checkIdle() throws {
+        guard fd >= 0, asking == nil else { return }
+        var socket = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        guard !buffer.isEmpty || poll(&socket, 1, 0) > 0 else { return }
+        let notice = try receive(0, seconds: 1)
+        guard let error = notice["error"] as? Object, error["code"] as? String == "idle" else { throw stopped }
+        disconnect()
+    }
+
     func ask(_ request: Object) throws -> Object {
         do {
+            try checkIdle()
             if fd < 0 { try connect() }
             if let asking {
                 let permission = try receive(asking, seconds: 45)
