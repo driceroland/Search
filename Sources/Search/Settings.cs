@@ -372,6 +372,9 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Send links to a space", Prefs.SendsLinksToSpaces, on => { Prefs.SendsLinksToSpaces = on; Render(); },
                     "air traffic control open in space routing default space everything else", Prefs.UsesSpaces);
                 if (Prefs.UsesSpaces && Prefs.SendsLinksToSpaces) RoutingSettings(Found);
+                if (Prefs.UsesSpaces)
+                    Toggle("Ask which space for links from other apps", Prefs.AsksSpaceForLinks,
+                        value => Prefs.AsksSpaceForLinks = value, "choose space which space links from other apps panel ask");
                 Button("Space color or gradient", "Change appearance", browser.ColorSpace);
                 Button("Space icon", "Change icon", browser.PickSpaceIcon);
                 Toggle("Ctrl+1–9 switch spaces and Ctrl+Alt+1–9 switch tabs", Prefs.SpacesOnControl, value => Prefs.SpacesOnControl = value);
@@ -474,9 +477,12 @@ internal sealed partial class WpfSettings : UserControl
                     });
                 Toggle("Remove tracking parameters from copied addresses", Prefs.StripTracking, value => Prefs.StripTracking = value);
                 Toggle("Send Global Privacy Control", Prefs.GlobalPrivacyControl, value => Prefs.GlobalPrivacyControl = value);
+                Toggle("Stop trackers following you between sites", !Prefs.KeepsSignIns, value => Prefs.KeepsSignIns = !value,
+                    "private tabs cookies tracking cross-site intelligent tracking prevention itp");
                 Toggle("Remember browsing history", Prefs.SaveHistory, value => Prefs.SaveHistory = value);
                 Button("Clear browsing history", "Clear History…", browser.ShowClearHistory);
                 Button("Clear cookies, site data and cache", "Clear site data", () => _ = ClearData());
+                Button("Cookies and sign-ins", "Clear cookies", () => _ = ClearCookies());
                 Button("Reset all site permissions", "Reset permissions", () => _ = ResetPermissions());
                 break;
             case "Keyboard & Mouse":

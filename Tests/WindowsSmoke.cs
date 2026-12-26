@@ -73,6 +73,7 @@ internal static partial class SmokeTest
                 "The shipped cosmetic blocker applies at document start.");
             await ExerciseWheelZoom(window, normalPage, app, timeout.Token);
             await CheckManualScrollRestoration(normalPage);
+            await ExerciseTracking(app, window, baseUrl, timeout.Token);
             await ExercisePageInput(window, baseUrl, timeout.Token);
 
             var profile = await window.BrowserProfile().WaitAsync(timeout.Token);
@@ -152,6 +153,7 @@ internal static partial class SmokeTest
             await ExerciseFilters(window, app, baseUrl, timeout.Token);
             await ExercisePrivateWindow(window, app, baseUrl, timeout.Token);
             await ExerciseSpaceRoutes(window, app, baseUrl, timeout.Token);
+            await ExerciseLinkChooser(window, app, baseUrl, timeout.Token);
             await ExerciseFloatingAddress(window, app, timeout.Token);
             await ExerciseAddressLineLaunch(window, app, baseUrl, timeout.Token);
             await ExerciseSuggestedPlaces(window, app, baseUrl, timeout.Token);
@@ -170,6 +172,7 @@ internal static partial class SmokeTest
                 "PASS Home sites, private icon isolation, themes and background placement.\n" +
                 "PASS keyboard navigation, wheel scrolling, link modifiers and live peek stacks.\n" +
                 "PASS page Find and mail routing with simulated delivery.\n" +
+                "PASS capture selection and PNG output, private tracking settings, clearing cookies and external link choices.\n" +
                 "PASS WebView2 media controls, autoplay, keyboard seeking and simulated Spotify playback.\n" +
                 "PASS feed discovery, cookie isolation, folding, offline cache and opening posts.\n" +
                 "PASS grouped Ctrl-click, Ctrl+T draft retention, blank reuse and Escape loading behavior.\n" +

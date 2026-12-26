@@ -84,6 +84,25 @@ public sealed class CaptureGeometryTests
     }
 
     [Fact]
+    public void WholePageClipsItsHeightBeforeReducingTheScreenScale()
+    {
+        var plan = CaptureGeometry.Plan(CaptureKind.Page, default, new(4000, 55_000), 1, 2)!.Value;
+        Assert.True(plan.Cropped);
+        Assert.Equal(30_000, plan.Document.Height);
+        Assert.InRange(plan.OutputWidth * plan.OutputHeight * 4, .99 * CaptureGeometry.PixelBudget, CaptureGeometry.PixelBudget);
+        Assert.Equal(7.5, plan.OutputHeight / plan.OutputWidth, 6);
+    }
+
+    [Fact]
+    public void EmptyDocumentFallsBackToTheReportedArea()
+    {
+        var area = new CaptureRect(20, 200, 300, 240);
+        var plan = CaptureGeometry.Plan(CaptureKind.Area, area, new(0, 0), 1, 1)!.Value;
+        Assert.Equal(area, plan.Document);
+        Assert.Equal(area, plan.View);
+    }
+
+    [Fact]
     public void NoCaptureOfAnEmptyOrInvalidArea()
     {
         Assert.Null(CaptureGeometry.Plan(CaptureKind.Page, default, default, 1, 2));

@@ -82,6 +82,12 @@ internal sealed partial class BrowserWindow
     internal void KeepLittlePage()
     {
         if (!LittlePreview || Active is not { } current || !ConfirmDocuments()) return;
+        if (ChosenLinkSpace is Guid selected && Uri.TryCreate(current.Url, UriKind.Absolute, out var link) &&
+            link.Scheme is "http" or "https" && app.OpenChosenLink(link, selected, little: false))
+        {
+            CloseRequested();
+            return;
+        }
         var main = app.RegularWindow(CurrentProfile);
         if (!app.GoToExistingPage(current.Url, CurrentProfile))
             main.OpenTab(current.Url, current.Private);

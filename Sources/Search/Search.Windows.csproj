@@ -28,6 +28,7 @@
     <Compile Include="AutoScroll.cs;ModernKeys.Windows.cs;WheelGlide.Windows.cs" />
     <Compile Include="PageFind.Windows.cs;Find.cs;FindIndicator.cs;Webmail.Views.cs" />
     <Compile Include="CapturePage.cs;CaptureSelection.cs" />
+    <Compile Include="LinkChooserPanel.cs;Tracking.Windows.cs" />
     <Compile Include="HomeGrid.Windows.cs;HomeTheme.Windows.cs;HomeTiles.Windows.cs" />
     <Compile Include="ThemesPage.cs;ScrollKept.cs" />
     <Compile Include="Peek.Windows.cs;PeekMission.cs" />
@@ -39,6 +40,8 @@
     <Compile Include="../../Tests/SearchTests/FloatingAddressCommandTests.cs" Link="FloatingAddressCommandTests.cs" />
     <Compile Include="../../Tests/SearchTests/AddressLineLaunchTests.cs" Link="AddressLineLaunchTests.cs" />
     <Compile Include="../../Tests/SearchTests/ReturnTakesTopTests.cs" Link="ReturnTakesTopTests.cs" />
+    <Compile Include="../../Tests/SearchTests/SessionCookiesTests.cs" Link="SessionCookiesTests.cs" />
+    <Compile Include="../../Tests/SearchTests/LinkChooserPanelTests.cs" Link="LinkChooserPanelTests.cs" />
     <Compile Include="../../Tests/SearchTests/CapturePageTests.cs" Link="CapturePageTests.cs" />
     <Compile Include="../../Tests/SearchTests/WebmailRoutingTests.cs" Link="WebmailRoutingTests.cs" />
     <Compile Include="../../Tests/SearchTests/FindStageTests.cs" Link="FindStageTests.cs" />

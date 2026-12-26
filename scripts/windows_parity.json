@@ -1142,7 +1142,7 @@
     ],
     "Sources/Search/Links.swift": [
       "Partial",
-      "App.cs, RouteLink and Webmail.Views.cs dispatch external links to profiles, small windows, open tabs or mail handlers. Space prompting and the complete external launch matrix remain."
+      "App.cs, LinkChooserPanel.cs, RouteLink and Webmail.Views.cs dispatch external links to profiles, small windows, open tabs, space prompts or mail handlers. Full OS activation and sender identity remain unverified."
     ],
     "Sources/Search/Webmail.swift": [
       "Verified",
@@ -1153,8 +1153,8 @@
       "FindIndicator.cs uses an in-memory WPF visual for the current match, zoom, dismissal and reduced motion. Precise animation and control rendering remain unverified."
     ],
     "Sources/Search/Snap.swift": [
-      "Partial",
-      "CapturePage.cs, CaptureSelection.cs and CaptureGeometry.cs support whole, visible, element and dragged areas with PNG clipboard and file output. Built-in PDF drawing and extreme zoom handling need more checks."
+      "Verified",
+      "CaptureGeometry.cs, CapturePage.cs and CaptureSelection.cs implement capture, clipping, PNG output and privacy. The WebView2 desktop suite verifies all four modes, zoom, cancel, pane ownership and top-to-bottom pixels using the compositor in place of WebKit PDF drawing."
     ],
     "Tests/SearchTests/HomeGridTests.swift": [
       "Verified",
@@ -1213,8 +1213,24 @@
       "FindStageTests.cs exercises status changes, close-button hit testing, caret retention, focus movement between two WebView2 panes and preserving the query."
     ],
     "Tests/SearchTests/SnapGeometryTests.swift": [
+      "Verified",
+      "CaptureGeometryTests.cs checks sizing, clipping, timestamped filenames and output policy. CapturePageTests.cs checks the Windows equivalent of the PDF raster tests, including the last pixels of a full page, copy-only output and settings availability."
+    ],
+    "Sources/Search/LinkChooser.swift": [
+      "Verified",
+      "LinkChooser.cs and LinkChooserTests.cs cover grouping, row numbering, preselection, memory pruning, queue order and conditions for asking."
+    ],
+    "Sources/Search/LinkChooserPanel.swift": [
+      "Verified",
+      "LinkChooserPanel.cs and LinkChooserPanelTests.cs exercise the Windows panel, key choices, cancellation, stale destinations, private exclusions and promotion into a chosen space. Windows uses the generic title without a sender identity."
+    ],
+    "Tests/SearchTests/LinkChooserTests.swift": [
+      "Verified",
+      "LinkChooserTests.cs exercises the release model cases. LinkChooserPanelTests.cs tests live external link routing, space persistence and remembered rules."
+    ],
+    "Tests/SearchTests/SessionCookiesTests.swift": [
       "Partial",
-      "CaptureGeometryTests.cs and CapturePageTests.cs exercise geometry, zoom and size caps, timestamped PNG output, private clipboard handling and copy-only mode. The full PDF fixture remains."
+      "SessionCookiesTests.cs checks isolated WebView2 profiles and a clean runtime restart. A persistent marker survived, while a session-only marker did not. The release cookie replay tests remain."
     ]
   },
   "settings": {
@@ -1631,8 +1647,8 @@
       "The profile can clear by time or custom date with recently closed records and download URLs. Full archive cleanup verification remains."
     ],
     "clear.cookies": [
-      "Partial",
-      "Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification."
+      "Verified",
+      "SessionCookiesTests.cs verifies that clearing the current profile removes its cookies, retains local storage and leaves other profiles untouched. The full site data action is also available."
     ],
     "clear.cache": [
       "Partial",
@@ -2061,6 +2077,14 @@
     "pages.extras": [
       "Partial",
       "Native page capture and Find are wired. Full per-site scripts and element hiding remain."
+    ],
+    "links.ask": [
+      "Verified",
+      "LinkChooserPanelTests.cs checks the prompt, ordering, cancelled selections, remembering a site and promoting a small preview into its chosen space."
+    ],
+    "sites.keep": [
+      "Verified",
+      "Tracking.Windows.cs requests Balanced protection by default, Strict when enabled and Strict for private tabs. SessionCookiesTests.cs verifies WebView2 profile levels and live changes."
     ]
   },
   "features": {
@@ -2114,7 +2138,7 @@
     ],
     "Spaces, profiles and routing": [
       "Partial",
-      "Settings include the space picker, OKLab gradients, profile-aware buttons and shared pages. Gesture navigation, link prompting and the space overview remain."
+      "Settings include spaces, gradients, shared pages, profile-aware buttons, site rules and an external link chooser. Gesture navigation and the space overview remain."
     ],
     "Arc sidebar and Zen current session imports": [
       "Partial",
@@ -2229,8 +2253,8 @@
       "Tabbed and frame playback, paused sessions and Windows transport controls are wired. Live Spotify, physical media keys and multi-window sessions need verification."
     ],
     "Session-cookie restoration and sign-in policy": [
-      "Open",
-      ""
+      "Partial",
+      "Windows has per-profile tracking policy and selective clearing. SessionCookiesTests.cs verified that the runtime drops session-only cookies on a clean restart. Session-only sign-in restoration remains open."
     ],
     "Signed Windows update distribution": [
       "Open",

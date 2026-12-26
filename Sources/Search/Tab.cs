@@ -198,6 +198,7 @@ internal sealed partial class TabPage : IDisposable
             Look.Light => CoreWebView2PreferredColorScheme.Light,
             _ => CoreWebView2PreferredColorScheme.Auto
         };
+        Tracking.Apply(core.Profile, prefs);
         core.Profile.IsPasswordAutosaveEnabled = !Tab.Private && prefs.SavePasswords;
         core.Profile.IsGeneralAutofillEnabled = !Tab.Private && prefs.NativeAutofill;
         core.Settings.AreDevToolsEnabled = prefs.EnableDeveloperTools;

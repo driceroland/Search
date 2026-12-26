@@ -35,6 +35,10 @@ The C# files are beside the corresponding Swift files in `Sources/Search`. The a
 
 ## Tabs and filtering
 
+With spaces enabled, turn on **Ask which space for links from other apps** under **Spaces & Pins** to choose where an incoming link opens. Site rules and matching open tabs take priority. Use the arrow keys or a number to choose a space. **Always** makes a site rule. Clearing a profile’s history clears its remembered choices.
+
+Under **Privacy**, **Stop trackers following you between sites** requests Strict tracking prevention from WebView2. Regular profiles use Balanced protection by default and private profiles always request Strict. **Clear cookies** signs out the selected profile without clearing its local storage. Restoring tabs after a full exit may require signing in again.
+
 Under **Tabs**, a blank tab can show up to 16 bookmarks from your Home folder. Choose **Your sites on a new tab** to use up to 12 editable shortcuts in their place. Drag to reorder sites or right-click to change a name or address. Each profile keeps its own list and small site icons. **Themes** lets you set a background, adjust the search field and extend the background behind the sidebar.
 
 On a new installation, **Shift-click** opens a link in a peek. **Ctrl+L**, Back, Forward and Reload work on the page in front. **Escape** closes the address field first, then dismisses one peek at a time. Open the page as a tab or beside its opener to keep the live page. In **Browsing**, turn on **Peek stays with its tab** to return to a stack later, and **Mission Control for peeks** to pick a page from the overview. **Keyboard & Mouse** can also open a link beside the current page with **Alt-click**.

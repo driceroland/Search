@@ -136,7 +136,7 @@ internal sealed partial class App : Application
             ConfigureScreenshots();
             var restored = Prefs.RestoreSession ? store.Read("session", () => new List<WindowSession>()) : [];
             var showWindows = initialUrl == null ? !Prefs.LaunchInTray :
-                !(Prefs.OpenLinksInLittle && (Address.IsBookmark(initialUrl) ||
+                !((Prefs.OpenLinksInLittle || Prefs.AsksSpaceForLinks && Prefs.UsesSpaces) && (Address.IsBookmark(initialUrl) ||
                     Prefs.EmailLinks != Webmail.WindowsDefault && MailDraft.IsMailto(initialUrl)));
             if (restored.Count == 0) OpenWindow(show: showWindows);
             foreach (var session in restored)
@@ -194,6 +194,8 @@ internal sealed partial class App : Application
         profile = ProfileName(profile);
         var library = Library(profile);
         library.ForgetHistorySince(null);
+        Prefs.LinkChoices = LinkChooser.Cleared(Prefs.LinkChoices,
+            LinkSpaces().Where(space => space.Profile == profile).Select(space => space.Id));
         ForgetClosedPages(profile, DateTimeOffset.MinValue);
         library.LearnedSearches = [];
         Loot.ForgetAddresses(library.Downloads);
@@ -250,6 +252,7 @@ internal sealed partial class App : Application
         {
             if (RouteLink(url)) return;
             if (Prefs.LinksFindTabs && GoToExistingPage(target, includeSmall: Prefs.OpenLinksInLittle)) return;
+            if (AskSpaceForLink(url)) return;
             if (Prefs.OpenLinksInLittle)
             {
                 OpenLittle(target, NextRegularWindow()?.CurrentProfile ?? "Default");

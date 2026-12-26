@@ -9,7 +9,7 @@ internal static partial class SmokeTest
     {
         Check(app.IsTest, "Page capture exercises only isolated test output.");
         var prefs = app.Prefs;
-        var before = (prefs.CapturesPages, prefs.CopiesCapturesOnly, prefs.DefaultZoom);
+        var before = (prefs.CapturesPages, prefs.CopiesCapturesOnly, prefs.DefaultZoom, prefs.Look, prefs.AltClickSplits);
         prefs.CapturesPages = true;
         prefs.CopiesCapturesOnly = false;
         prefs.DefaultZoom = 1;
@@ -72,6 +72,20 @@ internal static partial class SmokeTest
             window.ExecuteCommand("view.capture");
             Check(await repeated.Completion == null && window.PageSelection == null, "A second Capture command cancels.");
 
+            var hide = await Begin();
+            window.ExecuteCommand("hide");
+            Check(window.PageSelection == null && await hide.Completion == null && page.CancelPicker(),
+                "Hide Elements replaces Capture without producing an image.");
+            await page.PickElement();
+            var narrow = await Begin();
+            Check(!page.CancelPicker(), "Capture turns off Hide Elements.");
+            narrow.Press(new Point(120, 115));
+            await narrow.Move(new Point(122, 240));
+            await narrow.Release(new Point(122, 240));
+            Check(narrow.IsVisible && !narrow.Completion.IsCompleted && Count() == originalCount,
+                "A drag narrower than four points leaves Capture ready for another selection.");
+            narrow.Cancel();
+
             var element = await Begin();
             var point = new Point(100, 120);
             await element.Move(point);
@@ -103,6 +117,7 @@ internal static partial class SmokeTest
             await page.Execute("window.scrollTo(0,1500)");
             var whole = await ButtonCapture("Whole Page");
             Check(Math.Abs(whole.Page.Height - 5200 * backing) <= 1 && !whole.Page.Cropped &&
+                Pixel(whole.Page, (int)(100 * backing), (int)(120 * backing)) is { G: > 150, R: < 50, B: < 50 } &&
                 Pixel(whole.Page, 100, whole.Page.Height - 8) is { R: > 200, G: < 50, B: < 50 } &&
                 Pixel(whole.Page, 100, whole.Page.Height / 2) is { B: > 200, R: < 50 } &&
                 await page.Execute("window.scrollY") == "1500", "Whole Page includes the offscreen foot without changing scroll.");
@@ -113,14 +128,65 @@ internal static partial class SmokeTest
             Check(zoomed != null && Math.Abs(zoomed.Width - 450 * backing) <= 1 &&
                 Pixel(zoomed, 25, 30) is { G: > 150, R: < 50 }, "The element uses the web view's page zoom.");
             page.SetZoom(1);
+            prefs.Look = Look.Dark;
+            await page.Execute("document.body.style.background='#111';document.querySelector('a').style.background='#1c1c1c'");
+            var dark = await Begin();
+            await dark.Move(point);
+            await Idle(window, token);
+            var surface = page.CaptureHost.Children.OfType<Grid>().Single(item => Panel.GetZIndex(item) == 100);
+            var preview = new RenderTargetBitmap(350, 240, 96, 96, PixelFormats.Pbgra32);
+            preview.Render(surface);
+            int Opacity(int x, int y)
+            {
+                var pixel = new byte[4];
+                preview.CopyPixels(new Int32Rect(x, y, 1, 1), pixel, 4, 0);
+                return pixel[3];
+            }
+            Check(Opacity(41, 150) > 200 && Opacity(190, 150) is >= 56 and <= 72,
+                "The dark outline has an opaque edge and the release's stronger accent fill.");
+            dark.Cancel();
+
             var navigating = await Begin();
             window.Navigate(origin + "/after-capture");
             await WaitFor(page, "/after-capture", token);
             Check(await navigating.Completion.WaitAsync(token) == null, "Changing documents dismisses the selection layer.");
+            prefs.AltClickSplits = true;
+            window.FollowAltLink(tab, new Uri(origin + "/beside-capture"));
+            var beside = window.Active!;
+            var secondPage = window.GetPage(beside);
+            await WaitFor(secondPage, "/beside-capture", token);
+            var switched = await Begin();
+            window.PageFocused(page);
+            Check(window.Active == tab && window.PageSelection == null && await switched.Completion == null,
+                "Focusing another pane cancels capture even when both pages remain visible.");
+            var selectedTab = await Begin();
+            window.Select(beside, focus: false);
+            Check(window.PageSelection == null && await selectedTab.Completion == null,
+                "Selecting another tab dismisses the capture overlay.");
             prefs.CapturesPages = false;
             window.ExecuteCommand("view.capture");
             Check(window.PageSelection == null && !window.Shortcuts.Any(command => command.Id == "view.capture"),
                 "Turning off capture removes the command and its binding.");
+
+            window.OpenSettings();
+            await Idle(window, token);
+            VisualChildren(window).OfType<WpfSettings>().Single().SwitchTo("Browsing");
+            await Idle(window, token);
+            CheckBox Toggle(string name) => VisualChildren(window).OfType<CheckBox>().Single(box =>
+                AutomationProperties.GetName(box) == name);
+            var enabled = Toggle("Capture pages");
+            var only = Toggle("Copy captures only");
+            Check(!only.IsEnabled && only.IsChecked == true &&
+                only.TranslatePoint(new Point(), window).Y > enabled.TranslatePoint(new Point(), window).Y,
+                "The copy-only setting sits below Capture pages and retains its value when unavailable.");
+            enabled.IsChecked = true;
+            enabled.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Idle(window, token);
+            only = Toggle("Copy captures only");
+            Check(only.IsEnabled && prefs.CapturesPages, "Enabling page capture makes the copy-only setting available.");
+            only.IsChecked = false;
+            only.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(!prefs.CopiesCapturesOnly, "Browsing settings switch copying and saving back on.");
 
             var sameTime = DateTimeOffset.FromUnixTimeSeconds(1_795_000_000);
             var duplicate = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ =>
@@ -131,7 +197,7 @@ internal static partial class SmokeTest
         {
             window.PageSelection?.Cancel();
             window.Close();
-            (prefs.CapturesPages, prefs.CopiesCapturesOnly, prefs.DefaultZoom) = before;
+            (prefs.CapturesPages, prefs.CopiesCapturesOnly, prefs.DefaultZoom, prefs.Look, prefs.AltClickSplits) = before;
         }
     }
 }

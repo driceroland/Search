@@ -104,6 +104,8 @@ public sealed class Preferences
     public bool ArcSidebar { get; set; }
     public bool SpaceButtons { get; set; }
     public bool UsesSpaces { get; set; }
+    [System.Text.Json.Serialization.JsonPropertyName("links.ask")] public bool AsksSpaceForLinks { get; set; }
+    [System.Text.Json.Serialization.JsonPropertyName("links.ask.last")] public List<LinkChooser.Choice> LinkChoices { get; set; } = [];
     public bool SendsLinksToSpaces { get; set; }
     public List<SpaceRoute> SpaceRoutes { get; set; } = [];
     public Guid? SpaceForOtherLinks { get; set; }
@@ -213,6 +215,7 @@ public sealed class Preferences
     public List<string> PopupSites { get => popupSites; set => popupSites = value ?? []; }
     public bool StripTracking { get; set; } = true;
     public bool GlobalPrivacyControl { get; set; }
+    [System.Text.Json.Serialization.JsonPropertyName("sites.keep")] public bool KeepsSignIns { get; set; } = true;
     public bool SaveHistory { get; set; } = true;
     public bool SavePasswords { get; set; }
     public bool NativeAutofill { get; set; }

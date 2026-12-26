@@ -14,7 +14,10 @@ internal sealed class CaptureSelection
     private readonly Grid surface = new() { ClipToBounds = true, Focusable = true };
     private readonly Canvas hit = new() { Background = Brushes.Transparent, Cursor = Cursors.Cross };
     private readonly System.Windows.Shapes.Path shade = new() { IsHitTestVisible = false };
-    private readonly Border outline = new() { BorderThickness = new Thickness(2), IsHitTestVisible = false };
+    private readonly Border frame = new() { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), IsHitTestVisible = false };
+    private readonly Border outline = new() { BorderThickness = new Thickness(2) };
+    private readonly Brush elementFill;
+    private readonly Brush areaFill;
     private readonly Border tag = new() { CornerRadius = new CornerRadius(5), Padding = new Thickness(7, 2, 7, 2), IsHitTestVisible = false };
     private readonly TextBlock label = new() { FontSize = 11, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly CancellationTokenSource stop = new();
@@ -39,13 +42,20 @@ internal sealed class CaptureSelection
         var accent = SystemParameters.WindowGlassColor;
         var colour = Color.FromRgb(accent.R, accent.G, accent.B);
         outline.BorderBrush = tag.Background = new SolidColorBrush(colour);
-        outline.Background = new SolidColorBrush(Color.FromArgb(dark ? (byte)61 : (byte)31, colour.R, colour.G, colour.B));
+        Brush Fill(byte opacity) => new SolidColorBrush(Color.FromArgb(opacity, colour.R, colour.G, colour.B));
+        elementFill = Fill(dark ? (byte)61 : (byte)31);
+        areaFill = Fill(dark ? (byte)36 : (byte)20);
         outline.CornerRadius = new CornerRadius(4);
-        outline.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 3, ShadowDepth = 0, Color = Colors.White };
+        frame.BorderBrush = new SolidColorBrush(Color.FromArgb(dark ? (byte)128 : (byte)89, 0, 0, 0));
+        frame.Child = new Border
+        {
+            Child = outline, BorderBrush = new SolidColorBrush(Color.FromArgb(230, 255, 255, 255)),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5)
+        };
         shade.Fill = new SolidColorBrush(Color.FromArgb(dark ? (byte)102 : (byte)56, 0, 0, 0));
         tag.Child = label;
         hit.Children.Add(shade);
-        hit.Children.Add(outline);
+        hit.Children.Add(frame);
         hit.Children.Add(tag);
         HideOutline();
         surface.Children.Add(hit);
@@ -140,16 +150,17 @@ internal sealed class CaptureSelection
     private void HideOutline()
     {
         movement++;
-        shade.Visibility = tag.Visibility = outline.Visibility = Visibility.Collapsed;
+        shade.Visibility = tag.Visibility = frame.Visibility = Visibility.Collapsed;
     }
 
     private void Outline(CaptureRect rect, string? caption)
     {
-        Canvas.SetLeft(outline, rect.X);
-        Canvas.SetTop(outline, rect.Y);
-        outline.Width = rect.Width;
-        outline.Height = rect.Height;
-        outline.Visibility = Visibility.Visible;
+        Canvas.SetLeft(frame, rect.X - 2);
+        Canvas.SetTop(frame, rect.Y - 2);
+        frame.Width = rect.Width + 4;
+        frame.Height = rect.Height + 4;
+        frame.Visibility = Visibility.Visible;
+        outline.Background = caption == null ? areaFill : elementFill;
         if (caption != null)
         {
             label.Text = caption;

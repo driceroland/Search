@@ -331,6 +331,7 @@ internal sealed partial class BrowserWindow
             throw new InvalidOperationException("The Search window was closed.");
         }
         controller.IsVisible = false;
+        Tracking.Apply(controller.CoreWebView2.Profile, Prefs);
         return controller;
     }
 

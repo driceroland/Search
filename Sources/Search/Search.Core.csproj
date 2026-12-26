@@ -24,6 +24,7 @@
     <Compile Include="AutoScroll.generated.cs;ModernKeys.generated.cs;ModernKeys.cs;WheelGlide.cs" />
     <Compile Include="PageFind.cs;PageFind.generated.cs;Webmail.cs;BrowserRegistration.cs" />
     <Compile Include="CaptureGeometry.cs" />
+    <Compile Include="LinkChooser.cs" />
     <Compile Include="Markdown.cs" />
     <Compile Include="Engine.cs;Engine.generated.cs;EngineSuggest.cs" />
     <Compile Include="Keyword.cs;SiteSearch.cs;SiteSearch.generated.cs" />
