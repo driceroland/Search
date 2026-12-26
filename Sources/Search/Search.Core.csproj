@@ -5,6 +5,7 @@
   <ItemGroup>
     <Compile Include="CustomFilters.cs;FilterRules.cs;FilterResponses.cs;SpaceRoutes.cs;Fold.cs;Omnibox.Layout.cs" />
     <Compile Include="History.cs;ImportArc.generated.cs;InternationalDomain.cs" />
+    <Compile Include="AddressCommands.generated.cs;TidyTitles.cs;Scrollbars.cs;PullRequestStatus.cs" />
     <Compile Include="Design.generated.cs;HTTPAuthentication.generated.cs;SpaceSwipe.generated.cs;PointerLock.generated.cs" />
     <Compile Include="Forms.cs;Passkeys.cs;Tab.CrashCount.cs" />
     <Compile Include="SpaceWheel.generated.cs" />

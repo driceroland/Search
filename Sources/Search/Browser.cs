@@ -145,6 +145,7 @@ internal sealed partial class BrowserWindow : Window
         Loaded += (_, _) =>
         {
             Draw();
+            TidyTitlesRefresh();
             sleepTimer.Start();
             if (!Transient) StartFeedRefresh();
             if (!app.IsTest && !WebsitePopup && Active?.Url == Address.Blank &&
@@ -215,6 +216,7 @@ internal sealed partial class BrowserWindow : Window
     private void OnClosed(object? sender, EventArgs args)
     {
         closed = true;
+        TidyTitlesClose();
         CloseWebPanel();
         CloseSpacesSpread();
         EndSwitcher();
@@ -502,6 +504,7 @@ internal sealed partial class BrowserWindow : Window
             }
             return;
         }
+        if (!target.Loading) TidyTitleSaw(target.Tab);
         if (!browser.Space.Tabs.Contains(target.Tab)) return;
         if (Prefs.SaveHistory && !target.Tab.Private && target.Tab.Title is { Length: > 0 } title && !target.Loading)
             app.Library(target.Profile).Retitle(target.Tab.Url, title);

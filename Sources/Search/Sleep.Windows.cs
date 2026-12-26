@@ -220,6 +220,7 @@ internal sealed partial class TabPage
     private void RefreshAfterWake()
     {
         sleepHeldDraft = false;
+        RefreshPullRequestStatus();
         RefreshMediaSettings();
         RefreshInputSettings();
         _ = ApplyCustomFilters();

@@ -52,6 +52,7 @@ internal sealed partial class App
             var session = closedWindows.Find(saved => saved.Spaces.Any(candidate => candidate.Id == selected));
             if (session == null || !Prefs.RestoreSession) return false;
             closedWindows.Remove(session);
+            session.FreshOnReopen = Prefs.StartsFresh;
             session.SpaceId = selected;
             window = OpenWindow(session, show: false);
         }

@@ -70,6 +70,9 @@ internal static partial class SmokeTest
             await ExerciseSpacesSpread(app, baseUrl, timeout.Token);
             await ExerciseWebPanel(app, baseUrl, timeout.Token);
             await ExerciseTranslate(app, baseUrl, timeout.Token);
+            await ExerciseScrollbars(app, baseUrl, timeout.Token);
+            await ExerciseTidyTitles(app, baseUrl, timeout.Token);
+            await ExercisePullRequestStatus(app, timeout.Token);
             await ExerciseSiteStyles(app, baseUrl, timeout.Token);
             await ExerciseUserScripts(app, baseUrl, timeout.Token);
             await ExerciseTabWheel(app, timeout.Token);
@@ -190,6 +193,7 @@ internal static partial class SmokeTest
                 "PASS background link notices, lazy loading, status cards, split pane toolbars, CSS and page scripts.\n" +
                 "PASS folded overlays, reader controls, tab sleep, archiving, page drafts and element hiding.\n" +
                 "PASS floating video, page-colour toolbars, space overview, website panel and translation controls.\n" +
+                "PASS native and page scrollbars, local tab titles and GitHub pull request badges.\n" +
                 "PASS page Find and mail routing with simulated delivery.\n" +
                 "PASS capture selection and PNG output, private tracking settings, clearing cookies and external link choices.\n" +
                 "PASS visited tabs, number hints, Ctrl+Tab, browser and video fullscreen, page and frame zoom.\n" +

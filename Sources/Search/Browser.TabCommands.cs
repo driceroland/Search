@@ -98,6 +98,7 @@ internal sealed partial class BrowserWindow
 
     private void ReleasePage(Tab item)
     {
+        TidyTitleClosed(item);
         CloseStack(item.Id);
         RemoveDocument(item);
         if (web.Remove(item.Id, out var target)) target.Dispose();
@@ -193,6 +194,7 @@ internal sealed partial class BrowserWindow
     {
         if (AskText("Rename tab", tab.Name ?? tab.Label) is not { } name) return;
         tab.Name = name.Length == 0 ? null : name;
+        TidyTitleSaw(tab);
         Draw();
         app.Dirty();
     }
@@ -223,6 +225,7 @@ internal sealed partial class BrowserWindow
             {
                 var value = field.Text.Trim();
                 tab.Name = value.Length == 0 ? null : value;
+                TidyTitleSaw(tab);
                 app.Dirty();
             }
             Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>

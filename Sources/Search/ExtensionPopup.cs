@@ -6,6 +6,7 @@ public sealed record ExtensionEntry(string Name, string? Popup, string? Panel, s
 {
     public bool Pinned { get; set; }
     public bool Enabled { get; set; } = true;
+    public string? ActionTitle { get; init; }
     public PopupSize? Size { get; set; }
 
     public static ExtensionEntry Read(string title, string manifest)
@@ -24,7 +25,12 @@ public sealed record ExtensionEntry(string Name, string? Popup, string? Panel, s
         var popup = Value("action", "default_popup") ?? Value("browser_action", "default_popup")
             ?? Value("page_action", "default_popup");
         var panel = Value("side_panel", "default_path") ?? Value("sidebar_action", "default_panel");
-        return new ExtensionEntry(Address.Clean(title), popup, panel, Value("options_ui", "page") ?? Value("options_page"));
+        var actionTitle = Value("action", "default_title") ?? Value("browser_action", "default_title")
+            ?? Value("page_action", "default_title");
+        return new ExtensionEntry(Address.Clean(title), popup, panel, Value("options_ui", "page") ?? Value("options_page"))
+        {
+            ActionTitle = actionTitle != null ? Address.Clean(actionTitle) : null
+        };
     }
 
     public static Uri? Page(string id, string? path)

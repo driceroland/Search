@@ -9,6 +9,22 @@ internal static partial class SmokeTest
         var prefs = app.Prefs;
         var settings = VisualChildren(window).OfType<WpfSettings>().Single();
         var search = VisualChildren(settings).OfType<TextBox>().Single(box => AutomationProperties.GetName(box) == "Find a setting");
+        foreach (var (words, label) in new (string, string)[]
+        {
+            ("own sites", "Websites in the side panel"),
+            ("translate pages", "Translate pages on this device"),
+            ("translation language", "Translation language"),
+            ("tidy titles", "Tidy tab titles"),
+            ("scroll bars", Scrollbars.Title),
+            ("fresh window", "When Search opens"),
+            ("GitHub", "Show GitHub pull request status on tabs")
+        })
+        {
+            search.Text = words;
+            await Idle(window, token);
+            Check(VisualChildren(settings).OfType<TextBlock>().Any(text => text.Text == label),
+                $"Find {label} by searching Settings for {words}.");
+        }
         const string snappyKey = "motion.snappySpaces";
         Check(!prefs.SnappySpaces && !System.Text.Json.JsonSerializer.Serialize(prefs).Contains(snappyKey, StringComparison.Ordinal),
             "The faster spring is optional and its default isn't written to disk.");

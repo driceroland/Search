@@ -163,7 +163,7 @@ internal sealed partial class BrowserWindow
         {
             if (library != Library || !HomeTiles.Editable(Prefs, PrivateWindow || tab.Private || Active?.Private == true) ||
                 !browser.Space.Tabs.Contains(tab)) return;
-            if (library.SaveTile(tab.Name ?? tab.Title ?? "", tab.Url) is { } problem)
+            if (library.SaveTile(tab.OwnTitle, tab.Url) is { } problem)
             {
                 Status(TileAddress.Describe(problem));
                 return;

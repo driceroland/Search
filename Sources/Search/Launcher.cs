@@ -176,7 +176,7 @@ internal sealed class Launcher : Window
         suffix.Text = "";
         var text = input.Text;
         if (string.IsNullOrWhiteSpace(text)) return;
-        var exact = app.Prefs.AddressBarCommands ? AddressCommands.Exact(text) : null;
+        var exact = app.Prefs.AddressBarCommands ? AddressCommands.Exact(text, app.Prefs.UsesSpaces) : null;
         if (exact != null) Add(exact.Title, "Command", () => Run(exact.Id));
         var visited = new HashSet<string>(StringComparer.Ordinal);
         var terms = Fuzzy.Words(text.Trim());
@@ -196,7 +196,7 @@ internal sealed class Launcher : Window
         if (exact == null && app.Prefs.ReturnTakesTop && ending == null && !isAddress && rows.Items.Count != 0)
             rows.SelectedIndex = 0;
         if (!isAddress) Add(text, app.Prefs.Engine.Name, SubmitWords);
-        if (app.Prefs.AddressBarCommands && AddressCommands.Near(text) is { } near)
+        if (app.Prefs.AddressBarCommands && AddressCommands.Near(text, app.Prefs.UsesSpaces) is { } near)
             Add(near.Title, "Command", () => Run(near.Id));
         rows.Visibility = rows.Items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, DisplaySuffix);
@@ -246,7 +246,7 @@ internal sealed class Launcher : Window
         if (modifiers == ModifierKeys.Shift && app.Prefs.AlternateSearchEngine is { } shift)
             Go(shift.Search(input.Text).AbsoluteUri);
         else if (rows.SelectedItem is ListBoxItem { Tag: Action take }) take();
-        else if (app.Prefs.AddressBarCommands && AddressCommands.Exact(input.Text) is { } exact) Run(exact.Id);
+        else if (app.Prefs.AddressBarCommands && AddressCommands.Exact(input.Text, app.Prefs.UsesSpaces) is { } exact) Run(exact.Id);
         else if (FinishedPlace is { } finished) Go(finished);
         else SubmitWords();
         return true;

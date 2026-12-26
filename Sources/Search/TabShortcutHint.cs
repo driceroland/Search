@@ -43,7 +43,11 @@ internal sealed partial class BrowserWindow
 
     private void ClearHints()
     {
-        foreach (var (layer, hint) in numberHints) layer.Remove(hint);
+        foreach (var (layer, hint) in numberHints)
+        {
+            ReservePullRequestShortcut(hint.AdornedElement, false);
+            layer.Remove(hint);
+        }
         numberHints.Clear();
         hintedModifiers = null;
     }
@@ -101,6 +105,7 @@ internal sealed partial class BrowserWindow
             if (anchor?.IsVisible != true || AdornerLayer.GetAdornerLayer(anchor) is not { } layer) continue;
             var hint = new NumberHint(anchor, number, held);
             layer.Add(hint);
+            ReservePullRequestShortcut(hint.AdornedElement, true);
             numberHints.Add((layer, hint));
         }
     }

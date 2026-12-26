@@ -117,6 +117,7 @@ internal sealed partial class App : Application
     protected override async void OnStartup(StartupEventArgs args)
     {
         base.OnStartup(args);
+        InstallScrollbars();
         try
         {
             Directory.CreateDirectory(DataPath);
@@ -135,7 +136,9 @@ internal sealed partial class App : Application
             CreateTray();
             ConfigureLauncher();
             ConfigureScreenshots();
-            var restored = Prefs.RestoreSession ? store.Read("session", () => new List<WindowSession>()) : [];
+            var restored = Prefs.RestoreSession
+                ? WindowSession.AtLaunch(store.Read("session", () => new List<WindowSession>()), Prefs).ToList()
+                : [];
             var showWindows = initialUrl == null ? !Prefs.LaunchInTray :
                 !((Prefs.OpenLinksInLittle || Prefs.AsksSpaceForLinks && Prefs.UsesSpaces) && (Address.IsBookmark(initialUrl) ||
                     Prefs.EmailLinks != Webmail.WindowsDefault && MailDraft.IsMailto(initialUrl)));
@@ -216,6 +219,7 @@ internal sealed partial class App : Application
         if (session is null && NextRegularWindow() == null && closedWindows.Count != 0 && Prefs.RestoreSession)
         {
             session = closedWindows[0];
+            session.FreshOnReopen = Prefs.StartsFresh;
             closedWindows.Clear();
         }
         if (session is null && Prefs.NewTabsPrivate)
@@ -298,6 +302,8 @@ internal sealed partial class App : Application
         ConfigureLauncher();
         ConfigureScreenshots();
         Fetches.PreferencesChanged();
+        _ = ApplyScrollbarPreference();
+        RefreshTidyTitles();
         MediaKeysSettingChanged();
         if (!Prefs.SaveHistory && RecentlyClosedWindows.Entries.Count != 0) RecentlyClosedWindows.Clear();
         _ = Filters.Update(Prefs);

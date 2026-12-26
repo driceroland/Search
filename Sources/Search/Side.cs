@@ -745,13 +745,14 @@ internal sealed partial class BrowserWindow
             if (Prefs.DimSleepingTabs && sleeping && !selected) brush = "Faint";
             var label = Design.Text(showAddress ? Address.Display(tab.Url, Prefs.ShowFullAddress) : tab.Label,
                 brush, Prefs.RoomyTabs ? 14 : 12.5);
+            ApplyTidyGlint(label, tab);
             if (showAddress)
             {
-                row.MouseEnter += (_, _) => label.Text = tab.Label;
+                row.MouseEnter += (_, _) => { label.Text = tab.Label; ApplyTidyGlint(label, tab); };
                 row.MouseLeave += (_, _) => label.Text = Address.Display(tab.Url, Prefs.ShowFullAddress);
             }
             label.Margin = new Thickness(7, 0, 2, 0);
-            row.Children.Add(label);
+            row.Children.Add(PullRequestTitle(tab, label, showAddress, row));
             WatchTabMemory(row, label, tab);
         }
         var button = Design.Button(row, tab.Label, () => PickTab(tab), selected ? "Wash" : pinned && !listedTile ? "Tile" : null);

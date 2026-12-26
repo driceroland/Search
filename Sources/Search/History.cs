@@ -126,20 +126,10 @@ public static partial class History
         var words = whole.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         var ranked = tabs.Where(tab => tab != active && tab.Url != Address.Blank &&
             tab.Private == (active?.Private == true) && !Address.IsInternal(tab.Url))
-            .Select(tab => (Tab: tab, Score: Relevance(tab, whole, words)))
+            .Select(tab => (Tab: tab, Score: TidyTitles.Relevance(tab, whole, words)))
             .Where(item => item.Score > 0).OrderByDescending(item => item.Score)
             .ThenByDescending(item => item.Tab.LastUsed).Select(item => item.Tab).ToList();
         return ranked.Where(tab => !tab.IsPin).Take(3).Concat(ranked.Where(tab => tab.IsPin).Take(2));
-    }
-
-    private static int Relevance(Tab tab, string whole, string[] words)
-    {
-        var address = Address.Pretty(tab.Url);
-        if (tab.Label.StartsWith(whole, StringComparison.OrdinalIgnoreCase) ||
-            address.StartsWith(whole, StringComparison.OrdinalIgnoreCase)) return 3;
-        var text = tab.Label + " " + address;
-        if (words.All(word => Fuzzy.StartsWord(word, text))) return 2;
-        return whole.Length >= 2 && words.All(word => text.Contains(word, StringComparison.OrdinalIgnoreCase)) ? 1 : 0;
     }
 
     public static IEnumerable<(string Label, string Url)> Places(Library library, string typed, bool afterHistory)

@@ -12,6 +12,39 @@ internal static partial class SmokeTest
         var prefs = app.Prefs;
         var previousEngine = prefs.Engine;
         prefs.Engine = new SearchEngine("Local fixture", origin + "/query?q=%s");
+        var bar = prefs.ShowBookmarksBar;
+        var commands = prefs.AddressBarCommands;
+        try
+        {
+            foreach (var enabled in new[] { false, true })
+            {
+                prefs.AddressBarCommands = enabled;
+                window.FocusAddress(true);
+                await Idle(window, token);
+                AddressEditor(window).Text = "bar bookm";
+                await Idle(window, token);
+                var offers = Suggestions(window);
+                var labels = offers.Items.Cast<ListBoxItem>().Select(item => AutomationProperties.GetName(item)).ToArray();
+                var action = offers.Items.Cast<ListBoxItem>().SingleOrDefault(item => AutomationProperties.GetName(item) == "Show Bookmarks Bar");
+                Check((action != null) == enabled,
+                    $"Address command switch set to {enabled}. Offered {string.Join(", ", labels)}.");
+                if (action == null)
+                {
+                    window.RunShortcut(Key.Escape, ModifierKeys.None);
+                    continue;
+                }
+                Check(offers.Items.IndexOf(action) > 0 && !action.IsSelected, "Typing part of a menu item still searches on Enter.");
+                offers.SelectedItem = action;
+                window.AddressKey(Key.Enter);
+                Check(bar != prefs.ShowBookmarksBar, "The chosen address action runs the bookmarks bar menu command.");
+            }
+        }
+        finally
+        {
+            prefs.ShowBookmarksBar = bar;
+            prefs.AddressBarCommands = commands;
+            window.RefreshPreferences();
+        }
         var library = window.Library;
         var target = origin + "/teams/kettlebell-club";
         library.Record(new Tab { Title = "Kettlebell club", Url = target });

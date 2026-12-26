@@ -8,6 +8,7 @@ public enum SidebarState { Full, Icons, Hidden }
 public enum WindowAction { Close, MinimizeToTray }
 public enum DownloadsOpening { Tab, Floating, SidePanel }
 public enum NewTabPlacement { End, BesideCurrent, Top }
+public enum StartupMode { ContinueLast, NewTab }
 public enum LinkPeekKey { Alt, Shift, Control }
 public enum Webmail { WindowsDefault, Gmail, Outlook, Fastmail, Proton }
 public enum PinCorner { Sharp, Boxy, Rounded, Round }
@@ -74,6 +75,8 @@ public sealed partial class Preferences
     public bool SlidesColumn { get; set; }
     public bool ColumnStill { get; set; }
     public bool InstantMotion { get; set; }
+    [System.Text.Json.Serialization.JsonPropertyName(Scrollbars.PreferenceKey)]
+    public bool ScrollbarsFade { get; set; }
     [System.Text.Json.Serialization.JsonPropertyName("motion.snappySpaces")]
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool SnappySpaces { get; set; }
@@ -159,6 +162,14 @@ public sealed partial class Preferences
             ? Layout == TabLayout.Sidebar && BookmarksNewTabOnly && blank
             : !BookmarksNewTabOnly || blank);
     public bool RestoreSession { get; set; } = true;
+    [System.Text.Json.Serialization.JsonPropertyName("start.fresh")]
+    public bool StartsFresh { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public StartupMode StartupMode
+    {
+        get => StartsFresh ? StartupMode.NewTab : StartupMode.ContinueLast;
+        set => StartsFresh = value == StartupMode.NewTab;
+    }
     private bool keepWindowOpen = true;
     private bool closeWindowWithPage;
     public bool KeepWindowOpen

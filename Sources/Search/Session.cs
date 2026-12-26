@@ -5,7 +5,6 @@ namespace Search.Core;
 public sealed partial class Tab
 {
     public Guid Id { get; set; } = Guid.NewGuid();
-    public string Url { get; set; } = Address.Blank;
     public string? Title { get; set; }
     [JsonIgnore] public bool Private { get; set; }
     [JsonIgnore] public string Draft { get; set; } = "";
@@ -43,7 +42,7 @@ public sealed partial class Tab
     [JsonIgnore] public bool ShowsSpeaker => PlayingAudio || Muted;
     private bool muted;
     private bool playingAudio;
-    [JsonIgnore] public string Label => Name ?? Title ?? (Url == Address.Blank ? "New tab" : Address.Display(Url));
+    [JsonIgnore] public string Label => TidyTitles.Label(this);
 
     public void SetPin(bool pinned, bool row = false, Guid? group = null)
     {
@@ -143,10 +142,36 @@ public sealed partial class Workspace
         SplitWidths = SavedSplitWidths(ids);
         PinTree.Normalize(this);
     }
+
+    internal bool KeepAtStartup(Tab tab) => !tab.Private && !Address.IsInternal(tab.Url) &&
+        (tab.IsPin || tab.Name != null || tab.GroupId is Guid id && Groups.Any(group => group.Id == id));
+
+    internal bool StartFresh(NewTabPlacement placement)
+    {
+        Tabs = Tabs.Where(KeepAtStartup).ToList();
+        var tabs = Tabs.Select(tab => tab.Id).ToHashSet();
+        Splits = Splits.Where(split => split.Count >= 2 && split.All(tabs.Contains)).ToList();
+        SplitWidths = SavedSplitWidths(tabs);
+        var retained = Tabs.Where(tab => tab.GroupId != null).Select(tab => tab.GroupId!.Value).ToHashSet();
+        foreach (var group in Groups.Where(group => group.IsLive)) retained.Add(group.Id);
+        // Keep the entire folder path for a nested pin, including an otherwise empty parent.
+        var pending = new Queue<Guid>(retained);
+        while (pending.TryDequeue(out var id))
+            if (Groups.Find(group => group.Id == id)?.ParentId is Guid parent && retained.Add(parent))
+                pending.Enqueue(parent);
+        Groups.RemoveAll(group => !retained.Contains(group.Id));
+        var hasKeptPages = Tabs.Count != 0 || Groups.Count != 0;
+        var blank = new Tab();
+        if (placement == NewTabPlacement.Top) Tabs.Insert(0, blank);
+        else Tabs.Add(blank);
+        ActiveId = blank.Id;
+        return hasKeptPages;
+    }
 }
 
 public sealed class WindowSession
 {
+    [JsonIgnore] public bool FreshOnReopen { get; set; }
     [JsonIgnore] public bool PrivateWindow { get; set; }
     [JsonIgnore] public bool MovingTab { get; set; }
     public List<Workspace> Spaces { get; set; } = [];
@@ -154,6 +179,23 @@ public sealed class WindowSession
     public double Width { get; set; } = 1180;
     public double Height { get; set; } = 790;
     public bool Maximized { get; set; }
+
+    public static IEnumerable<WindowSession> AtLaunch(IEnumerable<WindowSession> saved, Preferences prefs)
+    {
+        if (!prefs.RestoreSession) yield break;
+        var first = true;
+        foreach (var source in saved.Where(window => !window.PrivateWindow))
+        {
+            if (!prefs.StartsFresh) { yield return source; continue; }
+            // Windows owns each window's spaces separately, including its local pins.
+            var window = source.Snapshot();
+            var keep = first;
+            foreach (var space in window.Spaces)
+                keep |= space.StartFresh(prefs.NewTabPosition);
+            first = false;
+            if (keep) yield return window;
+        }
+    }
 
     public WindowSession Snapshot() => new()
     {
@@ -206,9 +248,29 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
             Session.SpaceId = Session.Spaces[0].Id;
         foreach (var space in Session.Spaces)
             space.Validate(resetPins);
+        if (Session.FreshOnReopen)
+        {
+            Session.FreshOnReopen = false;
+            StartFreshAgain();
+        }
         if (Active is null)
             Open();
         VisitActiveRow();
+    }
+
+    public void StartFreshAgain()
+    {
+        var space = Space;
+        var loose = space.Tabs.Where(tab => !space.KeepAtStartup(tab)).ToList();
+        var discarded = loose.Select(tab => tab.Id).ToHashSet();
+        var broken = space.Splits.Where(split => split.Any(discarded.Contains)).ToArray();
+        CloseTogether(() =>
+        {
+            foreach (var tab in loose) CloseOne(tab);
+        }, TabCloseAction.Clear);
+        space.Splits.RemoveAll(split => broken.Contains(split));
+        space.SplitWidths = space.SavedSplitWidths(space.Tabs.Select(tab => tab.Id).ToHashSet());
+        if (Active?.Url != Address.Blank) Open();
     }
 
     public Tab Open(string url = Address.Blank, bool isPrivate = false, bool select = true)

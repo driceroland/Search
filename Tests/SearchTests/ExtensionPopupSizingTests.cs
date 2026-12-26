@@ -12,7 +12,7 @@ internal static partial class SmokeTest
         var folder = Directory.CreateDirectory(Path.Combine(app.DataPath, "extension")).FullName;
         File.WriteAllText(Path.Combine(folder, "manifest.json"), """
             {"manifest_version":3,"name":"Search smoke fixture","version":"1",
-             "action":{"default_popup":"popup.html"},"permissions":["sidePanel"],
+             "action":{"default_popup":"popup.html","default_title":"Violet Toggle"},"permissions":["sidePanel"],
              "side_panel":{"default_path":"side.html"},"options_ui":{"page":"options.html","open_in_tab":true}}
             """);
         File.WriteAllText(Path.Combine(folder, "popup.html"),
@@ -41,6 +41,20 @@ internal static partial class SmokeTest
                 "WebView2 loads an unpacked extension into the current profile.");
             app.RegisterExtension(library, extension, folder);
             await Idle(window, token);
+            window.FocusAddress(true);
+            await Idle(window, token);
+            AddressEditor(window).Text = "viol fixt";
+            await Idle(window, token);
+            var offers = Suggestions(window);
+            var offered = offers.Items.Cast<ListBoxItem>().Single(row => AutomationProperties.GetName(row) == "Open " + name);
+            Check(offers.Items.IndexOf(offered) > 0 && !offered.IsSelected,
+                "The action title and extension name match together below the web search.");
+            offers.SelectedItem = offered;
+            window.AddressKey(Key.Enter);
+            await Until(() => window.OpenExtensionPopup?.Control.CoreWebView2?.Source?.EndsWith("/popup.html") == true,
+                "The selected command runs the extension before its button is pinned.");
+            window.RunShortcut(Key.Escape, ModifierKeys.None);
+            await Until(() => window.OpenExtensionPopup == null, "Escape closes the extension opened from the address field.");
             Invoke(window, "Extensions (Ctrl+Alt+E)");
             await Until(() => Find("Pin " + name) != null, "A loaded extension appears in the extensions menu.");
             Invoke(window, "Pin " + name);

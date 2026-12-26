@@ -169,7 +169,9 @@ internal sealed partial class BrowserWindow
                 args.Handled = true;
             }
         };
-        if (switchMode || initial.Length == 0 || newTab) _ = LoadOffers(initial);
+        // A restored draft was assigned before TextChanged was attached.
+        if (switchMode || initial.Length == 0 || newTab || editing != null || initial != FieldAddress())
+            _ = LoadOffers(initial);
         _ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
         {
             if (address != box || closed) return;
@@ -239,8 +241,7 @@ internal sealed partial class BrowserWindow
             if (siteChip.Url(value) is { } site) CommitAddress(site.AbsoluteUri, aside);
             return;
         }
-        if (!aside && !forceSearch && Prefs.AddressBarCommands && AddressCommands.Exact(value) is { } command &&
-            (command.Id != "view.style" || Prefs.SitesStyles))
+        if (!aside && !forceSearch && Prefs.AddressBarCommands && AddressCommands.Exact(value, Prefs.UsesSpaces) is { } command)
         {
             launching = false;
             DismissOverlay();
@@ -331,7 +332,7 @@ internal sealed partial class BrowserWindow
             if (!switchMode && text.TrimStart().StartsWith('>'))
             {
                 var terms = Fuzzy.Words(text.TrimStart()[1..].Trim());
-                var commands = Shortcuts.Select(command => (Command: command, Rank: Fuzzy.Rank(terms, command.Title)))
+                var commands = Shortcuts.Where(OfferCommand).Select(command => (Command: command, Rank: Fuzzy.Rank(terms, command.Title)))
                     .Where(item => item.Rank >= 0).OrderByDescending(item => item.Rank).Take(12)
                     .Select(item => new Offer(item.Command.Title, Prefs.Shortcuts.GetValueOrDefault(item.Command.Id, item.Command.Default),
                         () => { DismissOverlay(); ExecuteCommand(item.Command.Id); }));
@@ -343,7 +344,7 @@ internal sealed partial class BrowserWindow
                 var terms = Fuzzy.Words(text.Trim());
                 var tabs = browser.Session.Spaces.SelectMany(space => space.Tabs.Select(tab => (Space: space, Tab: tab)))
                     .Where(entry => entry.Tab.Private == (Active?.Private == true) &&
-                        (Fuzzy.Rank(terms, entry.Tab.Label) >= 0 || entry.Tab.Url.Contains(text, StringComparison.OrdinalIgnoreCase)))
+                        TidyTitles.Relevance(entry.Tab, text.Trim(), terms, fuzzy: true) > 0)
                     .OrderByDescending(entry => entry.Tab.LastUsed)
                     .Take(30)
                     .Select(entry => new Offer(entry.Tab.Label, entry.Space.Name, () =>
@@ -378,8 +379,7 @@ internal sealed partial class BrowserWindow
 
             var matches = new List<Offer>();
             var candidates = new List<(string Url, bool Bookmark)>();
-            var exact = Prefs.AddressBarCommands ? AddressCommands.Exact(text) : null;
-            if (exact?.Id == "view.style" && !Prefs.SitesStyles) exact = null;
+            var exact = Prefs.AddressBarCommands ? AddressCommands.Exact(text, Prefs.UsesSpaces) : null;
             var shown = new HashSet<string>(StringComparer.Ordinal);
             if (launching && Prefs.FindOpenTabsOnLaunch)
             {
@@ -461,31 +461,69 @@ internal sealed partial class BrowserWindow
         return null;
     }
 
+    private bool OfferCommand(Shortcut command)
+    {
+        var id = command.Id;
+        if (id.StartsWith("spaces.", StringComparison.Ordinal) && (!Prefs.UsesSpaces || PrivateWindow)) return false;
+        if (id.StartsWith("profiles.", StringComparison.Ordinal) &&
+            (PrivateWindow || SpaceRows.Select(space => space.Profile).Distinct().Take(2).Count() < 2)) return false;
+        var page = peek ?? ActivePage;
+        var web = page?.Core != null && page.Source is { Scheme: "http" or "https" };
+        if (AddressCommands.RequiresPage(id) && !web) return false;
+        return id switch
+        {
+            "address" or "switch" or "nextTab" or "previousTab" or "edit.findNext" or "edit.findPrevious" or
+                "toggleDownloadsPanel" => false,
+            "paneLeft" or "paneRight" => browser.Space.Panes.Count > 1,
+            "tabs.sleep" => browser.Space.Panes.Count == 1,
+            "view.style" => Active?.Private == false && Prefs.SitesStyles,
+            "view.sitePanel" => CanUseWebPanel,
+            "view.capture" => Prefs.CapturesPages,
+            "spaces.spread" => Prefs.ShowsSpacesSpread && !top,
+            "history.archive" => Prefs.CloseAfterHours != 0,
+            "developer" => Prefs.EnableDeveloperTools && page?.Core != null,
+            "back" => page?.Core?.CanGoBack == true,
+            "forward" => page?.Core?.CanGoForward == true,
+            "view.translate" or "pip" or "hide" or "site" => page?.Core != null,
+            _ => true
+        };
+    }
+
     private void AddCommandOffers(List<Offer> items, string text, AddressCommands.Alias? exact)
     {
-        var known = exact ?? AddressCommands.Near(text);
-        if (known?.Id == "view.style" && !Prefs.SitesStyles) known = null;
+        var known = exact ?? AddressCommands.Near(text, Prefs.UsesSpaces);
         if (known is not null)
         {
             var hint = Shortcuts.FirstOrDefault(shortcut => shortcut.Id == known.Id)?.Default ?? "";
             var offer = new Offer(known.Title, Prefs.Shortcuts.GetValueOrDefault(known.Id, hint), () => Run(known.Id));
             if (exact is not null) items.Insert(0, offer); else items.Add(offer);
         }
-        var pageAvailable = ActivePage?.Core is not null;
-        var commands = Shortcuts.Where(shortcut => shortcut.Id != known?.Id &&
-            shortcut.Id is not ("address" or "switch" or "nextTab" or "previousTab") &&
-            (pageAvailable || shortcut.Id is not ("reader" or "pip" or "find" or "hide" or "hidden" or "site" or "print" or "back" or "forward")) &&
-            AddressCommands.MatchesMenuTitle(text, shortcut.Title))
-            .Select(shortcut => new Offer(shortcut.Title, Prefs.Shortcuts.GetValueOrDefault(shortcut.Id, shortcut.Default),
-                () => Run(shortcut.Id)));
-        var pages = WpfSettings.PageNames
-            .Where(page => AddressCommands.MatchesMenuTitle(text, page + " Settings"))
-            .Select(page => new Offer(page + " Settings", "", () =>
+        var commands = Shortcuts.Where(shortcut => shortcut.Id != known?.Id && OfferCommand(shortcut))
+            .Select(shortcut => (shortcut.Id, Row: new Offer(shortcut.Title,
+                Prefs.Shortcuts.GetValueOrDefault(shortcut.Id, shortcut.Default), () => Run(shortcut.Id))));
+        var pages = WpfSettings.PageNames.Select(page => (Id: "", Row: new Offer(page + " Settings", "", () =>
             {
+                launching = false;
                 DismissOverlay();
                 ShowSettingsCategory(page);
-            }));
-        items.AddRange(commands.Concat(pages).Take(4));
+            })));
+        items.AddRange(AddressCommands.Listed(text, commands.Concat(pages), item => item.Row.Label, item => item.Id)
+            .Select(item => item.Row));
+        if (ExtensionButtonsVisible)
+        {
+            var library = Library;
+            foreach (var (id, entry) in AddressCommands.Extensions(text, library.ExtensionPages))
+            {
+                items.Add(new Offer("Open " + entry.Name, "Extension", () =>
+                {
+                    if (!ExtensionButtonsVisible || Library != library || !entry.Enabled ||
+                        !ReferenceEquals(entry, library.ExtensionPages.GetValueOrDefault(id))) return;
+                    launching = false;
+                    DismissOverlay();
+                    OpenExtension(id, entry, null);
+                }));
+            }
+        }
 
         void Run(string id)
         {
@@ -508,8 +546,11 @@ internal sealed partial class BrowserWindow
             DockPanel.SetDock(detail, Dock.Right);
             labels.Children.Add(detail);
             labels.Children.Add(Design.Text(item.Label));
-            list.Items.Add(new ListBoxItem { Tag = item, Content = labels, Padding = new Thickness(7, 5, 7, 5),
-                HorizontalContentAlignment = HorizontalAlignment.Stretch, Focusable = false });
+            var row = new ListBoxItem { Tag = item, Content = labels, Padding = new Thickness(7, 5, 7, 5),
+                HorizontalContentAlignment = HorizontalAlignment.Stretch, Focusable = false };
+            AutomationProperties.SetName(row, item.Label);
+            AutomationProperties.SetHelpText(row, item.Detail);
+            list.Items.Add(row);
         }
         list.Visibility = list.Items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (selectFirst && list.Items.Count > 0) list.SelectedIndex = 0;

@@ -180,6 +180,8 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Save power in Energy Saver", Prefs.SavePower, value => Prefs.SavePower = value,
                     "motion light low power mode battery sleep sooner");
                 Toggle("Reduce animations", Prefs.InstantMotion, value => Prefs.InstantMotion = value, "motion instant");
+                Toggle(Scrollbars.Title, Prefs.ScrollbarsFade, value => Prefs.ScrollbarsFade = value,
+                    "scroll bars scrollbars fade scrolling window");
                 Toggle("Snappier space switches", Prefs.SnappySpaces, value => Prefs.SnappySpaces = value,
                     "motion snappy spaces spring animation faster shortcut");
                 Toggle("Animate downloads", Prefs.AnimatesDownloads, value => Prefs.AnimatesDownloads = value,
@@ -319,8 +321,13 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Double-click beside the tabs acts as the title bar", Prefs.DoubleClickTitleBar, value => Prefs.DoubleClickTitleBar = value, "maximize");
                 Toggle("Clear keeps the tab you're on", Prefs.ClearKeepsFront, value => Prefs.ClearKeepsFront = value, "loose clear tabs");
                 Toggle("Closing a tab goes back to the one before", Prefs.CloseToPreviousTab, value => Prefs.CloseToPreviousTab = value);
-                Toggle("Dim sleeping tabs", Prefs.DimSleepingTabs, value => Prefs.DimSleepingTabs = value);
+                if (query.Length == 0 || Found("Tab titles and indicators")) Heading("Tab titles and indicators");
+                Toggle("Dim sleeping tabs", Prefs.DimSleepingTabs, value => Prefs.DimSleepingTabs = value, "tab titles indicators");
                 Toggle("Dim pins not opened since launch", Prefs.DimWaitingPins, value => Prefs.DimWaitingPins = value);
+                Toggle("Tidy tab titles", Prefs.TidiesTitles, value => Prefs.TidiesTitles = value,
+                    "titles indicators short names local", TidyTitles.Available);
+                Toggle("Show GitHub pull request status on tabs", Prefs.ShowsPullRequestStatus,
+                    value => Prefs.ShowsPullRequestStatus = value, "tab titles indicators PR open merged draft closed");
                 if (query.Length == 0) Heading("The Ctrl+Tab switcher");
                 Toggle("Ctrl+Tab goes to a link opened behind", Prefs.SwitcherBehindFirst,
                     value => Prefs.SwitcherBehindFirst = value, "tab switcher background most recent");
@@ -438,6 +445,8 @@ internal sealed partial class WpfSettings : UserControl
                 break;
             case "Spaces & Pins":
                 Toggle("Spaces", Prefs.UsesSpaces, on => { Prefs.UsesSpaces = on; Render(); }, "workspaces profiles");
+                Choice("When Search opens", Prefs.StartupMode, value => Prefs.StartupMode = value,
+                    "restore session startup fresh window continue where you left off new tab page", Prefs.RestoreSession);
                 Toggle("Every space side by side", Prefs.SpacesSpread, value => { Prefs.SpacesSpread = value; Render(); },
                     "spaces all overview spread columns footer", Prefs.UsesSpaces && Prefs.Layout == TabLayout.Sidebar);
                 Toggle("Search's own pages beside the spaces", Prefs.SpacesSpreadPages, value => Prefs.SpacesSpreadPages = value,
@@ -841,6 +850,8 @@ internal sealed partial class WpfSettings : UserControl
         WindowAction.MinimizeToTray => "Hide to notification area", WindowAction.Close => "Close window",
         NewTabPlacement.End => "At the end", NewTabPlacement.BesideCurrent => "Beside the current tab",
         NewTabPlacement.Top => "At the top",
+        StartupMode.ContinueLast => "Continue where you left off",
+        StartupMode.NewTab => "Open a New Tab page",
         DownloadsOpening.Tab => "In a tab", DownloadsOpening.Floating => "Floating by the button",
         DownloadsOpening.SidePanel => "In the side panel",
         Webmail provider => provider.Title(),

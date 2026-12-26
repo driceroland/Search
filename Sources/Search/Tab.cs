@@ -56,6 +56,7 @@ internal sealed partial class TabPage : IDisposable
         this.app = app;
         this.popup = popup;
         Tab = tab;
+        AttachPullRequestStatus();
         Profile = App.ProfileName(profile);
         IsPeek = isPeek;
         if (!IsPeek) Tab.SoundChanged += PlayerSoundChanged;
@@ -103,6 +104,8 @@ internal sealed partial class TabPage : IDisposable
             core.IsMuted = heldPeek || Tab.Muted;
             owner.AddBookmarkMenu(this, core);
             InstallTranslationMenu(core);
+            await app.AttachScrollbars(core);
+            if (disposed) return;
             core.IsDocumentPlayingAudioChanged += (_, _) => { if (!disposed) Tab.PlayingAudio = core.IsDocumentPlayingAudio; };
             if (!IsPeek) core.FrameCreated += MediaFrameCreated;
             if (!IsPeek) await InstallSleepGuard(core);
@@ -126,6 +129,7 @@ internal sealed partial class TabPage : IDisposable
             {
                 if (args.IsNewDocument)
                 {
+                    InvalidatePullRequestDocument();
                     if (!IsPeek) ForgetPlayer();
                     Gesture.Clear();
                     pointerLocked = false;
@@ -136,6 +140,7 @@ internal sealed partial class TabPage : IDisposable
                 else
                 {
                     SyncAddress();
+                    UpdatePullRequestSource();
                     _ = ApplyCustomFilters();
                 }
             };
@@ -201,6 +206,7 @@ internal sealed partial class TabPage : IDisposable
     {
         if (!app.Prefs.SiteNotifications && notificationPrompt) CancelPermission();
         if (Core is not { } core) return;
+        RefreshPullRequestStatus();
         var prefs = app.Prefs;
         control.DefaultBackgroundColor = Design.IsDark(prefs.Look)
             ? System.Drawing.Color.FromArgb(28, 28, 28) : System.Drawing.Color.White;
@@ -358,6 +364,7 @@ internal sealed partial class TabPage : IDisposable
         navigationSite = url;
         currentNavigationId = args.NavigationId;
         Loading = true;
+        StartPullRequestNavigation(args.NavigationId);
         CancelPicker();
         ResetReader();
         notice.Visibility = Visibility.Collapsed;
@@ -370,9 +377,11 @@ internal sealed partial class TabPage : IDisposable
     {
         if (disposed) return;
         Loading = false;
+        if (!args.IsSuccess) CompletePullRequestNavigation(args.NavigationId, false);
         if (args.IsSuccess)
         {
             SyncAddress();
+            CompletePullRequestNavigation(args.NavigationId, true);
             pinMode = null;
             UpdatePinMode();
             if (app.Prefs.PreviewMarkdown && Source is { } source && args.HttpStatusCode is >= 200 and < 300)
@@ -676,6 +685,7 @@ internal sealed partial class TabPage : IDisposable
     internal void RendererExited(DateTimeOffset now)
     {
         if (disposed) return;
+        ResetPullRequestStatus();
         if (!rendererFailures.Another(now))
         {
             Fail("This page keeps stopping. Reload it to try again.");
@@ -754,6 +764,7 @@ internal sealed partial class TabPage : IDisposable
 
     private void Fail(string message)
     {
+        ResetPullRequestStatus();
         Loading = false;
         notice.Text = message;
         notice.Visibility = Visibility.Visible;
@@ -766,6 +777,7 @@ internal sealed partial class TabPage : IDisposable
         owner.ForgetFullScreen(this);
         ResetReader();
         DiscardTranslation();
+        DetachPullRequestStatus();
         disposed = true;
         ClearLinkDestination();
         StopWheelGlide();

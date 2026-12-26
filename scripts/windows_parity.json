@@ -94,11 +94,11 @@
     ],
     "Sources/Search/AddressCommands.swift": [
       "Partial",
-      "Whole aliases, non-running partial offers, shortcut suggestions and Settings page offers are present. Extension actions and all upstream commands remain."
+      "AddressCommands.generated.cs extracts the release Return words, menu keywords and page requirements. Omnibox.cs ranks enabled actions, Settings pages and installed extension buttons. Full menu availability and dynamic extension actions remain."
     ],
     "Sources/Search/Session.swift": [
       "Partial",
-      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+      "Session.cs restores windows and profiles, retains pins, groups, names and intact split views on a fresh launch, and batches loose tabs for recovery in a reopened window. Cross-window mirrored tabs remain."
     ],
     "Sources/Search/Tab.swift": [
       "Partial",
@@ -774,7 +774,7 @@
     ],
     "Tests/SearchTests/AddressCommandTests.swift": [
       "Partial",
-      "The generated Swift fuzzy fixtures run in xUnit. `AddressCommandTests.cs` also covers exact, approximate, menu and bookmark ranking. Some extension action and menu availability cases remain."
+      "AddressCommandTests.cs and the generated fuzzy tests cover exact, partial, alias and extension ranking. ReturnTakesTopTests.cs checks menu execution. ExtensionPopupSizingTests.cs launches a real action by name and label. Additional menu gates remain."
     ],
     "Tests/SearchTests/FoldFlingTests.swift": [
       "Verified",
@@ -1475,6 +1475,42 @@
     "Tests/SearchTests/TranslateTests.swift": [
       "Partial",
       "TranslateTests.cs covers markers, fallback, cancellation and language codes. Translate.WindowsTests.cs checks document changes while translation runs. Real language detection and installed language pairs still need testing."
+    ],
+    "Sources/Search/TidyTitles.swift": [
+      "Partial",
+      "TidyTitles.cs uses local extractive shortening, validation, caching, raw-title matching and identity checks. Desktop tests exercise live title changes, privacy, captions and original titles. Output differs from the macOS language model."
+    ],
+    "Sources/Search/PullRequestStatus.swift": [
+      "Partial",
+      "PullRequestStatus.cs and PullRequestStatus.Windows.cs verify GitHub header identity, clear stale states on navigation and render badges. Desktop tests cover 1× and 2× raster fit, split rows and shortcut hints. Translation marker precedence remains."
+    ],
+    "Sources/Search/Scrollbars.swift": [
+      "Partial",
+      "Scrollbars.cs and Scrollbars.Windows.cs apply live fading to WPF and WebView2, including nested scrolling and same-origin frames. Cross-origin frames, shadow roots and pointer dragging remain unverified."
+    ],
+    "Tests/SearchTests/StartupModeTests.swift": [
+      "Verified",
+      "StartupModeTests.cs checks the default, old boolean key, picker persistence, cold launch, multi-window retention, complete splits and privacy."
+    ],
+    "Tests/SearchTests/FreshAgainTests.swift": [
+      "Verified",
+      "FreshAgainTests.cs exercises the release scenario plus one-step recovery, prior selection and parked spaces."
+    ],
+    "Tests/SearchTests/ScrollbarsTests.swift": [
+      "Verified",
+      "ScrollbarsTests.cs and Scrollbars.WindowsTests.cs verify default off, live updates, native and browser overlays, nested two-axis scrolling, frame updates, restoration and subsequent navigation."
+    ],
+    "Tests/SearchTests/TidyTitlesTests.swift": [
+      "Verified",
+      "TidyTitlesTests.cs covers title cleanup, origin minimization, privacy, counted and named tabs, stale work cancellation, eligibility and request coalescing using a controlled local engine."
+    ],
+    "Tests/SearchTests/TidyTitlesSearchTests.swift": [
+      "Verified",
+      "TidyTitlesSearchTests.cs and TidyTitles.WindowsTests.cs check matching the original title and using it for copied Markdown links and new-tab tiles."
+    ],
+    "Tests/SearchTests/PullRequestStatusTests.swift": [
+      "Partial",
+      "PullRequestStatusTests.cs and PullRequestStatus.WindowsTests.cs exercise URLs, eleven local GitHub header fixtures, navigation, cancellation, layouts and glyph overlap at both scales. A translation-specific row badge remains absent."
     ]
   },
   "settings": {
@@ -2493,6 +2529,26 @@
     "note.translate": [
       "Verified",
       "Settings search explains the page context menu and the local language model requirement. Translate.WindowsTests.cs exercises the associated action."
+    ],
+    "start.fresh": [
+      "Verified",
+      "StartupModeTests.cs, FreshAgainTests.cs and WindowsTabsSmoke.cs check Settings discovery, the persisted picker, retained tabs, reopening and undo."
+    ],
+    "tabs.marks": [
+      "Partial",
+      "Settings groups tab appearance, sleeping, title cleanup and GitHub indicators. WindowsTabsSmoke.cs checks discoverability. The dedicated wide subpanel and memory controls still differ."
+    ],
+    "tabs.tidy": [
+      "Verified",
+      "TidyTitlesTests.cs and TidyTitles.WindowsTests.cs verify local-only shortening, opt-in and opt-out, stale results, original page labels, private tabs and live WPF rows."
+    ],
+    "tabs.pullRequestStatus": [
+      "Verified",
+      "PullRequestStatusTests.cs and PullRequestStatus.WindowsTests.cs check eligibility, four badges, opt-out cleanup, navigation and native row layout against intercepted GitHub fixtures."
+    ],
+    "scrollbars.fade": [
+      "Verified",
+      "ScrollbarsTests.cs and Scrollbars.WindowsTests.cs verify the release key, default, WPF and WebView2 fade and restore, and live changes."
     ]
   },
   "features": {
@@ -2514,7 +2570,7 @@
     ],
     "Window session restore and startup choices": [
       "Partial",
-      "Native restore covers windows, spaces, and regular tabs. Session-only sign-ins and exact Swift launch and recovery policies remain."
+      "Cold and tray launches preserve spaces, pins, groups, named tabs and complete splits in fresh mode. The last window supports undo. Session-only sign-ins and mirrored sessions remain."
     ],
     "Tray opens Settings in a browser tab": [
       "Verified",
@@ -2566,7 +2622,7 @@
     ],
     "Address commands": [
       "Partial",
-      "Supports whole aliases, partial suggestions and searchable Settings pages. Extension actions and the entire upstream command list remain."
+      "Release aliases and page filters feed ranked menu, Settings and installed extension action suggestions. The desktop suite runs the menu and extension actions. Full menu coverage and dynamic extension actions remain."
     ],
     "International URL display, paste, and tracking cleanup": [
       "Partial",

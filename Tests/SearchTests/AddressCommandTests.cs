@@ -8,7 +8,9 @@ public sealed class AddressCommandTests
     [Theory]
     [InlineData("  Preferences ", "preferences")]
     [InlineData("private TAB", "private")]
-    [InlineData("open blank tab", "blankTab")]
+    [InlineData("open blank tab", null)]
+    [InlineData("boost", null)]
+    [InlineData("css", null)]
     [InlineData("settings for gmail", null)]
     [InlineData("sett", null)]
     [InlineData("downlaods", null)]
@@ -30,6 +32,69 @@ public sealed class AddressCommandTests
     [InlineData("downloads.example.com", null)]
     public void SuggestionsDoNotRunPartialTermsOrTreatAddressesAsCommands(string typed, string? id) =>
         Assert.Equal(id, AddressCommands.Near(typed)?.Id);
+
+    [Fact]
+    public void SpacesAreOnlyOfferedWhenEnabled()
+    {
+        Assert.Null(AddressCommands.Exact("new space", false));
+        Assert.Null(AddressCommands.Near("spac", false));
+        Assert.Equal("newSpace", AddressCommands.Exact("new space", true)?.Id);
+        Assert.Equal("newSpace", AddressCommands.Near("spac", true)?.Id);
+    }
+
+    [Fact]
+    public void MenuWordsUseTheReleaseAliasesAndPrioritizeNamesThatStartWithTheQuery()
+    {
+        var commands = new (string Id, string Title)[]
+        {
+            ("zoomReset", "Reset Zoom"), ("zoomIn", "Zoom In"), ("zoomOut", "Zoom Out"),
+            ("view.style", "Edit Site Style…"), ("hide", "Hide Elements…"), ("developer", "Developer Tools"),
+            ("private", "New Private Tab"), ("pip", "Float Video"), ("bookmarks.bar", "Show Bookmarks Bar"),
+            ("tabs.sleep", "Put Tab to Sleep")
+        };
+        string[] List(string text, int limit = 4) => AddressCommands.Listed(text, commands,
+            command => command.Title, command => command.Id, limit).Select(item => item.Id).ToArray();
+        Assert.Equal(["zoomIn", "zoomOut"], List("zoom", 2));
+        Assert.Equal(["zoomIn", "zoomOut", "zoomReset"], List("zoom"));
+        Assert.Equal(["hide"], List("hide el"));
+        Assert.Equal(["hide"], List("zap"));
+        Assert.Equal(["developer"], List("devtools"));
+        Assert.Equal(["view.style"], List("CSS"));
+        Assert.Equal(["view.style"], List("boost"));
+        Assert.Equal(["bookmarks.bar"], List("bar bookm"));
+        Assert.Equal(["private"], List("priv tab"));
+        Assert.Equal(["pip"], List("picture in picture"));
+        Assert.Equal(["tabs.sleep"], List("discard"));
+        Assert.Empty(List("zo"));
+        Assert.Empty(List("zoom.com"));
+        Assert.Empty(List("zoom", 0));
+        Assert.True(AddressCommands.RequiresPage("reader"));
+        Assert.True(AddressCommands.RequiresPage("view.style"));
+        Assert.False(AddressCommands.RequiresPage("bookmarks.bar"));
+    }
+
+    [Fact]
+    public void ExtensionActionsMatchNameAndButtonLabelAndSkipDisabledOrMissingButtons()
+    {
+        var entries = new Dictionary<string, ExtensionEntry>
+        {
+            [new string('a', 32)] = new("A Dark Tool", "popup.html", null, null),
+            [new string('b', 32)] = ExtensionEntry.Read("Dark Reader", """
+                {"action":{"default_title":"Night mode","default_popup":"popup.html"}}
+                """),
+            [new string('c', 32)] = new("Dark Theme", null, "panel.html", null),
+            [new string('d', 32)] = new("Dark Off", "popup.html", null, null) { Enabled = false },
+            [new string('e', 32)] = new("Dark Options", null, null, "options.html"),
+            [new string('f', 32)] = new("A Dark Page", "action.html", null, null)
+        };
+        string[] Names(string typed) => AddressCommands.Extensions(typed, entries).Select(item => item.Value.Name).ToArray();
+        Assert.Equal(["Dark Reader", "Dark Theme", "A Dark Tool"], Names("da"));
+        Assert.Equal(["Dark Reader"], Names("Dark re"));
+        Assert.Equal(["Dark Reader"], Names("mod dar"));
+        foreach (var phrase in new[] { "", "d", "dark.com", "https://dark.com", "reader.org" })
+            Assert.Empty(Names(phrase));
+        Assert.Empty(AddressCommands.Extensions("bit", new Dictionary<string, ExtensionEntry>()));
+    }
 
     [Fact]
     public void StartsWordDistinguishesComponentsFromEmbeddedStrings()

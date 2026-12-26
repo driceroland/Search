@@ -50,9 +50,10 @@ internal sealed partial class BrowserWindow
         new("sidebar", "Fold or show tabs", Key.S, Ctrl, "Ctrl+S"),
         new("bookmark", "Bookmark this page", Key.B, Ctrl | Shift, "Ctrl+Shift+B"),
         new("bookmarks", "Show bookmarks", Key.B, Ctrl | Alt, "Ctrl+Alt+B"),
+        new("bookmarks.bar", "Show Bookmarks Bar", Key.None, ModifierKeys.None, ""),
         new("reader", "Reading mode", Key.R, Ctrl | Shift, "Ctrl+Shift+R"),
         new("pip", "Float video", Key.P, Ctrl | Shift, "Ctrl+Shift+P"),
-        new("hide", "Hide an element", Key.H, Ctrl | Shift, "Ctrl+Shift+H"),
+        new("hide", "Hide Elements…", Key.H, Ctrl | Shift, "Ctrl+Shift+H"),
         new("hidden", "Show hidden elements", Key.U, Ctrl | Shift, "Ctrl+Shift+U"),
         new("find", "Find on page", Key.F, Ctrl, "Ctrl+F"),
         new("view.capture", "Capture…", Key.None, ModifierKeys.None, ""),
@@ -65,6 +66,7 @@ internal sealed partial class BrowserWindow
         new("edit.findPrevious", "Find previous", Key.G, Ctrl | Shift, "Ctrl+Shift+G"),
         new("duplicate", "Duplicate tab", Key.D, Ctrl, "Ctrl+D"),
         new("copy", "Copy address", Key.C, Ctrl | Shift, "Ctrl+Shift+C"),
+        new("tabs.copyMarkdown", "Copy as Markdown Link", Key.None, ModifierKeys.None, ""),
         new("edit.copyCleanLink", "Copy clean link", Key.C, Ctrl | Shift | Alt, "Ctrl+Alt+Shift+C"),
         new("paste", "Paste and go", Key.V, Ctrl | Shift, "Ctrl+Shift+V"),
         new("history", "Show history", Key.Y, Ctrl, "Ctrl+Y"),
@@ -300,6 +302,7 @@ internal sealed partial class BrowserWindow
             case "spaces.spread": if (Prefs.ShowsSpacesSpread && !PrivateWindow && !top) ShowSpacesSpread(); break;
             case "duplicate": if (Active is { } original) OpenTab(original.Url, original.Private); break;
             case "copy": CopyTabAddresses(); break;
+            case "tabs.copyMarkdown": CopyMarkdownLink(target?.Tab); break;
             case "edit.copyCleanLink": CopyTabAddresses(target?.Tab, true); break;
             case "paste": if (Clipboard.ContainsText()) SubmitAddress(Clipboard.GetText(), false); break;
             case "preferences": OpenSettings(); break;
@@ -460,6 +463,7 @@ internal sealed partial class BrowserWindow
             }),
             ("Add page to Split View", () => SplitWithNewPage(tab)),
             ("Copy address", () => CopyTabAddresses(tab)),
+            ("Copy as Markdown Link", () => CopyMarkdownLink(tab)),
             ("Copy clean address", () => CopyTabAddresses(tab, true)),
             ("", null),
             (top ? "Close tabs to the left" : "Close tabs above", () => CloseSet(TabCloseAction.Above, tab)),

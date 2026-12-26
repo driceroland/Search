@@ -17,6 +17,7 @@ internal sealed partial class App
         if (kept != null)
         {
             closedWindows.Remove(kept);
+            kept.FreshOnReopen = Prefs.StartsFresh;
             if (!kept.Spaces.Any(space => space.Profile == profile && space.Id == kept.SpaceId))
                 kept.SpaceId = kept.Spaces.First(space => space.Profile == profile).Id;
         }

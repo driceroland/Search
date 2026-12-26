@@ -470,6 +470,7 @@ internal sealed partial class BrowserWindow
                 var name = typed.Trim();
                 if (name == tab.Label && tab.Name == null) return;
                 tab.Name = name.Length == 0 ? null : name;
+                TidyTitleSaw(tab);
                 SpreadChanged();
             })
         };

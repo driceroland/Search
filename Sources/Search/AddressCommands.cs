@@ -1,47 +1,74 @@
 namespace Search.Core;
 
-public static class AddressCommands
+public static partial class AddressCommands
 {
     public sealed record Alias(string Id, string Title, params string[] Words);
 
-    private static readonly Alias[] Aliases =
-    [
-        new("preferences", "Settings", "settings", "preferences"),
-        new("view.style", "Edit Site Style…", "site style", "edit site style", "boost", "css"),
-        new("newTab", "New tab", "new tab"),
-        new("blankTab", "Open blank tab", "open blank tab"),
-        new("private", "New private tab", "new private tab", "private tab"),
-        new("newSpace", "New space", "new space"),
-        new("bookmarks", "Bookmarks", "bookmarks"),
-        new("history", "History", "history"),
-        new("download", "Downloads", "downloads"),
-        new("passwords", "Passwords", "passwords"),
-        new("sidebar", "Toggle sidebar", "toggle sidebar", "sidebar")
-    ];
+    private static IEnumerable<Alias> Available(bool usesSpaces) =>
+        Aliases.Where(item => usesSpaces || item.Id != "newSpace");
 
-    public static Alias? Exact(string input)
+    public static Alias? Exact(string input, bool usesSpaces = true)
     {
         var query = input.Trim();
-        return Aliases.FirstOrDefault(command => command.Words.Contains(query, StringComparer.OrdinalIgnoreCase));
+        return Available(usesSpaces).FirstOrDefault(command => command.Words.Contains(query, StringComparer.OrdinalIgnoreCase));
     }
 
-    public static Alias? Near(string input)
+    public static Alias? Near(string input, bool usesSpaces = true)
     {
         var query = input.Trim();
-        if (query.Length < 3 || Exact(query) is not null || Address.TryNavigate(query, out _)) return null;
-        return Aliases.FirstOrDefault(command => command.Words.Any(alias =>
+        if (query.Length < 3 || Exact(query, usesSpaces) != null || Address.TryNavigate(query, out _)) return null;
+        var available = Available(usesSpaces);
+        return available.FirstOrDefault(command => command.Words.Any(alias =>
                 alias.StartsWith(query, StringComparison.OrdinalIgnoreCase) || Fuzzy.Words(alias).Any(word =>
                     word.StartsWith(query, StringComparison.OrdinalIgnoreCase)))) ??
-            Aliases.FirstOrDefault(command => command.Words.Any(alias =>
+            available.FirstOrDefault(command => command.Words.Any(alias =>
                 Fuzzy.Words(alias).Any(word => Fuzzy.Abbreviates(query, word)))) ??
-            Aliases.FirstOrDefault(command => command.Words.Any(alias => Fuzzy.Nearly(query, alias)));
+            available.FirstOrDefault(command => command.Words.Any(alias => Fuzzy.Nearly(query, alias)));
     }
 
-    public static bool MatchesMenuTitle(string input, string title)
+    // Adapt the Windows shortcut identifiers to the keys used by the release tables.
+    private static string ReleaseId(string id) => id switch
+    {
+        "reader" => "view.reader", "pip" => "view.float", "developer" => "view.inspector",
+        "hide" => "view.hide", "bookmark" => "bookmarks.add", "print" => "file.print",
+        "copy" => "tabs.copyAddress", "duplicate" => "tabs.duplicate", _ => id
+    };
+
+    public static bool RequiresPage(string id) => NeedsPage.Contains(ReleaseId(id));
+
+    public static bool MatchesMenuTitle(string input, string title) =>
+        Listed(input, new[] { title }, value => value, _ => "").Any();
+
+    public static IEnumerable<T> Listed<T>(string input, IEnumerable<T> candidates,
+        Func<T, string> title, Func<T, string> id, int limit = 4) =>
+        Matches(input, candidates, title, item => AlsoCalled.GetValueOrDefault(ReleaseId(id(item)), ""), 3, limit);
+
+    public static IEnumerable<KeyValuePair<string, ExtensionEntry>> Extensions(string input,
+        IEnumerable<KeyValuePair<string, ExtensionEntry>> entries, int limit = 3) =>
+        Matches(input, entries.Where(item => item.Value.Enabled &&
+            (ExtensionEntry.Page(item.Key, item.Value.Popup) != null || ExtensionEntry.Page(item.Key, item.Value.Panel) != null)),
+            item => item.Value.Name, item => item.Value.ActionTitle ?? "", 2, limit);
+
+    private static IEnumerable<T> Matches<T>(string input, IEnumerable<T> candidates,
+        Func<T, string> title, Func<T, string> extra, int minimum, int limit)
     {
         var query = input.Trim();
-        if (query.Length < 3 || Address.TryNavigate(query, out _)) return false;
-        var words = Fuzzy.Words(title);
-        return Fuzzy.Words(query).All(term => words.Any(word => word.StartsWith(term, StringComparison.OrdinalIgnoreCase)));
+        if (limit <= 0 || System.Globalization.StringInfo.ParseCombiningCharacters(query).Length < minimum ||
+            Address.TryNavigate(query, out _)) yield break;
+        var terms = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var later = new List<T>();
+        foreach (var item in candidates)
+        {
+            var name = title(item).Replace("…", "", StringComparison.Ordinal);
+            var words = (name + " " + extra(item)).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (!terms.All(term => words.Any(word => word.StartsWith(term, StringComparison.OrdinalIgnoreCase)))) continue;
+            if (name.StartsWith(query, StringComparison.OrdinalIgnoreCase))
+            {
+                yield return item;
+                if (--limit == 0) yield break;
+            }
+            else if (later.Count < limit) later.Add(item);
+        }
+        foreach (var item in later.Take(limit)) yield return item;
     }
 }

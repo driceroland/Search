@@ -35,6 +35,12 @@ The C# files are beside the corresponding Swift files in `Sources/Search`. The a
 
 ## Tabs and filtering
 
+Use **When Search opens** in **Spaces & Pins** to continue where you left off or start on a New Tab page. The fresh start keeps pins, named tabs, groups and complete split views. When you reopen the last window in the same session, **Ctrl+Shift+T** restores the loose tabs together. The picker requires session storage under **General**.
+
+Under **Tabs**, **Tidy tab titles** shortens long titles locally. Search still matches the original title. **Copy as Markdown Link** and new-tab tiles use the full title or your chosen name. **Show GitHub pull request status on tabs** reads the page header for open, draft, merged and closed pull requests.
+
+In **Appearance**, **Fade scroll bars when scrolling stops** applies to native scroll views and webpages. A page's own shadow-root components can still use their own scroll bars.
+
 In **Spaces & Pins**, turn on **Every space side by side** to browse the tabs in each space, move a tab or group between spaces, and rearrange spaces. Enable **Search's own pages beside the spaces** to keep the overview visible while using Settings, Bookmarks, History, Downloads or Archived Tabs.
 
 Right-click a tab and choose **Open in Side Panel** to keep a website beside the page. The panel shares the current profile's sign-ins. Its saved sites are available from the **Side Panel** menu. **Appearance** controls both toolbars. Private tabs hide the panel.
@@ -97,6 +103,8 @@ Under **Appearance**, turn on **Always show the address bar** to choose how Ctrl
 
 The floating Ctrl+T field starts with **Open blank tab** and up to three recent places. Turn on **Ctrl+T finds your open tabs** to switch to matching pages and pins. Up clears a selection at the top. **Bookmarks after places you've been** changes the order of local results. **Enter takes the top suggestion** selects a matching place as you type.
 
+With **Address bar commands** enabled, type a whole command such as `downloads` and press Enter. To find a menu item or Settings page, type word prefixes such as `bar bookm` or `appear` and choose the matching row. An extension with a popup or panel can appear by name or button label from two letters. Private tabs omit extension actions.
+
 Type the start of a site name or shortcut, then press Tab to search that site. Escape removes the site and keeps your words. In **Browsing**, add a **Site shortcut** such as `yt` with `www.youtube.com/results?search_query=%s`. You can also type the shortcut followed by a space and a query.
 
 The eight built-in search engines include Qwant. Custom engines accept `%s` or `{searchTerms}`. Suggestions are off by default. When enabled, eligible words go to the configured HTTPS suggestion service. Private tabs, addresses, local paths and queries directed to other sites stay out of these requests.
@@ -151,7 +159,7 @@ Pass Swift paths or patterns to select a batch. For dependent candidates, use `-
 
 The checked-in `*.candidate.cs` files sit beside their Swift originals and are outside the app and test builds. Use `--place-candidates` to add new drafts beside the originals. After validating the behavior, promote the reviewed code to a normal `.cs` implementation, include it in the appropriate Windows project, and record the Windows test evidence in the parity audit.
 
-The Windows builds also include reviewed `*.generated.cs` files. `scripts/windows_regressions.py` translates selected XCTest classes into executable xUnit cases against Search.Core. It checks every test method in each selected class and fails on unsupported syntax or an unexpected omission. Native desktop checks cover the explicitly excluded AppKit cases. `scripts/windows_tables.py` generates the Arc and Zen icon mappings, built-in site searches, engine names, search URLs and suggestion endpoints from the pinned Swift release.
+The Windows builds also include reviewed `*.generated.cs` files. `scripts/windows_regressions.py` translates selected XCTest classes into executable xUnit cases against Search.Core. It checks every test method in each selected class and fails on unsupported syntax or an unexpected omission. Native desktop checks cover the explicitly excluded AppKit cases. `scripts/windows_tables.py` generates address commands, alternative menu keywords, page requirements, Arc and Zen icon mappings, built-in site searches, engine names, search URLs and suggestion endpoints from the pinned Swift release.
 
 The application compiles selected Swift methods and constants through `scripts/windows_bindings.py`. These include sidebar widths, drag thresholds and menu labels, bookmark bar overflow, wheel input, space transitions, tab strip scrolling, settings and list widths, and the HTTP sign-in host check. Generated tables also include history data and media scripts. The test generator compiles 122 cases from 22 release fixtures, including all 34 Markdown parser tests. Windows CI rebuilds these translations in memory and rejects any mismatch.
 
