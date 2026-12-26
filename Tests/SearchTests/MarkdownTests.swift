@@ -90,6 +90,24 @@ final class MarkdownTests: XCTestCase {
         XCTAssertTrue(out.contains("<a href=\"https://x.test/b\">Docs</a>"))
     }
 
+    func testReferenceDefinitionsInsideAnOuterFenceStayInTheExample() {
+        let nested = html("""
+        ````markdown
+        ```swift
+        [manual]: https://example.invalid/example
+        ```
+        ````
+
+        [manual]: https://example.invalid/actual
+        See [manual].
+        """)
+        XCTAssertTrue(nested.contains("[manual]: https://example.invalid/example"))
+        XCTAssertTrue(nested.contains("href=\"https://example.invalid/actual\""))
+
+        let lone = html("````\n```\n````\n\nGo to [home][h].\n\n[h]: https://home.example.test")
+        XCTAssertTrue(lone.contains("<a href=\"https://home.example.test\">home</a>"))
+    }
+
     func testBareAddressesAreLinkedWithoutTheirFullStop() {
         let out = html("Go to https://example.test/a_b. Or www.example.test!")
         XCTAssertTrue(out.contains("<a href=\"https://example.test/a_b\">https://example.test/a_b</a>."))
