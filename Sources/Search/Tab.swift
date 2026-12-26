@@ -5630,10 +5630,14 @@ final class PageView: WKWebView, NSTextContent {
     /// other way is just nought.
     private var travel: CGFloat { max(0, back ? sideways : -sideways) }
 
+    // While zoomed, silence from the page isn't evidence of an edge. The
+    // visual viewport can pan even when the document hides horizontal overflow.
+    fileprivate var needsEdgeCheck: Bool { magnification > 1 || pageZoom > 1 }
+
     private func tell() {
         let travel = travel
         peak = max(peak, travel)
-        if free == nil, let asked, Date().timeIntervalSince(asked) > 0.18 {
+        if free == nil, !needsEdgeCheck, let asked, Date().timeIntervalSince(asked) > 0.18 {
             // A page that never answers — a PDF, a page that failed to load —
             // still has to be leavable by hand.
             free = true
@@ -5740,7 +5744,7 @@ final class PageView: WKWebView, NSTextContent {
         went = true
         let gesture = pulls
         let pending = pendingPage
-        let current = pending == nil ? nil : backForwardList.currentItem
+        let current = backForwardList.currentItem
         // The page has the last word. WebKit scrolls a sideways box before
         // the page hears of the wheel event, and a page busy with each one —
         // a large Google Sheet — answers long after the fingers have lifted:
@@ -5750,14 +5754,15 @@ final class PageView: WKWebView, NSTextContent {
         // which were its own.
         let zoom = pageZoom > 0 ? pageZoom : 1
         let fallback = CGPoint(x: bounds.midX / zoom, y: bounds.midY / zoom)
-        let checkPoint = answered ? nil : (swipePoint ?? fallback)
+        let checkPoint = answered && !needsEdgeCheck ? nil : (swipePoint ?? fallback)
         heard(check: checkPoint, deltaX: back ? -1 : 1, refuseOnTimeout: free == nil) { [weak self] taken in
             guard let self, pulls == gesture else { return }
             // The load can finish while the page answers. Once committed,
             // use ordinary Back. Never stop a replacement or step past a
             // page whose pending load was cancelled elsewhere.
             let committed = pending != nil && pendingPage == nil && backForwardList.currentItem !== current
-            guard !refused, !taken, pendingPage === pending || committed else {
+            let samePage = pendingPage === pending && backForwardList.currentItem === current
+            guard !refused, !taken, samePage || committed else {
                 // Its own after all: the rest of the glide is the page's.
                 went = false
                 settle(nil)
@@ -5856,7 +5861,10 @@ final class PageView: WKWebView, NSTextContent {
         // A commit destroys the outgoing document's timers. While a new
         // page is pending, ask the visible page now and give its wheel
         // replies the same 80 ms here, where the wait survives the commit.
-        let waitInApp = pendingPage != nil
+        // Loading can also keep the new document busy after commit. Start
+        // the settling delay in the app once the page answers, so a paused
+        // JavaScript timer cannot strand a swipe.
+        let waitInApp = pendingPage != nil || isLoading
         let args: [String: Any] = [
             "waitInApp": waitInApp,
             "check": point != nil,
@@ -5874,7 +5882,11 @@ final class PageView: WKWebView, NSTextContent {
                 }
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { finish(refuseOnTimeout) }
+        // A quick flick can end before the first wheel event is handled.
+        // Give a loading page time to claim it, never treat missing evidence
+        // as permission. A newer gesture or history item invalidates the reply.
+        let timeout: TimeInterval = waitInApp && refuseOnTimeout ? 3 : 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { finish(refuseOnTimeout) }
     }
 
     /// Pinched in, the sides still bounce (Swipe.calm), and a swipe back
@@ -5987,7 +5999,13 @@ final class ScrollRelay: NSObject, WKScriptMessageHandler {
     ) {
         guard let body = message.body as? [String: Any] else { return }
         if let side = body["side"] as? String {
-            MainActor.assumeIsolated { tab?.built?.answer(free: side == "free") }
+            MainActor.assumeIsolated {
+                guard let page = tab?.built else { return }
+                // A child can claim a scroll, but cannot see the top-level
+                // viewport's remaining pan distance.
+                if side == "free", !message.frameInfo.isMainFrame, page.needsEdgeCheck { return }
+                page.answer(free: side == "free")
+            }
             return
         }
         MainActor.assumeIsolated {
