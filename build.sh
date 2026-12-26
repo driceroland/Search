@@ -199,9 +199,10 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BINARY" "$APP/Contents/MacOS/$NAME"
 # A stdio client for AgentControl. Build for the same Mac as Search and
 # put it in a nested code location before the app is signed.
+HELPER="$APP/Contents/Helpers/search-mcp"
 mkdir -p "$APP/Contents/Helpers"
 xcrun swiftc -Osize -target "$ARCH-apple-macos$MINIMUM" Sources/SearchMCP/*.swift \
-  -o "$APP/Contents/Helpers/search-mcp"
+  -o "$HELPER"
 # The binary says which SDK it was built with, and AppKit draws the app the
 # way that SDK's macOS drew it: built with the macOS 27 SDK, a Mac on 27 gets
 # 27's window buttons and controls; said to be built with an older one, it
@@ -452,7 +453,10 @@ if [ -f "Search.provisionprofile" ]; then
   rm -f "$PROFILE_PLIST"
 fi
 if [ -n "$IDENTITY" ]; then
-  codesign --force --deep --timestamp --options runtime \
+  # Only the app has a provisioning profile. Deep signing would copy
+  # its restricted entitlements onto the helper and prevent its launch.
+  codesign --force --timestamp --options runtime --identifier com.officecommun.search.mcp --sign "$IDENTITY" "$HELPER"
+  codesign --force --timestamp --options runtime \
     --entitlements "$ENTITLEMENTS" \
     --sign "$IDENTITY" "$APP"
   echo "signed as: $IDENTITY"
@@ -460,8 +464,22 @@ else
   # A build that cannot sign at all is not a build: `|| true` here let one
   # through as though it had finished, leaving a bundle that would not open.
   # set -e stops it now, with codesign's own words above.
-  codesign --force --deep --sign - "$APP"
+  codesign --force --identifier com.officecommun.search.mcp --sign - "$HELPER"
+  codesign --force --sign - "$APP"
   [ "$STEP" != "app" ] && echo "no Developer ID certificate found — the DMG will only open on this Mac" >&2
+fi
+
+# Check the nested executable as shipped. Ping needs no running Search or
+# page access. Cross-builds can run only if this Mac supports the target.
+codesign --verify --strict "$HELPER"
+if [ "$ARCH" = "$(uname -m)" ] || /usr/bin/arch "-$ARCH" /usr/bin/true 2>/dev/null; then
+  printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"ping"}' | "$HELPER" |
+    plutil -extract result json -expect dictionary -o - - >/dev/null || {
+      echo "The signed search-mcp helper did not answer ping" >&2
+      exit 1
+    }
+else
+  echo "Cannot run the $ARCH helper here. Check ping on a compatible Mac." >&2
 fi
 
 echo "built: $APP as $SHOWN ($VERSION, $ARCH, build $BUILD)"
