@@ -16,7 +16,13 @@ internal static partial class SmokeTest
         p.SlidesColumn = p.HideSidebarUntilHover = p.FoldStaysPut = p.Narrowed = false;
         var tab = new Tab { Url = origin + "/fold" };
         var space = new Workspace { Tabs = [tab], ActiveId = tab.Id, Profile = "Profile-" + Guid.NewGuid().ToString("N") };
-        var window = app.OpenWindow(new WindowSession { SpaceId = space.Id, Spaces = [space] });
+        // This fixture drives reveal and dismissal explicitly. A real mouse
+        // leaving the animated column would legitimately dismiss it as well.
+        var window = app.OpenWindow(new WindowSession { SpaceId = space.Id, Spaces = [space] }, show: false);
+        window.ShowInTaskbar = window.ShowActivated = false;
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        window.Left = window.Top = -30000;
+        window.Show();
         try
         {
             var view = window.GetPage(tab);
@@ -108,9 +114,14 @@ internal static partial class SmokeTest
             window.ShowEdgeColumn(true);
             window.ShowEdgeColumn(false);
             window.ShowEdgeColumn(true);
+            // Let the old slide-out finish, then check the new slide has
+            // settled even if the compositor was slow to deliver its last frame.
             await Task.Delay(320, token);
-            Check(window.IsFloatingColumn && Card().IsHitTestVisible && Card().Opacity == 1,
-                "Reopening cancels a previous slide-out.");
+            for (var frame = 0; frame < 25 && window.IsFloatingColumn &&
+                (Card().RenderTransform != Transform.Identity || Card().Opacity < 1); frame++)
+                await Task.Delay(20, token);
+            Check(window.IsFloatingColumn && Card().IsHitTestVisible && Card().Opacity == 1 &&
+                Card().RenderTransform == Transform.Identity, "Reopening cancels a previous slide-out.");
             p.InstantMotion = true;
             window.ShowEdgeColumn(false);
             Check(!window.IsFloatingColumn && !VisualChildren(window).OfType<Border>().Any(item =>
