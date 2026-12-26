@@ -31,6 +31,11 @@ public sealed class Preferences
     public bool ListPins { get; set; }
     public bool ListedPinTiles { get; set; }
     public bool PinFolders { get; set; } = true;
+    public bool PinFolderPeek { get; set; }
+    public bool PinPreviews { get; set; } = true;
+    public bool TabPreviews { get; set; }
+    public bool ShowPinCounts { get; set; } = true;
+    public bool Previews(Tab tab) => PinPreviews && (tab.IsPin || TabPreviews && Layout == TabLayout.Sidebar);
     public bool PinFolderKeepsOpen { get; set; }
     public bool PinCrossDeletes { get; set; }
     public bool DimWaitingPins { get; set; }

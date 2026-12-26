@@ -72,6 +72,9 @@ internal static partial class SmokeTest
             var privatePage = window.GetPage(privateTab);
             await WaitFor(privatePage, "/private", timeout.Token);
             Check(privatePage.Core?.Profile.IsInPrivateModeEnabled == true, "The private tab uses an InPrivate WebView2 profile.");
+            Check(privatePage.PreviewImage is null &&
+                !VisualChildren(window.PreviewCard(privateTab)).OfType<Image>().Any(),
+                "A private page is never pictured in a hover card.");
             Check(await privatePage.Execute("document.cookie") == "\"\"", "The InPrivate tab cannot see the regular cookie.");
             await privatePage.Execute("document.cookie='private=1; Path=/'");
             await CheckPrivateDownload(window, privatePage, app, baseUrl, timeout.Token);
@@ -131,6 +134,8 @@ internal static partial class SmokeTest
             await ExercisePins(window, app, baseUrl, timeout.Token);
             File.WriteAllText(Path.Combine(app.DataPath, "smoke-test.txt"), "PASS space transfer, gradients, space buttons, shared pins and profiles.\n" +
                 "PASS pin shortcuts, live page retention, trusted link clicks and closing pinned pages.\n" +
+                "PASS folded folder choices, unread counts, private and sleeping WebView2 previews.\n" +
+                "PASS tab and pin speaker buttons in both layouts.\n" +
                 "PASS tray Settings, native captions, WebView2 navigation, wheel zoom, manual scroll restoration, ad hiding, download presentation, duplicate protection, pause/resume, private transfers, screenshot watching, unpacked extensions, private cookies, session privacy, reading mode, Markdown, and address commands.");
         }
         finally

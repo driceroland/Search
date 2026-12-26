@@ -96,7 +96,9 @@ internal sealed partial class BrowserWindow : Window
         statusTimer.Tick += (_, _) => { statusTimer.Stop(); status.Visibility = Visibility.Collapsed; };
         downloadPulse.Tick += (_, _) => UpdateDownloadDoor();
         app.Fetches.Changed += DownloadsChanged;
-        Deactivated += (_, _) => CloseDownloadsPopup();
+        Deactivated += (_, _) => { CloseDownloadsPopup(); HideHoverCards(); };
+        PreviewMouseDown += (_, args) => { if (!OnSpeaker(args.OriginalSource)) HideHoverCards(); };
+        LocationChanged += (_, _) => HideHoverCards();
         stageSurface.Children.Add(stage);
         loadingLine.Height = 2;
         loadingLine.VerticalAlignment = VerticalAlignment.Top;
@@ -110,7 +112,7 @@ internal sealed partial class BrowserWindow : Window
             if (!hiddenRevealed) return;
             await Task.Delay(180);
             if (!closed && hiddenRevealed && !sidebar.IsMouseOver && !chrome.IsMouseCaptured &&
-                overlay.Visibility != Visibility.Visible)
+                overlay.Visibility != Visibility.Visible && folderPopup is null)
             {
                 hiddenRevealed = false;
                 DrawChrome();
@@ -132,6 +134,7 @@ internal sealed partial class BrowserWindow : Window
         SizeChanged += (_, _) => app.Dirty();
         PreviewKeyDown += (_, args) =>
         {
+            HideHoverCards();
             if (args.IsRepeat && args.Key is not (Key.Tab or Key.F3)) return;
             var key = args.Key == Key.System ? args.SystemKey : args.Key;
             if (RunShortcut(key, Keyboard.Modifiers)) args.Handled = true;
@@ -179,6 +182,7 @@ internal sealed partial class BrowserWindow : Window
     private void OnClosed(object? sender, EventArgs args)
     {
         closed = true;
+        HideHoverCards();
         addressLookup?.Cancel();
         SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
         sleepTimer.Stop();
@@ -282,7 +286,7 @@ internal sealed partial class BrowserWindow : Window
         Prefs.PreviewMarkdown && Uri.TryCreate(url, UriKind.Absolute, out var address) &&
         address.IsFile && MarkdownDocument.IsMarkdown(address) ? Path.GetFileName(address.LocalPath) : null;
 
-    internal void Select(Tab tab, bool focus = true)
+    internal void Select(Tab tab, bool focus = true, bool keepFolded = false)
     {
         if (tab == Active)
         {
@@ -291,7 +295,7 @@ internal sealed partial class BrowserWindow : Window
         }
         DismissOverlay();
         ReleaseFind();
-        browser.Select(tab);
+        browser.Select(tab, keepFolded);
         Draw();
         if (findTerm is not null) _ = FindText();
         app.Dirty();
@@ -416,6 +420,9 @@ internal sealed partial class BrowserWindow : Window
     private void Draw()
     {
         if (closed) return;
+        foreach (var pane in paneBorders)
+            if (pane.Tag is Guid previous && !browser.Space.Panes.Contains(previous))
+                web.GetValueOrDefault(previous)?.RememberPreview();
         DrawChrome();
         RenderPanes();
         UpdateTitle();

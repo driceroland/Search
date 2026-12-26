@@ -32,6 +32,7 @@ internal sealed class TabPage : IDisposable
     private bool navigateWhenReady;
     private bool pendingRestore;
     private string? pinMode;
+    private BitmapSource? lastPreview;
 
     internal Tab Tab { get; }
     internal bool IsDisposed => disposed;
@@ -89,6 +90,9 @@ internal sealed class TabPage : IDisposable
             core.Settings.IsWebMessageEnabled = true;
             core.Settings.AreBrowserAcceleratorKeysEnabled = false;
             core.Settings.IsStatusBarEnabled = true;
+            core.IsMuted = Tab.Muted;
+            core.IsDocumentPlayingAudioChanged += (_, _) => { if (!disposed) Tab.PlayingAudio = core.IsDocumentPlayingAudio; };
+            core.IsMutedChanged += (_, _) => { if (!disposed) Tab.Muted = core.IsMuted; };
             core.NavigationStarting += NavigationStarting;
             core.NavigationCompleted += NavigationCompleted;
             core.SourceChanged += (_, args) =>
@@ -242,6 +246,7 @@ internal sealed class TabPage : IDisposable
             return;
         }
         pending = null;
+        lastPreview = null;
         navigationSite = url;
         currentNavigationId = args.NavigationId;
         Loading = true;
@@ -520,6 +525,30 @@ internal sealed class TabPage : IDisposable
         if (!disposed) await core.CallDevToolsProtocolMethodAsync("Page.reload", "{\"ignoreCache\":true}");
     }
 
+    internal BitmapSource? PreviewImage => disposed || Tab.Private ? null : lastPreview;
+
+    // A hidden or suspended composition controller may wait indefinitely for its next frame.
+    // Copy the current composition surface while it is still attached to the visible pane.
+    internal void RememberPreview()
+    {
+        if (disposed || Tab.Private || !visible || !app.Prefs.Previews(Tab) || Loading ||
+            Core is not { IsSuspended: false } || control.ActualWidth < 1 || control.ActualHeight < 1) return;
+        try
+        {
+            var width = Math.Min(520, (int)control.ActualWidth);
+            var height = Math.Clamp((int)(width * control.ActualHeight / control.ActualWidth), 1, 520);
+            var brush = new VisualBrush(control) { Stretch = Stretch.UniformToFill, AlignmentY = AlignmentY.Top };
+            var drawing = new DrawingVisual();
+            using (var context = drawing.RenderOpen())
+                context.DrawRectangle(brush, null, new Rect(0, 0, width, height));
+            var image = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            image.Render(drawing);
+            image.Freeze();
+            lastPreview = image;
+        }
+        catch (Exception error) when (error is InvalidOperationException or COMException or ArgumentException) { }
+    }
+
     internal async Task Screenshot(string file)
     {
         if (Core is not { } core) return;
@@ -552,6 +581,8 @@ internal sealed class TabPage : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        Tab.PlayingAudio = false;
+        lastPreview = null;
         control.Dispose();
     }
 }

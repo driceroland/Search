@@ -173,6 +173,8 @@ internal sealed class WpfSettings : UserControl
                 if (Found("The page as a rounded card edge to edge")) AddPageCards();
                 Toggle("Loading line along the page's top", Prefs.ShowLoadingLine, value => Prefs.ShowLoadingLine = value);
                 Toggle("Roomier tabs", Prefs.RoomyTabs, value => Prefs.RoomyTabs = value);
+                Toggle("Show counts on pins", Prefs.ShowPinCounts, value => Prefs.ShowPinCounts = value,
+                    "badge unread messages notifications pinned whatsapp");
                 Toggle("Bigger pinned squares", Prefs.RoomySquares, value => Prefs.RoomySquares = value,
                     "small smaller favorites arc laptop", Prefs.ShowsPinSquares && Prefs.RoomyTabs);
                 Choice("Pinned square corners", Prefs.PinCorner, value => Prefs.PinCorner = value, "boxy sharp round pin corners", Prefs.ShowsPinSquares);
@@ -289,6 +291,12 @@ internal sealed class WpfSettings : UserControl
                 Toggle("Wrap spaces at the ends", Prefs.WrapSpaces, value => Prefs.WrapSpaces = value);
                 Toggle("Use the same tab across spaces", Prefs.PinsSameTab, value => Prefs.PinsSameTab = value);
                 Toggle("Pinned rows", Prefs.ListPins, value => Prefs.ListPins = value);
+                Toggle("Preview pins on hover", Prefs.PinPreviews, value => Prefs.PinPreviews = value,
+                    "hover card glance peek thumbnail pinned gmail unread calendar arc");
+                Toggle("Peek into folded folders and groups", Prefs.PinFolderPeek, value => Prefs.PinFolderPeek = value,
+                    "arc collapsed preview hover list pinned folder recent tab group");
+                Toggle("Preview every tab on hover", Prefs.TabPreviews, value => Prefs.TabPreviews = value,
+                    "glance thumbnail peek tab previews", Prefs.PinPreviews && Prefs.Layout == TabLayout.Sidebar);
                 Toggle("Listed pins as tiles", Prefs.ListedPinTiles, value => Prefs.ListedPinTiles = value, "zen essentials bare tile", Prefs.ShowsPinRows);
                 Toggle("Folders in pinned rows", Prefs.PinFolders, value => Prefs.PinFolders = value, enabled: Prefs.ShowsPinRows);
                 Toggle("Open pins stay under a folded folder", Prefs.PinFolderKeepsOpen, value => Prefs.PinFolderKeepsOpen = value, enabled: Prefs.ShowsPinRows);

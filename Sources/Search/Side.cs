@@ -405,6 +405,7 @@ internal sealed partial class BrowserWindow
                 group.Name, () => { group.Collapsed = !group.Collapsed; DrawChrome(); app.Dirty(); });
             groupRow.HorizontalContentAlignment = HorizontalAlignment.Left;
             AllowEndDrop(groupRow, group);
+            AttachFolderPeek(groupRow, group);
             if (group.FolderColour is int color && ParseColor(SpacePalette.Colour(color)) is { } swatch)
             {
                 groupRow.BorderBrush = new SolidColorBrush(swatch);
@@ -460,9 +461,10 @@ internal sealed partial class BrowserWindow
         var selected = tab == Active || browser.Selection.Contains(tab.Id) ||
             tab.Pinned && Active is { } current && browser.PinUnit(tab).Contains(current);
         var row = new DockPanel { LastChildFill = true };
-        var badge = MakeTabBadge(tab);
-        DockPanel.SetDock(badge, Dock.Left);
-        row.Children.Add(badge);
+        var badge = WithUnreadBadge(tab, MakeTabBadge(tab));
+        var mark = WithSpeaker(tab, badge, pinned || compact);
+        DockPanel.SetDock(mark, Dock.Left);
+        row.Children.Add(mark);
         if (!pinned && PinIconHome.Wandered(tab))
         {
             badge.ToolTip = "Back to pinned page";
@@ -526,23 +528,25 @@ internal sealed partial class BrowserWindow
         else if (Prefs.RoomyTabs) button.MinHeight = 36;
         button.Margin = new Thickness(0, 0, compact || top ? 4 : 0, compact ? 4 : 2);
         button.ContextMenu = TabMenu(tab);
+        AttachPreview(button, tab);
         if (selected && addressAnchor is null) addressAnchor = button;
         button.PreviewMouseDoubleClick += (_, args) =>
         {
-            if (pinned) return;
+            if (pinned || OnSpeaker(args.OriginalSource)) return;
             if (tab != Active) Select(tab, false);
             FocusAddress(false);
             args.Handled = true;
         };
         button.PreviewMouseDown += (_, args) =>
         {
+            if (OnSpeaker(args.OriginalSource)) return;
             if (pinned && args.ChangedButton == MouseButton.Left) PinPress(tab, args);
             if (args.ChangedButton == MouseButton.Middle) { CloseTab(tab); args.Handled = true; }
             if (args.ChangedButton == MouseButton.Left) dragOrigin = args.GetPosition(button);
         };
         button.PreviewMouseMove += (_, args) =>
         {
-            if (args.LeftButton != MouseButtonState.Pressed) return;
+            if (args.LeftButton != MouseButtonState.Pressed || OnSpeaker(args.OriginalSource) || OnSpeaker(Mouse.Captured ?? button)) return;
             var delta = args.GetPosition(button) - dragOrigin;
             if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
                 Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;

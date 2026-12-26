@@ -29,7 +29,9 @@ internal static partial class SmokeTest
             ("pin corners", "Pinned square corners"), ("boxy", "Pinned square corners"),
             ("zen essentials", "Listed pins as tiles"), ("bare tile", "Listed pins as tiles"),
             ("arc pinned row", "A slash on a pinned row away from its page"),
-            ("ctrl 1 toggle", "Number shortcuts always stay on the tab")
+            ("ctrl 1 toggle", "Number shortcuts always stay on the tab"),
+            ("glance thumbnail", "Preview pins on hover"), ("whatsapp", "Show counts on pins"),
+            ("collapsed recent", "Peek into folded folders and groups")
         })
         {
             search.Text = words;
@@ -53,6 +55,9 @@ internal static partial class SmokeTest
                 "Listed tiles require pinned rows in the column.");
         }
         var pin = studio.Tabs.Single(tab => tab.Pinned);
+        var untouched = window.PreviewCard(pin);
+        Check(!VisualChildren(untouched).OfType<Image>().Any() && !window.HasLivePage(pin),
+            "An unopened pin is previewed by name without creating a web view.");
         var before = window.Active;
         Check(window.RunShortcut(Key.D1, ModifierKeys.Control) && window.Active == pin, "Ctrl+1 selects the first pin.");
         await WaitFor(window.GetPage(pin), "/inbox", token);
@@ -91,6 +96,41 @@ internal static partial class SmokeTest
         Check(window.Active != home && home.Url == origin + "/inbox" && window.Active?.Url == origin + "/from-pin",
             "A trusted left-click in a pin opens a loose tab without navigating the pin.");
         await WaitFor(window.GetPage(window.Active!), "/from-pin", token);
+        await page.Execute("document.title = '(12) Test mailbox'").WaitAsync(token);
+        for (var n = 0; n < 60 && home.Title != "(12) Test mailbox"; n++) await Task.Delay(50, token);
+        await Idle(window, token);
+        Check(VisualChildren(window).OfType<Border>().Any(mark => AutomationProperties.GetName(mark) == "12 unread"),
+            "The unread badge follows a background page title.");
+        var card = window.PreviewCard(home);
+        var bitmap = (System.Windows.Media.Imaging.BitmapSource)VisualChildren(card).OfType<Image>().Single().Source;
+        var pixels = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
+        bitmap.CopyPixels(pixels, bitmap.PixelWidth * 4, 0);
+        Check(Enumerable.Range(0, pixels.Length / 4).Where(i => pixels[i * 4 + 3] != 0)
+            .Select(i => pixels[i * 4]).Distinct().Take(3).Count() == 3, "The preview contains rendered page pixels.");
+        Check(VisualChildren(card).OfType<Image>().Any(image => image.Source != null) &&
+            VisualChildren(card).OfType<TextBlock>().Any(label => label.Text.Contains("12 unread")),
+            "A live preview contains a scaled WebView2 picture and unread count.");
+        await ExerciseTabSpeaker(window, live, token);
+        await ExercisePinSpeaker(window, page, token);
+        await page.Suspend().WaitAsync(token);
+        Check(page.Core!.IsSuspended, "The background fixture was suspended.");
+        var asleep = window.PreviewCard(home);
+        Check(page.Core.IsSuspended && VisualChildren(asleep).OfType<Image>().Any() &&
+            VisualChildren(asleep).OfType<TextBlock>().Any(label => label.Text.Contains("Asleep")),
+            "A sleeping tab reuses its picture without waking the page.");
+        var folder = studio.Groups.Single(group => group.Id == home.GroupId);
+        prefs.PinFolderPeek = true;
+        folder.Collapsed = true;
+        window.RefreshPreferences();
+        await Idle(window, token);
+        var peek = window.FolderCard(folder) ?? throw new InvalidOperationException("The folded folder should have a list.");
+        peek.Measure(new Size(260, 400));
+        peek.Arrange(new Rect(peek.DesiredSize));
+        VisualChildren(peek).OfType<Button>().Single(button => AutomationProperties.GetName(button) == home.Label)
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Idle(window, token);
+        Check(folder.Collapsed && window.Active == home && !page.Core.IsSuspended,
+            "Selecting the previewed row wakes only the selected page and keeps its folder folded.");
         window.Select(home);
         Check(window.RunShortcut(Key.W, ModifierKeys.Control), "Close tab is available for an active pin.");
         await Idle(window, token);

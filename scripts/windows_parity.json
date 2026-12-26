@@ -42,7 +42,7 @@
     ],
     "Sources/Search/SideIcons.swift": [
       "Partial",
-      "Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing."
+      "`SideIcons.cs` provides a speaker that changes WebView2 mute state without activating a tab. More icons-only sidebar behavior remains."
     ],
     "Sources/Search/Fold.swift": [
       "Partial",
@@ -663,6 +663,46 @@
     "Tests/SearchTests/TabKeysPinsTests.swift": [
       "Partial",
       "`TabKeysPinsTests.cs` covers inclusion choices and next/previous navigation. Legacy key migration remains."
+    ],
+    "Sources/Search/UnreadBadge.swift": [
+      "Verified",
+      "`UnreadBadge.cs` parses leading counts and `PinPreview.cs` draws the non-interactive badge on the icon. `UnreadTests.cs` and `WindowsPinsSmoke.cs` verify parsing and live title changes."
+    ],
+    "Sources/Search/FolderPeek.swift": [
+      "Partial",
+      "`FolderPeek.cs` provides delayed lists, grace on pointer exit, nested group filtering and selection with the folder still folded. Pointer exit and dismissal scenarios need desktop tests."
+    ],
+    "Sources/Search/PinPreview.swift": [
+      "Partial",
+      "`PinPreview.cs` provides delayed cards, title counts and memory-only snapshots. `WindowsPinsSmoke.cs` verifies rendered pixels and sleep and privacy rules. Live hidden-page refresh remains."
+    ],
+    "Tests/SearchTests/UnreadTests.swift": [
+      "Verified",
+      "`UnreadTests.cs` exercises all leading count, cap, whitespace and invalid cases from the Swift suite."
+    ],
+    "Tests/SearchTests/PinPreviewTests.swift": [
+      "Partial",
+      "`PinPreviewTests.cs` and `WindowsPinsSmoke.cs` cover mailbox parsing, defaults, live and suspended pages, private tabs and settings lookup. Pointer dismissal scenarios remain."
+    ],
+    "Tests/SearchTests/GroupPeekTests.swift": [
+      "Partial",
+      "`GroupPeekTests.cs` checks enabled, collapsed, removed, nested, top layout, recency and ties. Renaming and foreground window scenarios remain."
+    ],
+    "Tests/SearchTests/PinSpeakerTests.swift": [
+      "Partial",
+      "`PinSpeakerTests.cs` checks playing, muted and quiet state. Native clicks are covered separately. Screenshot comparisons across themes remain."
+    ],
+    "Tests/SearchTests/PinSpeakerClickTests.swift": [
+      "Verified",
+      "The matching WPF test invokes mute and unmute on a pinned square in both layouts and verifies the WebView2 state and unchanged active page."
+    ],
+    "Tests/SearchTests/TabSpeakerClickTests.swift": [
+      "Verified",
+      "The matching WPF test invokes the ordinary tab speaker in the column and strip, checks WebView2 mute state and preserves selection."
+    ],
+    "Tests/SearchTests/MutedTabRestoreTests.swift": [
+      "Partial",
+      "`MutedTabRestoreTests.cs` verifies default and persisted mute, sleeping restoration, groups and individual reopen. Reopening an entire batch in one action remains."
     ]
   },
   "settings": {
@@ -1229,6 +1269,22 @@
     "pins.clicks": [
       "Partial",
       "Settings exposes both Ctrl-click and link handling. The full grouped presentation remains."
+    ],
+    "tabs.pinCounts": [
+      "Verified",
+      "`UnreadTests.cs` checks parsing. `WindowsPinsSmoke.cs` looks up the control and checks a background WebView2 title updates the badge."
+    ],
+    "pins.preview": [
+      "Partial",
+      "Pin previews default on. The desktop suite checks rendered pixels, unloaded and suspended pages, private tabs, title changes and keyword lookup. Hidden pages show the last visible frame."
+    ],
+    "tabs.preview": [
+      "Partial",
+      "The switch extends previews to loose tabs and folded lists. Automatic pointer transitions need coverage."
+    ],
+    "pins.folderPeek": [
+      "Partial",
+      "`GroupPeekTests.cs` and `WindowsPinsSmoke.cs` verify recency, direct membership and keeping folders folded after a click. Live folders and pointer transitions remain."
     ]
   },
   "features": {
@@ -1270,7 +1326,7 @@
     ],
     "Pins, folders, and tab groups": [
       "Partial",
-      "Local and shared pins, row and grid layouts, split pairs, nested folders, WebView2 retention and number shortcuts work. Hover previews, live feeds and more gestures remain."
+      "Local and shared pins, grid and row layouts, split pairs, nested folders, WebView2 retention, number shortcuts, hover cards and speakers are implemented. Live feeds and more gestures remain."
     ],
     "Split View with up to four pages": [
       "Partial",

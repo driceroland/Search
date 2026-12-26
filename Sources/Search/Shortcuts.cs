@@ -433,6 +433,7 @@ internal sealed partial class BrowserWindow
             ("Duplicate tab", () => OpenTab(tab.Url, tab.Private)),
             ("Move to new window", () => MoveToWindow(tab)),
             ("Group tab…", () => GroupTab(tab)),
+            (tab.Muted ? "Unmute tab" : "Mute tab", () => ToggleMute(tab)),
             (tab.Awake ? "Let this tab sleep" : "Keep this tab awake", () => { tab.Awake = !tab.Awake; app.Dirty(); }),
             ("Add page to Split View", () => SplitWithNewPage(tab)),
             ("Copy clean address", () => CopyAddress(tab.Url, true)),

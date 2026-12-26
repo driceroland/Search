@@ -24,6 +24,21 @@ public sealed class Tab
     public double ScrollX { get; set; }
     public double ScrollY { get; set; }
     public DateTimeOffset LastUsed { get; set; } = DateTimeOffset.UtcNow;
+    public bool Looked { get; set; }
+    public event Action? SoundChanged;
+    public bool Muted
+    {
+        get => muted;
+        set { if (muted != value) { muted = value; SoundChanged?.Invoke(); } }
+    }
+    [JsonIgnore] public bool PlayingAudio
+    {
+        get => playingAudio;
+        set { if (playingAudio != value) { playingAudio = value; SoundChanged?.Invoke(); } }
+    }
+    [JsonIgnore] public bool ShowsSpeaker => PlayingAudio || Muted;
+    private bool muted;
+    private bool playingAudio;
     [JsonIgnore] public string Label => Name ?? Title ?? (Url == Address.Blank ? "New tab" : Address.Display(Url));
 
     public void SetPin(bool pinned, bool row = false, Guid? group = null)
@@ -197,7 +212,7 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
         return tab;
     }
 
-    public void Select(Tab tab)
+    public void Select(Tab tab, bool keepFolded = false)
     {
         if (!Space.Tabs.Contains(tab))
             throw new ArgumentException("The tab belongs to a different space.", nameof(tab));
@@ -206,6 +221,8 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
         Space.ActiveId = tab.Id;
         foreach (var member in PinUnit(tab)) member.PutDown = false;
         tab.LastUsed = DateTimeOffset.UtcNow;
+        tab.Looked = true;
+        if (keepFolded) return;
         var seen = new HashSet<Guid>();
         for (var id = tab.GroupId; id is Guid groupId && seen.Add(groupId) &&
              Space.Groups.Find(candidate => candidate.Id == groupId) is { } group; id = group.ParentId)

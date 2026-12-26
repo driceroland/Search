@@ -71,7 +71,8 @@ internal sealed partial class BrowserWindow
     private Button SharedPinButton(SpacesExport.Pin pin)
     {
         var live = SharedPage(pin);
-        var icon = MakeTabBadge(live ?? new Tab { Title = pin.Title, Url = pin.Url });
+        var shown = live ?? new Tab { Title = pin.Title, Url = pin.Url, SharedPinUrl = pin.Url };
+        var icon = WithSpeaker(shown, WithUnreadBadge(shown, MakeTabBadge(shown)), true);
         var button = Design.Button(icon, pin.Title, () =>
         {
             if (Prefs.PinControlNewTab && Keyboard.Modifiers.HasFlag(Ctrl))
@@ -81,13 +82,14 @@ internal sealed partial class BrowserWindow
             }
             else OpenSharedPin(pin);
         }, live is not null && live == Active ? "Wash" : "Tile");
+        AttachPreview(button, shown);
         button.Margin = new Thickness(1);
         button.Padding = new Thickness(4);
         button.Height = Prefs.RoomyTabs && !icons ? 38 : 32;
         if (!Prefs.ArcSidebar || top || icons) button.Width = icons ? 32 : Prefs.RoomyTabs ? 42 : 34;
         button.PreviewMouseLeftButtonDown += (_, args) =>
         {
-            if (live is not null) PinPress(live, args);
+            if (live is not null && !OnSpeaker(args.OriginalSource)) PinPress(live, args);
         };
         button.ContextMenu = Design.Menu([
             ("Open in new tab", () => OpenTab(pin.Url)),

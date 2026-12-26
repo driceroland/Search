@@ -9,10 +9,10 @@ This fork also builds a native [Windows port](README.Windows.md) with WebView2.
 
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
-| Swift application, build, and plugin files | 4 | 112 | 360 | 11 | 24.4% | 0.8% |
-| Swift regression and test support files | 9 | 19 | 495 | 10 | 5.4% | 1.7% |
-| All v1.0.30 Swift files | 13 | 131 | 855 | 21 | 14.4% | 1.3% |
-| v1.0.30 Settings index | 22 | 105 | 150 | 14 | 45.8% | 7.9% |
+| Swift application, build, and plugin files | 5 | 114 | 357 | 11 | 25.0% | 1.1% |
+| Swift regression and test support files | 12 | 23 | 488 | 10 | 6.7% | 2.3% |
+| All v1.0.30 Swift files | 17 | 137 | 845 | 21 | 15.4% | 1.7% |
+| v1.0.30 Settings index | 23 | 108 | 146 | 14 | 47.3% | 8.3% |
 | User-facing features | 8 | 32 | 9 | 1 | 81.6% | 16.3% |
 
 **Windows coverage** includes partial implementations. **Verified parity** counts complete Windows equivalents with test evidence. macOS-only entries remain listed and stay outside both percentages.
