@@ -517,6 +517,7 @@ struct SpotifyRow: View {
     @Environment(\.greys) private var greys
     @ObservedObject var prefs: Preferences
     @ObservedObject var player: SpotifyPlayer
+    var bordered = true
 
     @State private var hovering = false
     /// Each line of the taller row slides only under its own pointer, not
@@ -565,6 +566,12 @@ struct SpotifyRow: View {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(hovering ? greys.hover : .clear)
         )
+        .overlay {
+            if bordered {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(Palette.hairline, lineWidth: 1)
+            }
+        }
         // The close badge sits on the card's top-right corner as a whole,
         // straddling the hairline, rather than on the cover inside it.
         .overlay(alignment: .topTrailing) {

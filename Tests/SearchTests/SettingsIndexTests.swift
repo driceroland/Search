@@ -113,9 +113,10 @@ final class SettingsIndexTests: XCTestCase {
     func testExpandPlayerIsOptInAndWithinPlayerRow() throws {
         let key = "sidebar.expandPlayers"
         let row = try XCTUnwrap(SettingsIndex.item(key))
-        XCTAssertEqual(row.within, "sidebar.player")
+        XCTAssertNil(row.within)
         XCTAssertEqual(row.group, "tablook")
         XCTAssertFalse(row.advanced)
+        XCTAssertFalse(row.findOnly)
         for query in ["expand player", "seek", "volume"] {
             XCTAssertTrue(SettingsIndex.find(query).contains { $0.id == key }, query)
         }

@@ -79,18 +79,38 @@ import XCTest
 
     func testCardLayout() async throws {
         _ = NSApplication.shared
-        for width: CGFloat in [135, 230, 320] {
-            let card = PlaybackCard(title: "Probability Class 12 • Lesson 4", subtitle: "Study sessions",
-                                    icon: nil, monogram: "Y", paused: false, timing: MediaTimeline(1180, 2045),
-                                    dragging: .constant(false), open: {}, close: {}, play: {}, seek: { _ in }, volume: 0.9)
-            let host = NSHostingView(rootView: card.frame(width: width))
-            let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: width, height: 68),
-                                  styleMask: .borderless, backing: .buffered, defer: false)
-            window.contentView = host
-            host.layoutSubtreeIfNeeded()
-            try await Task.sleep(for: .milliseconds(60))
-            XCTAssertEqual(host.bounds.width, width, accuracy: 1)
-            XCTAssertEqual(host.bounds.height, 68, accuracy: 1)
+        for appearanceName: NSAppearance.Name in [.aqua, .darkAqua] {
+            for width: CGFloat in [135, 230, 320] {
+                let card = PlaybackCard(title: "Probability Class 12 • Lesson 4", subtitle: "Study sessions",
+                                        icon: nil, monogram: "Y", paused: false, timing: MediaTimeline(1180, 2045),
+                                        dragging: .constant(false), open: {}, close: {}, play: {}, seek: { _ in }, volume: 0.9)
+                let host = NSHostingView(rootView: card.frame(width: width))
+                host.appearance = NSAppearance(named: appearanceName)
+                let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: width, height: 68),
+                                      styleMask: .borderless, backing: .buffered, defer: false)
+                window.contentView = host
+                host.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(60))
+                XCTAssertEqual(host.bounds.width, width, accuracy: 1)
+                XCTAssertEqual(host.bounds.height, 68, accuracy: 1)
+            }
         }
+    }
+
+    func testMotionReducedHonoursReduceAnimations() {
+        let wasInstant = Motion.instant
+        let wasTestReduce = Motion.testReduceMotion
+        defer {
+            Motion.instant = wasInstant
+            Motion.testReduceMotion = wasTestReduce
+        }
+        Motion.testReduceMotion = false
+        Motion.instant = false
+        XCTAssertFalse(Motion.reduced)
+        XCTAssertNotNil(Motion.glide)
+        Motion.instant = true
+        XCTAssertTrue(Motion.reduced)
+        XCTAssertNil(Motion.glide)
+        XCTAssertNil(Motion.quick)
     }
 }

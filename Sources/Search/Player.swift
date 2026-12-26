@@ -154,6 +154,7 @@ struct PlayerRow: View {
     @ObservedObject var browser: Browser
     @ObservedObject var prefs: Preferences
     @ObservedObject var tab: Tab
+    var bordered = true
 
     @State private var hovering = false
 
@@ -187,6 +188,12 @@ struct PlayerRow: View {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(hovering ? greys.hover : .clear)
         )
+        .overlay {
+            if bordered {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(Palette.hairline, lineWidth: 1)
+            }
+        }
         .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         // The buttons take their own clicks; the rest of the row is the way
         // to the tab.

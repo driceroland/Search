@@ -14,55 +14,43 @@ private struct PlayerMotion: ViewModifier {
 
 extension View { func playerPart(_ part: PlayerPart) -> some View { modifier(PlayerMotion(part: part)) } }
 
-// Only the changing contents soften during the handoff, keeping the resizing shell on its own spring.
-private struct PlayerSwap: ViewModifier {
-    let hidden: Bool
-    func body(content: Content) -> some View { content.blur(radius: hidden ? 3 : 0).opacity(hidden ? 0 : 1) }
-    static var transition: AnyTransition {
-        let swap = AnyTransition.modifier(active: PlayerSwap(hidden: true), identity: PlayerSwap(hidden: false))
-        return .asymmetric(insertion: swap.animation(.easeInOut(duration: 0.24).delay(0.08)),
-                           removal: swap.animation(.easeInOut(duration: 0.19)))
-    }
-}
-
 /// Expand upwards from the original row on hover; polling starts only while open.
 struct HoverPlayer<Compact: View, Detail: View>: View {
-    let enabled: Bool
     let height: CGFloat
     @ViewBuilder var compact: () -> Compact
     @ViewBuilder var detail: (Binding<Bool>) -> Detail
+    @Environment(\.greys) private var greys
     @Namespace private var motion
     @State private var inside = false
     @State private var expanded = false
     @State private var dragging = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let transition: AnyTransition = Motion.reduced ? .identity : .opacity
         Color.clear
             .frame(maxWidth: .infinity)
             .frame(height: expanded ? PlaybackCard.height : height)
-            .background(Palette.ground.opacity(expanded ? 1 : 0))
+            .background(expanded ? Palette.ground : .clear)
             .overlay(alignment: .bottom) {
-                if expanded { detail($dragging).transition(reduceMotion ? .identity : PlayerSwap.transition) }
+                if expanded { detail($dragging).transition(transition) }
             }
             .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             .overlay(alignment: .bottom) {
-                if !expanded { compact().transition(reduceMotion ? .identity : PlayerSwap.transition) }
+                if !expanded { compact().transition(transition) }
             }
             .environment(\.playerMotion, motion)
             .overlay {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .strokeBorder(expanded ? Color.white.opacity(0.14) : Palette.hairline)
+                    .strokeBorder(greys.hairline, lineWidth: 1)
                     .allowsHitTesting(false)
             }
             .contentShape(Rectangle())
             .onHover { inside = $0 }
-            .task(id: enabled && (inside || dragging)) {
-                let open = enabled && (inside || dragging)
+            .task(id: inside || dragging) {
+                let open = inside || dragging
                 guard expanded != open else { return }
                 do { try await Task.sleep(for: .milliseconds(open ? 160 : 100)) } catch { return }
-                let spring = Animation.spring(response: open ? 0.54 : 0.60, dampingFraction: open ? 0.65 : 0.61, blendDuration: 0.14)
-                withAnimation(reduceMotion ? nil : spring) { expanded = open }
+                withAnimation(Motion.glide) { expanded = open }
             }
     }
 }
@@ -135,6 +123,7 @@ struct SpotifyPlayerDetail: View {
 }
 
 struct PlaybackCard: View {
+    @Environment(\.greys) private var greys
     let title: String
     let subtitle: String
     let icon: NSImage?
@@ -153,7 +142,6 @@ struct PlaybackCard: View {
     @State private var preview: Double?
     @State private var showingVolume = false
     @State private var adjustment: Double?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let height: CGFloat = 68
 
@@ -164,6 +152,7 @@ struct PlaybackCard: View {
                     volumeTrack(level)
                     Text("\(Int((level * 100).rounded()))%")
                         .font(.system(size: 10).monospacedDigit())
+                        .foregroundStyle(Palette.muted)
                         .frame(width: 31, alignment: .trailing)
                 } else {
                     Button(action: open) {
@@ -200,23 +189,25 @@ struct PlaybackCard: View {
                 if volume != nil {
                     Spacer(minLength: 0)
                     control(speaker, showingVolume ? "Hide volume" : "Volume") {
-                        withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.72)) {
-                            showingVolume.toggle()
-                        }
+                        withAnimation(Motion.quick) { showingVolume.toggle() }
                     }
-                    .background(.white.opacity(showingVolume ? 0.18 : 0), in: Circle())
+                    .background(showingVolume ? greys.wash : .clear, in: Circle())
                 }
             }
             .frame(height: 22)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.white)
+        .foregroundStyle(Palette.ink)
         .padding(.horizontal, 9)
         .frame(maxWidth: .infinity)
         .frame(height: Self.height)
-        .background(Color(white: 0.09))
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .shadow(color: .black.opacity(0.17), radius: 5, y: 2)
+        .background {
+            ZStack {
+                Palette.ground
+                greys.hover
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         .onDisappear { dragging = false }
     }
 
@@ -225,9 +216,9 @@ struct PlaybackCard: View {
             let span = max(1, geo.size.width - 10)
             let x = span * level
             ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.35)).frame(height: 3)
-                Capsule().fill(.white).frame(width: x + 5, height: 3)
-                Circle().fill(.white).frame(width: 10, height: 10).offset(x: x)
+                Capsule().fill(Palette.ink.opacity(0.18)).frame(height: 3)
+                Capsule().fill(Palette.ink).frame(width: x + 5, height: 3)
+                Circle().fill(Palette.ink).frame(width: 10, height: 10).offset(x: x)
             }
             .frame(height: geo.size.height)
             .contentShape(Rectangle())
@@ -264,6 +255,7 @@ struct PlaybackCard: View {
     private func control(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: symbol == "xmark" ? 12 : 13, weight: .semibold))
+                .foregroundStyle(symbol == "xmark" ? Palette.muted : Palette.ink)
                 .frame(width: 21, height: 22).contentShape(Rectangle())
         }
         .help(label).accessibilityLabel(label)
@@ -271,50 +263,39 @@ struct PlaybackCard: View {
 
     private func timeline(_ time: MediaTimeline) -> some View {
         let value = preview ?? time.position
-        return VStack(spacing: 0) {
-            GeometryReader { geo in
-                let width = max(1, geo.size.width)
-                let end = min(width, width * value / time.duration)
-                TimelineView(.animation(minimumInterval: 1.0/24, paused: paused || reduceMotion || dragging)) { tick in
-                    let phase = tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2) * .pi
-                    Canvas { context, size in
-                        let y = size.height / 2
-                        var rest = Path()
-                        rest.move(to: CGPoint(x: end, y: y))
-                        rest.addLine(to: CGPoint(x: width, y: y))
-                        context.stroke(rest, with: .color(.white.opacity(0.4)), lineWidth: 2)
-                        var wave = Path()
-                        wave.move(to: CGPoint(x: 0, y: y))
-                        for x in stride(from: 0.0, to: end, by: 1) {
-                            let amplitude = min(1.8, x, end - x)
-                            wave.addLine(to: CGPoint(x: x, y: y + amplitude * sin(x * 0.38 - phase)))
-                        }
-                        wave.addLine(to: CGPoint(x: end, y: y))
-                        context.stroke(wave, with: .color(.white), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
-                        let r = dragging ? 4.0 : 2.5
-                        context.fill(Path(ellipseIn: CGRect(x: end - r, y: y - r, width: r * 2, height: r * 2)), with: .color(.white))
-                    }
-                }
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { point in
-                        dragging = true
-                        preview = time.target(point.location.x / width)
-                    }
-                    .onEnded { point in
-                        seek(time.target(point.location.x / width))
-                        preview = nil
-                        dragging = false
-                    })
+        let fraction = min(1, max(0, value / time.duration))
+        let thumb: CGFloat = dragging ? 8 : 5
+        return GeometryReader { geo in
+            let span = max(1, geo.size.width)
+            let x = span * fraction
+            ZStack(alignment: .leading) {
+                Capsule().fill(Palette.ink.opacity(0.18)).frame(height: 3)
+                Capsule().fill(Palette.ink.opacity(0.75)).frame(width: max(0, x), height: 3)
+                Circle().fill(Palette.ink).frame(width: thumb, height: thumb)
+                    .offset(x: min(max(0, x - thumb / 2), max(0, span - thumb)))
             }
-            .frame(height: 12)
+            .frame(height: geo.size.height)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { point in
+                    dragging = true
+                    preview = time.target(point.location.x / span)
+                }
+                .onEnded { point in
+                    seek(time.target(point.location.x / span))
+                    preview = nil
+                    dragging = false
+                })
         }
+        .frame(height: 12)
         .overlay(alignment: .top) {
             if let preview {
                 Text(MediaTimeline.clock(preview) + " / " + MediaTimeline.clock(time.duration))
                     .font(.system(size: 10).monospacedDigit())
+                    .foregroundStyle(Palette.ink)
                     .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(.black.opacity(0.95), in: Capsule())
+                    .background(Palette.ground, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
                     .offset(y: -18).allowsHitTesting(false)
             }
         }
