@@ -4833,7 +4833,7 @@ final class Browser: NSObject, ObservableObject {
             }
             .store(in: &bag)
 
-        prefs.$agents
+        prefs.$agentsValue
             .dropFirst()
             .removeDuplicates()
             .sink { on in

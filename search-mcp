@@ -35,6 +35,10 @@ ask for comes back.
     search-mcp --world NAME    a test world's Search (SEARCH_PROBE=NAME)
     search-mcp --space NAME    work in that space, its window brought forward
     search-mcp --profile NAME  work in that profile (its home space, without --space)
+    SEARCH_CONNECTOR=NAME  the connector's name for remembered access
+    SEARCH_CREDENTIAL=KEY  the connector's credential (from env, not argv:
+                           argv is visible to every process via `ps`; env
+                           vars on macOS are visible only to the same user)
 """
 
 from __future__ import annotations
@@ -72,6 +76,24 @@ def world_from_args():
 # The space and profile asked for in hello: Search names them in its question
 # and goes there once allowed; one that isn't there is answered as Don't Allow.
 PLACE = {key: value for key, value in (("space", flag("--space")), ("profile", flag("--profile"))) if value}
+
+# Remembered access by credential: a named connector may be enrolled in
+# Settings › Agents with a credential (32 bytes of system secure randomness,
+# stored as a SHA-256 digest in the keychain). When the hello includes
+# "connector" and "credential" fields and they verify, Search lets the
+# connection through without asking. The raw credential is never logged,
+# never passed in tool inputs visible to the model, and only the digest is
+# stored. Each connector has its own credential; knowing one never grants
+# access under another's name. Absent, wrong, revoked or expired credentials
+# fall through to normal one-session consent. See ConnectorTrust in
+# AgentTrust.swift.
+# The credential is read from the environment (SEARCH_CREDENTIAL), not from
+# argv: argv is visible to every process on the box via `ps`, while env vars
+# on macOS are visible only to the same user's own processes. This is the
+# same-user threat model: any other process running as Lucas could read the
+# env var, but no other user or system-level process can. The connector name
+# may come from --connector or SEARCH_CONNECTOR (both non-secret identifiers).
+CREDENTIAL = {key: value for key, value in (("connector", flag("--connector") or os.environ.get("SEARCH_CONNECTOR")), ("credential", os.environ.get("SEARCH_CREDENTIAL"))) if value}
 
 
 def folder(world):
@@ -171,7 +193,7 @@ class Search:
             raise Refusal(error.get("code", "stopped"), error.get("message", "Search closed the connection"),
                           error.get("hint", ""))
         self.sock, self.buffer = s, b""
-        self.asking = self.send({"do": "hello", "client": self.client, **PLACE})
+        self.asking = self.send({"do": "hello", "client": self.client, **PLACE, **CREDENTIAL})
 
     def drop(self):
         if self.sock:
