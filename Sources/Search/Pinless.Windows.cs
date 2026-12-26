@@ -10,6 +10,7 @@ internal sealed partial class TabPage
     {
         CancelPermission();
         ReleaseWebInspector();
+        ReleaseDeveloperLite();
         owner.FinishStartup(View);
         owner = window;
     }
@@ -60,6 +61,7 @@ internal sealed partial class BrowserWindow
             Status("Exit full screen before moving this page.");
             return null;
         }
+        if (OpenTwinInNewWindow(tab, drop, show) is { } twinWindow) return twinWindow;
         var record = browser.NewWindowRecord(tab, !Transient && !little);
         if (tab.IsPin) record.Pinless = false;
         var window = app.OpenWindow(record, show: false);

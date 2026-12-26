@@ -25,7 +25,8 @@ internal sealed partial class BrowserWindow
     {
         var home = new Grid { ClipToBounds = true };
         var wall = HomeWall();
-        if (HomeCoversChrome(wall != null)) home.Background = Brushes.Transparent;
+        var spaceHome = UsesSpaceHome(tab);
+        if (spaceHome || HomeCoversChrome(wall != null)) home.Background = Brushes.Transparent;
         else
         {
             Design.Use(home, Panel.BackgroundProperty, "Ground");
@@ -42,6 +43,7 @@ internal sealed partial class BrowserWindow
         resting.Padding = new Thickness(18, 0, 12, 0);
         resting.Tag = new CornerRadius(14);
         if (tuning != null) resting.Background = HomeFieldBrush(tuning.FieldClarity);
+        if (spaceHome) StyleSpaceHomeField(resting, label);
         home.Tag = resting;
         var hidden = tab == Active && FloatingAddressVisible;
         if (hidden) resting.Visibility = Visibility.Hidden;
@@ -57,7 +59,8 @@ internal sealed partial class BrowserWindow
         if (hidden) sites.Visibility = Visibility.Collapsed;
         home.SizeChanged += (_, _) =>
         {
-            var field = HomeBackground.Field(home.ActualWidth, home.ActualHeight, tuning, high);
+            var field = spaceHome ? SpaceHomeField(home.ActualWidth, home.ActualHeight, high) :
+                HomeBackground.Field(home.ActualWidth, home.ActualHeight, tuning, high);
             resting.Width = sites.Width = field.Width;
             resting.Height = field.Height;
             resting.Margin = new Thickness(0, field.Top, 0, 0);

@@ -43,9 +43,11 @@ internal static partial class SmokeTest
             }, now, token);
             Check(await sync.EnableAsync(shared) && sync.Enabled && sync.LastSynced != null && sync.Problem == null,
                 "Selecting a folder immediately completes a real pass and reports its status.");
-            Check(app.Prefs.Look == remoteLook && library.Bookmarks.Any(site => site.Url == remoteAddress) &&
-                beforeBookmarks.All(site => library.Bookmarks.Contains(site)),
-                "The Windows app joins the remote preference and adds the bookmark alongside its existing bookmarks.");
+            Check(app.Prefs.Look == remoteLook, $"Expected peer appearance {remoteLook}, found {app.Prefs.Look}.");
+            Check(library.Bookmarks.Any(site => site.Url == remoteAddress), "Add the remote bookmark on join.");
+            Check(beforeBookmarks.All(site => library.Bookmarks.Contains(site)),
+                "Joining a peer keeps all previous bookmarks. Missing: " +
+                string.Join(", ", beforeBookmarks.Except(library.Bookmarks)));
             Check(sync.Others.Count == 1, "The Settings status reports the peer after reading both of its scopes.");
             var scope = Path.Combine(shared, SyncFolder.Inside, appScope);
             var file = Directory.GetFiles(scope, "*.json").Single(path => !path.EndsWith(peer.Device + ".json", StringComparison.OrdinalIgnoreCase));

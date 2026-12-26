@@ -68,6 +68,7 @@ internal sealed partial class BrowserWindow
             button.Width = 27;
             button.Padding = new Thickness(3);
             button.ContextMenu = Design.Menu([("Unpin " + entry.Name, () => PinExtension(id, entry, false)),
+                ("Site access and compatibility", () => ShowExtensionSiteAccess(id, button)),
                 ("Manage extensions", () => ShowSettingsCategory("Extensions"))]);
             buttons.Add((id, button));
             var drag = new ExtensionPinDrag();
@@ -154,6 +155,7 @@ internal sealed partial class BrowserWindow
                         library.ExtensionPages[id] = entry = new ExtensionEntry(Address.Clean(item.Name), null, null, null);
                 }
                 var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
+                row.ContextMenu = Design.Menu([("Site access and compatibility", () => ShowExtensionSiteAccess(id, row))]);
                 var pin = Design.Button(Design.Icon(entry.Pinned ? "\uE77A" : "\uE718", "Muted", 12),
                     (entry.Pinned ? "Unpin " : "Pin ") + entry.Name, () => PinExtension(id, entry, !entry.Pinned));
                 DockPanel.SetDock(pin, Dock.Right);

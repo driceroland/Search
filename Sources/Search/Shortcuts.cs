@@ -599,6 +599,8 @@ internal sealed partial class BrowserWindow
             ("Downloads", ShowDownloads),
             ("Extensions", () => ExecuteCommand("extensions")),
             ("Developer tools", () => ExecuteCommand("developer")),
+            .. (CanUseDeveloperLite ? new (string, Action?)[] {
+                ("Device Toolbar", ToggleDeviceToolbar), ("Lighthouse", ToggleLighthouse) } : []),
             .. (Prefs.EnableDeveloperTools ? new (string, Action?)[] {
                 ("Web Inspector", ToggleWebInspector), ("Show web console", ShowWebConsole),
                 ("Inspect element", InspectWebElement) } : []),
@@ -683,7 +685,11 @@ internal sealed partial class BrowserWindow
         CloseAllPeeks();
         ReleaseFind();
         browser.SwitchSpace(space);
-        if (taking != null && space.Tabs.Contains(taking)) browser.Select(taking);
+        if (taking != null && space.Tabs.Contains(taking))
+        {
+            TakeLiveTwin(taking);
+            browser.Select(taking);
+        }
         Draw();
         SlideToSpace(direction, precise);
         if (libraryPanel == LibraryPage.Downloads) { CloseDownloadSidePanel(); ShowDownloadsSidePanel(toggle: false); }

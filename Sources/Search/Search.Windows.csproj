@@ -40,6 +40,9 @@
     <Compile Include="Scrollbars.Windows.cs;TidyTitles.Windows.cs;PullRequestStatus.Windows.cs" />
     <Compile Include="Swipe.Windows.cs;SideIcons.Windows.cs;DevMode.Windows.cs;OneWindow.Windows.cs" />
     <Compile Include="Pinless.Windows.cs;Inspector.Windows.cs;Inspector.Protocol.Windows.cs;FrameRate.Windows.cs;CaptivePortal.Windows.cs;CaptivePortalBar.cs;Sync.Windows.cs" />
+    <Compile Include="SettingsIndex.cs" />
+    <Compile Include="Twins.Windows.cs;LivePages.cs;Proxy.Windows.cs;ExtensionSiteAccess.Windows.cs" />
+    <Compile Include="DeveloperLite.Windows.cs;../DevToolsShared/LighthouseScripts.cs" />
     <Compile Include="../../Tests/SearchTests/SitePanelFrameRateTests.cs" Link="SitePanelFrameRateTests.cs" />
     <Compile Include="WebMIDI.Windows.cs;WebMIDIScript.cs;WebMIDI.Input.Windows.cs" />
     <Compile Include="Links.cs;OptIn.Windows.cs;WhatsNew.Windows.cs" />

@@ -122,12 +122,14 @@ internal sealed partial class App : Application
         try
         {
             Directory.CreateDirectory(DataPath);
+            var browserArguments = ProxyWindows.ConfigureAtStartup(Prefs.Proxy, WebMIDIWindows.BrowserArguments);
             await ReloadPageScripts();
             environment = await CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(DataPath, "WebView2"),
                 options: new CoreWebView2EnvironmentOptions
                 {
-                    AreBrowserExtensionsEnabled = true,
-                    AdditionalBrowserArguments = WebMIDIWindows.BrowserArguments
+                    AreBrowserExtensionsEnabled = Prefs.Proxy?.IsEnabled != true,
+                    ExclusiveUserDataFolderAccess = Prefs.Proxy?.IsEnabled == true,
+                    AdditionalBrowserArguments = browserArguments
                 });
             if (IsTest)
             {
@@ -239,8 +241,10 @@ internal sealed partial class App : Application
             SpaceRoutes.Migrate(Prefs, session.Spaces);
             PageZoom.Migrate(session, Prefs, Library);
         }
+        session ??= NewTwinWindowSession();
         var window = new BrowserWindow(this, session ?? new WindowSession());
         windows.Add(window);
+        if (Prefs.MirrorsTabs) Dispatcher.BeginInvoke(window.JoinTwins);
         window.IsVisibleChanged += (_, _) => { if (window.IsVisible) TryShowUpdateNote(window); };
         window.Activated += (_, _) => front = window;
         window.Activated += (_, _) => Dispatcher.BeginInvoke(ConfigureLauncher);
@@ -310,6 +314,7 @@ internal sealed partial class App : Application
     internal void PreferencesChanged()
     {
         UnmergeProfileWindows();
+        RefreshTwins();
         ConfigureLauncher();
         ConfigureScreenshots();
         Fetches.PreferencesChanged();
@@ -353,6 +358,7 @@ internal sealed partial class App : Application
 
     internal void Dirty()
     {
+        QueueTwins();
         if (exiting || IsTest)
             return;
         saveTimer.Stop();

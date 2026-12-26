@@ -63,6 +63,7 @@ internal sealed partial class BrowserWindow
         var tab = browser.Open(pin.Url);
         tab.Title = pin.Title;
         tab.SharedPinUrl = pin.Url;
+        TakeLiveTwin(tab);
         Draw();
         app.Dirty();
         return tab;
@@ -72,7 +73,7 @@ internal sealed partial class BrowserWindow
     {
         var live = SharedPage(pin);
         var shown = live ?? new Tab { Title = pin.Title, Url = pin.Url, SharedPinUrl = pin.Url };
-        var badge = WithUnreadBadge(shown, MakeTabBadge(shown));
+        var badge = WithUnreadBadge(shown, MakeTabBadge(shown, tile: true));
         var icon = OpeningIcons && Prefs.OpenedIconPills ? badge : WithSpeaker(shown, badge, true);
         var button = Design.Button(icon, pin.Title, () =>
         {
@@ -206,7 +207,7 @@ internal sealed partial class BrowserWindow
         grid.Children.Add(ghost);
         void Arrange(double width)
         {
-            var cells = PinDrop.Cells(buttons.Count, Math.Max(20, width), Prefs, listed);
+            var cells = SidebarPinCells(buttons.Count, width, Prefs, listed);
             for (var i = 0; i < buttons.Count; i++)
             {
                 var button = buttons[i];
@@ -219,7 +220,7 @@ internal sealed partial class BrowserWindow
             }
             grid.Height = cells[^1].Y + cells[^1].Height;
         }
-        Arrange(Prefs.SidebarWidth - 20);
+        Arrange(LiveColumnWidth - sidebar.Margin.Left - sidebar.Margin.Right);
         grid.SizeChanged += (_, args) => { if (args.WidthChanged) Arrange(args.NewSize.Width); };
         grid.PreviewDragOver += (_, args) => Locate(args, drop: false);
         grid.PreviewDrop += (_, args) => Locate(args, drop: true);
@@ -231,7 +232,7 @@ internal sealed partial class BrowserWindow
             if (DraggedTab(args) is not { } moved || moved.Private || Address.IsInternal(moved.Url)) return;
             var here = moved.Pinned && (listed ? moved.PinnedAsRow && moved.GroupId is null :
                 !Prefs.ShowsPinRows || !moved.PinnedAsRow);
-            var cells = PinDrop.Cells(buttons.Count + (here ? 0 : 1), grid.ActualWidth, Prefs, listed);
+            var cells = SidebarPinCells(buttons.Count + (here ? 0 : 1), grid.ActualWidth, Prefs, listed);
             var point = args.GetPosition(grid);
             var sharedCount = listed ? 0 : Library.SharedPins.Count;
             var slot = PinDrop.LocalSlot(PinDrop.GridSlot(point.X, point.Y, cells), cells.Length, sharedCount);
@@ -257,6 +258,24 @@ internal sealed partial class BrowserWindow
             if (ghost.Visibility != Visibility.Visible) ghost.Child = MakeTabBadge(moved);
             ghost.Visibility = Visibility.Visible;
         }
+    }
+
+    internal static PinCell[] SidebarPinCells(int count, double width, Preferences prefs, bool listed = false)
+    {
+        width = Math.Max(20, width);
+        if (listed || prefs.ArcSidebar) return PinDrop.Cells(count, width, prefs, listed);
+
+        const double gap = 4;
+        var square = prefs.RoomyTabs && prefs.RoomySquares ? 44 : 34;
+        var minimum = square * (prefs.PinSize == PinSize.Large ? 2 : 1);
+        var columns = Math.Clamp((int)((width + gap) / (minimum + gap)), 1, 3);
+        var tileWidth = (width - (columns - 1) * gap) / columns;
+        var tileHeight = Math.Min(square, tileWidth);
+        var cells = new PinCell[count];
+        for (var index = 0; index < count; index++)
+            cells[index] = new PinCell(index % columns * (tileWidth + gap), index / columns * (tileHeight + gap),
+                tileWidth, tileHeight);
+        return cells;
     }
 
     private bool PinLooksAsleep(Tab tab)

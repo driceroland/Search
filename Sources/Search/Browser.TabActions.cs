@@ -124,6 +124,7 @@ public sealed partial class Browser
         {
             var tab = entry.Tab;
             if (tabs.Exists(existing => existing.Id == tab.Id)) continue;
+            tab.TwinId = null;
             tab.Waiting = true;
             if (tab.GroupId is Guid group && !groups.Exists(item => item.Id == group)) tab.GroupId = null;
             var before = tabs.FindIndex(existing => existing.Id == entry.Before);

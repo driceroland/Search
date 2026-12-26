@@ -174,6 +174,28 @@ public sealed class SyncTests
     }
 
     [Fact]
+    public void JoiningAPeerKeepsOmittedFoldersEvenWhenTheChildSortsFirst()
+    {
+        const string page = "00000000-0000-0000-0000-000000000001";
+        const string parent = "00000000-0000-0000-0000-000000000003";
+        const string folder = "00000000-0000-0000-0000-000000000002";
+        var items = new Dictionary<string, string>
+        {
+            ["bm:" + parent] = SyncMerge.Text(new { title = "Parent" }),
+            ["bm:" + folder] = SyncMerge.Text(new { title = "Child" }),
+            ["bm:" + page] = SyncMerge.Text(new { title = "Page", url = "https://bookmark.test/" }),
+            ["kids:root"] = "[]",
+            ["kids:" + parent] = SyncMerge.Text(new[] { folder }),
+            ["kids:" + folder] = SyncMerge.Text(new[] { page })
+        };
+        var target = new Library();
+        var merged = Pass(items, null, "first", Now);
+        Assert.True(SyncItems.ApplyBookmarks(target, items, merged));
+        Assert.Equal("Parent / Child", Assert.Single(target.Bookmarks).Folder);
+        Assert.False(SyncItems.ApplyBookmarks(target, items, merged));
+    }
+
+    [Fact]
     public void EditingANativeBookmarkAndRenamingItsFolderKeepTheirSharedIds()
     {
         var library = new Library();

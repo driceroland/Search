@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace Search.Core;
 
-public sealed record ExtensionEntry(string Name, string? Popup, string? Panel, string? Options)
+public sealed partial record ExtensionEntry(string Name, string? Popup, string? Panel, string? Options)
 {
     public bool Pinned { get; set; }
     public bool Enabled { get; set; } = true;
@@ -29,7 +29,8 @@ public sealed record ExtensionEntry(string Name, string? Popup, string? Panel, s
             ?? Value("page_action", "default_title");
         return new ExtensionEntry(Address.Clean(title), popup, panel, Value("options_ui", "page") ?? Value("options_page"))
         {
-            ActionTitle = actionTitle != null ? Address.Clean(actionTitle) : null
+            ActionTitle = actionTitle != null ? Address.Clean(actionTitle) : null,
+            SiteAccess = ExtensionSiteAccess.Read(root)
         };
     }
 

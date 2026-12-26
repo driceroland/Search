@@ -38,6 +38,12 @@ internal static partial class SmokeTest
         var settings = VisualChildren(window).OfType<WpfSettings>().Single();
         settings.SwitchTo("General");
         await Idle(window, token);
+        Check(HasButton("Advanced General settings"), "General includes the Advanced disclosure.");
+        if (!HasButton("Import spaces"))
+        {
+            Invoke(window, "Advanced General settings");
+            await Idle(window, token);
+        }
         Check(HasButton("Import spaces") && HasButton("Export spaces"), "Spaces files are available through General settings.");
         settings.SwitchTo("Spaces & Pins");
         await Idle(window, token);

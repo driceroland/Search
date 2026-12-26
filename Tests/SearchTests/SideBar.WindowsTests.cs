@@ -1,0 +1,119 @@
+using System.Windows.Automation;
+
+namespace Search.Windows;
+
+internal static partial class SmokeTest
+{
+    private static async Task ExerciseSidebarVisuals(App app, CancellationToken token)
+    {
+        Check(app.IsTest, "Sidebar visuals use a test profile.");
+        var prefs = app.Prefs;
+        var before = (prefs.Layout, prefs.Sidebar, prefs.SidebarWidth, prefs.SidebarOnRight, prefs.HideSidebarUntilHover,
+            prefs.ShowSidebarButton, prefs.ShowBack, prefs.ShowForward, prefs.ShowReload, prefs.AlwaysShowAddress, prefs.ArcSidebar,
+            prefs.RoomyTabs, prefs.ListPins, prefs.PinFolders, prefs.PinSize, prefs.Look, prefs.UsesSpaces, prefs.SpaceButtons,
+            prefs.SpacePlus, prefs.HomeTheme, prefs.HomeColor, prefs.HomeImage, prefs.HomeTiles, prefs.NewTabFieldHigh);
+        prefs.Layout = TabLayout.Sidebar;
+        prefs.Sidebar = SidebarState.Full;
+        prefs.SidebarWidth = 232;
+        prefs.SidebarOnRight = prefs.HideSidebarUntilHover = prefs.AlwaysShowAddress = prefs.RoomyTabs = prefs.ArcSidebar = false;
+        prefs.ShowSidebarButton = prefs.ShowBack = prefs.ShowForward = prefs.ShowReload = true;
+        prefs.ListPins = prefs.PinFolders = prefs.UsesSpaces = prefs.SpaceButtons = prefs.HomeTiles = true;
+        prefs.SpacePlus = prefs.NewTabFieldHigh = false;
+        prefs.PinSize = PinSize.Compact;
+        prefs.Look = Look.Dark;
+        prefs.HomeTheme = null;
+        prefs.HomeColor = prefs.HomeImage = "";
+
+        var pins = Enumerable.Range(1, 4).Select(index =>
+        {
+            var tab = new Tab { Name = $"Pin {index}", Url = $"http://127.0.0.1/pin/{index}" };
+            tab.SetPin(true);
+            return tab;
+        }).ToArray();
+        var home = new Tab { Name = "Sidebar Home" };
+        var folder = new TabGroup { Name = "Reference folder", PinFolder = true, Collapsed = true };
+        var space = new Workspace
+        {
+            Name = "Reference space", Profile = "Profile-" + Guid.NewGuid().ToString("N"),
+            Tabs = [.. pins, home], Groups = [folder], ActiveId = home.Id
+        };
+        var window = app.OpenWindow(new WindowSession { SpaceId = space.Id, Spaces = [space], Width = 1040, Height = 730 });
+        Button Find(string name)
+        {
+            var buttons = VisualChildren(window).OfType<Button>().Where(button => button.IsVisible).ToArray();
+            return buttons.FirstOrDefault(button => AutomationProperties.GetName(button) == name)
+                ?? throw new InvalidOperationException($"Missing sidebar button {name} (visible window: {window.IsVisible}, " +
+                    $"loaded window: {window.IsLoaded}). Visible buttons: " +
+                    string.Join(", ", buttons.Select(AutomationProperties.GetName)));
+        }
+        Point Centre(FrameworkElement element) =>
+            element.TranslatePoint(new Point(element.ActualWidth / 2, element.ActualHeight / 2), window);
+        Rect Bounds(FrameworkElement element) =>
+            new(element.TranslatePoint(new Point(), window), new Size(element.ActualWidth, element.ActualHeight));
+        async Task Layout()
+        {
+            await Idle(window, token);
+            window.UpdateLayout();
+        }
+
+        try
+        {
+            await Layout();
+            var names = new[] { "Minimize", "Maximize", "Close", "Fold or show tabs (Ctrl+S)", "Back (Ctrl+[)",
+                "Forward (Ctrl+])", "Reload (Ctrl+R)" };
+            var controls = names.Select(name => Centre(Find(name))).ToArray();
+            Check(controls.All(point => Math.Abs(point.Y - controls[0].Y) < 1) &&
+                controls.Zip(controls.Skip(1)).All(pair => pair.First.X < pair.Second.X),
+                "Caption, fold and navigation share one ordered horizontal row.");
+
+            var tiles = pins.Select(tab => Bounds(Find(tab.Label))).ToArray();
+            Check(Math.Abs(tiles[0].Left - 9) < 1 && Math.Abs(tiles[1].Left - tiles[0].Right - 4) < 1 &&
+                Math.Abs(tiles[2].Left - tiles[1].Right - 4) < 1 && Math.Abs(tiles[2].Top - tiles[0].Top) < 1 &&
+                Math.Abs(tiles[3].Left - tiles[0].Left) < 1 && Math.Abs(tiles[3].Top - tiles[0].Bottom - 4) < 1,
+                "The full sidebar shows three tiles across with even gutters and a left-aligned last row.");
+            var heading = Find(folder.Name);
+            Check(heading.ActualHeight == 32 && heading.Content is DockPanel { Children.Count: 3 } stack &&
+                stack.Children[2] is TextBlock { FontWeight: var weight } && weight == FontWeights.Medium,
+                "The folder heading has separate chevron, folder icon and medium label.");
+            var row = Find(home.Label);
+            Check(row.BorderBrush is SolidColorBrush { Color.A: 0 } &&
+                Find("Minimize").BorderBrush is SolidColorBrush { Color.A: 0 },
+                "Idle tabs and captions do not inherit an outline from the system button style.");
+            Check(row.ActualHeight >= 32 && row.ActualHeight <= 34 && row.Tag is CornerRadius { TopLeft: 8 },
+                "The selected page row is compact and uses eight-point corners.");
+            Check(Math.Abs(Centre(Find(space.Name)).X - Centre(row).X) < 1, "The space button sits at the center of the sidebar.");
+
+            if (!SystemParameters.HighContrast)
+            {
+                var field = Find("New tab field");
+                var add = Find("Add a site");
+                Check(field.Parent is Grid { Background: SolidColorBrush { Color.A: 0 } } pane &&
+                    Math.Abs(field.ActualWidth - BrowserWindow.SpaceHomeField(pane.ActualWidth, pane.ActualHeight, false).Width) < 1,
+                    "Default Home shows the space background through the pane and scales the centered field.");
+                Check(add.ActualHeight == 24 && Math.Abs(Centre(field).X - Centre(add).X) < 1 &&
+                    Bounds(add).Top > Bounds(field).Bottom, "The small Add control is centered beneath the Home address pill.");
+            }
+
+            prefs.SidebarOnRight = true;
+            window.RefreshPreferences();
+            await Layout();
+            Check(Centre(Find("Minimize")).X > window.ActualWidth / 2 &&
+                Centre(Find("Minimize")).X < Centre(Find("Close")).X,
+                "Moving the sidebar to the right preserves Windows caption order.");
+            prefs.Sidebar = SidebarState.Icons;
+            window.RefreshPreferences();
+            await Layout();
+            var minimize = Centre(Find("Minimize"));
+            var close = Centre(Find("Close"));
+            Check(Math.Abs(minimize.X - close.X) < 1 && minimize.Y < close.Y, "The icon strip keeps vertical Windows captions.");
+        }
+        finally
+        {
+            window.Close();
+            (prefs.Layout, prefs.Sidebar, prefs.SidebarWidth, prefs.SidebarOnRight, prefs.HideSidebarUntilHover,
+                prefs.ShowSidebarButton, prefs.ShowBack, prefs.ShowForward, prefs.ShowReload, prefs.AlwaysShowAddress, prefs.ArcSidebar,
+                prefs.RoomyTabs, prefs.ListPins, prefs.PinFolders, prefs.PinSize, prefs.Look, prefs.UsesSpaces, prefs.SpaceButtons,
+                prefs.SpacePlus, prefs.HomeTheme, prefs.HomeColor, prefs.HomeImage, prefs.HomeTiles, prefs.NewTabFieldHigh) = before;
+        }
+    }
+}

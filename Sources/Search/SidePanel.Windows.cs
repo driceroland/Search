@@ -331,6 +331,7 @@ internal sealed partial class BrowserWindow
                 core.LaunchingExternalUriScheme += (_, args) => args.Cancel = true;
                 core.BasicAuthenticationRequested += (_, args) =>
                 {
+                    if (ProxyWindows.IsProxyAuthentication(args.Uri)) { args.Cancel = true; return; }
                     if (!presented || pending?.IdnHost != WebPanelSites.OpenAddress(args.Uri)?.IdnHost)
                         args.Cancel = true;
                 };

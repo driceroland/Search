@@ -215,6 +215,7 @@ internal sealed partial class BrowserWindow : Window
             forceClose = false;
             args.Cancel = true;
         }
+        if (!args.Cancel) HandOffLiveTwins();
     }
 
     private void OnClosed(object? sender, EventArgs args)
@@ -262,6 +263,7 @@ internal sealed partial class BrowserWindow : Window
     internal void RefreshPreferences()
     {
         Design.Apply(this, Prefs.Look);
+        RefreshDeveloperLite();
         foreach (var target in web.Values) target.ApplyPreferences();
         foreach (var document in documents.Values) document.UpdateAppearance();
         foreach (var target in peekStacks.Values.SelectMany(stack => stack)) target.ApplyPreferences();
@@ -444,8 +446,14 @@ internal sealed partial class BrowserWindow : Window
     internal void Select(Tab tab, bool focus = true, bool keepFolded = false)
     {
         if (FrontFullScreenPage(tab)) return;
+        var acquired = TakeLiveTwin(tab);
         if (tab == Active)
         {
+            if (acquired)
+            {
+                Draw();
+                if (focus) ActivePage?.FocusPage();
+            }
             if (browser.Selection.Count > 0) { browser.Selection.Clear(); DrawChrome(); }
             return;
         }
@@ -490,6 +498,7 @@ internal sealed partial class BrowserWindow : Window
         if (Active is { } current && NavigateMarkdown(current, target)) return;
         DismissOverlay();
         var tab = Active ?? browser.Open();
+        TakeLiveTwin(tab);
         if (guess != null) MarkHTTPSGuess(tab, guess);
         tab.Draft = "";
         tab.Url = Address.WithoutCredentials(target).AbsoluteUri;
@@ -638,13 +647,14 @@ internal sealed partial class BrowserWindow : Window
                 MinWidth = 62, Width = new GridLength(browser.Space.PaneShare(tab.Id), GridUnitType.Star)
             });
             var border = new Border { BorderThickness = new Thickness(panes.Length > 1 ? 1 : 0), Tag = tab.Id };
-            border.Child = tab.Url switch
-            {
-                Address.Settings => SettingsView(tab),
-                Address.Downloads => DownloadsTabView(),
-                Address.Blank when !web.ContainsKey(tab.Id) => MakeHome(tab),
-                _ => MarkdownSurface(tab) ?? GetPage(tab).View
-            };
+            if (!TryShowAwayTwin(tab, border))
+                border.Child = tab.Url switch
+                {
+                    Address.Settings => SettingsView(tab),
+                    Address.Downloads => DownloadsTabView(),
+                    Address.Blank when !web.ContainsKey(tab.Id) => MakeHome(tab),
+                    _ => MarkdownSurface(tab) ?? GetPage(tab).View
+                };
             InstallOwnPageZoom(tab, border);
             var host = SplitPaneHost(tab, border, index, panes.Length);
             Grid.SetColumn(host, stage.ColumnDefinitions.Count - 1);

@@ -39,7 +39,7 @@ internal sealed partial class TabPage : IDisposable
     private FilterRules? appliedRules;
     private Uri? filteredPage;
 
-    internal Tab Tab { get; }
+    internal Tab Tab { get; private set; }
     internal bool IsDisposed => disposed;
     internal string Profile { get; }
     internal bool IsPeek { get; private set; }
@@ -163,6 +163,7 @@ internal sealed partial class TabPage : IDisposable
             core.PermissionRequested += PermissionRequested;
             core.BasicAuthenticationRequested += (_, args) =>
             {
+                if (ProxyWindows.IsProxyAuthentication(args.Uri)) { args.Cancel = true; return; }
                 // A background resource on another server cannot put a sign-in
                 // prompt over the foreground tab. WebView2 owns interactive auth.
                 if (!visible && (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var server) ||
@@ -786,6 +787,7 @@ internal sealed partial class TabPage : IDisposable
         ResetReader();
         DiscardTranslation();
         ReleaseWebInspector();
+        ReleaseDeveloperLite();
         DetachSwipe();
         ResetWebMIDI();
         DetachPullRequestStatus();

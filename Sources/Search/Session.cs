@@ -106,6 +106,7 @@ public sealed partial class Workspace
         {
             Id = Id, Name = Name, Profile = Profile, Color = Color, Icon = Icon, Gradient = Gradient, Strength = Strength,
             LandHere = LandHere, Tabs = visible, Groups = Groups,
+            DefaultTwinSpace = DefaultTwinSpace,
             ActiveId = ActiveId is Guid selected && ids.Contains(selected) ? selected : visible.FirstOrDefault()?.Id,
             SplitWidths = SavedSplitWidths(ids),
             Splits = Splits.Select(split => split.Where(ids.Contains).ToList()).Where(split => split.Count > 1).ToList()

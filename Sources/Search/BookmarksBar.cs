@@ -299,17 +299,17 @@ internal sealed partial class BrowserWindow
     }
 
     internal void AddBookmarkMenu(TabPage page, CoreWebView2 core, CoreWebView2ContextMenuRequestedEventArgs args)
+    {
+        if (!Prefs.BookmarksFromMenu || !Address.IsBookmark(page.Tab.Url) || page.Profile != CurrentProfile ||
+            args.ContextMenuTarget.Kind != CoreWebView2ContextMenuTargetKind.Page || args.ContextMenuTarget.HasLinkUri) return;
+        var reload = args.MenuItems.FirstOrDefault(item => item.Name == "reload");
+        if (reload == null) return;
+        var entry = core.Environment.CreateContextMenuItem(BookmarkCommand(page.Tab), null, CoreWebView2ContextMenuItemKind.Command);
+        var original = page.Tab.Url;
+        entry.CustomItemSelected += (_, _) => Dispatcher.BeginInvoke(() =>
         {
-            if (!Prefs.BookmarksFromMenu || !Address.IsBookmark(page.Tab.Url) || page.Profile != CurrentProfile ||
-                args.ContextMenuTarget.Kind != CoreWebView2ContextMenuTargetKind.Page || args.ContextMenuTarget.HasLinkUri) return;
-            var reload = args.MenuItems.FirstOrDefault(item => item.Name == "reload");
-            if (reload == null) return;
-            var entry = core.Environment.CreateContextMenuItem(BookmarkCommand(page.Tab), null, CoreWebView2ContextMenuItemKind.Command);
-            var original = page.Tab.Url;
-            entry.CustomItemSelected += (_, _) => Dispatcher.BeginInvoke(() =>
-            {
-                if (!closed && page.Profile == CurrentProfile && original == page.Tab.Url) BookmarkTab(page.Tab);
-            });
-            args.MenuItems.Insert(args.MenuItems.IndexOf(reload) + 1, entry);
-        }
+            if (!closed && page.Profile == CurrentProfile && original == page.Tab.Url) BookmarkTab(page.Tab);
+        });
+        args.MenuItems.Insert(args.MenuItems.IndexOf(reload) + 1, entry);
+    }
 }

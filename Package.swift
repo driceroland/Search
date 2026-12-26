@@ -55,6 +55,10 @@ let windowsSourceFiles = [
     "HTTPSGuess.cs", "Inspector.Protocol.Windows.cs", "Inspector.Windows.cs",
     "Inspector.cs", "Pinless.Windows.cs", "Pinless.cs",
     "Sync.Windows.cs", "Sync.cs", "SyncMerge.cs",
+    "DeveloperLite.Windows.cs", "ExtensionSiteAccess.Windows.cs", "ExtensionSiteAccess.cs",
+    "ExtensionSitePatterns.cs", "LivePages.cs", "Proxy.Windows.cs",
+    "Proxy.cs", "SettingsIndex.cs", "Twins.Windows.cs",
+    "Twins.cs",
     "OneWindow.cs", "OneWindow.Windows.cs",
     "WebMIDI.cs", "WebMIDI.Windows.cs", "WebMIDI.Input.Windows.cs", "WebMIDIScript.cs",
     "Links.cs", "OptIn.cs", "OptIn.Windows.cs", "WhatsNew.cs", "WhatsNew.Windows.cs",
@@ -93,7 +97,8 @@ func windowsCandidates(in folder: String) -> [String] {
     return files.compactMap { $0 as? String }.filter { $0.hasSuffix(".candidate.cs") }.sorted()
 }
 
-let sharedCandidates = windowsCandidates(in: "Sources/DevToolsShared").map { "Shared/" + $0 }
+let sharedWindows = (["DeviceToolbar.cs", "Lighthouse.cs", "LighthouseScripts.cs"]
+    + windowsCandidates(in: "Sources/DevToolsShared")).map { "Shared/" + $0 }
 
 let package = Package(
     name: "Search",
@@ -118,7 +123,7 @@ let package = Package(
             dependencies: ["SearchPluginAPI"],
             path: "Sources/DevToolsLite",
             // What build.sh puts in the feed for it, not code.
-            exclude: ["package.json"] + sharedCandidates + windowsCandidates(in: "Sources/DevToolsLite"),
+            exclude: ["package.json"] + sharedWindows + windowsCandidates(in: "Sources/DevToolsLite"),
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         // Developer Tools Full: the Chrome-style panels. Its Lighthouse,
@@ -128,7 +133,7 @@ let package = Package(
             name: "DevToolsFull",
             dependencies: ["SearchPluginAPI"],
             path: "Sources/DevToolsFull",
-            exclude: ["package.json"] + sharedCandidates + windowsCandidates(in: "Sources/DevToolsFull"),
+            exclude: ["package.json"] + sharedWindows + windowsCandidates(in: "Sources/DevToolsFull"),
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .executableTarget(
@@ -208,6 +213,10 @@ let package = Package(
                       "SitePanelFrameRateTests.cs", "SiteStylesTests.generated.cs", "SpaceButtonsDragTests.generated.cs",
                       "SpaceRoutesTests.generated.cs", "SpaceWheelTests.generated.cs", "Sync.WindowsTests.cs",
                       "SyncTests.cs", "TidyTitlesTests.generated.cs", "WebmailTests.generated.cs",
+                      "DeveloperLite.WindowsTests.cs", "DeveloperLiteTests.cs", "ExtensionSiteAccess.WindowsTests.cs",
+                      "ExtensionSiteAccessTests.cs", "ExtensionSiteGrantTests.cs", "ExtensionSitePatternsTests.cs",
+                      "Proxy.WindowsTests.cs", "ProxyTests.cs", "SideBar.WindowsTests.cs",
+                      "Twins.WindowsTests.cs", "TwinsTests.cs",
                       "OneWindowTests.cs", "OneWindow.WindowsTests.cs",
                       "WebMIDIInputTests.cs", "WebMIDI.WindowsTests.cs",
                       "OptInTests.cs", "OptIn.WindowsTests.cs", "WhatsNewTests.cs", "WhatsNew.WindowsTests.cs",

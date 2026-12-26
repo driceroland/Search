@@ -12,6 +12,16 @@ Right-click **Search** in the Windows notification area and choose **Settings**.
 
 Under **Spaces & Pins**, turn on **Profiles in one window** to switch between profiles with the space controls. Each profile keeps its own WebView2 storage and its pages stay open while you switch. Turning the option off separates the windows again.
 
+Under **Tabs**, **Same tabs in every window** shares regular web tabs between windows in the same space and profile. Enable **Move the page to the window you're using** to bring a live page over with its navigation history and unsaved state. Private pages stay separate.
+
+In **General**, open **Advanced** to import or export spaces and settings. Search also finds these controls while Advanced is collapsed. Choose a trusted shared folder to sync selected preferences, bookmarks, spaces and pins. Anyone with access to that folder can read and change the synced data.
+
+**Privacy → Proxy** accepts a manual HTTP or SOCKS5 server. Exit Search from the tray and reopen it to apply changes. Extensions are paused while this proxy is active. Proxy authentication, PAC and private-only routes remain unavailable.
+
+Under **Extensions**, expand **Site access and compatibility** to review requested hosts and exclusions. Disabling an extension affects the whole profile. WebView2 does not provide the same per-site controls as Search on macOS.
+
+Enable developer tools in **About** and open the Search menu on a regular web page. **Device Toolbar** emulates a screen size, pixel ratio, orientation and touch input. **Lighthouse** runs local checks on the current document. Its results cover a subset of the full audit.
+
 **Privacy** can let a site ask to read a MIDI keyboard after a click or keypress. This is off by default. Access is input only. Private tabs, embedded frames, MIDI output and system-exclusive messages are excluded. The tests use a simulated input device.
 
 **What's New** lists the releases. Turn off **Show a note after updates** to skip the update prompt. **Ctrl+Shift+F** opens a feedback draft in your configured email handler. You review and send it. The two optional sign-up forms in **About** contact Search only when you press the submit button. Search remembers successful choices without storing the address.

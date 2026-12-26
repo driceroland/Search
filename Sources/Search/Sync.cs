@@ -931,7 +931,11 @@ public static class SyncItems
         foreach (var root in roots)
             if (root.Site?.Url is { } address) SiteIdentity(address, "", rootOffsets);
         var rootNames = roots.Where(node => node.IsFolder).Select(node => node.Path).ToHashSet(StringComparer.Ordinal);
-        foreach (var id in found.Keys.Order())
+        // A peer can replace the root order on first join. Restore omitted trees
+        // from their roots before recovering cycles, regardless of GUID order.
+        var nested = found.Where(pair => pair.Value.Url == null && !placed.Contains(pair.Key))
+            .SelectMany(pair => Children(SyncMerge.Id(pair.Key))).ToHashSet();
+        foreach (var id in found.Keys.OrderBy(nested.Contains).ThenBy(id => id))
             if (!placed.Contains(id)) roots.Add(Make(id, "", 0, rootNames, rootOffsets));
         PreserveLocalAddresses(oldNodes);
         library.SyncBookmarkIds = next.Count == 0 ? null : next;
@@ -969,17 +973,21 @@ public static class SyncItems
                 }
         }
 
+        IEnumerable<Guid> Children(string parent)
+        {
+            if (!live.TryGetValue("kids:" + parent, out var text)) return [];
+            if (!Order(text)) return fallbackOrders.GetValueOrDefault(parent) ?? [];
+            return (SyncMerge.Value<string[]>(text) ?? [])
+                .Select(raw => Guid.TryParseExact(raw, "D", out var id) ? id : Guid.Empty);
+        }
+
         List<BookmarkNode> Build(string parent, string path, int depth)
         {
             var children = new List<BookmarkNode>();
             if (depth >= 64) return children;
             var folders = new HashSet<string>(StringComparer.Ordinal);
             var offsets = new Dictionary<string, int>(StringComparer.Ordinal);
-            var key = "kids:" + parent;
-            var ids = live.TryGetValue(key, out var text) && !Order(text)
-                ? (IEnumerable<Guid>?)fallbackOrders.GetValueOrDefault(parent) ?? []
-                : (SyncMerge.Value<string[]>(text) ?? []).Select(raw => Guid.TryParseExact(raw, "D", out var id) ? id : Guid.Empty);
-            foreach (var id in ids)
+            foreach (var id in Children(parent))
                 if (found.ContainsKey(id) && !placed.Contains(id))
                     children.Add(Make(id, path, depth, folders, offsets));
             return children;

@@ -353,6 +353,7 @@ internal sealed partial class BrowserWindow
                     {
                         DismissOverlay();
                         browser.SwitchSpace(entry.Space);
+                        TakeLiveTwin(entry.Tab);
                         browser.Select(entry.Tab.SharedPinUrl is { } home
                             ? entry.Space.Tabs.First(tab => tab.SharedPinUrl == home) : entry.Tab);
                         Draw();

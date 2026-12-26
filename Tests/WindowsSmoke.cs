@@ -52,6 +52,7 @@ internal static partial class SmokeTest
             await ExerciseShortcutHints(app, timeout.Token);
             await ExerciseBookmarkBar(app, baseUrl, timeout.Token);
             await ExerciseHomeTiles(app, baseUrl, timeout.Token);
+            await ExerciseSidebarVisuals(app, timeout.Token);
             await ExerciseSettingsScroll(app, timeout.Token);
             await ExerciseAltClick(app, baseUrl, timeout.Token);
             await ExerciseOpenedBehind(app, baseUrl, timeout.Token);
@@ -78,11 +79,15 @@ internal static partial class SmokeTest
             await ExerciseDeveloperMode(app, baseUrl, timeout.Token);
             await ExerciseOneWindow(app, baseUrl, timeout.Token);
             await ExercisePinlessWindow(app, baseUrl, timeout.Token);
+            await ExerciseTwins(app, baseUrl, timeout.Token);
+            await ExerciseProxy(timeout.Token);
             await ExerciseFolderSync(app, baseUrl, timeout.Token);
             CaptivePortalWindowsTests.Run();
             await ExerciseFrameRate(app, baseUrl, timeout.Token);
             await ExerciseSitePanelFrameRate(app, baseUrl, timeout.Token);
             await ExerciseWebInspector(app, baseUrl, timeout.Token);
+            await ExerciseDeveloperLite(app, baseUrl, timeout.Token);
+            await ExerciseExtensionSiteAccess(app, baseUrl, timeout.Token);
             await ExerciseWebMIDI(app, baseUrl, timeout.Token);
             await CheckOptInSettings(timeout.Token);
             await ExerciseWhatsNew(app, baseUrl, timeout.Token);

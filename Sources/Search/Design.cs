@@ -75,7 +75,7 @@ internal static class Design
         var button = new Button
         {
             Content = content, MinHeight = 28, Padding = new Thickness(8, 2, 8, 2),
-            BorderThickness = new Thickness(0), Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0), Background = Brushes.Transparent, BorderBrush = Brushes.Transparent,
             HorizontalContentAlignment = HorizontalAlignment.Center, ToolTip = label,
             FocusVisualStyle = null, Template = (close ? CloseButton : StandardButton).Value, Tag = new CornerRadius(8)
         };
