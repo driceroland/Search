@@ -23,7 +23,7 @@ internal sealed partial class BrowserWindow
         if (peek is not null && !Prefs.KeepPeeksOpen) ClosePeek();
         switchMode = false;
         addressFloating = floating || addressAnchor is null;
-        OpenAddressBox("Search or enter an address", Active?.Url == Address.Blank ? "" : Active?.Url ?? "");
+        OpenAddressBox("Search or enter an address", Active?.Url == Address.Blank ? Active.Draft : Active?.Url ?? "");
     }
 
     private void OpenSwitcher()
@@ -69,7 +69,12 @@ internal sealed partial class BrowserWindow
         stack.Children.Add(offers);
         var anchored = !addressFloating && addressAnchor is { IsLoaded: true };
         ShowCard(stack, anchored ? addressAnchor : null, addressFloating ? 560 : 345, addressFloating, overAnchor: anchored);
-        box.TextChanged += async (_, _) => await LoadOffers(box.Text);
+        var editing = !switchMode && Active?.Url == Address.Blank ? Active : null;
+        box.TextChanged += async (_, _) =>
+        {
+            if (editing != null && editing == Active && editing.Url == Address.Blank) editing.Draft = box.Text;
+            await LoadOffers(box.Text);
+        };
         box.PreviewKeyDown += (_, args) =>
         {
             if (args.Key is Key.Down or Key.Up || switchMode && args.Key == Key.Tab)

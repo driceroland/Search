@@ -232,13 +232,28 @@ internal sealed partial class BrowserWindow : Window
         if (url == Address.Settings) return OpenSettingsTab();
         if (url == Address.Downloads) return OpenDownloadsTab();
         if (foreground) DismissOverlay();
-        var tab = browser.Open(url, isPrivate, foreground);
+        var tab = focus && foreground ? browser.LaunchTab(url, isPrivate) : browser.Open(url, isPrivate, foreground);
         if (MarkdownFileName(url) is { } name) tab.Title = name;
         Draw();
         app.Dirty();
         if (focus)
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, () => FocusAddress(Prefs.FloatingNewTab));
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { if (!closed && tab == Active) FocusAddress(Prefs.FloatingNewTab); });
         return tab;
+    }
+
+    internal void FollowControlLink(Tab source, Uri address, bool foreground)
+    {
+        if (!browser.Space.Tabs.Contains(source)) return;
+        var tab = browser.OpenLink(source, address, controlClick: true, foreground);
+        if (foreground) Draw();
+        else
+        {
+            DrawChrome();
+            var page = GetPage(tab);
+            page.SetVisible(false);
+            _ = page.StartAsync();
+        }
+        app.Dirty();
     }
 
     internal bool HasLivePage(Tab tab) => web.ContainsKey(tab.Id);
@@ -304,6 +319,7 @@ internal sealed partial class BrowserWindow : Window
         if (findTerm is not null) _ = FindText();
         app.Dirty();
         if (focus && ActivePage is { } target) target.FocusPage();
+        else if (focus && tab.Url == Address.Blank && tab.Draft.Length > 0) FocusAddress(Prefs.FloatingNewTab);
     }
 
     internal void PageFocused(TabPage target)
@@ -335,6 +351,7 @@ internal sealed partial class BrowserWindow : Window
         }
         DismissOverlay();
         var tab = Active ?? browser.Open();
+        tab.Draft = "";
         tab.Url = Address.WithoutCredentials(target).AbsoluteUri;
         tab.Title = MarkdownFileName(tab.Url);
         Draw();

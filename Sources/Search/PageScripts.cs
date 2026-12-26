@@ -17,7 +17,8 @@ internal static class PageScripts
             {
                 shield = entry.Value.BlockAds, dark = entry.Value.Darken, hidden = entry.Value.Hidden, css = entry.Value.Css
             }),
-            shield = prefs.Shield, slots = Shield.Cosmetics, dark = prefs.DarkenPages && Design.IsDark(prefs.Look),
+            shield = prefs.Shield, paused = prefs.PausedShieldSites, slots = Shield.Cosmetics,
+            dark = prefs.DarkenPages && Design.IsDark(prefs.Look),
             peek = prefs.PeekLinks, modifier = prefs.PeekModifier.ToString().ToLowerInvariant() + "Key",
             globalPrivacyControl = prefs.GlobalPrivacyControl, backspace = prefs.BackspaceGoesBack
         });
@@ -42,7 +43,9 @@ internal static class PageScripts
           const hide = selector => {
             try { sheet.insertRule(selector + '{display:none!important}', sheet.cssRules.length); } catch { }
           };
-          if (site.shield ?? config.shield) {
+          const cleanHost = host.replace(/^\.+|\.+$/g, '');
+          const paused = config.paused.some(s => s === cleanHost || (s.includes('.') && cleanHost.endsWith('.' + s)));
+          if (!paused && (site.shield ?? config.shield)) {
             for (const selector of config.slots) hide(selector);
             const matches = domain => host === domain || host.endsWith('.' + domain);
             if (matches('reddit.com')) hide('shreddit-ad-post, shreddit-comments-page-ad, shreddit-sidebar-ad, shreddit-dynamic-ad-link, comment-tree-ad, .promotedlink');
@@ -74,6 +77,14 @@ internal static class PageScripts
             } catch { }
           }
           const send = chrome.webview.postMessage.bind(chrome.webview);
+          addEventListener('click', event => {
+            if (!event.isTrusted || event.defaultPrevented || event.button !== 0 || !event.ctrlKey ||
+                event.metaKey || event.altKey) return;
+            const link = event.composedPath().find(part => part instanceof HTMLAnchorElement);
+            if (!link || link.hasAttribute('download') || !/^https?:/.test(link.href) || link.username || link.password) return;
+            event.preventDefault();
+            send({ channel: config.channel, kind: event.shiftKey ? 'frontLink' : 'controlLink', value: link.href });
+          });
           let pinMode = 'off';
           chrome.webview.addEventListener('message', event => {
             if (event.data?.type === 'searchPinMode') pinMode = event.data.mode;

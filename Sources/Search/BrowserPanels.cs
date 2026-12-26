@@ -14,7 +14,9 @@ internal sealed partial class BrowserWindow
 
     internal TabPage OpenPopup(TabPage opener, Uri link, string runtimeProfile)
     {
-        var tab = browser.Open(link.AbsoluteUri, opener.Tab.Private);
+        var tab = browser.Space.Tabs.Contains(opener.Tab)
+            ? browser.OpenLink(opener.Tab, link, controlClick: false, foreground: true)
+            : browser.Open(link.AbsoluteUri, opener.Tab.Private);
         var target = new TabPage(this, app, tab, opener.Profile, popup: true, inheritedProfile: runtimeProfile);
         web.Add(tab.Id, target);
         Draw();
@@ -255,6 +257,12 @@ internal sealed partial class BrowserWindow
         panel.Children.Add(Design.Text(uri.Scheme == "https" ? "HTTPS connection" : "Connection is not encrypted", "Muted", 12));
         panel.Children.Add(Design.Line());
         var ownShield = new CheckBox { Content = "Block ads and trackers", IsChecked = site?.BlockAds ?? Prefs.Shield };
+        if (Shield.Paused(Prefs.PausedShieldSites, uri.IdnHost))
+        {
+            ownShield.IsChecked = false;
+            ownShield.IsEnabled = false;
+            ownShield.Content = "Shield is paused in Privacy settings";
+        }
         Design.Use(ownShield, Control.ForegroundProperty, "Ink");
         ownShield.Click += (_, _) =>
         {

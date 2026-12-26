@@ -6,6 +6,87 @@ namespace Search.Tests;
 public sealed class SettingsTransferTests
 {
     [Fact]
+    public void TransferPreservesSeparateTabAndToolbarChoicesAndUsesOptInSubscriptions()
+    {
+        var source = new Preferences
+        {
+            NewTabPosition = NewTabPlacement.End, NewTabAfterCurrent = true, CompactTabStrip = true,
+            ShowGroupColourBelowTabs = true, NavigationOnLeft = true, GroupControlLinks = true,
+            UsesCustomFilters = true, CustomFilters = "example.com##.ad",
+            FilterSubscriptions = ["https://example.com/filter.txt"]
+        };
+        var data = SettingsTransfer.Capture(source).Encode();
+        using var doc = System.Text.Json.JsonDocument.Parse(data);
+        Assert.True(doc.RootElement.GetProperty("groupsCommandLinks").GetBoolean());
+        Assert.True(doc.RootElement.GetProperty("showsGroupColourBelowTabs").GetBoolean());
+        Assert.Equal(21, doc.RootElement.EnumerateObject().Count());
+        var transfer = SettingsTransfer.Read(data);
+        var restored = new Preferences();
+        transfer.Apply(restored);
+        Assert.Empty(restored.FilterSubscriptions);
+        Assert.True(restored.NewTabAfterCurrent && restored.CompactTabStrip && restored.GroupControlLinks);
+        Assert.True(restored.ShowGroupColourBelowTabs && restored.NavigationOnLeft && restored.UsesCustomFilters);
+        Assert.Equal(NewTabPlacement.End, restored.NewTabPosition);
+        Assert.Equal("example.com##.ad", restored.CustomFilters);
+        transfer.Apply(restored, addSubscriptions: true);
+        transfer.Apply(restored, addSubscriptions: true);
+        Assert.Equal(source.FilterSubscriptions, restored.FilterSubscriptions);
+        var disable = SettingsTransfer.Read("""{"format":"search-settings","version":1,"usesCustomFilters":false}"""u8);
+        Assert.Equal("your custom filters", Assert.Single(disable.ProtectionsTurnedOff(restored)));
+    }
+
+    [Fact]
+    public void FilterSubscriptionsAreValidatedBeforeImport()
+    {
+        var transfer = new SettingsTransfer { FilterSubscriptions = [
+            "https://lists.example:443/current.txt", "https://LISTS.example/new.txt#fragment",
+            "https://lists.example/new.txt", "https://user:secret@lists.example/private.txt", "http://lists.example/plain"] };
+        Assert.Equal(["https://lists.example/new.txt"], transfer.NewSubscriptions(new()
+            { FilterSubscriptions = ["https://lists.example/current.txt"] }));
+    }
+
+    [Fact]
+    public void FilesAreBoundedAtomicAndExcludeUnrelatedPreferences()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"transfer-{Guid.NewGuid():N}.JSON");
+        try
+        {
+            var source = new Preferences { Look = Look.Dark };
+            SettingsTransfer.Capture(source).WriteFile(file);
+            source.CustomFilters = new string('x', SettingsTransfer.Limit);
+            Assert.Throws<InvalidDataException>(() => SettingsTransfer.Capture(source).WriteFile(file));
+            Assert.Equal("dark", SettingsTransfer.ReadFile(file).Look);
+            File.WriteAllText(file, """{"format":"search-settings","version":1,"bench":true,"downloads.ask":false,"look":"dark"}""");
+            var exported = System.Text.Encoding.UTF8.GetString(SettingsTransfer.ReadFile(file).Encode());
+            Assert.DoesNotContain("bench", exported);
+            Assert.DoesNotContain("downloads.ask", exported);
+            File.WriteAllBytes(file, new byte[SettingsTransfer.Limit + 1]);
+            Assert.Throws<InvalidDataException>(() => SettingsTransfer.ReadFile(file));
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public void FilesMustBeRegularJsonDocuments()
+    {
+        var directory = Directory.CreateTempSubdirectory("Search-Transfer-");
+        var link = Path.Combine(directory.FullName, "alias.json");
+        try
+        {
+            var source = Path.Combine(directory.FullName, "other.txt");
+            File.WriteAllBytes(source, SettingsTransfer.Capture(new()).Encode());
+            Assert.Throws<InvalidDataException>(() => SettingsTransfer.ReadFile(source));
+            Directory.CreateDirectory(Path.Combine(directory.FullName, "folder.json"));
+            Assert.Throws<InvalidDataException>(() => SettingsTransfer.ReadFile(Path.Combine(directory.FullName, "folder.json")));
+            try { File.CreateSymbolicLink(link, source); }
+            catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows()) { return; }
+            catch (IOException error) when (OperatingSystem.IsWindows() && (error.HResult & 0xffff) == 1314) { return; }
+            Assert.Throws<InvalidDataException>(() => SettingsTransfer.ReadFile(link));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void ReadsMacSearchV1SettingsAndKeepsUnspecifiedOptions()
     {
         var settings = SettingsTransfer.Read("""

@@ -17,6 +17,7 @@ internal sealed class App : Application
     private readonly HashSet<string> purgeLibraryBackups = new(StringComparer.OrdinalIgnoreCase);
     private readonly CancellationTokenSource stop = new();
     private readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromMilliseconds(750) };
+    private readonly DispatcherTimer filterTimer = new() { Interval = TimeSpan.FromHours(1) };
     private CoreWebView2Environment? environment;
     private Forms.NotifyIcon? tray;
     private Launcher? launcher;
@@ -28,6 +29,7 @@ internal sealed class App : Application
 
     internal Preferences Prefs { get; private set; }
     internal Fetches Fetches { get; }
+    internal FilterService Filters { get; }
     internal string DataPath => store.DirectoryPath;
     internal bool IsExiting => exiting;
     internal bool IsTest { get; }
@@ -39,6 +41,12 @@ internal sealed class App : Application
         this.initialUrl = initialUrl;
         IsTest = test;
         Prefs = store.Read("preferences", () => new Preferences());
+        Filters = new FilterService(DataPath);
+        Filters.Changed += () =>
+        {
+            foreach (var window in windows.ToArray()) window.FiltersChanged();
+        };
+        filterTimer.Tick += (_, _) => _ = Filters.Update(Prefs, scheduled: true);
         Fetches = new Fetches(this);
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         saveTimer.Tick += (_, _) => Save();
@@ -106,11 +114,14 @@ internal sealed class App : Application
                 return;
             }
 
+            await Filters.Update(Prefs, cacheOnly: true);
+            _ = Filters.Update(Prefs, scheduled: true);
+            filterTimer.Start();
             CreateTray();
             ConfigureLauncher();
             ConfigureScreenshots();
             var restored = Prefs.RestoreSession ? store.Read("session", () => new List<WindowSession>()) : [];
-            if (restored.Count == 0) restored.Add(new WindowSession());
+            if (restored.Count == 0) OpenWindow(show: !Prefs.LaunchInTray || initialUrl is not null);
             foreach (var session in restored)
                 OpenWindow(session, show: !Prefs.LaunchInTray || initialUrl is not null);
             if (initialUrl is not null)
@@ -178,6 +189,11 @@ internal sealed class App : Application
             session = closedWindows[0];
             closedWindows.Clear();
         }
+        if (session is null && Prefs.NewTabsPrivate)
+        {
+            var tab = new Tab { Private = true };
+            session = new WindowSession { Spaces = [new Workspace { Tabs = [tab], ActiveId = tab.Id }] };
+        }
         var window = new BrowserWindow(this, session ?? new WindowSession());
         windows.Add(window);
         window.Activated += (_, _) => front = window;
@@ -241,6 +257,7 @@ internal sealed class App : Application
         ConfigureLauncher();
         ConfigureScreenshots();
         Fetches.PreferencesChanged();
+        _ = Filters.Update(Prefs);
         foreach (var window in windows.ToArray())
             window.RefreshPreferences();
         Dirty();
@@ -364,6 +381,8 @@ internal sealed class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         stop.Cancel();
+        filterTimer.Stop();
+        Filters.Dispose();
         launcher?.Dispose();
         screenshots?.Dispose();
         Fetches.Dispose();

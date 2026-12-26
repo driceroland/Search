@@ -28,6 +28,26 @@ public static class Shield
     private static string[] Read(string name) =>
         Rules.RootElement.GetProperty(name).EnumerateArray().Select(value => value.GetString()!).ToArray();
 
+    public static string? NormalizedHost(string input)
+    {
+        var text = input.Trim().ToLowerInvariant();
+        if (!text.Contains("://")) text = "http://" + text;
+        var begin = text.IndexOf("://", StringComparison.Ordinal) + 3;
+        if (text.AsSpan(begin).StartsWith("*.")) text = text.Remove(begin, 2);
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var url)) return null;
+        var host = url.Host.TrimEnd('.');
+        if (host.StartsWith("www.", StringComparison.Ordinal) && host[4..].Contains('.')) host = host[4..];
+        return host.Length > 0 && !host.StartsWith('.') && !host.Contains("..") &&
+            host.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') ? host : null;
+    }
+
+    public static bool Paused(IEnumerable<string> sites, string host)
+    {
+        host = host.Trim('.');
+        return sites.Any(site => host.Equals(site, StringComparison.OrdinalIgnoreCase) ||
+            site.Contains('.') && HostMatches(host, site));
+    }
+
     public static bool Blocks(Uri request, Uri? page)
     {
         if (page is null)

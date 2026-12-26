@@ -22,13 +22,20 @@ public sealed class SettingsTransfer
     public string? SidebarPosition { get; init; }
     public bool? SidebarHides { get; init; }
     public bool? RoomyTabs { get; init; }
+    public bool? ShowsGroupColourBelowTabs { get; init; }
+    public bool? CompactTabStrip { get; init; }
+    public bool? NavigationOnLeft { get; init; }
     public bool? ShowsBookmarksBar { get; init; }
     public string? NewTabPosition { get; init; }
     public bool? NewTabAfterCurrent { get; init; }
+    public bool? GroupsCommandLinks { get; init; }
     public bool? SleepsTabs { get; init; }
     public bool? BlocksAdsAndTrackers { get; init; }
     public bool? RemovesClickIDs { get; init; }
     public bool? SendsPrivacySignal { get; init; }
+    public bool? UsesCustomFilters { get; init; }
+    public string? CustomFilters { get; init; }
+    public string[]? FilterSubscriptions { get; init; }
 
     public static SettingsTransfer Capture(Preferences preferences) => new()
     {
@@ -39,6 +46,9 @@ public sealed class SettingsTransfer
         SidebarPosition = preferences.SidebarOnRight ? "right" : "left",
         SidebarHides = preferences.HideSidebarUntilHover,
         RoomyTabs = preferences.RoomyTabs,
+        ShowsGroupColourBelowTabs = preferences.ShowGroupColourBelowTabs,
+        CompactTabStrip = preferences.CompactTabStrip,
+        NavigationOnLeft = preferences.NavigationOnLeft,
         ShowsBookmarksBar = preferences.ShowBookmarksBar,
         NewTabPosition = preferences.NewTabPosition switch
         {
@@ -46,12 +56,47 @@ public sealed class SettingsTransfer
             NewTabPlacement.Top => "top",
             _ => "next"
         },
-        NewTabAfterCurrent = preferences.NewTabPosition == NewTabPlacement.BesideCurrent,
+        NewTabAfterCurrent = preferences.NewTabAfterCurrent,
+        GroupsCommandLinks = preferences.GroupControlLinks,
         SleepsTabs = preferences.SleepTabs,
         BlocksAdsAndTrackers = preferences.Shield,
         RemovesClickIDs = preferences.StripTracking,
-        SendsPrivacySignal = preferences.GlobalPrivacyControl
+        SendsPrivacySignal = preferences.GlobalPrivacyControl,
+        UsesCustomFilters = preferences.UsesCustomFilters,
+        CustomFilters = preferences.CustomFilters,
+        FilterSubscriptions = global::Search.Core.CustomFilters.NewSubscriptions(preferences.FilterSubscriptions, []).ToArray()
     };
+
+    public string[] NewSubscriptions(Preferences preferences) =>
+        global::Search.Core.CustomFilters.NewSubscriptions(FilterSubscriptions ?? [], preferences.FilterSubscriptions).ToArray();
+
+    public static SettingsTransfer ReadFile(string path)
+    {
+        if (!string.Equals(Path.GetExtension(path), ".json", StringComparison.OrdinalIgnoreCase) ||
+            (File.GetAttributes(path) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+            throw new InvalidDataException("Choose a regular Search settings JSON file.");
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (file.Length > Limit) throw new InvalidDataException("This settings file is larger than 1 MiB.");
+        var data = new byte[file.Length];
+        file.ReadExactly(data);
+        return Read(data);
+    }
+
+    public void WriteFile(string path)
+    {
+        var data = Encode();
+        var temp = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, $".search-settings-{Guid.NewGuid():N}.tmp");
+        try
+        {
+            using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) file.Write(data);
+            File.Move(temp, path, overwrite: true);
+        }
+        finally
+        {
+            try { File.Delete(temp); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        }
+    }
 
     public static SettingsTransfer Read(ReadOnlySpan<byte> bytes)
     {
@@ -64,7 +109,12 @@ public sealed class SettingsTransfer
         return settings;
     }
 
-    public byte[] Encode() => JsonSerializer.SerializeToUtf8Bytes(this, Options);
+    public byte[] Encode()
+    {
+        var data = JsonSerializer.SerializeToUtf8Bytes(this, Options);
+        if (data.Length > Limit) throw new InvalidDataException("This settings file is larger than 1 MiB.");
+        return data;
+    }
 
     public IReadOnlyList<string> ProtectionsTurnedOff(Preferences preferences)
     {
@@ -72,10 +122,11 @@ public sealed class SettingsTransfer
         if (preferences.Shield && BlocksAdsAndTrackers == false) disabled.Add("Block ads and trackers");
         if (preferences.StripTracking && RemovesClickIDs == false) disabled.Add("Remove tracking parameters");
         if (preferences.GlobalPrivacyControl && SendsPrivacySignal == false) disabled.Add("Send Global Privacy Control");
+        if (preferences.UsesCustomFilters && UsesCustomFilters == false) disabled.Add("your custom filters");
         return disabled;
     }
 
-    public void Apply(Preferences preferences)
+    public void Apply(Preferences preferences, bool addSubscriptions = false)
     {
         preferences.Look = Look switch
         {
@@ -94,7 +145,12 @@ public sealed class SettingsTransfer
             preferences.RoomyTabs = roomy;
         if (ShowsBookmarksBar is bool bookmarks)
             preferences.ShowBookmarksBar = bookmarks;
-        preferences.NewTabPosition = NewTabAfterCurrent == true ? NewTabPlacement.BesideCurrent : NewTabPosition switch
+        preferences.ShowGroupColourBelowTabs = ShowsGroupColourBelowTabs ?? preferences.ShowGroupColourBelowTabs;
+        preferences.CompactTabStrip = CompactTabStrip ?? preferences.CompactTabStrip;
+        preferences.NavigationOnLeft = NavigationOnLeft ?? preferences.NavigationOnLeft;
+        preferences.GroupControlLinks = GroupsCommandLinks ?? preferences.GroupControlLinks;
+        preferences.NewTabAfterCurrent = NewTabAfterCurrent ?? preferences.NewTabAfterCurrent;
+        preferences.NewTabPosition = NewTabPosition switch
         {
             "top" => NewTabPlacement.Top,
             "end" => NewTabPlacement.End,
@@ -109,5 +165,8 @@ public sealed class SettingsTransfer
             preferences.StripTracking = cleanLinks;
         if (SendsPrivacySignal is bool privacySignal)
             preferences.GlobalPrivacyControl = privacySignal;
+        if (addSubscriptions) preferences.FilterSubscriptions.AddRange(NewSubscriptions(preferences));
+        preferences.CustomFilters = CustomFilters ?? preferences.CustomFilters;
+        preferences.UsesCustomFilters = UsesCustomFilters ?? preferences.UsesCustomFilters;
     }
 }

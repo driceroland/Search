@@ -8,7 +8,7 @@ using Forms = System.Windows.Forms;
 
 namespace Search.Windows;
 
-internal sealed class WpfSettings : UserControl
+internal sealed partial class WpfSettings : UserControl
 {
     private readonly App app;
     private readonly BrowserWindow browser;
@@ -167,6 +167,10 @@ internal sealed class WpfSettings : UserControl
             case "Appearance":
                 Choice("Look", Prefs.Look, value => Prefs.Look = value);
                 if (Found("Tab placement top left right icons only")) AddPlacementCards();
+                Toggle("Back, forward and reload on the left", Prefs.NavigationOnLeft, value => Prefs.NavigationOnLeft = value,
+                    "toolbar buttons navigation", Prefs.Layout == TabLayout.AcrossTop);
+                Toggle("Shorter tab bar", Prefs.CompactTabStrip, value => Prefs.CompactTabStrip = value,
+                    "compact slim thin height padding toolbar", Prefs.Layout == TabLayout.AcrossTop);
                 Toggle("Hide the column until the pointer reaches the edge", Prefs.HideSidebarUntilHover, value => Prefs.HideSidebarUntilHover = value);
                 Toggle("Ctrl+S makes the column icons only", Prefs.FoldToIcons, value => Prefs.FoldToIcons = value);
                 Toggle("Show a sidebar button", Prefs.ShowSidebarButton, value => Prefs.ShowSidebarButton = value);
@@ -213,6 +217,17 @@ internal sealed class WpfSettings : UserControl
                     return true;
                 });
                 Choice("Open new tabs", Prefs.NewTabPosition, value => Prefs.NewTabPosition = value);
+                Toggle("Ctrl+T opens after current too", Prefs.NewTabAfterCurrent, value => Prefs.NewTabAfterCurrent = value,
+                    "new tab next to beside position order", Prefs.NewTabPosition == NewTabPlacement.BesideCurrent);
+                Toggle("Ctrl+T always opens another tab", Prefs.NewTabEveryTime, value => Prefs.NewTabEveryTime = value,
+                    "empty blank reuse safari");
+                Toggle("New tabs are private", Prefs.NewTabsPrivate, value => Prefs.NewTabsPrivate = value, "incognito private browsing");
+                Toggle("Group Ctrl-clicked links", Prefs.GroupControlLinks, value => Prefs.GroupControlLinks = value,
+                    "command click cmd click tab groups dia");
+                Toggle("Links opened in front go beside their page", Prefs.FrontLinksBeside, value => Prefs.FrontLinksBeside = value,
+                    "target blank new tab order next to opener", Prefs.NewTabPosition == NewTabPlacement.BesideCurrent);
+                Toggle("Show group color below the last tab", Prefs.ShowGroupColourBelowTabs, value => Prefs.ShowGroupColourBelowTabs = value,
+                    "tab groups padding inset bottom spacing", Prefs.Layout == TabLayout.Sidebar);
                 Toggle("Float the address field in new tabs", Prefs.FloatingNewTab, value => Prefs.FloatingNewTab = value);
                 Toggle("Keep window open when the last tab closes", Prefs.KeepWindowOpen, value => Prefs.KeepWindowOpen = value);
                 Toggle("Close grouped tabs together", Prefs.CloseGroupedTabs, value => Prefs.CloseGroupedTabs = value);
@@ -336,6 +351,13 @@ internal sealed class WpfSettings : UserControl
                 break;
             case "Privacy":
                 Toggle("Block ads and trackers", Prefs.Shield, value => Prefs.Shield = value);
+                ShieldSites(Found);
+                Toggle("Use my own filters", Prefs.UsesCustomFilters, on =>
+                {
+                    Prefs.UsesCustomFilters = on;
+                    Render();
+                }, "custom filters uBlock Origin Adblock Plus subscriptions My filters");
+                if (Prefs.UsesCustomFilters) ShieldFilters(Found);
                 Toggle("Block automatic pop-ups", Prefs.BlockPopups, value => Prefs.BlockPopups = value);
                 Toggle("Remove tracking parameters from copied addresses", Prefs.StripTracking, value => Prefs.StripTracking = value);
                 Toggle("Send Global Privacy Control", Prefs.GlobalPrivacyControl, value => Prefs.GlobalPrivacyControl = value);
@@ -346,6 +368,7 @@ internal sealed class WpfSettings : UserControl
             case "Keyboard & Mouse":
                 Toggle("Zoom with Ctrl and the mouse wheel", Prefs.WheelZoom, value => Prefs.WheelZoom = value);
                 Toggle("Go back with the Backspace key", Prefs.BackspaceGoesBack, value => Prefs.BackspaceGoesBack = value);
+                Toggle("Escape stops a page that is loading", Prefs.EscapeStopsLoading, value => Prefs.EscapeStopsLoading = value);
                 Toggle("Open a new tab from anywhere with Ctrl+Alt+Space", Prefs.GlobalLauncher, value => Prefs.GlobalLauncher = value);
                 foreach (var shortcut in browser.Shortcuts)
                 {
@@ -615,17 +638,17 @@ internal sealed class WpfSettings : UserControl
         if (picker.ShowDialog(browser) != true) return;
         try
         {
-            using var stream = new FileStream(picker.FileName, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (stream.Length > SettingsTransfer.Limit)
-                throw new InvalidDataException("This settings file is larger than 1 MiB.");
-            var bytes = new byte[stream.Length];
-            stream.ReadExactly(bytes);
-            var transfer = SettingsTransfer.Read(bytes);
+            var transfer = SettingsTransfer.ReadFile(picker.FileName);
             var protections = transfer.ProtectionsTurnedOff(Prefs);
-            var notice = "Apply the appearance, tab, and privacy choices in this file?";
+            var notice = "Apply the appearance, tab, privacy and ad blocking choices in this file?";
+            if (transfer.CustomFilters != null) notice += "\n\nCustom rules in the file replace your current rules.";
             if (protections.Count > 0) notice += "\n\nThis turns off " + string.Join(", ", protections) + ".";
             if (!Confirm(notice)) return;
-            transfer.Apply(Prefs);
+            var subscriptions = transfer.NewSubscriptions(Prefs);
+            var add = subscriptions.Length > 0 && Confirm(
+                $"Also add {subscriptions.Length} filter subscription(s)? Search downloads rules from these providers when custom filters are enabled.\n\n" +
+                string.Join("\n", subscriptions.Take(8)) + (subscriptions.Length > 8 ? "\n…" : ""));
+            transfer.Apply(Prefs, add);
             Changed();
             Render();
             message.Text = "Settings imported.";
@@ -640,24 +663,14 @@ internal sealed class WpfSettings : UserControl
     {
         var picker = new SaveFileDialog { Filter = "Search settings JSON|*.json", FileName = "Search Settings.json", DefaultExt = ".json" };
         if (picker.ShowDialog(browser) != true) return;
-        var temp = Path.Combine(Path.GetDirectoryName(picker.FileName)!, ".search-settings-" + Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
-            File.WriteAllBytes(temp, SettingsTransfer.Capture(Prefs).Encode());
-            File.Move(temp, picker.FileName, overwrite: true);
+            SettingsTransfer.Capture(Prefs).WriteFile(picker.FileName);
             message.Text = "Settings exported.";
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             message.Text = error.Message;
-        }
-        finally
-        {
-            if (File.Exists(temp))
-            {
-                try { File.Delete(temp); }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
-            }
         }
     }
 

@@ -116,7 +116,7 @@ internal sealed partial class BrowserWindow
             else if (fullScreen) ToggleFullScreen();
             else if (hiddenRevealed) { hiddenRevealed = false; DrawChrome(); }
             else if (browser.Selection.Count > 0) { browser.Selection.Clear(); DrawChrome(); }
-            else if (ActivePage?.Loading == true) ActivePage.Core?.Stop();
+            else if (Prefs.EscapeStopsLoading && ActivePage?.Loading == true) ActivePage.Core?.Stop();
             else return false;
             return true;
         }

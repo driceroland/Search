@@ -278,7 +278,7 @@
     ],
     "Sources/Search/ShieldSettings.swift": [
       "Partial",
-      "Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`."
+      "`ShieldSettings.cs` implements site pauses, an inline editor, subscriptions, refresh and counts. List-specific refresh timestamps remain."
     ],
     "Sources/Search/CleanLink.swift": [
       "Partial",
@@ -541,8 +541,8 @@
       "WebView2 renders text/plain Markdown in its original tab. text/markdown MIME, remote images, and Reader twins remain open."
     ],
     "Sources/Search/SettingsTransfer.swift": [
-      "Partial",
-      "Version 1 Search settings can be imported and exported for supported preferences, including notices for disabled protections. Custom filter transfer remains."
+      "Verified",
+      "`SettingsTransfer.cs` handles the v1 JSON fields, size and file checks, protection warnings, and opt-in list merging. `SettingsTransferTests.cs` exercises all 21 fields."
     ],
     "Tests/SearchTests/LocalMarkdownPreviewTests.swift": [
       "Partial",
@@ -719,6 +719,46 @@
     "Tests/SearchTests/NamedTabReopenTests.swift": [
       "Verified",
       "`NamedTabReopenTests.cs` checks named and unnamed pages in single and batch reopen operations, including tab order."
+    ],
+    "Tests/SearchTests/SettingsTransferTests.swift": [
+      "Verified",
+      "`SettingsTransferTests.cs` exercises round trips, rejected files, defaults, protection warnings and duplicate subscriptions. The symlink check runs when Windows permits creating links."
+    ],
+    "Tests/SearchTests/GroupCommandLinksTests.swift": [
+      "Verified",
+      "`GroupCommandLinksTests.cs` covers Ctrl-click, Ctrl+Shift-click, split partners, existing groups and excluded pins and private pages. `WindowsTabsSmoke.cs` clicks a real WebView2 link."
+    ],
+    "Tests/SearchTests/NewTabAfterCurrentTests.swift": [
+      "Verified",
+      "`NewTabAfterCurrentTests.cs` checks all positions, blank reuse, pins, groups and splits. `WindowsTabsSmoke.cs` tests the shortcut."
+    ],
+    "Tests/SearchTests/NewTabAndEscapeTests.swift": [
+      "Verified",
+      "`NewTabAndEscapeTests.cs` covers both defaults, repeated launch and drafts. `WindowsTabsSmoke.cs` stops a real in-progress navigation."
+    ],
+    "Sources/Search/CustomFilters.swift": [
+      "Partial",
+      "`CustomFilters.cs` validates, downloads, caches and refreshes lists with cancellation and offline fallback. It recompiles cached inputs on launch. Persisted compiled list reuse is pending."
+    ],
+    "Sources/Search/FilterRules.swift": [
+      "Partial",
+      "`FilterRules.cs` supports domain, wildcard, regex, resource and cosmetic rules with release limits. The full WebKit matching corpus remains."
+    ],
+    "Sources/Search/FilterResponses.swift": [
+      "Partial",
+      "`FilterResponses.cs`, `FilterRules.cs` and `Tab.cs` return scoped local bodies to WebView2. Conflict handling and the remaining cross-frame cases still need comparison."
+    ],
+    "Tests/SearchTests/CustomFiltersTests.swift": [
+      "Partial",
+      "`CustomFiltersTests.cs` covers URL validation, disabled and offline operation, stale refreshes, cancellation and atomic list changes. Compiled startup cache reuse remains."
+    ],
+    "Tests/SearchTests/FilterResponsesTests.swift": [
+      "Partial",
+      "`FilterResponsesTests.cs` and `WindowsFilterSmoke.cs` exercise conditional and direct rules, local MIME types, Fetch methods, XHR, site exceptions and pauses. Conflicting responses still need an end-to-end check."
+    ],
+    "Tests/SearchTests/FilterRulesTests.swift": [
+      "Partial",
+      "`FilterRulesTests.cs` exercises anchors, resource constraints, wildcards, regular expressions, unsupported input and list caps. Larger fixture and WebView2 match tests remain."
     ]
   },
   "settings": {
@@ -911,12 +951,12 @@
       "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
     ],
     "tabs.newPlace": [
-      "Partial",
-      "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
+      "Verified",
+      "`NewTabAfterCurrentTests.cs` tests placement at the top, beside a page or at the end."
     ],
     "tabs.newAfterCurrent": [
-      "Partial",
-      "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
+      "Verified",
+      "`NewTabAfterCurrentTests.cs` and `WindowsTabsSmoke.cs` exercise independent Ctrl+T placement."
     ],
     "tabs.newAfterLast": [
       "Partial",
@@ -1116,7 +1156,7 @@
     ],
     "shield": [
       "Partial",
-      "Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification."
+      "Built-in and custom rules, paused sites and live updates run in WebView2. The remaining media-specific blocking policies need coverage."
     ],
     "privacy.clickIDs": [
       "Partial",
@@ -1147,8 +1187,8 @@
       "Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work."
     ],
     "keys.escapeStops": [
-      "Partial",
-      "Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work."
+      "Verified",
+      "`WindowsTabsSmoke.cs` verifies both Escape policies with an in-flight WebView2 request."
     ],
     "launcher.on": [
       "Partial",
@@ -1301,6 +1341,34 @@
     "pins.folderPeek": [
       "Partial",
       "`GroupPeekTests.cs` and `WindowsPinsSmoke.cs` verify recency, direct membership and keeping folders folded after a click. Live folders and pointer transitions remain."
+    ],
+    "tabs.groupCommandLinks": [
+      "Verified",
+      "`GroupCommandLinksTests.cs` and `WindowsTabsSmoke.cs` exercise Ctrl-click link grouping and exclude private tabs and pins."
+    ],
+    "tabs.newEveryTime": [
+      "Verified",
+      "`NewTabAndEscapeTests.cs` verifies repeated launch, draft preservation and forced new blanks."
+    ],
+    "toolbar.left": [
+      "Verified",
+      "`WindowsTabsSmoke.cs` verifies that the rendered navigation controls change sides."
+    ],
+    "tabs.compact": [
+      "Verified",
+      "`WindowsTabsSmoke.cs` verifies top bar spacing in both modes."
+    ],
+    "tabs.newPrivate": [
+      "Partial",
+      "Ctrl+T, the plus button and new windows honor the preference. Replacement of blank tabs and transfer of typed words need further checks."
+    ],
+    "tabs.frontBeside": [
+      "Partial",
+      "`Browser.OpenLink` supports the separate destination preference. Link chains need verification."
+    ],
+    "tabs.groupColourBelow": [
+      "Partial",
+      "`Side.cs` draws the final row accent and settings transfer preserves the preference. Native layout verification remains."
     ]
   },
   "features": {
@@ -1406,7 +1474,7 @@
     ],
     "Ad and tracker blocking": [
       "Partial",
-      "The port includes the released network and cosmetic rules and tests. Custom filters, response rewriting and video-specific rules remain."
+      "WebView2 runs the built-in rules and user lists, scoped local responses, paused domains and cosmetic filters. Video-specific rules and the complete matching corpus remain."
     ],
     "Site permissions and connection information": [
       "Partial",
@@ -1449,8 +1517,8 @@
       ""
     ],
     "Settings and spaces file transfer": [
-      "Partial",
-      "Portable settings and Search spaces use v1 JSON. Spaces also export as nested bookmarks HTML. The remaining settings and custom filters are pending."
+      "Verified",
+      "`SettingsTransferTests.cs`, `SpacesExportTests.cs` and `WindowsSpacesSmoke.cs` cover v1 settings and spaces, optional filter subscriptions and bookmarks HTML."
     ],
     "Translate a page on-device": [
       "Open",

@@ -9,6 +9,8 @@ public sealed class Tab
     public string? Title { get; set; }
     public string? Name { get; set; }
     [JsonIgnore] public bool Private { get; set; }
+    [JsonIgnore] public string Draft { get; set; } = "";
+    [JsonIgnore] public Guid? OpenedFrom { get; set; }
     public bool Pinned { get; set; }
     public bool PinnedAsRow { get; set; }
     public string? PinHome { get; set; }
@@ -234,11 +236,76 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
         return tab;
     }
 
+    public Tab LaunchTab(string url = Address.Blank, bool isPrivate = false)
+    {
+        var tabs = Space.Tabs;
+        var active = Active;
+        isPrivate |= prefs.NewTabsPrivate;
+        bool Reusable(Tab tab) => tab.Private == isPrivate && !tab.IsPin && tab.GroupId == null &&
+            tab.Url == Address.Blank && tab.Draft.Length == 0 && !Space.Splits.Any(pair => pair.Contains(tab.Id));
+        Tab? reuse = null;
+        if (url == Address.Blank && !prefs.NewTabEveryTime)
+        {
+            if (active != null && Reusable(active)) return active;
+            reuse = tabs.Find(tab => Reusable(tab));
+            if (reuse != null) tabs.Remove(reuse);
+        }
+        var opened = reuse ?? new Tab { Private = isPrivate, Url = url };
+        var slot = prefs.NewTabPosition switch
+        {
+            NewTabPlacement.Top => tabs.FindLastIndex(item => item.IsPin || item.GroupId != null) + 1,
+            NewTabPlacement.BesideCurrent when prefs.NewTabAfterCurrent && active != null &&
+                (active.GroupId == null || active.IsPin) => AfterPage(active),
+            _ => tabs.Count
+        };
+        tabs.Insert(slot, opened);
+        Select(opened);
+        return opened;
+    }
+
+    private int AfterPage(Tab page)
+    {
+        var tabs = Space.Tabs;
+        if (page.IsPin) return tabs.FindLastIndex(item => item.IsPin) + 1;
+        var split = Space.Splits.Find(pair => pair.Contains(page.Id));
+        return split is null ? tabs.IndexOf(page) + 1 : tabs.FindLastIndex(item => split.Contains(item.Id)) + 1;
+    }
+
+    public Tab OpenLink(Tab source, Uri address, bool controlClick, bool foreground)
+    {
+        var tabs = Space.Tabs;
+        if (!tabs.Contains(source)) throw new ArgumentException("The source belongs to a different space.", nameof(source));
+        var split = Space.Splits.Find(pair => pair.Contains(source.Id));
+        var members = split is null ? [source] : tabs.Where(item => split.Contains(item.Id)).ToArray();
+        if (controlClick && prefs.GroupControlLinks && members.All(item => !item.Private && !item.IsPin && item.GroupId == null))
+        {
+            var host = Uri.TryCreate(source.Url, UriKind.Absolute, out var from) ? from.IdnHost : "";
+            var group = new TabGroup { Name = host.Length == 0 ? source.Label : host, FolderColour = 1 + Space.Groups.Count % 5 };
+            Space.Groups.Add(group);
+            foreach (var member in members) member.GroupId = group.Id;
+        }
+        var opened = new Tab { Url = address.AbsoluteUri, Private = source.Private, OpenedFrom = source.Id,
+            GroupId = source.IsPin || source.Private ? null : source.GroupId };
+        var index = tabs.Count;
+        if (opened.GroupId != null) index = tabs.FindLastIndex(item => item.GroupId == opened.GroupId) + 1;
+        else if (prefs.NewTabPosition == NewTabPlacement.Top) index = tabs.FindLastIndex(item => item.IsPin || item.GroupId != null) + 1;
+        else if (prefs.NewTabPosition == NewTabPlacement.BesideCurrent && (!foreground || controlClick || prefs.FrontLinksBeside))
+        {
+            index = AfterPage(source);
+            while (index < tabs.Count && tabs[index].OpenedFrom == source.Id) index++;
+        }
+        tabs.Insert(index, opened);
+        if (foreground) Select(opened);
+        return opened;
+    }
+
     public void Select(Tab tab, bool keepFolded = false)
     {
         if (!Space.Tabs.Contains(tab))
             throw new ArgumentException("The tab belongs to a different space.", nameof(tab));
         Selection.Clear();
+        if (tab != Active && tab.OpenedFrom != Active?.Id && Active?.OpenedFrom != tab.Id)
+            foreach (var item in Space.Tabs) item.OpenedFrom = null;
         if (tab != Active) RememberLeaving(Active);
         Space.ActiveId = tab.Id;
         foreach (var member in PinUnit(tab)) member.PutDown = false;

@@ -33,6 +33,8 @@ internal sealed class TabPage : IDisposable
     private bool pendingRestore;
     private string? pinMode;
     private BitmapSource? lastPreview;
+    private FilterRules? appliedRules;
+    private Uri? filteredPage;
 
     internal Tab Tab { get; }
     internal bool IsDisposed => disposed;
@@ -95,9 +97,18 @@ internal sealed class TabPage : IDisposable
             core.IsMutedChanged += (_, _) => { if (!disposed) Tab.Muted = core.IsMuted; };
             core.NavigationStarting += NavigationStarting;
             core.NavigationCompleted += NavigationCompleted;
+            core.DOMContentLoaded += (_, _) =>
+            {
+                appliedRules = null;
+                _ = ApplyCustomFilters();
+            };
             core.SourceChanged += (_, args) =>
             {
-                if (!args.IsNewDocument) SyncAddress();
+                if (!args.IsNewDocument)
+                {
+                    SyncAddress();
+                    _ = ApplyCustomFilters();
+                }
             };
             core.HistoryChanged += (_, _) => owner.PageChanged(this);
             core.DocumentTitleChanged += (_, _) =>
@@ -152,7 +163,11 @@ internal sealed class TabPage : IDisposable
         core.Settings.AreDevToolsEnabled = prefs.EnableDeveloperTools;
         core.Settings.IsZoomControlEnabled = false;
         SetZoom();
-        if (refreshScript) _ = UpdateDocumentScript();
+        if (refreshScript)
+        {
+            _ = UpdateDocumentScript();
+            _ = ApplyCustomFilters();
+        }
     }
 
     internal async Task UpdateDocumentScript()
@@ -186,7 +201,10 @@ internal sealed class TabPage : IDisposable
         if (show) UpdatePinMode();
         control.Visibility = show ? Visibility.Visible : Visibility.Hidden;
         if (show && Core is { IsSuspended: true } core)
+        {
             core.Resume();
+            _ = ApplyCustomFilters();
+        }
     }
 
     internal void UpdatePinMode()
@@ -295,6 +313,35 @@ internal sealed class TabPage : IDisposable
         }
     }
 
+    private bool ShieldEnabled(Uri page) => !Shield.Paused(app.Prefs.PausedShieldSites, page.IdnHost) &&
+        (owner.Site(this, page)?.BlockAds ?? app.Prefs.Shield);
+
+    internal async Task ApplyCustomFilters()
+    {
+        if (Core is not { IsSuspended: false } || Source is not { Scheme: "http" or "https" } url) return;
+        var rules = app.Prefs.UsesCustomFilters && ShieldEnabled(url) ? app.Filters.Rules : null;
+        if (rules == appliedRules && (rules == null || filteredPage == url)) return;
+        var selectors = rules?.Selectors(url) ?? [];
+        filteredPage = url;
+        appliedRules = rules;
+        await Execute($$"""
+            (() => {
+              if (location.origin !== {{JsonSerializer.Serialize(url.GetLeftPart(UriPartial.Authority))}}) return;
+              const next = document.adoptedStyleSheets.filter(sheet => !sheet.__searchCustomFilters);
+              const selectors = {{JsonSerializer.Serialize(selectors)}};
+              if (selectors.length) {
+                const sheet = new CSSStyleSheet();
+                sheet.__searchCustomFilters = true;
+                for (const selector of selectors) {
+                  try { sheet.insertRule(selector + '{display:none!important}', sheet.cssRules.length); } catch {}
+                }
+                next.push(sheet);
+              }
+              document.adoptedStyleSheets = next;
+            })()
+            """);
+    }
+
     private void ResourceRequested(object? sender, CoreWebView2WebResourceRequestedEventArgs args)
     {
         if (disposed || !Uri.TryCreate(args.Request.Uri, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
@@ -303,8 +350,34 @@ internal sealed class TabPage : IDisposable
         if (app.Prefs.GlobalPrivacyControl)
             args.Request.Headers.SetHeader("Sec-GPC", "1");
         if (args.ResourceContext == CoreWebView2WebResourceContext.Document && uri == firstParty) return;
-        var enabled = firstParty is null ? app.Prefs.Shield : owner.Site(this, firstParty)?.BlockAds ?? app.Prefs.Shield;
-        if (enabled && Shield.Blocks(uri, firstParty))
+        if (firstParty is not { Scheme: "http" or "https" } || !ShieldEnabled(firstParty)) return;
+        var blocked = Shield.Blocks(uri, firstParty);
+        if (!blocked && app.Prefs.UsesCustomFilters)
+        {
+            var resource = args.ResourceContext switch
+            {
+                CoreWebView2WebResourceContext.Document => "subdocument",
+                CoreWebView2WebResourceContext.XmlHttpRequest or CoreWebView2WebResourceContext.Fetch => "xhr",
+                CoreWebView2WebResourceContext.Script => "script",
+                CoreWebView2WebResourceContext.Image => "image",
+                CoreWebView2WebResourceContext.Stylesheet => "stylesheet",
+                CoreWebView2WebResourceContext.Media => "media",
+                CoreWebView2WebResourceContext.Font => "font",
+                CoreWebView2WebResourceContext.Ping => "ping",
+                CoreWebView2WebResourceContext.Websocket => "websocket",
+                _ => "other"
+            };
+            var decision = app.Filters.Rules.Evaluate(uri, firstParty, resource);
+            if (decision.Response is { } response)
+            {
+                var bytes = System.Text.Encoding.UTF8.GetBytes(args.Request.Method == "HEAD" ? "" : response.Body);
+                args.Response = app.Runtime.CreateWebResourceResponse(new MemoryStream(bytes, writable: false),
+                    200, "OK", $"Content-Type: {response.Mime}\r\nCache-Control: no-store");
+                return;
+            }
+            blocked = decision.Blocked;
+        }
+        if (blocked)
             args.Response = app.Runtime.CreateWebResourceResponse(null, 403, "Blocked by Search", "Cache-Control: no-store");
     }
 
@@ -313,6 +386,9 @@ internal sealed class TabPage : IDisposable
         args.Handled = true;
         if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var link) || link.Scheme is not ("http" or "https") &&
             link.AbsoluteUri != Address.Blank) return;
+        if (app.Prefs.UsesCustomFilters && Source is { Scheme: "http" or "https" } page &&
+            link.Scheme is "http" or "https" && ShieldEnabled(page) && app.Filters.Rules.Evaluate(link, page, "popup").Blocked)
+            return;
         if (!args.IsUserInitiated && app.Prefs.BlockPopups)
         {
             owner.RememberPopup(Tab, link);
@@ -401,6 +477,9 @@ internal sealed class TabPage : IDisposable
             if (kind.GetString() == "peek" && app.Prefs.PeekLinks && !IsPeek &&
                 Uri.TryCreate(value, UriKind.Absolute, out var link) && link.Scheme is "http" or "https" && link.UserInfo.Length == 0)
                 owner.PeekLink(this, link);
+            else if (kind.GetString() is "controlLink" or "frontLink" && !IsPeek &&
+                     Uri.TryCreate(value, UriKind.Absolute, out var opened) && opened.Scheme is "http" or "https" && opened.UserInfo.Length == 0)
+                owner.FollowControlLink(Tab, opened, kind.GetString() == "frontLink");
             else if (kind.GetString() == "pinLink" && !IsPeek && Tab == owner.Active &&
                      Uri.TryCreate(value, UriKind.Absolute, out var pinned) && pinned.Scheme is "http" or "https" && pinned.UserInfo.Length == 0)
             {

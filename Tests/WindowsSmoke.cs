@@ -133,11 +133,15 @@ internal static partial class SmokeTest
             await ExerciseSpaces(window, app, baseUrl, timeout.Token);
             await ExercisePins(window, app, baseUrl, timeout.Token);
             await ExerciseFeed(window, baseUrl, timeout.Token);
+            await ExerciseTabPlacement(window, app, baseUrl, timeout.Token);
+            await ExerciseFilters(window, app, baseUrl, timeout.Token);
             File.WriteAllText(Path.Combine(app.DataPath, "smoke-test.txt"), "PASS space transfer, gradients, space buttons, shared pins and profiles.\n" +
                 "PASS pin shortcuts, live page retention, trusted link clicks and closing pinned pages.\n" +
                 "PASS folded folder choices, unread counts, private and sleeping WebView2 previews.\n" +
                 "PASS tab and pin speaker buttons in both layouts.\n" +
                 "PASS feed discovery, cookie isolation, folding, offline cache and opening posts.\n" +
+                "PASS grouped Ctrl-click, Ctrl+T draft retention, blank reuse and Escape loading behavior.\n" +
+                  "PASS custom ad filters, local XHR responses, exceptions, Shield pauses and live CSS updates.\n" +
                 "PASS tray Settings, native captions, WebView2 navigation, wheel zoom, manual scroll restoration, ad hiding, download presentation, duplicate protection, pause/resume, private transfers, screenshot watching, unpacked extensions, private cookies, session privacy, reading mode, Markdown, and address commands.");
         }
         finally
@@ -321,6 +325,7 @@ internal static partial class SmokeTest
                         rangeOffset >= 0 && rangeOffset < SlowDownload.Length)
                         offset = rangeOffset;
                 var route = request.Split(' ', 3)[1];
+                if (route == "/loading") await Task.Delay(10000, token).ConfigureAwait(false);
                 if (route == "/slow-download")
                 {
                     await ServeSlowDownload(stream, offset, token).ConfigureAwait(false);

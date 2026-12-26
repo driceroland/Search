@@ -25,6 +25,14 @@ Builds, test runs, and zip archives are written under `build/windows`. The smoke
 
 The C# files are beside the corresponding Swift files in `Sources/Search`. The app icon is under `Icon`, and the Windows regressions are alongside the existing address, history, session, and extension tests under `Tests`.
 
+## Tabs and filtering
+
+**Tabs** controls where Ctrl+T puts new tabs, whether to reuse an empty tab, and how Ctrl-clicked links join groups. Typed drafts stay with their blank tabs until you navigate or close them. **Keyboard & Mouse** can make Escape stop an in-progress navigation.
+
+In **Privacy**, use **Sites it's off for** to pause Shield for a domain and its subdomains. Turn on **Use my own filters** to enter one rule per line or subscribe to an HTTPS list. Search supports a subset of Adblock Plus and uBlock Origin syntax, including network and element rules, exceptions, and fixed local responses for same-origin requests. Unsupported rules are counted as skipped. Custom exceptions apply only to your filters.
+
+Search checks subscribed lists daily without sending browser cookies and keeps the last successful copy when a download fails. **Update now** retries immediately. Settings imports ask for separate permission before subscribing to any new lists.
+
 ## Batch Swift conversion
 
 Run this from the checkout on the Work drive with Python 3.10 or later and the .NET 8 SDK. The converter reads the v1.0.30 release tree by default, including its tests. It writes a mirrored C# candidate tree and a per-file `report.json` into a fresh output directory.

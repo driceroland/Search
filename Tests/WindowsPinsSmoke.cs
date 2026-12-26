@@ -117,11 +117,18 @@ internal static partial class SmokeTest
             (() => {
               const anchor = document.createElement('a');
               anchor.href = '/from-pin';
-              anchor.style.cssText = 'position:fixed;inset:0;z-index:9999;background:white';
+              anchor.style.cssText = 'position:fixed;inset:0;z-index:9999;background:linear-gradient(to right,#203080,#80b0ff)';
               anchor.textContent = 'Open article';
               document.body.appendChild(anchor);
             })()
             """);
+        // The DOM can be ready before WebView2 has presented its first frame to WPF.
+        for (var n = 0; n < 60; n++)
+        {
+            page.RememberPreview();
+            if (page.PreviewImage is { } preview && HasGradient(preview)) break;
+            await Task.Delay(35, token);
+        }
         foreach (var action in new[] { "mousePressed", "mouseReleased" })
             await page.Core!.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",
                 $$"""{"type":"{{action}}","x":25,"y":25,"button":"left","clickCount":1}""").WaitAsync(token);
@@ -136,10 +143,14 @@ internal static partial class SmokeTest
             "The unread badge follows a background page title.");
         var card = window.PreviewCard(home);
         var bitmap = (System.Windows.Media.Imaging.BitmapSource)VisualChildren(card).OfType<Image>().Single().Source;
-        var pixels = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
-        bitmap.CopyPixels(pixels, bitmap.PixelWidth * 4, 0);
-        Check(Enumerable.Range(0, pixels.Length / 4).Where(i => pixels[i * 4 + 3] != 0)
-            .Select(i => pixels[i * 4]).Distinct().Take(3).Count() == 3, "The preview contains rendered page pixels.");
+        Check(HasGradient(bitmap), "The preview contains the rendered page gradient.");
+        static bool HasGradient(System.Windows.Media.Imaging.BitmapSource image)
+        {
+            var row = new byte[image.PixelWidth * 4];
+            image.CopyPixels(new Int32Rect(0, image.PixelHeight / 2, image.PixelWidth, 1), row, row.Length, 0);
+            return Enumerable.Range(0, image.PixelWidth).Where(i => row[i * 4 + 3] != 0)
+                .Select(i => row[i * 4]).Distinct().Take(20).Count() == 20;
+        }
         Check(VisualChildren(card).OfType<Image>().Any(image => image.Source != null) &&
             VisualChildren(card).OfType<TextBlock>().Any(label => label.Text.Contains("12 unread")),
             "A live preview contains a scaled WebView2 picture and unread count.");

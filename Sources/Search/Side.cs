@@ -161,12 +161,12 @@ internal sealed partial class BrowserWindow
 
     private FrameworkElement MakeTopStrip()
     {
-        var strip = new DockPanel { Margin = new Thickness(8, 3, 8, 4), LastChildFill = true };
+        var strip = new DockPanel { Margin = Prefs.CompactTabStrip ? new Thickness(8, 1, 8, 1) : new Thickness(8, 5, 8, 6), LastChildFill = true };
         var controls = MakeWindowControls(false);
         DockPanel.SetDock(controls, Dock.Right);
         strip.Children.Add(controls);
         var nav = MakeNav(false);
-        DockPanel.SetDock(nav, Dock.Left);
+        DockPanel.SetDock(nav, Prefs.NavigationOnLeft ? Dock.Left : Dock.Right);
         strip.Children.Add(nav);
         var tools = ToolButton("\uE713", "Search menu", ShowMainMenu);
         DockPanel.SetDock(tools, Dock.Right);
@@ -318,7 +318,10 @@ internal sealed partial class BrowserWindow
         }
 
         var renderedGroups = new HashSet<Guid>();
-        var rows = tabs.Except(pinned).Except(listed).OrderByDescending(tab => tab.Pinned).ToArray();
+        var addAtTop = !horizontal && Prefs.NewTabPosition == NewTabPlacement.Top;
+        var newTabSlot = -1;
+        var rows = tabs.Except(pinned).Except(listed).OrderByDescending(tab => tab.Pinned)
+            .ThenByDescending(tab => addAtTop && !tab.Pinned && tab.GroupId != null).ToArray();
         var groups = browser.Space.Groups.DistinctBy(group => group.Id).ToDictionary(group => group.Id);
         var childrenByGroup = groups.Values.ToLookup(group => group.ParentId);
         var tabsByGroup = rows.ToLookup(tab => tab.GroupId);
@@ -352,6 +355,7 @@ internal sealed partial class BrowserWindow
                 AddGroup(group, 0);
                 continue;
             }
+            if (addAtTop && !tab.Pinned && newTabSlot < 0) newTabSlot = list.Children.Count;
             list.Children.Add(MakeTabRow(tab, compact: icons, pinned: false));
         }
         var add = Design.Button(Design.Text(icons || horizontal ? "+" : "+   New tab", "Faint"), "New tab (Ctrl+T)",
@@ -361,7 +365,8 @@ internal sealed partial class BrowserWindow
         if (icons) add.Width = 33;
         AllowEndDrop(add);
         add.ContextMenu = Design.Menu([("New Folder", () => CreatePinFolder()), ("New Live Folder…", () => AskForFeed())]);
-        list.Children.Add(add);
+        if (newTabSlot < 0) list.Children.Add(add);
+        else list.Children.Insert(newTabSlot, add);
         var grab = DragArea();
         AllowEndDrop(grab);
         if (horizontal) grab.MinWidth = 32; else grab.MinHeight = 36;
@@ -479,6 +484,11 @@ internal sealed partial class BrowserWindow
             {
                 var row = MakeTabRow(member, compact: icons, pinned: false, inGroup: true);
                 if (!horizontal && !icons) row.Margin = new Thickness(Math.Min(depth, 4) * 9, 0, 0, 1);
+                if (!horizontal && !group.PinFolder && ParseColor(SpacePalette.Colour(group.FolderColour ?? 1)) is { } accent)
+                {
+                    row.BorderBrush = new SolidColorBrush(accent);
+                    row.BorderThickness = new Thickness(3, 0, 0, Prefs.ShowGroupColourBelowTabs && member == tabsByGroup[group.Id].Last() ? 3 : 0);
+                }
                 list.Children.Add(row);
             }
         }

@@ -19,6 +19,9 @@ public sealed class Preferences
     public SidebarState Sidebar { get; set; }
     public double SidebarWidth { get; set; } = 232;
     public bool SidebarOnRight { get; set; }
+    public bool NavigationOnLeft { get; set; }
+    public bool CompactTabStrip { get; set; }
+    public bool ShowGroupColourBelowTabs { get; set; }
     public bool HideSidebarUntilHover { get; set; }
     public bool FoldToIcons { get; set; }
     public bool ShowSidebarButton { get; set; }
@@ -72,6 +75,12 @@ public sealed class Preferences
     public bool RestoreSession { get; set; } = true;
     public bool KeepWindowOpen { get; set; } = true;
     public NewTabPlacement NewTabPosition { get; set; } = NewTabPlacement.BesideCurrent;
+    public bool NewTabAfterCurrent { get; set; }
+    public bool GroupControlLinks { get; set; }
+    public bool NewTabEveryTime { get; set; }
+    public bool NewTabsPrivate { get; set; }
+    public bool EscapeStopsLoading { get; set; }
+    public bool FrontLinksBeside { get; set; } = true;
     public bool FloatingNewTab { get; set; }
     public bool CloseGroupedTabs { get; set; }
     public bool CloseToPreviousTab { get; set; } = true;
@@ -99,6 +108,10 @@ public sealed class Preferences
     public bool SearchSuggestions { get; set; }
     public bool AddressBarCommands { get; set; } = true;
     public bool Shield { get; set; } = true;
+    public List<string> PausedShieldSites { get; set; } = [];
+    public bool UsesCustomFilters { get; set; }
+    public string CustomFilters { get; set; } = "";
+    public List<string> FilterSubscriptions { get; set; } = [];
     public bool BlockPopups { get; set; } = true;
     public bool StripTracking { get; set; } = true;
     public bool GlobalPrivacyControl { get; set; }
