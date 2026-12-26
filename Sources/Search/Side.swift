@@ -1422,7 +1422,7 @@ struct SideBar: View {
             }
         }
         if keeps { add("keep", .keep, KeepLine.height) }
-        if newTabOnTop { add("new-tab", .newTabOnTop, rowHeight) }
+        if newTabOnTop { add("new-tab", .newTabOnTop, controlsHeight) }
         for tab in rest { add(tab.id, .tab(tab), lines(tab) * rowHeight, front: tab.id == front) }
         // The row that makes another, with its gap above it (newTab).
         if newTabAtFoot {
@@ -1430,7 +1430,7 @@ struct SideBar: View {
                 out[out.count - 1].after = 0
                 y -= last.after
             }
-            add("new-tab", .newTab, rowHeight + SideBar.gap, after: 0)
+            add("new-tab", .newTab, controlsHeight + SideBar.gap, after: 0)
         }
         return (out, tints)
     }
@@ -1481,7 +1481,7 @@ struct SideBar: View {
         case .newTab:
             newTab
         case .newTabOnTop:
-            newTabButton
+            tabControls
         }
     }
 
@@ -1537,7 +1537,7 @@ struct SideBar: View {
         }
         let loose = CGFloat(rows.count) * (rowHeight + SideBar.gap) + CGFloat(pairs) * rowHeight + headings + insets
         let marks = showsMarks ? marksHeight(browser.bookmarks, lined: marksLined) : 0
-        return marks + listBlock + loose + (prefs.hidesNewTabRow ? 0 : rowHeight) + 8
+        return marks + listBlock + loose + controlsHeight + 8
     }
 
     /// The pinned rows' height: each row, or with pin folders each line,
@@ -2136,7 +2136,7 @@ struct SideBar: View {
         }
         // Above the loose tabs, where a new one goes with New tab position
         // on Top (Browser.placeForNew): under the groups and the line.
-        if newTabOnTop { add("new-tab", .newTab, rowHeight) }
+        if newTabOnTop { add("new-tab", .newTab, controlsHeight) }
         let ghost = ghostPlace
         plan.steps = steps(loose, gap: rowGap)
         plan.looseTop = plan.units.isEmpty ? 0 : y + rowGap
@@ -2443,7 +2443,7 @@ struct SideBar: View {
         case .keep:
             KeepLine(clears: !plan.steps.isEmpty, arc: arc) { browser.clearTabs() }
         case .newTab:
-            newTabButton
+            tabControls
         case .ghost(let carried):
             RowGhost(tab: carried, height: rowHeight, size: prefs.sideTitle)
                 .overlay(alignment: .top) {
@@ -2478,6 +2478,7 @@ struct SideBar: View {
                 .frame(height: members.isEmpty && ghost == nil
                        ? (icons ? GroupHeading.compactHeight : GroupHeading.height) : nil)
         }
+        .transition(Motion.reduced ? .identity : .opacity)
     }
 
     private func looseRow(_ row: LooseRow, steps looseSteps: [CGFloat], place: CGFloat) -> some View {
@@ -2929,12 +2930,39 @@ struct SideBar: View {
     /// tabs with New tab row on top or New tab position on Top, where a tab
     /// from Top goes (#2080). Hidden, it is in neither place.
     private var newTabRowAtTop: Bool { prefs.newTabRowOnTop || prefs.newTabPlace == .top }
-    private var newTabOnTop: Bool { !prefs.hidesNewTabRow && newTabRowAtTop }
-    private var newTabAtFoot: Bool { !prefs.hidesNewTabRow && !newTabRowAtTop }
+    private var newTabOnTop: Bool { controlsHeight > 0 && newTabRowAtTop }
+    private var newTabAtFoot: Bool { controlsHeight > 0 && !newTabRowAtTop }
+
+    // Keep the scroll extent, the drag plan and the swipe preview in step.
+    // Only the narrow column needs two rows when both controls are present.
+    private var controlsHeight: CGFloat {
+        if prefs.hidesNewTabRow { return browser.showsTopicMenu ? rowHeight : 0 }
+        return icons && browser.showsTopicMenu ? 2 * rowHeight + SideBar.gap : rowHeight
+    }
 
     /// Under the last tab, with its gap above it.
     private var newTab: some View {
-        newTabButton.padding(.top, SideBar.gap)
+        tabControls.padding(.top, SideBar.gap)
+    }
+
+    @ViewBuilder
+    private var tabControls: some View {
+        if browser.showsTopicMenu {
+            if icons {
+                VStack(spacing: SideBar.gap) {
+                    if !prefs.hidesNewTabRow { newTabButton }
+                    TopicMenu(browser: browser).frame(maxWidth: .infinity).frame(height: rowHeight)
+                }
+                .frame(width: titled ? Metrics.iconColumn - 20 : nil)
+            } else {
+                HStack(spacing: 4) {
+                    if !prefs.hidesNewTabRow { newTabButton }
+                    TopicMenu(browser: browser).frame(height: rowHeight)
+                }
+            }
+        } else {
+            newTabButton
+        }
     }
 
     private var newTabButton: some View {
