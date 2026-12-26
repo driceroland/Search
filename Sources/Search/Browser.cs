@@ -538,7 +538,7 @@ internal sealed partial class BrowserWindow : Window
     private bool CanCloseTab(Tab tab) => browser.CanClose(tab, member =>
         web.GetValueOrDefault(member.Id)?.Core?.IsSuspended == true);
 
-    private void CloseTab(Tab tab, bool single = false, bool remember = true, bool deletePin = false)
+    private void CloseTab(Tab tab, bool single = false, bool remember = true, bool deletePin = false, bool goingBack = false)
     {
         var keepPin = tab.IsPin && remember && !deletePin;
         if (remember && !deletePin && !single && browser.ClosesWindowWithPage(tab) && !PrivateWindow && !Transient)
@@ -553,7 +553,7 @@ internal sealed partial class BrowserWindow : Window
         ReleaseFind();
         if (keepPin) browser.PutDownPin(tab);
         else if (deletePin && tab.Pinned) browser.DeletePin(tab);
-        else browser.CloseOne(tab, remember);
+        else browser.CloseOne(tab, remember, goingBack);
         foreach (var item in candidates) ReleasePage(item);
         if (Active is null)
         {

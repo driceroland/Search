@@ -38,6 +38,7 @@
     <Compile Include="Toolbar.Windows.cs;IconBackdrop.Windows.cs" />
     <Compile Include="SpacesSpread.Windows.cs;SidePanel.Windows.cs;Translate.Windows.cs" />
     <Compile Include="Scrollbars.Windows.cs;TidyTitles.Windows.cs;PullRequestStatus.Windows.cs" />
+    <Compile Include="Swipe.Windows.cs;SideIcons.Windows.cs;DevMode.Windows.cs" />
     <Compile Include="TabSwitcher.Windows.cs" />
     <Compile Include="SplitControls.cs;SplitTabItem.cs;SiteStyles.Windows.cs;UserScripts.Windows.cs" />
     <Compile Include="HomeGrid.Windows.cs;HomeTheme.Windows.cs;HomeTiles.Windows.cs" />

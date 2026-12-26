@@ -59,6 +59,7 @@ internal sealed partial class TabPage : IDisposable
         AttachPullRequestStatus();
         Profile = App.ProfileName(profile);
         IsPeek = isPeek;
+        AttachSwipe();
         if (!IsPeek) Tab.SoundChanged += PlayerSoundChanged;
         runtimeProfile = inheritedProfile ?? (tab.Private ? "Private-" + tab.Id.ToString("N") : Profile);
         navigateWhenReady = !popup;
@@ -106,6 +107,8 @@ internal sealed partial class TabPage : IDisposable
             InstallTranslationMenu(core);
             await app.AttachScrollbars(core);
             if (disposed) return;
+            await InstallSwipe(core);
+            if (disposed) return;
             core.IsDocumentPlayingAudioChanged += (_, _) => { if (!disposed) Tab.PlayingAudio = core.IsDocumentPlayingAudio; };
             if (!IsPeek) core.FrameCreated += MediaFrameCreated;
             if (!IsPeek) await InstallSleepGuard(core);
@@ -127,6 +130,7 @@ internal sealed partial class TabPage : IDisposable
             };
             core.SourceChanged += (_, args) =>
             {
+                RefreshDeveloperMode();
                 if (args.IsNewDocument)
                 {
                     InvalidatePullRequestDocument();
@@ -207,6 +211,7 @@ internal sealed partial class TabPage : IDisposable
         if (!app.Prefs.SiteNotifications && notificationPrompt) CancelPermission();
         if (Core is not { } core) return;
         RefreshPullRequestStatus();
+        RefreshDeveloperMode();
         var prefs = app.Prefs;
         control.DefaultBackgroundColor = Design.IsDark(prefs.Look)
             ? System.Drawing.Color.FromArgb(28, 28, 28) : System.Drawing.Color.White;
@@ -703,12 +708,7 @@ internal sealed partial class TabPage : IDisposable
         });
     }
 
-    internal async void Reload()
-    {
-        if (Core is null) return;
-        try { await UpdateDocumentScript(); Core?.Reload(); }
-        catch (Exception error) when (error is InvalidOperationException or COMException) { }
-    }
+    internal async void Reload() => await ReloadWithDeveloperMode();
 
     internal async Task ReloadFromOrigin()
     {
@@ -777,6 +777,7 @@ internal sealed partial class TabPage : IDisposable
         owner.ForgetFullScreen(this);
         ResetReader();
         DiscardTranslation();
+        DetachSwipe();
         DetachPullRequestStatus();
         disposed = true;
         ClearLinkDestination();

@@ -18,7 +18,7 @@ internal static partial class SmokeTest
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(200));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(7));
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
         var baseUrl = $"http://127.0.0.1:{port}";
         var server = Serve(listener, timeout.Token);
@@ -73,6 +73,9 @@ internal static partial class SmokeTest
             await ExerciseScrollbars(app, baseUrl, timeout.Token);
             await ExerciseTidyTitles(app, baseUrl, timeout.Token);
             await ExercisePullRequestStatus(app, timeout.Token);
+            await ExerciseSwipe(app, baseUrl, timeout.Token);
+            await ExerciseOpenedIconPills(app, baseUrl, timeout.Token);
+            await ExerciseDeveloperMode(app, baseUrl, timeout.Token);
             await ExerciseSiteStyles(app, baseUrl, timeout.Token);
             await ExerciseUserScripts(app, baseUrl, timeout.Token);
             await ExerciseTabWheel(app, timeout.Token);
@@ -194,6 +197,7 @@ internal static partial class SmokeTest
                 "PASS folded overlays, reader controls, tab sleep, archiving, page drafts and element hiding.\n" +
                 "PASS floating video, page-colour toolbars, space overview, website panel and translation controls.\n" +
                 "PASS native and page scrollbars, local tab titles and GitHub pull request badges.\n" +
+                "PASS history swipe controls, folded tab pills and local developer mode.\n" +
                 "PASS page Find and mail routing with simulated delivery.\n" +
                 "PASS capture selection and PNG output, private tracking settings, clearing cookies and external link choices.\n" +
                 "PASS visited tabs, number hints, Ctrl+Tab, browser and video fullscreen, page and frame zoom.\n" +

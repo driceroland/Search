@@ -38,7 +38,7 @@ internal sealed partial class BrowserWindow
         var buttons = new List<Button>();
         foreach (var member in members)
         {
-            var button = MakeTabRow(member, compact: icons, pinned: false);
+            var button = MakeTabRow(member, compact: icons, pinned: false, splitMember: true);
             buttons.Add(button);
             button.Width = double.NaN;
             button.Margin = new Thickness(0);

@@ -77,6 +77,8 @@ public sealed partial class Preferences
     public bool InstantMotion { get; set; }
     [System.Text.Json.Serialization.JsonPropertyName(Scrollbars.PreferenceKey)]
     public bool ScrollbarsFade { get; set; }
+    [System.Text.Json.Serialization.JsonPropertyName("sidebar.icons.pills")]
+    public bool OpenedIconPills { get; set; }
     [System.Text.Json.Serialization.JsonPropertyName("motion.snappySpaces")]
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool SnappySpaces { get; set; }

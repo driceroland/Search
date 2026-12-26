@@ -344,7 +344,7 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
             Space.Groups.Add(group);
             foreach (var member in members) member.GroupId = group.Id;
         }
-        var opened = new Tab { Url = address.AbsoluteUri, Private = source.Private, OpenedFrom = source.Id,
+        var opened = new Tab { Url = address.AbsoluteUri, Private = source.Private, OpenedFrom = source.Id, LinkOpener = source.Id,
             GroupId = source.IsPin || source.Private ? null : source.GroupId };
         var index = tabs.Count;
         if (opened.GroupId != null) index = tabs.FindLastIndex(item => item.GroupId == opened.GroupId) + 1;
@@ -394,7 +394,7 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
         return tabs;
     }
 
-    public void CloseOne(Tab tab, bool remember = true)
+    public void CloseOne(Tab tab, bool remember = true, bool goingBack = false)
     {
         var space = Space;
         var index = space.Tabs.IndexOf(tab);
@@ -412,10 +412,10 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
         if (space.ActiveId == tab.Id)
         {
             var available = space.Tabs.Where(candidate => !candidate.PutDown && (!candidate.IsPin || !candidate.Waiting)).ToList();
+            var neighbour = available.ElementAtOrDefault(Math.Min(index, available.Count - 1))?.Id;
             space.ActiveId = split?.FirstOrDefault() is Guid sibling && sibling != Guid.Empty
-                ? sibling : prefs.CloseToPreviousTab
-                    ? available.MaxBy(candidate => candidate.LastUsed)?.Id
-                    : available.ElementAtOrDefault(Math.Min(index, available.Count - 1))?.Id;
+                ? sibling : goingBack ? Switcher.LastViewedForSwipe(available) ?? neighbour
+                    : prefs.CloseToPreviousTab ? available.MaxBy(candidate => candidate.LastUsed)?.Id : neighbour;
             VisitActiveRow();
         }
     }

@@ -42,7 +42,7 @@
     ],
     "Sources/Search/SideIcons.swift": [
       "Partial",
-      "Generated Metrics anchor the icon column. The desktop suite checks speaker controls, dwell, centered and background close, and vertical window commands. Combined split tiles remain."
+      "SideIcons.generated.cs and SideIcons.Windows.cs anchor the icon column and its opened tab pills. The desktop suite checks both sides, close and sound hit areas, background selection, page bounds and native caption commands. Combined split tiles remain."
     ],
     "Sources/Search/Fold.swift": [
       "Partial",
@@ -1511,6 +1511,22 @@
     "Tests/SearchTests/PullRequestStatusTests.swift": [
       "Partial",
       "PullRequestStatusTests.cs and PullRequestStatus.WindowsTests.cs exercise URLs, eleven local GitHub header fixtures, navigation, cancellation, layouts and glyph overlap at both scales. A translation-specific row badge remains absent."
+    ],
+    "Sources/Search/DevMode.swift": [
+      "Partial",
+      "DevMode.cs and DevMode.Windows.cs implement host-level overrides, the address overlay, reload with cache controls and inspector gating. Live cache, host and same-document tests pass. Inspector launch and copying to the real clipboard remain unverified."
+    ],
+    "Sources/Search/Swipe.swift": [
+      "Partial",
+      "Swipe.cs and Swipe.Windows.cs support Windows Precision Touchpad history gestures, a history picker and a return to the last viewed tab. Native gesture registration and WebView2 tests pass. Hardware gesture and haptic delivery remain unverified."
+    ],
+    "Tests/SearchTests/SwipeBackClosesTests.swift": [
+      "Verified",
+      "SwipeBackClosesTests.cs and Swipe.WindowsTests.cs cover link origins, sized windows, private and pinned state, preference changes, first-page closure, explicit Back, and the most recently viewed tab even with unseen background tabs."
+    ],
+    "Tests/SearchTests/DevModeTests.swift": [
+      "Verified",
+      "DevModeTests.cs and DevMode.WindowsTests.cs cover local hosts, automatic mode, saved and private overrides, cache state, shortcuts, Settings and the displayed address."
     ]
   },
   "settings": {
@@ -2549,6 +2565,26 @@
     "scrollbars.fade": [
       "Verified",
       "ScrollbarsTests.cs and Scrollbars.WindowsTests.cs verify the release key, default, WPF and WebView2 fade and restore, and live changes."
+    ],
+    "tabs.swipeBackCloses": [
+      "Verified",
+      "SwipeBackClosesTests.cs and Swipe.WindowsTests.cs exercise the release preference, pin exemptions, recently viewed selection and live WebView2 history."
+    ],
+    "swipe.history": [
+      "Partial",
+      "Swipe.WindowsTests.cs exercises the native history chooser and real WebView2 navigation. Physical hold recognition still needs a precision touchpad."
+    ],
+    "swipe.taps": [
+      "Partial",
+      "Swipe.Windows.cs integrates Windows 11 precision touchpad haptics. Input context creation was verified, physical taps were not."
+    ],
+    "sidebar.icons.pills": [
+      "Verified",
+      "SideIcons.WindowsTests.cs verifies the Appearance switch, two sidebar positions, stable anchors, close hit areas and live speaker controls in both states."
+    ],
+    "developer.local": [
+      "Verified",
+      "DevModeTests.cs and DevMode.WindowsTests.cs verify automatic selection, local hosts, per-site exceptions, cache reload, private choices and the site card."
     ]
   },
   "features": {

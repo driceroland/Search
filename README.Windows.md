@@ -35,6 +35,12 @@ The C# files are beside the corresponding Swift files in `Sources/Search`. The a
 
 ## Tabs and filtering
 
+In the icons-only sidebar, turn on **Opened icons as one pill per tab** in **Appearance** for a separate title, close button and speaker area on each expanded row. The window controls stay stacked on the sidebar.
+
+On supported Windows 11 precision touchpads, hold a horizontal swipe to choose a page from history. **Keyboard & Mouse** controls the picker and haptic taps. **Tabs** controls whether swiping back from a link's first page closes that tab.
+
+Use **Ctrl+Alt+Shift+I** or the site card to toggle **Developer Mode** for a host. The address overlay offers reload and cache controls. **About** sets the default for local sites. **F12** opens the inspector when Chromium developer tools are enabled.
+
 Use **When Search opens** in **Spaces & Pins** to continue where you left off or start on a New Tab page. The fresh start keeps pins, named tabs, groups and complete split views. When you reopen the last window in the same session, **Ctrl+Shift+T** restores the loose tabs together. The picker requires session storage under **General**.
 
 Under **Tabs**, **Tidy tab titles** shortens long titles locally. Search still matches the original title. **Copy as Markdown Link** and new-tab tiles use the full title or your chosen name. **Show GitHub pull request status on tabs** reads the page header for open, draft, merged and closed pull requests.

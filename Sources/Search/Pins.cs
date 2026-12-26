@@ -72,7 +72,8 @@ internal sealed partial class BrowserWindow
     {
         var live = SharedPage(pin);
         var shown = live ?? new Tab { Title = pin.Title, Url = pin.Url, SharedPinUrl = pin.Url };
-        var icon = WithSpeaker(shown, WithUnreadBadge(shown, MakeTabBadge(shown)), true);
+        var badge = WithUnreadBadge(shown, MakeTabBadge(shown));
+        var icon = OpeningIcons && Prefs.OpenedIconPills ? badge : WithSpeaker(shown, badge, true);
         var button = Design.Button(icon, pin.Title, () =>
         {
             if (Prefs.PinControlNewTab && Keyboard.Modifiers.HasFlag(Ctrl))
@@ -88,6 +89,7 @@ internal sealed partial class BrowserWindow
         button.Padding = new Thickness(4);
         button.Height = Prefs.RoomyTabs && !icons ? 38 : 32;
         if (!Prefs.ArcSidebar || top || icons) button.Width = icons ? 32 : Prefs.RoomyTabs ? 42 : 34;
+        if (OpeningIcons) ConfigureOpenedIconRow(button, shown, icon, live != null && live == Active, true);
         button.PreviewMouseLeftButtonDown += (_, args) =>
         {
             if (live is not null && !OnTileControl(args.OriginalSource)) PinPress(live, args);

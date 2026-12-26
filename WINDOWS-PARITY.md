@@ -10,10 +10,10 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
-| Swift application, build, and plugin files | 36 | 138 | 302 | 11 | 36.6% | 7.6% |
-| Swift regression and test support files | 100 | 83 | 340 | 10 | 35.0% | 19.1% |
-| All v1.0.30 Swift files | 136 | 221 | 642 | 21 | 35.7% | 13.6% |
-| v1.0.30 Settings index | 150 | 95 | 32 | 14 | 88.4% | 54.2% |
+| Swift application, build, and plugin files | 36 | 140 | 300 | 11 | 37.0% | 7.6% |
+| Swift regression and test support files | 102 | 83 | 338 | 10 | 35.4% | 19.5% |
+| All v1.0.30 Swift files | 138 | 223 | 638 | 21 | 36.1% | 13.8% |
+| v1.0.30 Settings index | 153 | 97 | 27 | 14 | 90.3% | 55.2% |
 | User-facing features | 9 | 35 | 5 | 1 | 89.8% | 18.4% |
 
 ## Swift file coverage by target
@@ -27,7 +27,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Sources/DevToolsFull | 0 | 0 | 158 | 0 | 0.0% | 0.0% |
 | Sources/DevToolsLite | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Sources/DevToolsShared | 0 | 0 | 9 | 0 | 0.0% | 0.0% |
-| Sources/Search | 36 | 136 | 130 | 11 | 57.0% | 11.9% |
+| Sources/Search | 36 | 138 | 128 | 11 | 57.6% | 11.9% |
 | Sources/SearchPluginAPI | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests | 0 | 0 | 4 | 0 | 0.0% | 0.0% |
 | Tests/AddressRegression | 0 | 1 | 0 | 0 | 100.0% | 0.0% |
@@ -37,7 +37,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Tests/RegistrableRegression | 1 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Tests/RelaunchProbe | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests/ScrollPlain | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
-| Tests/SearchTests | 99 | 81 | 331 | 10 | 35.2% | 19.4% |
+| Tests/SearchTests | 101 | 81 | 329 | 10 | 35.6% | 19.8% |
 | scripts | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 
 ## User-facing features
@@ -99,16 +99,16 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
-| about | 0 | 3 | 8 | 0 | 27.3% | 0.0% |
-| appearance | 40 | 24 | 5 | 7 | 92.8% | 58.0% |
+| about | 1 | 3 | 7 | 0 | 36.4% | 9.1% |
+| appearance | 41 | 24 | 4 | 7 | 94.2% | 59.4% |
 | browsing | 27 | 6 | 3 | 0 | 91.7% | 75.0% |
 | extensions | 0 | 0 | 1 | 1 | 0.0% | 0.0% |
 | general | 10 | 8 | 1 | 3 | 94.7% | 52.6% |
-| keyboard | 14 | 9 | 2 | 0 | 92.0% | 56.0% |
+| keyboard | 14 | 11 | 0 | 0 | 100.0% | 56.0% |
 | passwords | 0 | 6 | 3 | 3 | 66.7% | 0.0% |
 | privacy | 4 | 5 | 2 | 0 | 81.8% | 36.4% |
 | spaces | 23 | 19 | 3 | 0 | 93.3% | 51.1% |
-| tabs | 31 | 15 | 4 | 0 | 92.0% | 62.0% |
+| tabs | 32 | 15 | 3 | 0 | 94.0% | 64.0% |
 | themes | 1 | 0 | 0 | 0 | 100.0% | 100.0% |
 
 ## Settings inventory
@@ -150,7 +150,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | The column | appearance | `window.column` | Partial | 0% | Appearance includes hiding, slides, floating, fold to icons, corners and manual-only reveal. Shared row pills and exact grouping remain. |
 | Slide the column in and out | appearance | `sidebar.slides` | Verified | 100% | FoldDwellTests.cs checks the 260 and 220 ms timings and the system fade. FoldIconsEdgeTests.cs exercises cancelling a slide and reducing animations. |
 | ⌘S makes the column icons only | appearance | `sidebar.foldIcons` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
-| Opened icons as one pill per tab | appearance | `sidebar.icons.pills` | Open | 0% | — |
+| Opened icons as one pill per tab | appearance | `sidebar.icons.pills` | Verified | 100% | SideIcons.WindowsTests.cs verifies the Appearance switch, two sidebar positions, stable anchors, close hit areas and live speaker controls in both states. |
 | Only ⌘S brings the folded column back | appearance | `sidebar.foldStays` | Verified | 100% | `FoldStaysPutTests.generated.cs` tests edge behavior. `WindowsTabsSmoke.cs` uses the real switch, folds the column and restores it with Ctrl+S. |
 | Say when a link opens behind the folded column | appearance | `fold.saysOpenedBehind` | Verified | 100% | OpenedBehindNoticeTests.cs checks the default and opt-out, background only, and the three-second clickable notice for the correct tab. |
 | Loading line along the page's top | appearance | `fold.loadingLine` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
@@ -227,7 +227,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Close the window with its last page | tabs | `tabs.closeWindowWithPage` | Verified | 100% | CloseKeysTests.cs and TabCommandsTests.cs exercise Ctrl+W on a group, under the address field, on a draft, and on the last page. |
 | ⌘W closes the tab under the address field | tabs | `tabs.closeUnderField` | Verified | 100% | CloseKeysTests.cs and TabCommandsTests.cs exercise Ctrl+W on a group, under the address field, on a draft, and on the last page. |
 | Closing a tab goes back to the one before | tabs | `tabs.closeGoesBack` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
-| Swipe back closes a tab a link opened | tabs | `tabs.swipeBackCloses` | Open | 0% | — |
+| Swipe back closes a tab a link opened | tabs | `tabs.swipeBackCloses` | Verified | 100% | SwipeBackClosesTests.cs and Swipe.WindowsTests.cs exercise the release preference, pin exemptions, recently viewed selection and live WebView2 history. |
 | Show the Home bookmarks on a new tab | tabs | `home.grid` | Verified | 100% | HomeGridTests.cs verifies a four-column grid with up to 16 Home bookmarks on an empty field. The desktop suite checks visibility and tile precedence. |
 | Your sites on a new tab | tabs | `home.tiles` | Verified | 100% | HomeTilesTests.cs and HomeTiles.WindowsTests.cs verify editing, ordering, duplicates, profile ownership, keyboard focus and icon persistence. |
 | ⌘Z reopens a closed tab | tabs | `tabs.undoReopens` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
@@ -369,12 +369,12 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Tab highlights each item on a page | keyboard | `keys.tabLinks` | Verified | 100% | TabLinksTests.cs verifies forward and reverse Tab traversal on live links and controls, including switching the preference. |
 | Escape stops a page that is loading | keyboard | `keys.escapeStops` | Verified | 100% | `WindowsTabsSmoke.cs` verifies both Escape policies with an in-flight WebView2 request. |
 | Keep media keys on a paused tab | keyboard | `media.keepKeys` | Partial | 0% | MediaKeysKeeperTests.cs checks expiry and the paused-tab preference. VideoKeysTests.cs exercises real HTML media. Live transport priority needs a hardware test. |
-| Trackpad taps on back and forward swipes | keyboard | `swipe.taps` | Open | 0% | — |
+| Trackpad taps on back and forward swipes | keyboard | `swipe.taps` | Partial | 0% | Swipe.Windows.cs integrates Windows 11 precision touchpad haptics. Input context creation was verified, physical taps were not. |
 | Scroll with the middle button | keyboard | `autoscroll` | Verified | 100% | AutoScroll.generated.cs uses the Swift release script. TabLinksTests.cs exercises disabled and enabled middle-click, pointer movement and cancellation. |
 | Smooth scrolling with a mouse wheel | keyboard | `wheel.smooth` | Verified | 100% | WheelGlideTests.cs checks line scaling, the spring response and reduced motion. TabLinksTests.cs checks WebView2 movement, stopping and disposal. |
 | Zoom with ⌘ and the mouse wheel | keyboard | `wheel.zoom` | Verified | 100% | WheelZoomTests.generated.cs and WindowsSmoke.cs verify Ctrl-wheel notch scaling, disabled behavior and modifier exclusions on a live page. |
 | In the right-click menu | keyboard | `bookmarks.fromMenu` | Partial | 0% | The page and tab context menus can open the bookmark editor. End-to-end WebView2 context menu automation remains. |
-| Hold a swipe to pick from history | keyboard | `swipe.history` | Open | 0% | — |
+| Hold a swipe to pick from history | keyboard | `swipe.history` | Partial | 0% | Swipe.WindowsTests.cs exercises the native history chooser and real WebView2 navigation. Physical hold recognition still needs a precision touchpad. |
 | Open the address field from any app | keyboard | `launcher.on` | Verified | 100% | LauncherTests.cs checks opt-in defaults, real Windows key registration and the separate launcher window, second-press toggle, drafts and selections. |
 | Key | keyboard | `launcher.key` | Verified | 100% | HotKey.cs and LauncherTests.cs check the suggested gesture, invalid and reserved combinations, Windows modifier mapping and clearing the saved key. |
 | Also with Search in front | keyboard | `launcher.inSearch` | Verified | 100% | LauncherTests.cs checks the foreground policy on and off, saved choice and opening above an active WebView2 window. |
@@ -387,7 +387,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | News by email | about | `news.updates` | Open | 0% | — |
 | Search for iPhone beta | about | `news.iphone` | Open | 0% | — |
 | Developer Tools | about | `devtools` | Partial | 0% | Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work. |
-| Developer Mode for local sites | about | `developer.local` | Open | 0% | — |
+| Developer Mode for local sites | about | `developer.local` | Verified | 100% | DevModeTests.cs and DevMode.WindowsTests.cs verify automatic selection, local hosts, per-site exceptions, cache reload, private choices and the site card. |
 | Let a script drive Search | about | `bench` | Open | 0% | — |
 | Let coding agents use Search | about | `agents` | Open | 0% | — |
 | Correct spelling as you type | browsing | `autocorrect` | Open | 0% | — |
@@ -639,7 +639,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/DataPages.swift](Sources/Search/DataPages.swift) | Open | 0% | — |
 | [Sources/Search/DateOrder.swift](Sources/Search/DateOrder.swift) | Open | 0% | — |
 | [Sources/Search/Design.swift](Sources/Search/Design.swift) | Partial | 0% | Design.cs and Lights.cs style the frame and Windows controls. Design.generated.cs translates OwnPageMetrics for Settings and Downloads directly from the release. |
-| [Sources/Search/DevMode.swift](Sources/Search/DevMode.swift) | Open | 0% | — |
+| [Sources/Search/DevMode.swift](Sources/Search/DevMode.swift) | Partial | 0% | DevMode.cs and DevMode.Windows.cs implement host-level overrides, the address overlay, reload with cache controls and inspector gating. Live cache, host and same-document tests pass. Inspector launch and copying to the real clipboard remain unverified. |
 | [Sources/Search/DevToolsPackages.swift](Sources/Search/DevToolsPackages.swift) | Open | 0% | — |
 | [Sources/Search/Dialogs.swift](Sources/Search/Dialogs.swift) | Open | 0% | — |
 | [Sources/Search/DownloadFlight.swift](Sources/Search/DownloadFlight.swift) | Verified | 100% | DownloadFlight.cs and DownloadFlight.Windows.cs implement click age checks, arc geometry, completion and folded edge presentation. WindowsDownloadSmoke.cs checks a live transfer and reduced motion. |
@@ -821,7 +821,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/Shortcuts.swift](Sources/Search/Shortcuts.swift) | Partial | 0% | Configurable WPF shortcuts and an opt-in Win32 launcher. The full command and binding set remains open. |
 | [Sources/Search/ShortcutsPage.swift](Sources/Search/ShortcutsPage.swift) | Open | 0% | — |
 | [Sources/Search/Side.swift](Sources/Search/Side.swift) | Partial | 0% | Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing. |
-| [Sources/Search/SideIcons.swift](Sources/Search/SideIcons.swift) | Partial | 0% | Generated Metrics anchor the icon column. The desktop suite checks speaker controls, dwell, centered and background close, and vertical window commands. Combined split tiles remain. |
+| [Sources/Search/SideIcons.swift](Sources/Search/SideIcons.swift) | Partial | 0% | SideIcons.generated.cs and SideIcons.Windows.cs anchor the icon column and its opened tab pills. The desktop suite checks both sides, close and sound hit areas, background selection, page bounds and native caption commands. Combined split tiles remain. |
 | [Sources/Search/SidePanel.swift](Sources/Search/SidePanel.swift) | Partial | 0% | WebSidePanel.cs and SidePanel.Windows.cs open a saved or custom site in a profile-specific WebView2 with independent navigation. SidePanel.WindowsTests.cs checks layout, cookies, privacy, new windows and controls. Live custom filter and site script updates remain. |
 | [Sources/Search/SiteCard.swift](Sources/Search/SiteCard.swift) | Partial | 0% | Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`. |
 | [Sources/Search/SiteDataReload.swift](Sources/Search/SiteDataReload.swift) | Open | 0% | — |
@@ -852,7 +852,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/StoreRelay.swift](Sources/Search/StoreRelay.swift) | Open | 0% | — |
 | [Sources/Search/Stuck.swift](Sources/Search/Stuck.swift) | Open | 0% | — |
 | [Sources/Search/Substitutions.swift](Sources/Search/Substitutions.swift) | Open | 0% | — |
-| [Sources/Search/Swipe.swift](Sources/Search/Swipe.swift) | Open | 0% | — |
+| [Sources/Search/Swipe.swift](Sources/Search/Swipe.swift) | Partial | 0% | Swipe.cs and Swipe.Windows.cs support Windows Precision Touchpad history gestures, a history picker and a return to the last viewed tab. Native gesture registration and WebView2 tests pass. Hardware gesture and haptic delivery remain unverified. |
 | [Sources/Search/Sync.swift](Sources/Search/Sync.swift) | Open | 0% | — |
 | [Sources/Search/SyncDefault.swift](Sources/Search/SyncDefault.swift) | Open | 0% | — |
 | [Sources/Search/SyncMerge.swift](Sources/Search/SyncMerge.swift) | Open | 0% | — |
@@ -989,7 +989,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/DataLossTests.swift](Tests/SearchTests/DataLossTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/DataPagesTests.swift](Tests/SearchTests/DataPagesTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/DefaultsOnTests.swift](Tests/SearchTests/DefaultsOnTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/DevModeTests.swift](Tests/SearchTests/DevModeTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DevModeTests.swift](Tests/SearchTests/DevModeTests.swift) | Verified | 100% | DevModeTests.cs and DevMode.WindowsTests.cs cover local hosts, automatic mode, saved and private overrides, cache state, shortcuts, Settings and the displayed address. |
 | [Tests/SearchTests/DevTools/DevToolsFullElementsTests.swift](Tests/SearchTests/DevTools/DevToolsFullElementsTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/DevTools/DevToolsFullPerformanceTests.swift](Tests/SearchTests/DevTools/DevToolsFullPerformanceTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/DevTools/DevToolsFullTests.swift](Tests/SearchTests/DevTools/DevToolsFullTests.swift) | Open | 0% | — |
@@ -1364,7 +1364,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/StayInSearchTests.swift](Tests/SearchTests/StayInSearchTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/SuggestionRowWordsTests.swift](Tests/SearchTests/SuggestionRowWordsTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/SummonHeldTests.swift](Tests/SearchTests/SummonHeldTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/SwipeBackClosesTests.swift](Tests/SearchTests/SwipeBackClosesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SwipeBackClosesTests.swift](Tests/SearchTests/SwipeBackClosesTests.swift) | Verified | 100% | SwipeBackClosesTests.cs and Swipe.WindowsTests.cs cover link origins, sized windows, private and pinned state, preference changes, first-page closure, explicit Back, and the most recently viewed tab even with unseen background tabs. |
 | [Tests/SearchTests/SwipeVerticalScrollTests.swift](Tests/SearchTests/SwipeVerticalScrollTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/SyncDefaultTests.swift](Tests/SearchTests/SyncDefaultTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/SyncTests.swift](Tests/SearchTests/SyncTests.swift) | Open | 0% | — |

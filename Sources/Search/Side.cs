@@ -297,7 +297,8 @@ internal sealed partial class BrowserWindow
     private void MakeSidebar()
     {
         sidebar.Margin = new Thickness(8, 6, 3, 6);
-        if (icons) sidebar.Margin = new Thickness(7, 6, 3, 6);
+        var iconHeader = icons || OpeningIcons;
+        if (iconHeader) sidebar.Margin = new Thickness(7, 6, 3, 6);
 
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
         header.AllowDrop = true;
@@ -309,14 +310,14 @@ internal sealed partial class BrowserWindow
             Draw();
             app.Dirty();
         };
-        var buttons = MakeWindowControls(icons);
-        DockPanel.SetDock(buttons, icons ? Dock.Top : Dock.Left);
+        var buttons = MakeWindowControls(iconHeader);
+        DockPanel.SetDock(buttons, iconHeader ? Dock.Top : Dock.Left);
         header.Children.Add(buttons);
         var room = LiveColumnWidth - sidebar.Margin.Left - sidebar.Margin.Right - 6 - 87;
-        var foldHere = Prefs.ShowSidebarButton && !icons && room >= 28;
+        var foldHere = Prefs.ShowSidebarButton && !iconHeader && room >= 28;
         if (foldHere) room -= 28;
         Panel? secondRow = null;
-        if (!icons && !Prefs.Toolbar)
+        if (!iconHeader && !Prefs.Toolbar)
         {
             var navigation = MakeNav(false);
             var needed = 5 + navigation.Children.Count * 28;
@@ -341,7 +342,7 @@ internal sealed partial class BrowserWindow
             }
             else secondRow = navigation;
         }
-        PlaceToolbarButtons(secondRow == null ? room : 0);
+        PlaceToolbarButtons(secondRow == null && !iconHeader ? room : 0);
         if (buttonsUp)
         {
             AddDownloadDoor(header, Dock.Right);
@@ -374,14 +375,14 @@ internal sealed partial class BrowserWindow
             DockPanel.SetDock(secondRow, Dock.Top);
             sidebar.Children.Add(secondRow);
         }
-        if (icons && !Prefs.Toolbar && (!DraggedStrip || Prefs.StripNavigation))
+        if (iconHeader && !Prefs.Toolbar && (!DraggedStrip || Prefs.StripNavigation))
         {
             var nav = MakeNav(true);
             nav.Margin = new Thickness(0, 0, 0, 4);
             DockPanel.SetDock(nav, Dock.Top);
             sidebar.Children.Add(nav);
         }
-        if (Prefs.AlwaysShowAddress && !Prefs.AddressAbovePage && !icons)
+        if (Prefs.AlwaysShowAddress && !Prefs.AddressAbovePage && !iconHeader)
         {
             var field = WithExtensionPins(MakeRestingAddress());
             field.Margin = new Thickness(1, 0, 1, 6);
@@ -461,13 +462,13 @@ internal sealed partial class BrowserWindow
             if (Prefs.SideBookmarks) AddSideBookmarks(list);
             var pins = Library.SharedPins.Select(SharedPinButton).Concat(pinned.Select(tab => MakeTabRow(tab, true, true))).ToList();
             if (pins.Count > 0) AddSquares(pins, false);
-            if (Prefs.UsesSpaces && Prefs.SpaceHeading && !icons) list.Children.Add(SpaceHeading());
+            if (Prefs.UsesSpaces && Prefs.SpaceHeading && !icons && !OpeningIcons) list.Children.Add(SpaceHeading());
             if (listed.Length > 0) AddSquares(listed.Select(tab => MakeTabRow(tab, true, true, listedTile: true)).ToList(), true);
         }
 
         void AddSquares(List<Button> buttons, bool bare)
         {
-            if (!icons) list.Children.Add(PinGrid(buttons, bare));
+            if (!icons && !OpeningIcons) list.Children.Add(PinGrid(buttons, bare));
             else foreach (var button in buttons) list.Children.Add(button);
         }
 
@@ -484,7 +485,7 @@ internal sealed partial class BrowserWindow
             foreach (var group in childrenByGroup[null].Where(item => item.PinFolder)) AddGroup(group, 0);
         foreach (var tab in rows)
         {
-            if (!tab.Pinned && showingPinned && !horizontal && !icons)
+            if (!tab.Pinned && showingPinned && !horizontal && !icons && !OpeningIcons)
             {
                 if (Prefs.ShowsPinRows)
                 {
@@ -666,14 +667,16 @@ internal sealed partial class BrowserWindow
         }
     }
 
-    private Button MakeTabRow(Tab tab, bool compact, bool pinned, bool inGroup = false, bool listedTile = false)
+    private Button MakeTabRow(Tab tab, bool compact, bool pinned, bool inGroup = false, bool listedTile = false, bool splitMember = false)
     {
         var selected = tab == Active || browser.Selection.Contains(tab.Id) ||
             tab.Pinned && Active is { } current && browser.PinUnit(tab).Contains(current);
         var row = new DockPanel { LastChildFill = true };
         var badge = WithUnreadBadge(tab, PinnedIconPlate(MakeTabBadge(tab), pinned));
-        var mark = WithSpeaker(tab, badge, pinned || compact);
-        if (compact && tab.Popups.Requests.Count > 0)
+        var openedIcon = OpeningIcons && !splitMember;
+        var iconPill = openedIcon && Prefs.OpenedIconPills;
+        var mark = iconPill ? badge : WithSpeaker(tab, badge, pinned || compact || openedIcon);
+        if ((compact || openedIcon) && tab.Popups.Requests.Count > 0)
         {
             var tile = new Grid();
             tile.Children.Add(mark);
@@ -698,14 +701,14 @@ internal sealed partial class BrowserWindow
                 args.Handled = true;
                 GoToPinHome(tab);
             };
-            if (Prefs.PinSlash && !compact)
+            if (Prefs.PinSlash && !compact && !openedIcon)
             {
                 var slash = Design.Text(" /", "Muted");
                 DockPanel.SetDock(slash, Dock.Left);
                 row.Children.Add(slash);
             }
         }
-        if (!compact)
+        if (!compact && !openedIcon)
         {
             var delete = tab.Pinned && Prefs.PinCrossDeletes;
             var close = Design.Button(Design.Icon(tab.Pinned && !delete ? "\uE738" : "\uE711", "Muted", 8),
@@ -771,6 +774,7 @@ internal sealed partial class BrowserWindow
         else if (top) button.Width = 145;
         else if (Prefs.RoomyTabs) button.MinHeight = 36;
         button.Margin = new Thickness(0, 0, compact || top ? 4 : 0, compact ? 4 : Metrics.tabGap);
+        if (openedIcon) ConfigureOpenedIconRow(button, tab, mark, selected, pinned && !listedTile);
         if (icons && Prefs.HasIconClose(tab, Active) && CanCloseTab(tab))
             AttachIconClose(button, row, tab, Prefs.IconCloseInMiddle && tab == Active);
         button.ContextMenu = TabMenu(tab);

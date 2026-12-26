@@ -271,6 +271,7 @@ internal sealed partial class BrowserWindow
         AddAutoplayChoice(panel, target, uri);
         AddFloatChoice(panel, target, uri);
         AddKeepAwake(panel, target);
+        AddDeveloperModeChoice(panel, target, uri);
         panel.Children.Add(Design.Button("Copy clean address", "Copy clean address", () => CopyAddress(target.Tab.Url, true)));
         panel.Children.Add(Design.Button("Hidden elements", "Hidden elements", ShowHidden));
         AddSiteStyleButton(panel, target);

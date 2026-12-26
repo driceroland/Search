@@ -192,8 +192,12 @@ internal sealed partial class WpfSettings : UserControl
                     "toolbar buttons navigation", Prefs.Layout == TabLayout.AcrossTop);
                 Toggle("Shorter tab bar", Prefs.CompactTabStrip, value => Prefs.CompactTabStrip = value,
                     "compact slim thin height padding toolbar", Prefs.Layout == TabLayout.AcrossTop);
-                Toggle("Hide the column until the pointer reaches the edge", Prefs.HideSidebarUntilHover, value => Prefs.HideSidebarUntilHover = value);
-                Toggle("Ctrl+S makes the column icons only", Prefs.FoldToIcons, value => Prefs.FoldToIcons = value);
+                Toggle("Hide the column until the pointer reaches the edge", Prefs.HideSidebarUntilHover,
+                    value => { Prefs.HideSidebarUntilHover = value; Render(); });
+                Toggle("Ctrl+S makes the column icons only", Prefs.FoldToIcons, value => { Prefs.FoldToIcons = value; Render(); });
+                Toggle("Opened icons as one pill per tab", Prefs.OpenedIconPills, value => Prefs.OpenedIconPills = value,
+                    "pill icons only hover titles close button speaker",
+                    Prefs.Layout == TabLayout.Sidebar && Prefs.FoldToIcons && !Prefs.HideSidebarUntilHover);
                 Toggle("Slide the column in and out", Prefs.SlidesColumn, value => Prefs.SlidesColumn = value,
                     "smooth slide sidebar motion animate", Prefs.Layout == TabLayout.Sidebar);
                 Toggle("Float the hidden column as a card", Prefs.FloatingColumn, value => Prefs.FloatingColumn = value,
@@ -315,6 +319,8 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Close the window with its last page", Prefs.CloseWindowWithPage, value => { Prefs.CloseWindowWithPage = value; Render(); }, "Ctrl+W");
                 Toggle("Ctrl+W closes the tab under the address field", Prefs.CloseUnderField, value => Prefs.CloseUnderField = value);
                 Toggle("Ctrl+W closes grouped tabs in one press", Prefs.CloseGroupedTabs, value => Prefs.CloseGroupedTabs = value, "put away");
+                Toggle("Swipe back closes a tab a link opened", Prefs.SwipeBackCloses, value => Prefs.SwipeBackCloses = value,
+                    "gesture trackpad previous page history");
                 Toggle("Copy selected tab addresses", Prefs.CopySelectedAddresses, value => Prefs.CopySelectedAddresses = value, "copy links Ctrl+Shift+C");
                 Toggle("Clicking the tab you're on keeps its name", Prefs.ClickKeepsName, value => Prefs.ClickKeepsName = value);
                 Toggle("Double click to rename", Prefs.ClickRenames, value => Prefs.ClickRenames = value, "tab name");
@@ -568,6 +574,10 @@ internal sealed partial class WpfSettings : UserControl
                 Button("Reset all site permissions", "Reset permissions", () => _ = ResetPermissions());
                 break;
             case "Keyboard & Mouse":
+                Toggle("Trackpad taps on back and forward swipes", Prefs.SwipeTaps, value => Prefs.SwipeTaps = value,
+                    "gesture touchpad haptic feedback");
+                Toggle("Hold a swipe to pick from history", Prefs.HoldsSwipeHistory, value => Prefs.HoldsSwipeHistory = value,
+                    "gesture trackpad touchpad back forward");
                 Toggle("Single-key navigation", Prefs.SingleKeyNavigation, value => { Prefs.SingleKeyNavigation = value; Render(); },
                     "single key keyboard shortcuts J K D V Space or / when a page doesn't use the key");
                 foreach (var binding in ModernKeys.Bindings(Prefs.SingleKeyNavigation))
@@ -645,6 +655,8 @@ internal sealed partial class WpfSettings : UserControl
                 Button("Search 1.0.30 for Windows", "Open project", () => App.OpenSystem("https://github.com/amichyrpi/Search"));
                 Button("Read the release notes", "Changelog", () => App.OpenSystem("https://searchbrowser.app/changelog"));
                 Toggle("Enable Chromium developer tools", Prefs.EnableDeveloperTools, value => Prefs.EnableDeveloperTools = value);
+                Toggle("Developer Mode for local sites", Prefs.DeveloperLocal, value => Prefs.DeveloperLocal = value,
+                    "developer.local localhost .test cache inspector");
                 Button("Browser data", "Open folder", () => App.OpenSystem(app.DataPath));
                 break;
         }

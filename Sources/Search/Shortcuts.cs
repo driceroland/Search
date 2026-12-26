@@ -82,6 +82,7 @@ internal sealed partial class BrowserWindow
         new("site", "Site card", Key.I, Ctrl, "Ctrl+I"),
         new("fullscreen", "Full screen", Key.F11, ModifierKeys.None, "F11"),
         new("developer", "Developer tools", Key.F12, ModifierKeys.None, "F12"),
+        new("view.developerMode", "Developer Mode", Key.I, Ctrl | Alt | Shift, "Ctrl+Alt+Shift+I"),
         new("extensions", "Extensions", Key.E, Ctrl | Alt, "Ctrl+Alt+E"),
         new("openFile", "Open file", Key.O, Ctrl, "Ctrl+O"),
         new("print", "Print", Key.P, Ctrl, "Ctrl+P"),
@@ -317,6 +318,7 @@ internal sealed partial class BrowserWindow
             case "site": ShowSiteCard(); break;
             case "fullscreen": ToggleFullScreen(); break;
             case "developer": if (Prefs.EnableDeveloperTools) target?.OpenSleepProtectedDevTools(); break;
+            case "view.developerMode": ToggleDeveloperMode(); break;
             case "extensions": ShowExtensions(null); break;
             case "openFile": if (LittlePreview) KeepLittlePage(); else OpenFile(); break;
             case "print": (target?.Core ?? CurrentMarkdown?.PreviewCore)?.ShowPrintUI(CoreWebView2PrintDialogKind.System); break;
