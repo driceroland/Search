@@ -51,14 +51,18 @@ internal sealed partial class App
         {
             var session = closedWindows.Find(saved => saved.Spaces.Any(candidate => candidate.Id == selected));
             if (session == null || !Prefs.RestoreSession) return false;
-            closedWindows.Remove(session);
-            session.FreshOnReopen = Prefs.StartsFresh;
+            var saved = closedWindows;
+            closedWindows = [];
+            foreach (var member in saved) member.FreshOnReopen = Prefs.StartsFresh;
             session.SpaceId = selected;
-            window = OpenWindow(session, show: false);
+            RestoreOneWindowSessions(saved, show: false);
+            window = windows.FirstOrDefault(item => !item.PrivateWindow && !item.Transient && !item.IsClosed &&
+                item.SpaceRows.Any(space => space.Id == selected));
+            if (window == null) return false;
         }
         if (window.SpaceRows.FirstOrDefault(candidate => candidate.Id == selected) is not { } target) return false;
-        if (window.CurrentLinkSpace != selected) window.ChangeSpace(target);
-        ShowFront(window).OpenTab(url.AbsoluteUri);
+        if (ShowOneWindowSpace(window, target) is not { } destination) return false;
+        destination.OpenTab(url.AbsoluteUri);
         return true;
     }
 }

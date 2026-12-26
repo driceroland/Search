@@ -169,7 +169,7 @@ public sealed partial class Workspace
     }
 }
 
-public sealed class WindowSession
+public sealed partial class WindowSession
 {
     [JsonIgnore] public bool FreshOnReopen { get; set; }
     [JsonIgnore] public bool PrivateWindow { get; set; }
@@ -183,23 +183,28 @@ public sealed class WindowSession
     public static IEnumerable<WindowSession> AtLaunch(IEnumerable<WindowSession> saved, Preferences prefs)
     {
         if (!prefs.RestoreSession) yield break;
-        var first = true;
+        var candidates = new List<(WindowSession Session, bool Keep)>();
+        var groups = new HashSet<Guid>();
         foreach (var source in saved.Where(window => !window.PrivateWindow))
         {
             if (!prefs.StartsFresh) { yield return source; continue; }
             // Windows owns each window's spaces separately, including its local pins.
             var window = source.Snapshot();
-            var keep = first;
+            var keep = candidates.Count == 0;
             foreach (var space in window.Spaces)
                 keep |= space.StartFresh(prefs.NewTabPosition);
-            first = false;
-            if (keep) yield return window;
+            candidates.Add((window, keep));
+            if (keep && prefs.ProfilesInOneWindow && window.MergeId is Guid mergeId) groups.Add(mergeId);
         }
+        foreach (var (window, keep) in candidates)
+            if (keep || window.MergeId is Guid group && groups.Contains(group)) yield return window;
     }
 
     public WindowSession Snapshot() => new()
     {
         Spaces = Spaces.Select(space => space.Snapshot()).ToList(),
+        MergeId = MergeId, Tucked = Tucked, Left = Left, Top = Top,
+        MergedWindows = MergedWindows.Where(item => !item.PrivateWindow).Select(item => item.Snapshot()).ToList(),
         SpaceId = SpaceId, Width = Width, Height = Height, Maximized = Maximized
     };
 }

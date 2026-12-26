@@ -186,12 +186,13 @@ internal sealed partial class TabPage : IDisposable
             core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All,
                 CoreWebView2WebResourceRequestSourceKinds.Document);
             core.WebResourceRequested += ResourceRequested;
+            await InstallWebMIDI(core);
+            if (disposed) return;
             await UpdateDocumentScript();
             if (disposed) return;
             await InstallPageCustomizations();
             if (disposed) return;
             await InstallHiddenElements();
-            if (disposed) return;
             if (disposed) return;
             ApplyPreferences(refreshScript: false);
             if (navigateWhenReady && Uri.TryCreate(Tab.Url, UriKind.Absolute, out var uri))
@@ -208,6 +209,7 @@ internal sealed partial class TabPage : IDisposable
 
     internal void ApplyPreferences(bool refreshScript = true)
     {
+        RefreshWebMIDI();
         if (!app.Prefs.SiteNotifications && notificationPrompt) CancelPermission();
         if (Core is not { } core) return;
         RefreshPullRequestStatus();
@@ -247,6 +249,7 @@ internal sealed partial class TabPage : IDisposable
         var config = PageScripts.DocumentStart(app.Prefs, app.Library(Profile), privateHost, privateSite, channel, IsPeek);
         config += MediaDocumentStart(location);
         config += InputDocumentStart();
+        config += WebMIDIDocumentStart();
         if (!IsPeek) config += PictureEvents() + WatchMediaKeys();
         if (config == currentScript) return;
         var revision = ++scriptRevision;
@@ -778,6 +781,7 @@ internal sealed partial class TabPage : IDisposable
         ResetReader();
         DiscardTranslation();
         DetachSwipe();
+        ResetWebMIDI();
         DetachPullRequestStatus();
         disposed = true;
         ClearLinkDestination();

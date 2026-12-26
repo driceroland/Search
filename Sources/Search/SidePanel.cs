@@ -124,6 +124,8 @@ internal sealed partial class BrowserWindow
             options.ProfileName = profile;
             await Control.EnsureCoreWebView2Async(environment, options);
             if (disposed || Control.CoreWebView2 is not { } core) return;
+            await WebMIDIWindows.HideNative(core);
+            if (disposed) return;
             core.Settings.AreHostObjectsAllowed = false;
             core.Settings.IsWebMessageEnabled = false;
             core.Settings.AreDevToolsEnabled = owner.Prefs.EnableDeveloperTools;

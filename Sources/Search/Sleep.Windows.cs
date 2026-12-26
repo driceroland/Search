@@ -250,7 +250,7 @@ internal sealed partial class BrowserWindow
                 foreach (var id in browser.Space.Panes) web.GetValueOrDefault(id)?.SetVisible(true);
                 return;
             }
-            if (!Prefs.SleepTabs || PrivateWindow || Transient) return;
+            if (!Prefs.SleepTabs || PrivateWindow || Transient || IsTucked) return;
             foreach (var id in browser.Space.Panes) web.GetValueOrDefault(id)?.SetVisible(false);
             _ = SleepHidden(version);
         };
@@ -276,7 +276,7 @@ internal sealed partial class BrowserWindow
             {
                 var delay = Sleep.Wait(Prefs, energySaver, pressure);
                 var urgent = pressure != MemoryPressure.Normal;
-                var hidden = !IsVisible;
+                var hidden = !IsVisible && !IsTucked;
                 var pending = web.Values.Where(page => hidden || page.LeftLongEnough(now, delay, urgent))
                     .OrderBy(page => page.Tab.LastLook).ToArray();
                 foreach (var page in pending)

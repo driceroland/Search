@@ -17,6 +17,9 @@ internal static partial class SmokeTest
             ("tidy titles", "Tidy tab titles"),
             ("scroll bars", Scrollbars.Title),
             ("fresh window", "When Search opens"),
+            ("bug report", "Found something wrong?"),
+            ("MIDI keyboard", "Let sites ask to read a MIDI keyboard"),
+            ("profiles in one window", "Profiles in one window"),
             ("GitHub", "Show GitHub pull request status on tabs")
         })
         {

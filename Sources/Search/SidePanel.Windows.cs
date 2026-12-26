@@ -315,6 +315,8 @@ internal sealed partial class BrowserWindow
                 core.Settings.AreDevToolsEnabled = app.Prefs.EnableDeveloperTools;
                 await app.AttachScrollbars(core);
                 if (disposed) return;
+                await WebMIDIWindows.HideNative(core);
+                if (disposed) return;
                 core.IsMuted = !presented;
                 Tracking.Apply(core.Profile, app.Prefs);
                 core.Profile.IsPasswordAutosaveEnabled = app.Prefs.SavePasswords;

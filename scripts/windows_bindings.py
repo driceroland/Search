@@ -7,7 +7,7 @@ from pathlib import Path
 from swift_to_csharp import Converter, child_of, children, identifier, lines_of_block, require, text
 from swift_transpile import read_blobs, swift_files
 from windows_parity import BASELINE, ROOT
-from windows_regressions import PARSER
+from windows_regressions import PARSER, navigation, row_window
 
 
 # (type name, methods). None means all members, including stored constants.
@@ -18,9 +18,11 @@ EXPORTS = {
     "Sources/Search/PointerLock.swift": ("PointerLock", ("refusal",)),
     "Sources/Search/HTTPAuthentication.swift": ("HTTPAuthentication", ("forPage",)),
     "Sources/Search/Fold.swift": ("Browser", ("foldTitle",)),
-    "Sources/Search/Side.swift": ("SideBar", ("held",), ("stripPull",)),
+    "Sources/Search/Side.swift": ("SideBar", ("held", "drawingWindow"), ("stripPull", "stepsPerRoom")),
     "Sources/Search/SideIcons.swift": ("Metrics", (), ("iconColumn", "iconTile", "iconLights")),
     "Sources/Search/BookmarksBar.swift": ("BookmarksBar", ("fit",), ("height", "gap", "air", "more")),
+    "Sources/Search/Dialogs.swift": ("Dialogs", ("stopsCall",)),
+    "Sources/Search/FullScreenTitle.swift": ("FullScreenTitle", ("label",)),
 }
 EXTRA_EXPORTS = {
     "Sources/Search/SpaceSwipe.swift": [("SwipeGlide", ("spring", "offset"),
@@ -102,13 +104,24 @@ class WindowsCore(Converter):
         return super().statement(node, context)
 
     def type_of(self, node):
-        if text(node) == "TimeInterval":
-            return "double"
-        if text(node) == "NSEvent.Phase":
-            return "bool"
-        return super().type_of(node)
+        mapped = {"TimeInterval": "double", "NSEvent.Phase": "bool", "Range<Int>": "(long lowerBound, long upperBound)",
+                  "pid_t": "int", "[pid_t]": "int[]"}
+        kind = text(node)
+        return mapped[kind] if kind in mapped else super().type_of(node)
 
     def expression(self, node, context, target_type=""):
+        if context.type_name == "SideBar":
+            if node.type == "range_expression" and "..<" in text(node):
+                return row_window(self, node, context)
+            if text(node) == "needed.count":
+                return "(needed.upperBound - needed.lowerBound)"
+        if context.type_name == "FullScreenTitle" and node.type == "navigation_expression":
+            receiver, operator, member = navigation(node)
+            value = self.expression(receiver, context)
+            if member == "host" and operator == "?":
+                return f"({value} is {{ IsAbsoluteUri: true, Host.Length: > 0 }} ? {value}.Host : null)"
+            if member == "isEmpty":
+                return "(" + value + ".Length == 0)"
         if context.type_name == "BookmarksBar" and text(node) == "widths.count":
             return "widths.Count"
         if context.type_name == "WheelSteps":
@@ -137,6 +150,13 @@ class WindowsCore(Converter):
         if len(parts) != 2:
             return super().call(node, context)
         target, suffix = parts
+        if context.type_name == "Dialogs" and text(target) == "calls.contains":
+            args = children(children(suffix)[0])
+            return "calls.Contains(" + self.expression(require(args[0], "value"), context) + ")"
+        if context.type_name == "FullScreenTitle" and text(target) == "original?.trimmingCharacters":
+            args = children(children(suffix)[0])
+            if len(args) == 1 and text(require(args[0], "value")) == ".whitespacesAndNewlines":
+                return "original?.Trim()"
         if target.type == "multiplicative_expression":
             function = {"min": "Math.Min", "abs": "Math.Abs", "exp": "Math.Exp"}.get(text(require(target, "rhs")))
             if function and "*" in text(target):
@@ -150,6 +170,13 @@ class WindowsCore(Converter):
 
 
 def translate_core(path, source, type_name, methods, properties=()):
+    if type_name == "Dialogs":
+        # An unrelated WebKit delegate earlier in this file confuses the
+        # grammar. Parse its following standalone namespace separately.
+        boundary = list(re.finditer(rb"(?m)^enum Dialogs \{", source))
+        if len(boundary) != 1:
+            raise ValueError(f"{path}: expected one Dialogs namespace")
+        source = source[boundary[0].start():]
     tree = PARSER.parse(source).root_node
     matches = [node for node in children(tree) if node.type == "class_declaration"
                and text(require(node, "name")) == type_name]
@@ -165,15 +192,27 @@ def translate_core(path, source, type_name, methods, properties=()):
         for key in properties:
             values = [node for node in children(body) if node.type == "property_declaration"
                       and text(require(node, "name")) == key]
-            if len(values) != 1 or values[0].has_error or not text(values[0]).removeprefix("nonisolated ").startswith("static let "):
+            if len(values) != 1 or values[0].has_error or not text(values[0]).removeprefix("nonisolated ").removeprefix("private ").startswith("static let "):
                 raise ValueError(f"{path}: expected one static constant {type_name}.{key}")
             selected.append(text(values[0]).removeprefix("nonisolated "))
         for method in methods:
             functions = [node for node in children(body) if node.type == "function_declaration"
                          and text(require(node, "name")) == method]
-            if len(functions) != 1 or functions[0].has_error:
+            if len(functions) != 1:
                 raise ValueError(f"{path}: expected one valid {type_name}.{method}")
             value = text(functions[0]).removeprefix("nonisolated ")
+            if type_name == "SideBar" and method == "drawingWindow":
+                # The Swift grammar treats unparenthesized calls beside a
+                # range operator as the callee of an unrelated expression.
+                value = value.replace("..<min(previous.upperBound, needed.lowerBound + capacity)",
+                                      "..<(min(previous.upperBound, needed.lowerBound + capacity))")
+                value = value.replace("max(previous.lowerBound, needed.upperBound - capacity)..<",
+                                      "(max(previous.lowerBound, needed.upperBound - capacity))..<")
+            if type_name == "FullScreenTitle" and method == "label":
+                # Swift allows a local to shadow its parameter.
+                value = value.replace("label(title:", "label(original:").replace("let title = title?", "let title = original?")
+            if PARSER.parse(value.encode()).root_node.has_error:
+                raise ValueError(f"{path}: expected one valid {type_name}.{method}")
             if not value.startswith("static func "):
                 raise ValueError(f"{path}: {method} needs a platform binding")
             selected.append(value)

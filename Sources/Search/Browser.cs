@@ -71,6 +71,7 @@ internal sealed partial class BrowserWindow : Window
         MinWidth = 480;
         MinHeight = 340;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        RestoreOneWindowPlacement(session);
         if (session.Maximized) WindowState = WindowState.Maximized;
         WindowChrome.SetWindowChrome(this, new WindowChrome
         {
@@ -192,6 +193,7 @@ internal sealed partial class BrowserWindow : Window
         if (bounds.Height > 0) session.Height = bounds.Height;
         session.Maximized = WindowState == WindowState.Maximized && !fullScreen;
         CaptureFullScreen(session);
+        CaptureOneWindowPlacement(session);
         return session;
     }
 
@@ -206,7 +208,7 @@ internal sealed partial class BrowserWindow : Window
             Hide();
             return;
         }
-        if (!app.IsExiting && !ConfirmDocuments())
+        if (!app.IsExiting && !app.IsClosingOneWindowMember(this) && (!ConfirmDocuments() || !app.ConfirmOneWindowClose(this)))
         {
             forceClose = false;
             args.Cancel = true;
@@ -494,6 +496,8 @@ internal sealed partial class BrowserWindow : Window
     internal void PageChanged(TabPage target)
     {
         if (closed) return;
+        if (target == fullScreenPage && fullScreenVideo != null)
+            fullScreenVideo.Title = FullScreenTitle.label(target.Tab.Title, target.Source);
         if (target.IsPeek)
         {
             if (target == peek)

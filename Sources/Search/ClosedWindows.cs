@@ -14,7 +14,7 @@ public sealed class ClosedWindows
     {
         if (window.PrivateWindow) return;
         var snapshot = window.Snapshot();
-        var count = snapshot.Spaces.Sum(space => space.Tabs.Count);
+        var count = OneWindow.Members(snapshot).SelectMany(member => member.Spaces).Sum(space => space.Tabs.Count);
         if (count == 0) return;
         Entries.Insert(0, new(Guid.NewGuid(), profile, at ?? DateTimeOffset.UtcNow, count, snapshot));
         if (Entries.Count > Limit) Entries.RemoveRange(Limit, Entries.Count - Limit);
@@ -36,7 +36,7 @@ public sealed class ClosedWindows
     public void Forget(string profile, DateTimeOffset since)
     {
         Entries.RemoveAll(item => item.At >= since &&
-            (item.Profile == profile || item.Session.Spaces.Any(space => space.Profile == profile)));
+            (item.Profile == profile || OneWindow.Members(item.Session).Any(member => member.Spaces.Any(space => space.Profile == profile))));
         Dirty = PurgeBackup = true;
     }
 

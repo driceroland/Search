@@ -61,6 +61,26 @@ public sealed class StartupModeTests
     }
 
     [Fact]
+    public void FreshLaunchKeepsTheVisibleProfileOfAMergedGroupWithATuckedPin()
+    {
+        var group = Guid.NewGuid();
+        var visible = new WindowSession { MergeId = group, Spaces = [new Workspace()] };
+        var pin = new Tab { Pinned = true, Url = "https://pin.example/" };
+        var background = new WindowSession
+        {
+            MergeId = group, Tucked = true, Spaces = [new Workspace { Profile = "Work", Tabs = [pin] }]
+        };
+        var prefs = new Preferences { StartsFresh = true, ProfilesInOneWindow = true };
+        var kept = WindowSession.AtLaunch([new WindowSession(), visible, background], prefs).ToList();
+        Assert.Equal(3, kept.Count);
+        Assert.False(kept[1].Tucked);
+        Assert.Equal(kept[1].MergeId, kept[2].MergeId);
+        Assert.Contains(pin, kept[2].Spaces[0].Tabs);
+        prefs.ProfilesInOneWindow = false;
+        Assert.Equal(2, WindowSession.AtLaunch([new WindowSession(), visible, background], prefs).Count());
+    }
+
+    [Fact]
     public void FirstWindowAndOtherWindowsWithKeptPagesSurviveAColdLaunch()
     {
         var windows = new[] { new WindowSession { Width = 900 },

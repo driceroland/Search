@@ -41,6 +41,7 @@ internal sealed partial class App : Application
         this.initialUrl = initialUrl;
         IsTest = test;
         Prefs = store.Read("preferences", Preferences.FreshInstall);
+        InitializeWhatsNew();
         RecentlyClosedWindows = Prefs.SaveHistory ? store.Read("closed-windows", () => new ClosedWindows()) : new();
         if (!Prefs.SaveHistory) RecentlyClosedWindows.Clear();
         if (Prefs.GlobalLauncher && Prefs.LauncherShortcut == null) Prefs.LauncherShortcut = "Ctrl+Alt+Space";
@@ -123,7 +124,11 @@ internal sealed partial class App : Application
             Directory.CreateDirectory(DataPath);
             await ReloadPageScripts();
             environment = await CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(DataPath, "WebView2"),
-                options: new CoreWebView2EnvironmentOptions { AreBrowserExtensionsEnabled = true });
+                options: new CoreWebView2EnvironmentOptions
+                {
+                    AreBrowserExtensionsEnabled = true,
+                    AdditionalBrowserArguments = WebMIDIWindows.BrowserArguments
+                });
             if (IsTest)
             {
                 await SmokeTest.Run(this);
@@ -142,9 +147,7 @@ internal sealed partial class App : Application
             var showWindows = initialUrl == null ? !Prefs.LaunchInTray :
                 !((Prefs.OpenLinksInLittle || Prefs.AsksSpaceForLinks && Prefs.UsesSpaces) && (Address.IsBookmark(initialUrl) ||
                     Prefs.EmailLinks != Webmail.WindowsDefault && MailDraft.IsMailto(initialUrl)));
-            if (restored.Count == 0) OpenWindow(show: showWindows);
-            foreach (var session in restored)
-                OpenWindow(session, show: showWindows);
+            if (RestoreOneWindowSessions(restored, showWindows) == null) OpenWindow(show: showWindows);
             if (initialUrl is not null)
                 OpenExternal(initialUrl);
             if (store.ReadWarning is { } warning)
@@ -218,9 +221,10 @@ internal sealed partial class App : Application
             return OpenPrivateWindow(front?.CurrentProfile ?? "Default", Address.Blank, focus: true, show: show);
         if (session is null && NextRegularWindow() == null && closedWindows.Count != 0 && Prefs.RestoreSession)
         {
-            session = closedWindows[0];
-            session.FreshOnReopen = Prefs.StartsFresh;
-            closedWindows.Clear();
+            var saved = closedWindows;
+            closedWindows = [];
+            foreach (var member in saved) member.FreshOnReopen = Prefs.StartsFresh;
+            if (RestoreOneWindowSessions(saved, show) is { } reopened) return reopened;
         }
         if (session is null && Prefs.NewTabsPrivate)
         {
@@ -234,6 +238,7 @@ internal sealed partial class App : Application
         }
         var window = new BrowserWindow(this, session ?? new WindowSession());
         windows.Add(window);
+        window.IsVisibleChanged += (_, _) => { if (window.IsVisible) TryShowUpdateNote(window); };
         window.Activated += (_, _) => front = window;
         window.Activated += (_, _) => Dispatcher.BeginInvoke(ConfigureLauncher);
         window.Deactivated += (_, _) => Dispatcher.BeginInvoke(ConfigureLauncher);
@@ -275,6 +280,7 @@ internal sealed partial class App : Application
     private BrowserWindow ShowFront(BrowserWindow? preferred = null)
     {
         var window = preferred ?? NextRegularWindow() ?? RestoreRegularWindow("Default");
+        window = ShowOneWindowTarget(window);
         if (!window.IsVisible) window.Show();
         if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
         window.Activate();
@@ -285,6 +291,7 @@ internal sealed partial class App : Application
     {
         if (exiting)
             return;
+        if (TryCloseOneWindow(window)) return;
         if (!window.PrivateWindow && !window.Transient)
         {
             if (!windows.Any(other => other != window && !other.PrivateWindow && !other.Transient))
@@ -293,12 +300,13 @@ internal sealed partial class App : Application
                 RecentlyClosedWindows.Remember(window.Capture(), window.CurrentProfile);
         }
         windows.Remove(window);
-        if (front == window) front = windows.LastOrDefault(other => !other.PrivateWindow && !other.Transient);
+        if (front == window) front = windows.LastOrDefault(other => !other.PrivateWindow && !other.Transient && !other.IsTucked);
         Dirty();
     }
 
     internal void PreferencesChanged()
     {
+        UnmergeProfileWindows();
         ConfigureLauncher();
         ConfigureScreenshots();
         Fetches.PreferencesChanged();

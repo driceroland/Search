@@ -41,6 +41,16 @@ internal static partial class SmokeTest
             window.FollowEmailLink(new Uri("mailto:test@example.test"), isPrivate: false);
             Check(seen.Count == 5 && prompts == 3 && seen[^1].Route.Delivery == MailDelivery.SystemApp,
                 "A local Markdown link goes through the same controlled hand-off.");
+            window.ExecuteCommand("help.feedback");
+            var draft = MailDraft.Parse(seen[^1].Route.Target.AbsoluteUri);
+            Check(seen.Count == 6 && draft?.To.Single() == "hello@searchbrowser.app" &&
+                draft.Subject.Contains("1.0.30") && draft.Body.Contains("Windows") && !draft.Body.Contains("example.test"),
+                "The feedback command opens an addressed draft with Windows build details and no browsing data.");
+            app.Prefs.EmailLinks = Webmail.Gmail;
+            Check(window.RunShortcut(Key.F, ModifierKeys.Control | ModifierKeys.Shift), "Feedback is bound to Ctrl+Shift+F.");
+            await Idle(window, token);
+            Check(seen.Count == 7 && seen[^1].Route.Delivery == MailDelivery.Compose &&
+                seen[^1].Route.Target.Host == "mail.google.com", "Ctrl+Shift+F respects the webmail choice.");
             await Idle(window, token);
         }
         finally

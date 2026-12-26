@@ -130,7 +130,7 @@ internal sealed partial class BrowserWindow
                 var screen = Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle);
                 var video = fullScreenVideo = new Window
                 {
-                    Title = "Search — Full screen", Background = Brushes.Black,
+                    Title = FullScreenTitle.label(target.Tab.Title, target.Source), Background = Brushes.Black,
                     WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowActivated = !app.IsTest,
                     WindowStartupLocation = WindowStartupLocation.Manual, Content = layer, Icon = Icon,
                     ShowInTaskbar = !app.IsTest

@@ -7,12 +7,20 @@ internal sealed partial class App
     internal BrowserWindow? NextRegularWindow(string? profile = null)
     {
         bool Eligible(BrowserWindow window) => !window.PrivateWindow && !window.Transient && !window.IsClosed &&
-            (profile == null || window.CurrentProfile == profile);
+            (profile == null ? !window.IsTucked : window.CurrentProfile == profile);
         return front != null && Eligible(front) ? front : windows.LastOrDefault(Eligible);
     }
 
     private BrowserWindow RestoreRegularWindow(string profile)
     {
+        if (Prefs.RestoreSession && closedWindows.Count > 1)
+        {
+            var saved = closedWindows;
+            closedWindows = [];
+            foreach (var member in saved) member.FreshOnReopen = Prefs.StartsFresh;
+            if (RestoreOneWindowSessions(saved, show: true) is { } restored)
+                return NextRegularWindow(profile) ?? restored;
+        }
         var kept = Prefs.RestoreSession ? closedWindows.Find(session => session.Spaces.Any(space => space.Profile == profile)) : null;
         if (kept != null)
         {
@@ -29,12 +37,12 @@ internal sealed partial class App
 
     internal void ActivateProfile(string profile)
     {
+        if (front is { } current && TryJoinProfile(current, profile)) return;
         foreach (var window in windows.Where(window => !window.PrivateWindow && !window.Transient && !window.IsClosed))
         {
             var space = window.SpaceRows.FirstOrDefault(space => ProfileName(space.Profile) == profile);
             if (space == null) continue;
-            if (window.CurrentProfile != profile) window.ChangeSpace(space);
-            ShowFront(window);
+            ShowOneWindowSpace(window, space);
             return;
         }
         RegularWindow(profile);

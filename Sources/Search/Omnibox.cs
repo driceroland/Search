@@ -466,7 +466,7 @@ internal sealed partial class BrowserWindow
         var id = command.Id;
         if (id.StartsWith("spaces.", StringComparison.Ordinal) && (!Prefs.UsesSpaces || PrivateWindow)) return false;
         if (id.StartsWith("profiles.", StringComparison.Ordinal) &&
-            (PrivateWindow || SpaceRows.Select(space => space.Profile).Distinct().Take(2).Count() < 2)) return false;
+            (PrivateWindow || app.OneWindowSpaces(this).Select(space => space.Profile).Distinct().Take(2).Count() < 2)) return false;
         var page = peek ?? ActivePage;
         var web = page?.Core != null && page.Source is { Scheme: "http" or "https" };
         if (AddressCommands.RequiresPage(id) && !web) return false;

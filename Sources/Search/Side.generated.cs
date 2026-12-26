@@ -12,6 +12,8 @@ public static class SideBar
 {
     public static readonly double stripPull = 24;
 
+    private static readonly long stepsPerRoom = 6;
+
     public static (bool narrow, double? width) held(double wanted, bool narrows)
     {
         if (narrows && (wanted < Metrics.narrowLine))
@@ -19,5 +21,24 @@ public static class SideBar
             return (true, null);
         }
         return (false, Math.Min(Metrics.sideMax, Math.Max(Metrics.sideMin, wanted)));
+    }
+
+    public static (long lowerBound, long upperBound) drawingWindow(long at, (long lowerBound, long upperBound)? previous)
+    {
+        var needed = (lowerBound: (long)((at - 1)), upperBound: (long)(((at + stepsPerRoom) + 2)));
+        if (!((previous is { } __swiftOptional1) && (needed.lowerBound >= (__swiftOptional1.lowerBound - 1)) && (needed.upperBound <= (__swiftOptional1.upperBound + 1))))
+        {
+            return needed;
+        }
+        var capacity = ((needed.upperBound - needed.lowerBound) + stepsPerRoom);
+        if ((needed.lowerBound < __swiftOptional1.lowerBound))
+        {
+            return (lowerBound: (long)needed.lowerBound, upperBound: (long)(Math.Min(__swiftOptional1.upperBound, (needed.lowerBound + capacity))));
+        }
+        if ((needed.upperBound > __swiftOptional1.upperBound))
+        {
+            return (lowerBound: (long)(Math.Max(__swiftOptional1.lowerBound, (needed.upperBound - capacity))), upperBound: (long)needed.upperBound);
+        }
+        return __swiftOptional1;
     }
 }

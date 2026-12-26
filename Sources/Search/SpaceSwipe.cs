@@ -62,11 +62,24 @@ internal sealed partial class BrowserWindow
     private bool CanStepSpaces => Prefs.UsesSpaces && !PrivateWindow && !little &&
         tabScroller is { IsVisible: true } && !closed;
 
+    private Workspace? AdjacentProfileSpace(int step)
+    {
+        if (!Prefs.ProfilesInOneWindow) return browser.AdjacentSpace(step);
+        var spaces = app.OneWindowSpaces(this);
+        var current = spaces.ToList().IndexOf(browser.Space);
+        if (current < 0 || spaces.Count < 2) return null;
+        var next = current + step;
+        if (Prefs.WrapSpaces) next = (next % spaces.Count + spaces.Count) % spaces.Count;
+        return spaces.ElementAtOrDefault(next);
+    }
+
     private bool MoveBySpace(int step, bool precise = false)
     {
         if (!CanStepSpaces) return false;
-        if (browser.AdjacentSpace(step) is { } next)
-            ChangeSpace(next, precise);
+        if (AdjacentProfileSpace(step) is { } next)
+        {
+            if (!app.TryJoinProfileSpace(this, next, precise, step)) ChangeSpace(next, precise);
+        }
         else if (tabScroller?.Content is FrameworkElement list && !Prefs.InstantMotion && SystemParameters.ClientAreaAnimation)
         {
             var travel = SpaceSwipe.blockedGive(-step * Math.Min(list.ActualWidth, 120), Prefs.Layout == TabLayout.Sidebar);

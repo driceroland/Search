@@ -1,10 +1,23 @@
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows.Automation;
+using System.Windows.Interop;
 using System.Windows.Shell;
 
 namespace Search.Windows;
 
 internal static partial class SmokeTest
 {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(nint handle, StringBuilder buffer, int capacity);
+
+    private static string NativeWindowTitle(System.Windows.Window window)
+    {
+        var buffer = new StringBuilder(512);
+        GetWindowText(new WindowInteropHelper(window).Handle, buffer, buffer.Capacity);
+        return buffer.ToString();
+    }
+
     private static async Task ExerciseFullScreen(App app, string origin, CancellationToken token)
     {
         Check(app.IsTest, "Full-screen tests use an isolated offscreen window.");
@@ -168,6 +181,18 @@ internal static partial class SmokeTest
             await WaitFor(window.GetPage(other), "/alongside-video", token);
             Check(window.PageFillsScreen(page) && controller.ContainsFullScreenElement,
                 "Another tab opens without ending playback in the separate window.");
+            await Idle(window, token);
+            var video = window.FullScreenVideo!;
+            var oldTitle = NativeWindowTitle(video);
+            await window.GetPage(other).Core!.ExecuteScriptAsync("document.title = 'Alongside playback'");
+            await Idle(window, token);
+            Check(NativeWindowTitle(video) == oldTitle, "A sibling page cannot rename the full-screen video.");
+            var browserTitle = NativeWindowTitle(window);
+            await controller.ExecuteScriptAsync("document.title = '  Sharing the presentation  '");
+            for (var turn = 0; turn < 80 && NativeWindowTitle(video) != "Sharing the presentation"; turn++)
+                await Task.Delay(25, token);
+            Check(NativeWindowTitle(video) == "Sharing the presentation" && NativeWindowTitle(window) == browserTitle,
+                "The full-screen window follows the page title while the browser shows the other tab.");
             window.FullScreenVideo!.Close();
             await Exited();
             Check(window.Active == other && page.Core == controller, "Closing the video preserves the separately selected tab.");

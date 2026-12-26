@@ -18,7 +18,7 @@
     ],
     "Sources/Search/OneWindow.swift": [
       "Partial",
-      "Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain."
+      "Native profile windows share bounds, switch as a group, keep live isolated pages and restore together. OneWindow.WindowsTests.cs checks shortcuts, routing, playback and full screen. Virtual desktops and profile transition animation remain."
     ],
     "Sources/Search/WindowCorners.swift": [
       "Partial",
@@ -1142,7 +1142,7 @@
     ],
     "Sources/Search/Links.swift": [
       "Partial",
-      "App.cs, LinkChooserPanel.cs, RouteLink and Webmail.Views.cs dispatch external links to profiles, small windows, open tabs, space prompts or mail handlers. Full OS activation and sender identity remain unverified."
+      "App.cs, LinkChooserPanel.cs, Links.cs and Webmail.Views.cs route external links, mail and Ctrl+Shift+F feedback. Sender identity and full OS activation remain."
     ],
     "Sources/Search/Webmail.swift": [
       "Verified",
@@ -1527,6 +1527,82 @@
     "Tests/SearchTests/DevModeTests.swift": [
       "Verified",
       "DevModeTests.cs and DevMode.WindowsTests.cs cover local hosts, automatic mode, saved and private overrides, cache state, shortcuts, Settings and the displayed address."
+    ],
+    "Sources/Search/About.swift": [
+      "Partial",
+      "About includes release notes, optional sign-ups and a pre-addressed feedback draft. The signed update path remains."
+    ],
+    "Sources/Search/Dialogs.swift": [
+      "Partial",
+      "Dialogs.generated.cs translates alert-call decisions. Integration of all JavaScript dialogs remains."
+    ],
+    "Sources/Search/FullScreenTitle.swift": [
+      "Verified",
+      "The release label function and Browser.PageChanged name the separate playback window. InWindowFullScreenTests.cs reads the Win32 title while the page and a sibling tab change titles."
+    ],
+    "Sources/Search/OptIn.swift": [
+      "Partial",
+      "News and iPhone beta sign-ups in About use explicit submission and store only flags. The welcome and release card forms remain."
+    ],
+    "Sources/Search/WebMIDI.swift": [
+      "Partial",
+      "Gesture-gated input permission with private and frame restrictions, revocation and an isolated WinRT input adapter. The live desktop fixture uses a simulated keyboard."
+    ],
+    "Sources/Search/WebMIDIScript.swift": [
+      "Partial",
+      "WebMIDIScript.cs exposes input-only devices and events to allowed origins. WebMIDI.WindowsTests.cs checks refusal, input, reload and cancellation. Hardware changes remain unverified."
+    ],
+    "Sources/Search/WhatsNew.swift": [
+      "Partial",
+      "Release notes and unread state are available through Settings and About. Upgrade prompts respect opt-out. The optional card sign-up and some release highlights remain."
+    ],
+    "Tests/SearchTests/AlertCallTests.swift": [
+      "Verified",
+      "All four release alert decision tests run in AlertCallTests.generated.cs."
+    ],
+    "Tests/SearchTests/ColumnWindowTests.swift": [
+      "Verified",
+      "ColumnWindowTests.generated.cs runs all four release geometry cases."
+    ],
+    "Tests/SearchTests/FullScreenTitleTests.swift": [
+      "Verified",
+      "FullScreenTitleTests.generated.cs covers title fallbacks. InWindowFullScreenTests.cs reads the actual playback HWND and checks sibling isolation."
+    ],
+    "Tests/SearchTests/OneWindowTests.swift": [
+      "Partial",
+      "OneWindowTests.cs covers opt-in, legacy records, retention and restore. OneWindow.WindowsTests.cs handles profile changes. Virtual desktop transitions remain."
+    ],
+    "Tests/SearchTests/OneWindowFitTests.swift": [
+      "Partial",
+      "OneWindow.WindowsTests.cs verifies window visibility and geometry, controller retention and switches in full screen. Intermediate transitions and mixed displays remain."
+    ],
+    "Tests/SearchTests/OneWindowFullScreenTests.swift": [
+      "Partial",
+      "OneWindow.WindowsTests.cs verifies window visibility and geometry, controller retention and switches in full screen. Intermediate transitions and mixed displays remain."
+    ],
+    "Tests/SearchTests/OneWindowRehostTests.swift": [
+      "Partial",
+      "OneWindow.WindowsTests.cs verifies window visibility and geometry, controller retention and switches in full screen. Intermediate transitions and mixed displays remain."
+    ],
+    "Tests/SearchTests/OptInTests.swift": [
+      "Verified",
+      "OptInTests.cs covers the release rules, email validation, request bodies, headers, failures and stored flags using an isolated HTTP handler."
+    ],
+    "Tests/SearchTests/PanelOwnSitesTests.swift": [
+      "Verified",
+      "PanelOwnSitesTests.generated.cs checks four data rules. SidePanel.WindowsTests.cs saves the active page and rejects private pages."
+    ],
+    "Tests/SearchTests/SidePanelToolbarTests.swift": [
+      "Partial",
+      "Generated tests cover web-only destinations and editing. The full long-site layout needs verification."
+    ],
+    "Tests/SearchTests/WebMIDIInputTests.swift": [
+      "Verified",
+      "WebMIDIInputTests.cs and WebMIDI.WindowsTests.cs cover the off default, private denial and required user gesture in WebView2."
+    ],
+    "Tests/SearchTests/WhatsNewTests.swift": [
+      "Partial",
+      "WhatsNewTests.cs and WhatsNew.WindowsTests.cs exercise version selection, unread state, update opt-out and opening release notes. The email form and all highlights remain."
     ]
   },
   "settings": {
@@ -1975,8 +2051,8 @@
       "Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work."
     ],
     "about.notes": [
-      "Partial",
-      "Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work."
+      "Verified",
+      "About opens the release notes in Settings and marks them read. WhatsNew.WindowsTests.cs exercises the panel."
     ],
     "markdown.local": [
       "Partial",
@@ -2585,6 +2661,30 @@
     "developer.local": [
       "Verified",
       "DevModeTests.cs and DevMode.WindowsTests.cs verify automatic selection, local hosts, per-site exceptions, cache reload, private choices and the site card."
+    ],
+    "profiles.oneWindow": [
+      "Verified",
+      "OneWindowTests.cs and OneWindow.WindowsTests.cs confirm the opt-in switch, separate WebView2 profiles, live page retention and re-opening a group."
+    ],
+    "news.note": [
+      "Verified",
+      "WhatsNew.WindowsTests.cs covers first launch, upgrades, repeat launches and the opt-out. The setting persists under whatsnew.note."
+    ],
+    "sites.midi": [
+      "Verified",
+      "Off by default. WebMIDI.WindowsTests.cs checks user activation, denial, private tabs, gesture-approved input, SysEx refusal and revocation with a simulated device."
+    ],
+    "about.feedback": [
+      "Verified",
+      "WebmailRoutingTests.cs checks the feedback draft from Ctrl+Shift+F. The email handler leaves sending to the user."
+    ],
+    "news.updates": [
+      "Verified",
+      "OptIn.WindowsTests.cs and OptInTests.cs exercise the two About rows, explicit submission and saving flags on success using a fake endpoint. No live subscription was made."
+    ],
+    "news.iphone": [
+      "Verified",
+      "OptIn.WindowsTests.cs and OptInTests.cs exercise the two About rows, explicit submission and saving flags on success using a fake endpoint. No live subscription was made."
     ]
   },
   "features": {
@@ -2638,7 +2738,7 @@
     ],
     "Spaces, profiles and routing": [
       "Partial",
-      "Spaces support gradients, shared pages, profile-aware buttons, routing and a side-by-side overview with five built-in panels. Gesture and full window switching behavior remain."
+      "Spaces support gradients, pins, routing and an overview. Profiles can share a window while keeping separate live WebView2 sessions. More gesture, transition and desktop behavior remains."
     ],
     "Arc sidebar and Zen current session imports": [
       "Partial",
@@ -2694,7 +2794,7 @@
     ],
     "Site permissions and connection information": [
       "Partial",
-      "Permission cards support cancellation, one-time and remembered decisions. Privacy lists per-origin decisions with individual reset. Full connection details, screen sharing and combined-device behavior remain."
+      "Individual decisions can be reset. MIDI input requests require active approval and exclude private pages and frames. Further connection, screen-sharing and combined-device details remain."
     ],
     "Client certificates and HTTP authentication": [
       "Partial",

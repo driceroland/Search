@@ -21,6 +21,7 @@ internal sealed partial class TabPage
 
     private void PermissionRequested(object? sender, CoreWebView2PermissionRequestedEventArgs args)
     {
+        if (WebMIDIWindows.DenyNative(args)) return;
         args.Handled = true;
         var notification = args.PermissionKind == CoreWebView2PermissionKind.Notifications;
         if (!CanAsk || PermissionPending || notification && !app.Prefs.SiteNotifications ||

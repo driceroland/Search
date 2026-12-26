@@ -23,6 +23,7 @@ internal sealed partial class WpfSettings : UserControl
     private Preferences Prefs => app.Prefs;
     private static readonly (string Name, string Icon)[] Categories =
     [
+        (WhatsNewPage, "\uE734"),
         ("General", "\uE774"), ("Appearance", "\uE790"), ("Themes", "\uE91B"), ("Tabs", "\uE7C3"),
         ("Browsing", "\uE71B"), ("Spaces & Pins", "\uECA5"), ("Passwords", "\uE192"), ("Privacy", "\uEA18"),
         ("Keyboard & Mouse", "\uE765"), ("Extensions", "\uEA86"), ("About", "\uE946")
@@ -109,6 +110,7 @@ internal sealed partial class WpfSettings : UserControl
     private void Render()
     {
         var query = search.Text.Trim();
+        if (query.Length == 0 && current == WhatsNewPage) app.MarkWhatsNewOpened();
         position.Show(query.Length == 0 ? current : null);
         pages.Children.Clear();
         rows.Children.Clear();
@@ -117,7 +119,7 @@ internal sealed partial class WpfSettings : UserControl
             var name = category.Name;
             var content = new StackPanel { Orientation = Orientation.Horizontal };
             content.Children.Add(Design.Icon(category.Icon));
-            var text = Design.Text(name);
+            var text = Design.Text(name == WhatsNewPage && app.HasUnreadWhatsNew ? name + " •" : name);
             text.Margin = new Thickness(8, 0, 0, 0);
             content.Children.Add(text);
             var button = Design.Button(content, name, () => SwitchTo(name), name == current && query.Length == 0 ? "Wash" : null);
@@ -146,6 +148,9 @@ internal sealed partial class WpfSettings : UserControl
         bool Found(string title) => Fuzzy.Rank(terms, title + " " + category) >= 0;
         switch (category)
         {
+            case WhatsNewPage:
+                RenderWhatsNew(query);
+                break;
             case "General":
                 Toggle("Restore windows and tabs at launch", Prefs.RestoreSession, value => Prefs.RestoreSession = value);
                 Toggle("Start Search in the notification area", Prefs.LaunchInTray, value => Prefs.LaunchInTray = value);
@@ -453,6 +458,10 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Spaces", Prefs.UsesSpaces, on => { Prefs.UsesSpaces = on; Render(); }, "workspaces profiles");
                 Choice("When Search opens", Prefs.StartupMode, value => Prefs.StartupMode = value,
                     "restore session startup fresh window continue where you left off new tab page", Prefs.RestoreSession);
+                Toggle("Profiles in one window", Prefs.ProfilesInOneWindow, value => Prefs.ProfilesInOneWindow = value,
+                    "merge switch profiles keep spaces together");
+                Toggle("Show a note after updates", Prefs.UpdateNote, value => Prefs.UpdateNote = value,
+                    "what's new onboarding update release notes popup news.note");
                 Toggle("Every space side by side", Prefs.SpacesSpread, value => { Prefs.SpacesSpread = value; Render(); },
                     "spaces all overview spread columns footer", Prefs.UsesSpaces && Prefs.Layout == TabLayout.Sidebar);
                 Toggle("Search's own pages beside the spaces", Prefs.SpacesSpreadPages, value => Prefs.SpacesSpreadPages = value,
@@ -538,6 +547,8 @@ internal sealed partial class WpfSettings : UserControl
                 Button("Clear saved passwords in this profile", "Clear passwords", () => _ = ClearPasswords());
                 break;
             case "Privacy":
+                Toggle("Let sites ask to read a MIDI keyboard", Prefs.WebMIDI, value => Prefs.WebMIDI = value,
+                    "sites.midi music instrument permission input");
                 Toggle("Block ads and trackers", Prefs.Shield, value => Prefs.Shield = value);
                 ShieldSites(Found);
                 Toggle("Use my own filters", Prefs.UsesCustomFilters, on =>
@@ -653,7 +664,10 @@ internal sealed partial class WpfSettings : UserControl
                 break;
             case "About":
                 Button("Search 1.0.30 for Windows", "Open project", () => App.OpenSystem("https://github.com/amichyrpi/Search"));
-                Button("Read the release notes", "Changelog", () => App.OpenSystem("https://searchbrowser.app/changelog"));
+                RenderWhatsNewAbout(query);
+                if (Found("Found something wrong? Send Feedback bug report"))
+                    Row("Found something wrong?", Design.Button("Send Feedback", "Send Feedback", browser.WriteFeedback, "Tile"));
+                AddOptInSettings(Found);
                 Toggle("Enable Chromium developer tools", Prefs.EnableDeveloperTools, value => Prefs.EnableDeveloperTools = value);
                 Toggle("Developer Mode for local sites", Prefs.DeveloperLocal, value => Prefs.DeveloperLocal = value,
                     "developer.local localhost .test cache inspector");

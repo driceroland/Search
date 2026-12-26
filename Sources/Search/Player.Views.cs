@@ -62,7 +62,7 @@ internal sealed partial class TabPage
 
     internal async Task TogglePlayer()
     {
-        if (disposed || changingPlayer || visible || !app.Prefs.ShowsPlayer || Core is not { IsSuspended: false }) return;
+        if (disposed || changingPlayer || visible && !owner.IsTucked || !app.Prefs.ShowsPlayer || Core is not { IsSuspended: false }) return;
         var resume = owner.Players.IsPaused(Tab.Id);
         if (!resume && !noisy) return;
         changingPlayer = true;
@@ -148,6 +148,7 @@ internal sealed partial class BrowserWindow
 
     internal void RefreshPlayers()
     {
+        app.RefreshTuckedPlayer(this);
         if (closed || playerUpdatePending || playerRows == null) return;
         playerUpdatePending = true;
         Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
@@ -161,12 +162,11 @@ internal sealed partial class BrowserWindow
     {
         if (playerRows == null) return;
         playerRows.Children.Clear();
-        foreach (var tab in Players.Rows(Prefs, SpaceRows, browser.Space, PrivateWindow || Active?.Private == true))
+        foreach (var (owner, tab, target) in ProfilePlayerRows())
         {
-            if (!web.TryGetValue(tab.Id, out var target) || target.IsDisposed || target.Profile != CurrentProfile) continue;
-            var paused = Players.IsPaused(tab.Id);
+            var paused = owner.Players.IsPaused(tab.Id);
             var contents = new DockPanel();
-            var badge = MakeTabBadge(tab);
+            var badge = owner.MakeTabBadge(tab);
             badge.Margin = new Thickness(0, 0, 8, 0);
             DockPanel.SetDock(badge, Dock.Left);
             contents.Children.Add(badge);
@@ -180,7 +180,7 @@ internal sealed partial class BrowserWindow
             }
             buttons.Children.Add(TransportButton(paused ? "\uE768" : "\uE769",
                 (paused ? "Play " : "Pause ") + tab.Label, () => _ = target.TogglePlayer()));
-            var card = PlayerCard(contents, buttons, "Go to playing tab " + tab.Label, () => GoToPlayer(tab),
+            var card = PlayerCard(contents, buttons, "Go to playing tab " + tab.Label, () => ShowProfilePlayer(owner, tab),
                 Prefs.RoomyTabs ? 36 : 30);
             if (dismiss != null)
             {

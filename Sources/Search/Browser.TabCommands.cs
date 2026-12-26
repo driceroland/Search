@@ -13,9 +13,10 @@ internal sealed partial class App
 
     internal BrowserWindow? ReopenWindow(Guid id, string profile)
     {
-        if (RecentlyClosedWindows.Take(id, profile) is not { } session) return null;
+        var owner = OneWindowClosedEntries(profile).FirstOrDefault(entry => entry.Id == id)?.Profile ?? profile;
+        if (RecentlyClosedWindows.Take(id, owner) is not { } session) return null;
         Dirty();
-        return ShowFront(OpenWindow(session));
+        return RestoreOneWindowSessions([session], show: true) is { } restored ? ShowFront(restored) : null;
     }
 }
 
@@ -27,7 +28,7 @@ internal sealed partial class BrowserWindow
     internal void ForgetClosedPages(string profile, DateTimeOffset cutoff) => browser.ForgetClosedPages(profile, cutoff);
 
     private IEnumerable<ClosedWindows.Entry> ClosedWindowEntries =>
-        PrivateWindow || Transient ? [] : app.RecentlyClosedWindows.All(CurrentProfile);
+        PrivateWindow || Transient ? [] : app.OneWindowClosedEntries(CurrentProfile);
 
     private void AddRecentlyClosed(Panel panel)
     {

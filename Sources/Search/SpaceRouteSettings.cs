@@ -28,9 +28,7 @@ internal sealed partial class App
         void Open()
         {
             if (choice.window.IsClosed || !choice.window.SpaceRows.Contains(choice.space)) return;
-            var target = ShowFront(choice.window);
-            if (choice.space.Active != target.Active || target.Active == null) target.ChangeSpace(choice.space);
-            target.OpenTab(url.AbsoluteUri);
+            ShowOneWindowSpace(choice.window, choice.space)?.OpenTab(url.AbsoluteUri);
         }
     }
 }

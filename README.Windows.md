@@ -10,6 +10,12 @@ Extract the Windows archive and open `Search.exe`. The x64 and ARM64 archives in
 
 Right-click **Search** in the Windows notification area and choose **Settings**. The settings open in a browser tab with the same categories available through **Ctrl+,**. The tray menu also opens windows, private tabs, bookmarks, history, and downloads. **Exit Search** closes the tray application.
 
+Under **Spaces & Pins**, turn on **Profiles in one window** to switch between profiles with the space controls. Each profile keeps its own WebView2 storage and its pages stay open while you switch. Turning the option off separates the windows again.
+
+**Privacy** can let a site ask to read a MIDI keyboard after a click or keypress. This is off by default. Access is input only. Private tabs, embedded frames, MIDI output and system-exclusive messages are excluded. The tests use a simulated input device.
+
+**What's New** lists the releases. Turn off **Show a note after updates** to skip the update prompt. **Ctrl+Shift+F** opens a feedback draft in your configured email handler. You review and send it. The two optional sign-up forms in **About** contact Search only when you press the submit button. Search remembers successful choices without storing the address.
+
 Search stores Windows browser data in `%LOCALAPPDATA%\Search` by default. Launch with `--data-dir "D:\path\to\Search"` to use an independent data directory.
 
 On a fresh install, web links from other apps open in a small window. Press **Escape** to close it or **Ctrl+O** to open its address in Search. This reloads the URL in the regular window. Existing Windows profiles keep opening links in tabs. Change this under **Browsing** and enable **Go to a tab that has the page** to reuse matching pages.
@@ -167,7 +173,7 @@ The checked-in `*.candidate.cs` files sit beside their Swift originals and are o
 
 The Windows builds also include reviewed `*.generated.cs` files. `scripts/windows_regressions.py` translates selected XCTest classes into executable xUnit cases against Search.Core. It checks every test method in each selected class and fails on unsupported syntax or an unexpected omission. Native desktop checks cover the explicitly excluded AppKit cases. `scripts/windows_tables.py` generates address commands, alternative menu keywords, page requirements, Arc and Zen icon mappings, built-in site searches, engine names, search URLs and suggestion endpoints from the pinned Swift release.
 
-The application compiles selected Swift methods and constants through `scripts/windows_bindings.py`. These include sidebar widths, drag thresholds and menu labels, bookmark bar overflow, wheel input, space transitions, tab strip scrolling, settings and list widths, and the HTTP sign-in host check. Generated tables also include history data and media scripts. The test generator compiles 122 cases from 22 release fixtures, including all 34 Markdown parser tests. Windows CI rebuilds these translations in memory and rejects any mismatch.
+The application compiles selected Swift methods and constants through `scripts/windows_bindings.py`. These include sidebar widths, drag thresholds and menu labels, bookmark bar overflow, wheel input, space transitions, tab strip scrolling, settings and list widths, full-screen titles and the HTTP sign-in host check. Generated tables also include history data and media scripts. The test generator compiles 162 cases from 33 release fixtures, including all 34 Markdown parser tests. Windows CI rebuilds these translations in memory and rejects any mismatch.
 
 Run the following checks after changing a translation. Omit `--check` to regenerate the approved outputs.
 

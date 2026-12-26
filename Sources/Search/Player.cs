@@ -71,13 +71,14 @@ public sealed class PlayerStack
         sounding.Remove(id);
     }
 
-    public IReadOnlyList<Tab> Rows(Preferences prefs, IEnumerable<Workspace> spaces, Workspace active, bool isPrivate)
+    public IReadOnlyList<Tab> Rows(Preferences prefs, IEnumerable<Workspace> spaces, Workspace active, bool isPrivate,
+        bool includeActive = false)
     {
         if (sounding.Count == 0 || !Player.HasRoom(prefs)) return [];
         var shown = active.Panes;
         var available = spaces.Where(space => space.Profile == active.Profile)
             .SelectMany(space => space.Tabs)
-            .Where(tab => tab.Private == isPrivate && !shown.Contains(tab.Id))
+            .Where(tab => tab.Private == isPrivate && (includeActive || !shown.Contains(tab.Id)))
             .DistinctBy(tab => tab.Id).ToDictionary(tab => tab.Id);
         var rows = new List<Tab>();
         for (var index = sounding.Count - 1; index >= 0; index--)

@@ -118,6 +118,28 @@ final class Scales: XCTestCase {
         with self.assertRaises(ValueError):
             translate("Words.swift", source.replace(b"XCTAssertTrue", b"XCTUnsupported"), "FuzzyTests", set())
 
+    def test_partial_release_fixture_requires_every_selected_method(self):
+        source = b"""@MainActor
+final class SidePanelToolbarTests: XCTestCase {
+    override class func setUp() { TestWorld.enter() }
+    func testTheFieldGoesOnlyToTheWeb() {
+        XCTAssertEqual(SidePanelToolbar.target("example.com")?.absoluteString, "https://example.com")
+    }
+    func testTheFieldOffersTheAddressThatArrived() {
+        XCTAssertEqual(SidePanelToolbar.editable(nil), "")
+    }
+    func testNeedsAppKit() { throw Unavailable() }
+}"""
+        output = translate("SidePanelToolbarTests.swift", source, "SidePanelToolbarTests", set())
+        self.assertIn('WebPanelSites.Target("example.com")?.OriginalString', output)
+        self.assertIn("WebPanelSites.Editable(null)", output)
+        self.assertIn("Release methods requiring separate Windows coverage: testNeedsAppKit.", output)
+        self.assertNotIn("void testNeedsAppKit", output)
+        self.assertEqual(2, output.count("[global::Xunit.Fact]"))
+        with self.assertRaisesRegex(ValueError, "missing or duplicate portable fixture members"):
+            translate("SidePanelToolbarTests.swift", source.replace(b"testTheFieldOffers", b"testAlsoOffers"),
+                      "SidePanelToolbarTests", set())
+
     def test_swift_table_conversion_refuses_computed_and_ambiguous_values(self):
         def table(source):
             return field(self.parser.parse(source.encode()).root_node, "items")

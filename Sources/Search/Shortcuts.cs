@@ -56,6 +56,7 @@ internal sealed partial class BrowserWindow
         new("hide", "Hide Elements…", Key.H, Ctrl | Shift, "Ctrl+Shift+H"),
         new("hidden", "Show hidden elements", Key.U, Ctrl | Shift, "Ctrl+Shift+U"),
         new("find", "Find on page", Key.F, Ctrl, "Ctrl+F"),
+        new("help.feedback", "Send Feedback", Key.F, Ctrl | Shift, "Ctrl+Shift+F"),
         new("view.capture", "Capture…", Key.None, ModifierKeys.None, ""),
         new("view.style", "Edit Site Style…", Key.None, ModifierKeys.None, ""),
         new("view.toolbar", "Show Toolbar", Key.None, ModifierKeys.None, ""),
@@ -204,7 +205,7 @@ internal sealed partial class BrowserWindow
             if (shortcut.Id.StartsWith("spaces.", StringComparison.Ordinal) &&
                 int.TryParse(shortcut.Id.AsSpan(7), out var number))
             {
-                if (!Prefs.UsesSpaces || PrivateWindow || SpaceRows.ElementAtOrDefault(number - 1) is not { } space) return false;
+                if (!Prefs.UsesSpaces || PrivateWindow || app.OneWindowSpaces(this).ElementAtOrDefault(number - 1) is not { } space) return false;
                 ChangeSpace(space);
                 return true;
             }
@@ -223,7 +224,7 @@ internal sealed partial class BrowserWindow
         var target = peek ?? ActivePage;
         if (id.StartsWith("profiles.", StringComparison.Ordinal))
         {
-            var profiles = SpaceRows.GroupBy(space => space.Profile).ToArray();
+            var profiles = app.OneWindowSpaces(this).GroupBy(space => space.Profile).ToArray();
             var current = Array.FindIndex(profiles, group => group.Key == browser.Space.Profile);
             var index = id switch
             {
@@ -231,13 +232,13 @@ internal sealed partial class BrowserWindow
                 "profiles.previous" => (current + profiles.Length - 1) % profiles.Length,
                 _ => int.TryParse(id.AsSpan(9), out var n) ? n - 1 : -1,
             };
-            if (index != current && profiles.ElementAtOrDefault(index) is { } profile)
+            if (index != current && profiles.ElementAtOrDefault(index) is { } profile && !app.TryJoinProfile(this, profile.Key))
                 ChangeSpace(profile.MaxBy(space => space.Active?.LastUsed ?? DateTimeOffset.MinValue)!);
             return;
         }
         if (id.StartsWith("spaces.", StringComparison.Ordinal) && int.TryParse(id.AsSpan(7), out var number))
         {
-            if (SpaceRows.ElementAtOrDefault(number - 1) is { } numbered) ChangeSpace(numbered);
+            if (app.OneWindowSpaces(this).ElementAtOrDefault(number - 1) is { } numbered) ChangeSpace(numbered);
             return;
         }
         switch (id)
@@ -249,7 +250,7 @@ internal sealed partial class BrowserWindow
             case "blankTab": OpenTab(isPrivate: Active?.Private == true, focus: true); break;
             case "newSpace": case "spaces.new": CreateSpace(false); break;
             case "spaces.next": case "spaces.previous":
-                if (Prefs.UsesSpaces && browser.AdjacentSpace(id == "spaces.next" ? 1 : -1) is { } space) ChangeSpace(space);
+                if (Prefs.UsesSpaces && AdjacentProfileSpace(id == "spaces.next" ? 1 : -1) is { } space) ChangeSpace(space);
                 break;
             case "spaces.export": ExportSpaces(); break;
             case "private": OpenTab(isPrivate: true, focus: true); break;
@@ -307,6 +308,7 @@ internal sealed partial class BrowserWindow
             case "edit.copyCleanLink": CopyTabAddresses(target?.Tab, true); break;
             case "paste": if (Clipboard.ContainsText()) SubmitAddress(Clipboard.GetText(), false); break;
             case "preferences": OpenSettings(); break;
+            case "help.feedback": WriteFeedback(); break;
             case "passwords": ShowSettingsCategory("Passwords"); break;
             case "reload": if (peek != null || !ReloadMarkdown()) target?.Reload(); break;
             case "reloadOrigin":
@@ -605,6 +607,8 @@ internal sealed partial class BrowserWindow
             ("Extensions", () => ExecuteCommand("extensions")),
             ("Developer tools", () => ExecuteCommand("developer")),
             ("Settings", OpenSettings),
+            ("What's New…", OpenWhatsNew),
+            ("Send Feedback", WriteFeedback),
             ("Exit Search", app.ExitSearch)
         ]);
         if (!PrivateWindow && !Transient && Active is not { Private: true })
@@ -633,7 +637,7 @@ internal sealed partial class BrowserWindow
             var local = SpaceRows.FirstOrDefault(space => App.ProfileName(space.Profile) == profile);
             choices.Add(((profile == CurrentProfile ? "✓  " : "") + name, () =>
             {
-                if (profile == CurrentProfile) return;
+                if (profile == CurrentProfile || app.TryJoinProfile(this, profile)) return;
                 if (local != null) ChangeSpace(local);
                 else app.ActivateProfile(profile);
             }));
@@ -647,7 +651,7 @@ internal sealed partial class BrowserWindow
     private void ShowSpaces(FrameworkElement anchor)
     {
         if (PrivateWindow) { ShowSettingsCategory("Spaces & Pins"); return; }
-        var choices = browser.Session.Spaces.Select<Workspace, (string, Action?)>(space =>
+        var choices = app.OneWindowSpaces(this).Select<Workspace, (string, Action?)>(space =>
             (space.Name, () => ChangeSpace(space))).ToList();
         choices.Add(("", null));
         choices.Add(("New space…", () => CreateSpace(false)));
@@ -658,7 +662,7 @@ internal sealed partial class BrowserWindow
         choices.Add(("Send links to this space…", EditSpaceRoutes));
         choices.Add(("Import Search spaces…", ImportSearchSpaces));
         choices.Add(("Export spaces…", ExportSpaces));
-        if (browser.Session.Spaces.Count > 1)
+        if (browser.Session.Spaces.Count > 1 || ProfileMergeId != null)
             choices.Add(("Delete this space…", DeleteSpace));
         Design.ShowMenu(anchor, Design.Menu(choices));
     }
@@ -668,7 +672,8 @@ internal sealed partial class BrowserWindow
         if (PrivateWindow) { app.RegularWindow(CurrentProfile).CreateSpace(separateProfile); return; }
         if (AskText(separateProfile ? "New profile space" : "New space", "") is not { Length: > 0 } name) return;
         Prefs.UsesSpaces = true;
-        browser.NewSpace(name, separateProfile);
+        if (separateProfile) { app.OpenProfileSpace(this, name); return; }
+        browser.NewSpace(name, false);
         CloseAllPeeks();
         Draw();
         app.Dirty();
@@ -676,6 +681,7 @@ internal sealed partial class BrowserWindow
 
     internal void ChangeSpace(Workspace space, bool precise = false, Tab? taking = null)
     {
+        if (app.TryJoinProfileSpace(this, space, precise)) return;
         var direction = Math.Sign(browser.Session.Spaces.IndexOf(space) - browser.Session.Spaces.IndexOf(browser.Space));
         DismissOverlay();
         CloseAllPeeks();
@@ -699,10 +705,11 @@ internal sealed partial class BrowserWindow
 
     private void DeleteSpace()
     {
-        if (browser.Session.Spaces.Count < 2) return;
+        if (browser.Session.Spaces.Count < 2 && ProfileMergeId == null) return;
         var space = browser.Space;
         if (MessageBox.Show(this, $"Close the tabs in {space.Name} and delete the space?", "Delete space",
                 MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (browser.Session.Spaces.Count < 2) { app.DeleteOneWindowProfile(this); return; }
         if (!space.Tabs.All(CanCloseDocument)) return;
         foreach (var tab in space.Tabs)
         {
