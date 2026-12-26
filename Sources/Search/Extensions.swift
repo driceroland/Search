@@ -122,6 +122,7 @@ final class Extensions: NSObject, ObservableObject {
     let profile: UUID
     let defaults: UserDefaults
     let recovery = ExtensionWorkerRecovery()
+    let takenBack = ExtensionTakenBack()
     // A group change should only wake workers that can see that group.
     lazy var groupWatch = GroupWatch(
         read: { [weak self] in
@@ -271,6 +272,7 @@ final class Extensions: NSObject, ObservableObject {
             owner.updateClock?.invalidate()
             owner.updateRound?.cancel()
             for id in Array(owner.contexts.keys) { owner.unload(id) }
+            owner.takenBack.drop()
             for watchers in owner.grantWatchers.values {
                 watchers.forEach { NotificationCenter.default.removeObserver($0) }
             }
@@ -993,6 +995,9 @@ final class Extensions: NSObject, ObservableObject {
             Extensions.fence(context)
             Extensions.watchTouches()
             context.hasAccessToPrivateData = mayGoPrivate(context)
+            if ExtensionTakenBack.registers(found), let pageScripts {
+                takenBack.keep(pageScripts, for: controller, store: websites)
+            }
             let undoRecovery = recovery.register(context)
             do { try controller.load(context) }
             catch { undoRecovery(); throw error }
@@ -2310,7 +2315,13 @@ final class Extensions: NSObject, ObservableObject {
         BrowserProxy.shared.extensionsChanged(self)
         let allowed = mayGoPrivate(context)
         guard context.hasAccessToPrivateData != allowed else { return }
+        // Let in, WebKit fills the private pages already open from the same
+        // list as a new page (see ExtensionTakenBack).
+        let open = allowed && takenBack.keeps ? Web.pages.allObjects.map(\.configuration)
+            .filter { !$0.websiteDataStore.isPersistent && $0.webExtensionController === controller }
+            .map { ($0.userContentController, HeldScripts($0.userContentController)) } : []
         context.hasAccessToPrivateData = allowed
+        for (scripts, had) in open { takenBack.clear(scripts, had: had) }
         // WebKit takes a tab's privacy from its window, and a window here
         // holds both kinds, so the extension is told of private tabs here:
         // opened when it is let in, closed when it is shut out, which also

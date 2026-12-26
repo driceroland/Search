@@ -1755,7 +1755,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // opened in a tab behind (a link's Open in New Tab) fitted a
         // zero-wide view and stayed a thin strip that zoom couldn't bring
         // to a readable size (#2488). An HTML page lays out again anyway.
-        let web = PageView(frame: NSRect(origin: .zero, size: PageView.lastSize), configuration: configuration)
+        let make = { PageView(frame: NSRect(origin: .zero, size: PageView.lastSize), configuration: self.configuration) }
+        let web = if #available(macOS 15.4, *) { Extensions.page(configuration, make) } else { make() }
         if ClearPages.on { ClearPages.apply(web) }
         // The trackpad pinch is WebKit's own: it magnifies what is on screen
         // and lets you move around inside it, the way pinching does everywhere
