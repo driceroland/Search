@@ -79,6 +79,7 @@ public sealed class Preferences
     public bool GroupControlLinks { get; set; }
     public bool NewTabEveryTime { get; set; }
     public bool NewTabsPrivate { get; set; }
+    public bool PrivateTabsInSeparateWindow { get; set; }
     public bool EscapeStopsLoading { get; set; }
     public bool FrontLinksBeside { get; set; } = true;
     public bool FloatingNewTab { get; set; }

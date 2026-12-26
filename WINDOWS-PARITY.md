@@ -11,9 +11,9 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
 | Swift application, build, and plugin files | 6 | 117 | 353 | 11 | 25.8% | 1.3% |
-| Swift regression and test support files | 18 | 27 | 478 | 10 | 8.6% | 3.4% |
-| All v1.0.30 Swift files | 24 | 144 | 831 | 21 | 16.8% | 2.4% |
-| v1.0.30 Settings index | 32 | 106 | 139 | 14 | 49.8% | 11.6% |
+| Swift regression and test support files | 20 | 27 | 476 | 10 | 9.0% | 3.8% |
+| All v1.0.30 Swift files | 26 | 144 | 829 | 21 | 17.0% | 2.6% |
+| v1.0.30 Settings index | 36 | 103 | 138 | 14 | 50.2% | 13.0% |
 | User-facing features | 9 | 31 | 9 | 1 | 81.6% | 18.4% |
 
 ## Swift file coverage by target
@@ -37,7 +37,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Tests/RegistrableRegression | 1 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Tests/RelaunchProbe | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests/ScrollPlain | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
-| Tests/SearchTests | 17 | 25 | 469 | 10 | 8.2% | 3.3% |
+| Tests/SearchTests | 19 | 25 | 467 | 10 | 8.6% | 3.7% |
 | scripts | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 
 ## User-facing features
@@ -108,7 +108,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | passwords | 0 | 6 | 3 | 3 | 66.7% | 0.0% |
 | privacy | 0 | 7 | 4 | 0 | 63.6% | 0.0% |
 | spaces | 11 | 21 | 13 | 0 | 71.1% | 24.4% |
-| tabs | 5 | 20 | 25 | 0 | 50.0% | 10.0% |
+| tabs | 9 | 17 | 24 | 0 | 52.0% | 18.0% |
 | themes | 0 | 1 | 0 | 0 | 100.0% | 0.0% |
 
 ## Settings inventory
@@ -214,12 +214,12 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Snappier space switches | appearance | `motion.snappySpaces` | Open | 0% | — |
 | Reduce animations | appearance | `motion.instant` | Open | 0% | — |
 | New tab position | tabs | `tabs.newPlace` | Verified | 100% | `NewTabAfterCurrentTests.cs` tests placement at the top, beside a page or at the end. |
-| Open private tabs in a separate window | tabs | `tabs.privateWindow` | Open | 0% | — |
-| New tabs are private | tabs | `tabs.newPrivate` | Partial | 0% | Ctrl+T, the plus button and new windows honor the preference. Replacement of blank tabs and transfer of typed words need further checks. |
+| Open private tabs in a separate window | tabs | `tabs.privateWindow` | Verified | 100% | `PrivateWindowTests.cs` checks Ctrl+Shift+N, per-profile reuse, Settings routing, private WebView2 mode and last-tab close. |
+| New tabs are private | tabs | `tabs.newPrivate` | Verified | 100% | `NewTabsPrivateTests.cs` and `PrivateWindowTests.cs` cover Ctrl+T, blank replacement and transfer of Ctrl+L text. |
 | ⌘T always opens another tab | tabs | `tabs.newEveryTime` | Verified | 100% | `NewTabAndEscapeTests.cs` verifies repeated launch, draft preservation and forced new blanks. |
 | ⌘T opens after current too | tabs | `tabs.newAfterCurrent` | Verified | 100% | `NewTabAfterCurrentTests.cs` and `WindowsTabsSmoke.cs` exercise independent Ctrl+T placement. |
 | Group ⌘-clicked links | tabs | `tabs.groupCommandLinks` | Verified | 100% | `GroupCommandLinksTests.cs` and `WindowsTabsSmoke.cs` exercise Ctrl-click link grouping and exclude private tabs and pins. |
-| Links opened in front go beside their page | tabs | `tabs.frontBeside` | Partial | 0% | `Browser.OpenLink` supports the separate destination preference. Link chains need verification. |
+| Links opened in front go beside their page | tabs | `tabs.frontBeside` | Verified | 100% | `GroupCommandLinksTests.cs` checks opening in front next to the source or at the end and preserves sibling order. |
 | Leave a new tab when the last tab closes | tabs | `tabs.newAfterLast` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
 | What ⌘W closes | tabs | `tabs.closeShortcut` | Open | 0% | — |
 | ⌘W closes grouped tabs in one press | tabs | `tabs.closeGroupedTabs` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
@@ -248,7 +248,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Show tab memory on hover | tabs | `tabs.memory` | Open | 0% | — |
 | Close tabs you leave alone | tabs | `tabs.close.after` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
 | Show tab numbers while ⌘ is held | tabs | `tabs.shortcuts` | Open | 0% | — |
-| Show group colour below the last tab | tabs | `tabs.groupColourBelow` | Partial | 0% | `Side.cs` draws the final row accent and settings transfer preserves the preference. Native layout verification remains. |
+| Show group colour below the last tab | tabs | `tabs.groupColourBelow` | Verified | 100% | `WindowsTabsSmoke.cs` checks the four-pixel inset and the collapsed, uncolored, disabled and icons-only states. |
 | Show GitHub pull request status on tabs | tabs | `tabs.pullRequestStatus` | Open | 0% | — |
 | Show the address on the tab you're on | tabs | `tabs.address` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
 | Clicks on and beside the tabs | tabs | `tabs.click` | Open | 0% | — |
@@ -893,7 +893,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/WheelZoom.swift](Sources/Search/WheelZoom.swift) | Partial | 0% | WheelZoom.cs ports the notch calculation. The WPF adapter and WindowsSmoke.cs exercise zoom on an initialized WebView2 control. Physical precision touchpad behavior still needs coverage. |
 | [Sources/Search/WindowCorners.swift](Sources/Search/WindowCorners.swift) | Partial | 0% | Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain. |
 | [Sources/Search/WindowTitle.swift](Sources/Search/WindowTitle.swift) | Partial | 0% | Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain. |
-| [Sources/Search/Windows.swift](Sources/Search/Windows.swift) | Partial | 0% | Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain. |
+| [Sources/Search/Windows.swift](Sources/Search/Windows.swift) | Partial | 0% | `App.cs` and `Windows.cs` manage regular and private windows, tray activation, window selection and persistence. More window restoration and popup policies remain. |
 | [Sources/Search/YouTubeAds.swift](Sources/Search/YouTubeAds.swift) | Open | 0% | — |
 | [Sources/Search/YouTubePiPSkip.swift](Sources/Search/YouTubePiPSkip.swift) | Open | 0% | — |
 | [Sources/SearchPluginAPI/PluginAPI.swift](Sources/SearchPluginAPI/PluginAPI.swift) | Open | 0% | — |
@@ -1181,7 +1181,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/NewTabAfterCurrentTests.swift](Tests/SearchTests/NewTabAfterCurrentTests.swift) | Verified | 100% | `NewTabAfterCurrentTests.cs` checks all positions, blank reuse, pins, groups and splits. `WindowsTabsSmoke.cs` tests the shortcut. |
 | [Tests/SearchTests/NewTabAndEscapeTests.swift](Tests/SearchTests/NewTabAndEscapeTests.swift) | Verified | 100% | `NewTabAndEscapeTests.cs` covers both defaults, repeated launch and drafts. `WindowsTabsSmoke.cs` stops a real in-progress navigation. |
 | [Tests/SearchTests/NewTabFieldFocusTests.swift](Tests/SearchTests/NewTabFieldFocusTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/NewTabsPrivateTests.swift](Tests/SearchTests/NewTabsPrivateTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/NewTabsPrivateTests.swift](Tests/SearchTests/NewTabsPrivateTests.swift) | Verified | 100% | `NewTabsPrivateTests.cs` covers the default, regular blank replacement, retained drafts, grouped and split tabs, and closing the last page. `PrivateWindowTests.cs` moves typed text from Ctrl+L to private Ctrl+T. |
 | [Tests/SearchTests/NoWindowsTests.swift](Tests/SearchTests/NoWindowsTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/NoisyRehomeTests.swift](Tests/SearchTests/NoisyRehomeTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/NotificationTabTests.swift](Tests/SearchTests/NotificationTabTests.swift) | Open | 0% | — |
@@ -1256,7 +1256,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/PrintOriginTests.swift](Tests/SearchTests/PrintOriginTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/PrivacyPermissionListTests.swift](Tests/SearchTests/PrivacyPermissionListTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/PrivateVeilTests.swift](Tests/SearchTests/PrivateVeilTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/PrivateWindowTests.swift](Tests/SearchTests/PrivateWindowTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PrivateWindowTests.swift](Tests/SearchTests/PrivateWindowTests.swift) | Verified | 100% | `PrivateWindowTests.cs` exercises WPF windows, per-profile reuse, regular Settings and extension routing, private WebView2, absent folders and headings, and session filtering. |
 | [Tests/SearchTests/ProfileSwapFrameTests.swift](Tests/SearchTests/ProfileSwapFrameTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/ProfilesTests.swift](Tests/SearchTests/ProfilesTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/ProxyTests.swift](Tests/SearchTests/ProxyTests.swift) | Open | 0% | — |

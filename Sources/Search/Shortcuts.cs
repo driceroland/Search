@@ -243,7 +243,7 @@ internal sealed partial class BrowserWindow
             case "copy": if (target is not null) CopyAddress(target.Tab.Url); break;
             case "paste": if (Clipboard.ContainsText()) SubmitAddress(Clipboard.GetText(), false); break;
             case "preferences": OpenSettings(); break;
-            case "passwords": OpenSettings(); settings?.SwitchTo("Passwords"); break;
+            case "passwords": ShowSettingsCategory("Passwords"); break;
             case "reload": if (CurrentMarkdown is { } markdown) _ = markdown.Reload(); else target?.Reload(); break;
             case "reloadOrigin":
                 if (CurrentMarkdown is { } source) _ = source.Reload();
@@ -255,7 +255,7 @@ internal sealed partial class BrowserWindow
             case "site": ShowSiteCard(); break;
             case "fullscreen": ToggleFullScreen(); break;
             case "developer": if (Prefs.EnableDeveloperTools) target?.Core?.OpenDevToolsWindow(); break;
-            case "extensions": OpenSettings(); settings?.SwitchTo("Extensions"); break;
+            case "extensions": ShowSettingsCategory("Extensions"); break;
             case "openFile": OpenFile(); break;
             case "print": (target?.Core ?? CurrentMarkdown?.PreviewCore)?.ShowPrintUI(CoreWebView2PrintDialogKind.System); break;
             case "zoomIn":
@@ -471,7 +471,7 @@ internal sealed partial class BrowserWindow
     {
         if (!CanCloseDocument(tab)) return;
         RemoveDocument(tab);
-        var window = app.OpenWindow(new WindowSession { MovingTab = true, Spaces = [new Workspace
+        var window = app.OpenWindow(new WindowSession { MovingTab = true, PrivateWindow = PrivateWindow, Spaces = [new Workspace
         {
             Id = browser.Space.Id, Name = browser.Space.Name, Profile = browser.Space.Profile, Color = browser.Space.Color,
             Icon = browser.Space.Icon, Gradient = browser.Space.Gradient, Strength = browser.Space.Strength,
@@ -545,6 +545,7 @@ internal sealed partial class BrowserWindow
 
     private void ShowSpaces(FrameworkElement anchor)
     {
+        if (PrivateWindow) { ShowSettingsCategory("Spaces & Pins"); return; }
         var choices = browser.Session.Spaces.Select<Workspace, (string, Action?)>(space =>
             (space.Name, () => ChangeSpace(space))).ToList();
         choices.Add(("", null));
@@ -563,6 +564,7 @@ internal sealed partial class BrowserWindow
 
     internal void CreateSpace(bool separateProfile)
     {
+        if (PrivateWindow) { app.RegularWindow(CurrentProfile).CreateSpace(separateProfile); return; }
         if (AskText(separateProfile ? "New profile space" : "New space", "") is not { Length: > 0 } name) return;
         browser.NewSpace(name, separateProfile);
         ClosePeek();

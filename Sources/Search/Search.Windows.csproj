@@ -15,7 +15,8 @@
     <Compile Include="App.cs;Browser.cs;BrowserPanels.cs;DefaultBrowser.cs;Design.cs;DownloadsFloat.cs;DownloadsPanel.cs;Extensions.cs;Fetching.cs;GlobalUsings.cs;ImportPanel.cs;KeptScroll.cs;Launcher.cs;Lights.cs;LocalMarkdownView.cs;Omnibox.cs;PageScripts.cs;RemoteMarkdown.cs;Screenshots.cs;Settings.cs;Shortcuts.cs;Side.cs;Tab.cs" />
     <Compile Include="../../Icon/IconSource.cs" Link="IconSource.cs" />
     <Compile Include="../../Tests/WindowsSmoke.cs" Link="WindowsSmoke.cs" />
-    <Compile Include="ShieldSettings.cs" />
+    <Compile Include="ShieldSettings.cs;Windows.cs" />
+    <Compile Include="../../Tests/SearchTests/PrivateWindowTests.cs" Link="PrivateWindowTests.cs" />
     <Compile Include="../../Tests/WindowsTabsSmoke.cs" Link="WindowsTabsSmoke.cs" />
     <Compile Include="../../Tests/WindowsFilterSmoke.cs" Link="WindowsFilterSmoke.cs" />
     <Compile Include="../../Tests/WindowsSpacesSmoke.cs" Link="WindowsSpacesSmoke.cs" />

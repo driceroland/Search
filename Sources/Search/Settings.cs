@@ -221,6 +221,8 @@ internal sealed partial class WpfSettings : UserControl
                     "new tab next to beside position order", Prefs.NewTabPosition == NewTabPlacement.BesideCurrent);
                 Toggle("Ctrl+T always opens another tab", Prefs.NewTabEveryTime, value => Prefs.NewTabEveryTime = value,
                     "empty blank reuse safari");
+                Toggle("Open private tabs in a separate window", Prefs.PrivateTabsInSeparateWindow,
+                    value => Prefs.PrivateTabsInSeparateWindow = value, "incognito private browsing Ctrl Shift N");
                 Toggle("New tabs are private", Prefs.NewTabsPrivate, value => Prefs.NewTabsPrivate = value, "incognito private browsing");
                 Toggle("Group Ctrl-clicked links", Prefs.GroupControlLinks, value => Prefs.GroupControlLinks = value,
                     "command click cmd click tab groups dia");

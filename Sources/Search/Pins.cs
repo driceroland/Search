@@ -115,7 +115,7 @@ internal sealed partial class BrowserWindow
 
     private bool SelectNumberedTab(int index)
     {
-        var sharedCount = Prefs.TabKeyPins == TabKeyPins.None ? 0 : Library.SharedPins.Count;
+        var sharedCount = PrivateWindow || Prefs.TabKeyPins == TabKeyPins.None ? 0 : Library.SharedPins.Count;
         var shared = index < sharedCount ? Library.SharedPins[index] : null;
         var tab = shared is null
             ? browser.TabKeyOrder().Where(item => item.SharedPinUrl is null && Prefs.CountsForTabKeys(item))

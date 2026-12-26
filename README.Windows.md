@@ -29,6 +29,8 @@ The C# files are beside the corresponding Swift files in `Sources/Search`. The a
 
 **Tabs** controls where Ctrl+T puts new tabs, whether to reuse an empty tab, and how Ctrl-clicked links join groups. Typed drafts stay with their blank tabs until you navigate or close them. **Keyboard & Mouse** can make Escape stop an in-progress navigation.
 
+Use **Ctrl+Shift+N** for a private tab. Under **Tabs**, turn on **New tabs are private** to make that the default, or **Open private tabs in a separate window** to keep one private window per profile. Its last tab closes the window. Search excludes private windows from saved sessions and opens Settings in a regular window.
+
 In **Privacy**, use **Sites it's off for** to pause Shield for a domain and its subdomains. Turn on **Use my own filters** to enter one rule per line or subscribe to an HTTPS list. Search supports a subset of Adblock Plus and uBlock Origin syntax, including network and element rules, exceptions, and fixed local responses for same-origin requests. Unsupported rules are counted as skipped. Custom exceptions apply only to your filters.
 
 Search checks subscribed lists daily without sending browser cookies and keeps the last successful copy when a download fails. **Update now** retries immediately. Settings imports ask for separate permission before subscribing to any new lists.

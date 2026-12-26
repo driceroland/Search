@@ -91,6 +91,7 @@ internal sealed partial class BrowserWindow
 
     internal void CreatePinFolder(TabGroup? parent = null)
     {
+        if (PrivateWindow) return;
         if (!PinTree.CanMake(browser.Space, parent?.Id)) return;
         if (AskText("New Folder", "New Folder") is not { } name) return;
         if (browser.NewPinFolder(name, parent?.Id) != null) FolderChanged();

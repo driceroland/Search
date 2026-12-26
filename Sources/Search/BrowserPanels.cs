@@ -106,6 +106,7 @@ internal sealed partial class BrowserWindow
 
     internal void ShowLibrary(LibraryPage kind)
     {
+        if (PrivateWindow) { app.RegularWindow(CurrentProfile).ShowLibrary(kind); return; }
         if (kind == LibraryPage.Downloads) { ShowDownloads(); return; }
         CloseDownloadsPopup();
         DismissOverlay();

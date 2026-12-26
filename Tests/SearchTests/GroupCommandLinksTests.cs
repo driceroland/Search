@@ -32,6 +32,27 @@ public sealed class GroupCommandLinksTests
     }
 
     [Fact]
+    public void FrontLinksRespectTheSeparatePlacementSwitchAndKeepSiblingsInOrder()
+    {
+        var prefs = new Preferences();
+        var browser = new Browser(new(), prefs);
+        browser.Restore();
+        var source = browser.Active!;
+        var tail = browser.Open("https://example.net/end", select: false);
+        Assert.True(prefs.FrontLinksBeside);
+        var first = browser.OpenLink(source, new("https://example.net/1"), false, true);
+        var second = browser.OpenLink(source, new("https://example.net/2"), false, true);
+        Assert.Equal([source, first, second, tail], browser.Space.Tabs);
+        prefs.FrontLinksBeside = false;
+        browser.Select(source);
+        var last = browser.OpenLink(source, new("https://example.net/3"), false, true);
+        Assert.Same(last, browser.Space.Tabs[^1]);
+        var background = browser.OpenLink(source, new("https://example.net/4"), false, false);
+        Assert.True(browser.Space.Tabs.IndexOf(background) < browser.Space.Tabs.IndexOf(tail));
+        Assert.Same(last, browser.Active);
+    }
+
+    [Fact]
     public void ControlShiftBringsTheLinkForwardAndKeepsASplitTogether()
     {
         var browser = new Browser(new(), new() { GroupControlLinks = true });

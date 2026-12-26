@@ -300,10 +300,10 @@ internal sealed partial class BrowserWindow
             (!Prefs.PinFolders || tab.GroupId is null)).ToArray();
         if (horizontal)
         {
-            foreach (var pin in Library.SharedPins) list.Children.Add(SharedPinButton(pin));
+            if (!PrivateWindow) foreach (var pin in Library.SharedPins) list.Children.Add(SharedPinButton(pin));
             foreach (var tab in pinned) list.Children.Add(MakeTabRow(tab, compact: true, pinned: true));
         }
-        else
+        else if (!PrivateWindow)
         {
             var pins = Library.SharedPins.Select(SharedPinButton).Concat(pinned.Select(tab => MakeTabRow(tab, true, true))).ToList();
             if (pins.Count > 0) AddSquares(pins, false);
@@ -325,8 +325,8 @@ internal sealed partial class BrowserWindow
         var groups = browser.Space.Groups.DistinctBy(group => group.Id).ToDictionary(group => group.Id);
         var childrenByGroup = groups.Values.ToLookup(group => group.ParentId);
         var tabsByGroup = rows.ToLookup(tab => tab.GroupId);
-        var showingPinned = pinned.Length != 0 || Library.SharedPins.Count != 0 || Prefs.ShowsPinRows;
-        if (Prefs.ShowsPinRows && Prefs.PinFolders)
+        var showingPinned = !PrivateWindow && (pinned.Length != 0 || Library.SharedPins.Count != 0 || Prefs.ShowsPinRows);
+        if (!PrivateWindow && Prefs.ShowsPinRows && Prefs.PinFolders)
             foreach (var group in childrenByGroup[null].Where(item => item.PinFolder)) AddGroup(group, 0);
         foreach (var tab in rows)
         {
@@ -487,9 +487,21 @@ internal sealed partial class BrowserWindow
                 if (!horizontal && !group.PinFolder && ParseColor(SpacePalette.Colour(group.FolderColour ?? 1)) is { } accent)
                 {
                     row.BorderBrush = new SolidColorBrush(accent);
-                    row.BorderThickness = new Thickness(3, 0, 0, Prefs.ShowGroupColourBelowTabs && member == tabsByGroup[group.Id].Last() ? 3 : 0);
+                    row.BorderThickness = new Thickness(3, 0, 0, 0);
                 }
                 list.Children.Add(row);
+            }
+            if (!horizontal && !icons && !group.PinFolder && Prefs.ShowGroupColourBelowTabs &&
+                group.FolderColour is > 0 && tabsByGroup[group.Id].Any() &&
+                ParseColor(SpacePalette.Colour(group.FolderColour.Value)) is { } colour)
+            {
+                var inset = new Border
+                {
+                    Background = new SolidColorBrush(colour), Opacity = .38, Height = 4,
+                    CornerRadius = new CornerRadius(0, 0, 4, 4), IsHitTestVisible = false
+                };
+                System.Windows.Automation.AutomationProperties.SetAutomationId(inset, "GroupInset-" + group.Id);
+                list.Children.Add(inset);
             }
         }
     }
@@ -644,7 +656,7 @@ internal sealed partial class BrowserWindow
     private FrameworkElement MakeFoot()
     {
         var foot = new WrapPanel { Orientation = icons ? Orientation.Vertical : Orientation.Horizontal };
-        if (Prefs.SpaceButtons) foot.Children.Add(MakeSpaceButtons());
+        if (!PrivateWindow && Prefs.SpaceButtons) foot.Children.Add(MakeSpaceButtons());
         else if (browser.Session.Spaces.Count > 1)
         {
             var spaces = ToolButton("\uECA5", browser.Space.Name, ShowSpaces);

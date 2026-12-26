@@ -8,7 +8,7 @@ using Forms = System.Windows.Forms;
 
 namespace Search.Windows;
 
-internal sealed class App : Application
+internal sealed partial class App : Application
 {
     private readonly Store store;
     private readonly string? initialUrl;
@@ -184,7 +184,9 @@ internal sealed class App : Application
 
     internal BrowserWindow OpenWindow(WindowSession? session = null, bool show = true)
     {
-        if (session is null && windows.Count == 0 && closedWindows.Count != 0 && Prefs.RestoreSession)
+        if (session is null && Prefs.NewTabsPrivate && Prefs.PrivateTabsInSeparateWindow)
+            return OpenPrivateWindow(front?.CurrentProfile ?? "Default", Address.Blank, focus: true, show: show);
+        if (session is null && NextRegularWindow() == null && closedWindows.Count != 0 && Prefs.RestoreSession)
         {
             session = closedWindows[0];
             closedWindows.Clear();
@@ -203,10 +205,10 @@ internal sealed class App : Application
     }
 
     internal SpacesExport.Bundle GatherSpaces() =>
-        SpacesExport.Gather(windows.Count == 0 ? closedWindows : windows.Select(window => window.Capture()), Library);
+        SpacesExport.Gather(SavedWindows(), Library);
 
     internal IEnumerable<Workspace> OtherSpaces(BrowserWindow owner) =>
-        windows.Where(window => window != owner).SelectMany(window => window.SpaceRows);
+        windows.Where(window => !window.PrivateWindow && window != owner).SelectMany(window => window.SpaceRows);
 
     internal void SpacesChanged()
     {
@@ -218,7 +220,7 @@ internal sealed class App : Application
     {
         if (Uri.TryCreate(target, UriKind.Absolute, out var url) && url.Scheme is "http" or "https")
         {
-            var route = windows.Select(window => (Window: window, Space: window.SpaceForLink(url)))
+            var route = windows.Where(window => !window.PrivateWindow).Select(window => (Window: window, Space: window.SpaceForLink(url)))
                 .FirstOrDefault(candidate => candidate.Space is not null);
             if (route.Space is { } space)
             {
@@ -234,7 +236,7 @@ internal sealed class App : Application
 
     private BrowserWindow ShowFront(BrowserWindow? preferred = null)
     {
-        var window = preferred ?? front ?? windows.LastOrDefault() ?? OpenWindow();
+        var window = preferred ?? NextRegularWindow() ?? RestoreRegularWindow("Default");
         if (!window.IsVisible) window.Show();
         if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
         window.Activate();
@@ -245,10 +247,10 @@ internal sealed class App : Application
     {
         if (exiting)
             return;
-        if (windows.Count == 1)
+        if (!window.PrivateWindow && !windows.Any(other => other != window && !other.PrivateWindow))
             closedWindows = [window.Capture()];
         windows.Remove(window);
-        if (front == window) front = windows.LastOrDefault();
+        if (front == window) front = windows.LastOrDefault(other => !other.PrivateWindow);
         Dirty();
     }
 
@@ -317,7 +319,7 @@ internal sealed class App : Application
         {
             store.Write("preferences", Prefs);
             if (Prefs.RestoreSession)
-                store.Write("session", windows.Count > 0 ? windows.Select(window => window.Capture()).ToList() : closedWindows);
+                store.Write("session", SavedWindows());
             else
                 store.Write("session", new List<WindowSession>());
             foreach (var (profile, library) in libraries)
@@ -345,8 +347,8 @@ internal sealed class App : Application
     {
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("Open Search", null, (_, _) => ShowFront());
-        menu.Items.Add("New tab", null, (_, _) => ShowFront().OpenTab(focus: true));
-        menu.Items.Add("New private tab", null, (_, _) => ShowFront().OpenTab(isPrivate: true, focus: true));
+        menu.Items.Add("New tab", null, (_, _) => TrayTab(Prefs.NewTabsPrivate));
+        menu.Items.Add("New private tab", null, (_, _) => TrayTab(true));
         menu.Items.Add("New window", null, (_, _) => OpenWindow());
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Settings", null, (_, _) => ShowFront().OpenSettings());

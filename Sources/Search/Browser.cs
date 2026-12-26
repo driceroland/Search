@@ -50,6 +50,7 @@ internal sealed partial class BrowserWindow : Window
     private string? findTerm;
 
     internal Preferences Prefs => app.Prefs;
+    internal bool PrivateWindow => browser.Session.PrivateWindow;
     internal Library Library => app.Library(browser.Space.Profile);
     internal Tab? Active => browser.Active;
     internal string? PreviousPageUrl => browser.Space.Tabs
@@ -167,7 +168,7 @@ internal sealed partial class BrowserWindow : Window
 
     private void OnClosing(object? sender, CancelEventArgs args)
     {
-        if (!AllowExit && Prefs.CloseButton == WindowAction.MinimizeToTray)
+        if (!PrivateWindow && !AllowExit && Prefs.CloseButton == WindowAction.MinimizeToTray)
         {
             args.Cancel = true;
             Hide();
@@ -231,8 +232,16 @@ internal sealed partial class BrowserWindow : Window
     {
         if (url == Address.Settings) return OpenSettingsTab();
         if (url == Address.Downloads) return OpenDownloadsTab();
+        var previous = Active;
+        isPrivate |= PrivateWindow || focus && Prefs.NewTabsPrivate;
+        var carry = focus && isPrivate && !switchMode && previous is { Url: not Address.Blank } &&
+            address is { } field && field.Text != previous.Url ? field.Text : "";
         if (foreground) DismissOverlay();
+        if (isPrivate && !PrivateWindow && Prefs.PrivateTabsInSeparateWindow)
+            return app.OpenPrivateWindow(CurrentProfile, url, focus, carry).Active!;
         var tab = focus && foreground ? browser.LaunchTab(url, isPrivate) : browser.Open(url, isPrivate, foreground);
+        if (previous != null && !browser.Space.Tabs.Contains(previous) && web.Remove(previous.Id, out var idle)) idle.Dispose();
+        if (carry.Length > 0 && tab.Url == Address.Blank) tab.Draft = carry;
         if (MarkdownFileName(url) is { } name) tab.Title = name;
         Draw();
         app.Dirty();
@@ -422,7 +431,7 @@ internal sealed partial class BrowserWindow : Window
         }
         if (Active is null)
         {
-            if (!Prefs.KeepWindowOpen) { CloseRequested(); return; }
+            if (PrivateWindow || !Prefs.KeepWindowOpen) { CloseRequested(); return; }
             browser.Open();
         }
         Draw();
@@ -567,6 +576,7 @@ internal sealed partial class BrowserWindow : Window
 
     private Tab OpenSettingsTab()
     {
+        if (PrivateWindow) return app.RegularWindow(CurrentProfile).OpenSettingsTab();
         DismissOverlay();
         ClosePeek();
         if (findTerm is not null) CloseFind();

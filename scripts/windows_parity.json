@@ -10,7 +10,7 @@
     ],
     "Sources/Search/Windows.swift": [
       "Partial",
-      "Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain."
+      "`App.cs` and `Windows.cs` manage regular and private windows, tray activation, window selection and persistence. More window restoration and popup policies remain."
     ],
     "Sources/Search/Closing.swift": [
       "Partial",
@@ -759,6 +759,14 @@
     "Tests/SearchTests/FilterRulesTests.swift": [
       "Partial",
       "`FilterRulesTests.cs` exercises anchors, resource constraints, wildcards, regular expressions, unsupported input and list caps. Larger fixture and WebView2 match tests remain."
+    ],
+    "Tests/SearchTests/NewTabsPrivateTests.swift": [
+      "Verified",
+      "`NewTabsPrivateTests.cs` covers the default, regular blank replacement, retained drafts, grouped and split tabs, and closing the last page. `PrivateWindowTests.cs` moves typed text from Ctrl+L to private Ctrl+T."
+    ],
+    "Tests/SearchTests/PrivateWindowTests.swift": [
+      "Verified",
+      "`PrivateWindowTests.cs` exercises WPF windows, per-profile reuse, regular Settings and extension routing, private WebView2, absent folders and headings, and session filtering."
     ]
   },
   "settings": {
@@ -1359,16 +1367,20 @@
       "`WindowsTabsSmoke.cs` verifies top bar spacing in both modes."
     ],
     "tabs.newPrivate": [
-      "Partial",
-      "Ctrl+T, the plus button and new windows honor the preference. Replacement of blank tabs and transfer of typed words need further checks."
+      "Verified",
+      "`NewTabsPrivateTests.cs` and `PrivateWindowTests.cs` cover Ctrl+T, blank replacement and transfer of Ctrl+L text."
     ],
     "tabs.frontBeside": [
-      "Partial",
-      "`Browser.OpenLink` supports the separate destination preference. Link chains need verification."
+      "Verified",
+      "`GroupCommandLinksTests.cs` checks opening in front next to the source or at the end and preserves sibling order."
     ],
     "tabs.groupColourBelow": [
-      "Partial",
-      "`Side.cs` draws the final row accent and settings transfer preserves the preference. Native layout verification remains."
+      "Verified",
+      "`WindowsTabsSmoke.cs` checks the four-pixel inset and the collapsed, uncolored, disabled and icons-only states."
+    ],
+    "tabs.privateWindow": [
+      "Verified",
+      "`PrivateWindowTests.cs` checks Ctrl+Shift+N, per-profile reuse, Settings routing, private WebView2 mode and last-tab close."
     ]
   },
   "features": {

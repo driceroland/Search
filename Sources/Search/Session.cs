@@ -143,6 +143,7 @@ public sealed class Workspace
 
 public sealed class WindowSession
 {
+    [JsonIgnore] public bool PrivateWindow { get; set; }
     [JsonIgnore] public bool MovingTab { get; set; }
     public List<Workspace> Spaces { get; set; } = [];
     public Guid? SpaceId { get; set; }
@@ -223,7 +224,7 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
     public Tab Open(string url = Address.Blank, bool isPrivate = false, bool select = true)
     {
         var active = Active;
-        var tab = new Tab { Url = url, Private = isPrivate };
+        var tab = new Tab { Url = url, Private = isPrivate || Session.PrivateWindow };
         var tabs = Space.Tabs;
         if (prefs.NewTabPosition == NewTabPlacement.Top)
             tabs.Insert(0, tab);
@@ -240,14 +241,20 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
     {
         var tabs = Space.Tabs;
         var active = Active;
-        isPrivate |= prefs.NewTabsPrivate;
+        isPrivate |= prefs.NewTabsPrivate || Session.PrivateWindow;
+        if (isPrivate && prefs.NewTabsPrivate && active is { Private: false, IsPin: false, GroupId: null,
+            Url: Address.Blank, Draft.Length: 0 } && !Space.Splits.Any(pair => pair.Contains(active.Id)))
+        {
+            CloseOne(active, remember: false);
+            active = Active;
+        }
         bool Reusable(Tab tab) => tab.Private == isPrivate && !tab.IsPin && tab.GroupId == null &&
             tab.Url == Address.Blank && tab.Draft.Length == 0 && !Space.Splits.Any(pair => pair.Contains(tab.Id));
         Tab? reuse = null;
         if (url == Address.Blank && !prefs.NewTabEveryTime)
         {
             if (active != null && Reusable(active)) return active;
-            reuse = tabs.Find(tab => Reusable(tab));
+            reuse = tabs.FindLast(tab => Reusable(tab));
             if (reuse != null) tabs.Remove(reuse);
         }
         var opened = reuse ?? new Tab { Private = isPrivate, Url = url };
@@ -327,7 +334,7 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
         {
             foreach (var item in tabs.Reverse()) CloseOne(item);
         });
-        if (Active is null && prefs.KeepWindowOpen)
+        if (Active is null && prefs.KeepWindowOpen && !Session.PrivateWindow)
             Open();
         return tabs;
     }

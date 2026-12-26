@@ -72,6 +72,26 @@ internal static partial class SmokeTest
             Check(DockPanel.GetDock(navigation) == (compact ? Dock.Left : Dock.Right), "Navigation follows toolbar placement.");
             Check(strip.Margin.Top + strip.Margin.Bottom == (compact ? 2 : 11), "The short tab bar removes nine pixels of padding.");
         }
+        app.Prefs.Layout = TabLayout.Sidebar;
+        var group = space.Groups.Single(item => item.Id == active.GroupId);
+        var sidebar = app.Prefs.Sidebar;
+        foreach (var (enabled, icons, color, collapsed) in new[]
+            { (true, false, 2, false), (false, false, 2, false), (true, true, 2, false),
+                (true, false, 0, false), (true, false, 2, true) })
+        {
+            group.FolderColour = color;
+            group.Collapsed = collapsed;
+            app.Prefs.ShowGroupColourBelowTabs = enabled;
+            app.Prefs.Sidebar = icons ? SidebarState.Icons : SidebarState.Full;
+            window.RefreshPreferences();
+            await Idle(window, token);
+            var inset = VisualChildren(window).OfType<Border>().SingleOrDefault(item =>
+                AutomationProperties.GetAutomationId(item) == "GroupInset-" + group.Id);
+            Check((inset?.ActualHeight ?? 0) == (enabled && !icons && color > 0 && !collapsed ? 4 : 0),
+                "Only expanded, colored groups in the full sidebar reserve the four-pixel group inset.");
+        }
+        group.Collapsed = false;
+        app.Prefs.Sidebar = sidebar;
         app.Prefs.Layout = layout;
         window.RefreshPreferences();
     }
