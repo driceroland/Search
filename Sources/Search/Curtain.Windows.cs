@@ -469,6 +469,7 @@ internal static class Veiling
           function onUp(e) {
             swallow(e);
             if (!live || !press) return;
+            drag(e);
             var p = press, el = p.el;
             press = null;
             if (!p.moved) return take(el, false);

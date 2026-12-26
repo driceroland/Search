@@ -80,6 +80,10 @@ def generate(source):
     picker = replace(picker, "    if (!live || !target || e.metaKey",
                      "    if (live && e.key === 'Escape') { swallow(e); off(); return; }\n"
                      "    if (!live || !target || e.metaKey")
+    # WebView2 can coalesce pointer moves. Use the actual release position
+    # before committing the resize, even if the last move hasn't arrived.
+    picker = replace(picker, "    var p = press, el = p.el;",
+                     "    drag(e);\n    var p = press, el = p.el;")
     picker = replace(picker, "putBack(p); place(el); }, 700);",
                      "putBack(p); if (live && target === el) place(el); }, 700);")
     return (constant("internal", "Pattern", javascript(source, "pattern"))

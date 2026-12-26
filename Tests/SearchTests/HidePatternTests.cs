@@ -140,7 +140,9 @@ internal static partial class SmokeTest
         }
         await Mouse("mouseMoved", x, y, 0);
         await Mouse("mousePressed", x, y, 1);
-        if (toX != null || toY != null) await Mouse("mouseMoved", toX ?? x, toY ?? y, 1);
+        // Stop the intermediate move halfway. WebView2 may deliver the final
+        // position only on release, especially when another window has focus.
+        if (toX != null || toY != null) await Mouse("mouseMoved", (x + (toX ?? x)) / 2, (y + (toY ?? y)) / 2, 1);
         await Mouse("mouseReleased", toX ?? x, toY ?? y, 0);
     }
 }
