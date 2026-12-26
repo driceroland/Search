@@ -102,6 +102,7 @@ internal sealed partial class TabPage : IDisposable
             if (disposed) return;
             core.IsMuted = heldPeek || Tab.Muted;
             owner.AddBookmarkMenu(this, core);
+            InstallTranslationMenu(core);
             core.IsDocumentPlayingAudioChanged += (_, _) => { if (!disposed) Tab.PlayingAudio = core.IsDocumentPlayingAudio; };
             if (!IsPeek) core.FrameCreated += MediaFrameCreated;
             if (!IsPeek) await InstallSleepGuard(core);
@@ -764,6 +765,7 @@ internal sealed partial class TabPage : IDisposable
         if (disposed) return;
         owner.ForgetFullScreen(this);
         ResetReader();
+        DiscardTranslation();
         disposed = true;
         ClearLinkDestination();
         StopWheelGlide();

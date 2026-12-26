@@ -41,6 +41,7 @@ internal sealed partial class BrowserWindow
 
     private void ShowAccessory(FrameworkElement content, double width = 315)
     {
+        CloseWebPanel();
         CloseExtensionPanel();
         accessory.Children.Clear();
         accessory.Width = width;
@@ -57,18 +58,25 @@ internal sealed partial class BrowserWindow
     {
         if (PrivateWindow) { app.RegularWindow(CurrentProfile).ShowLibrary(kind); return; }
         if (kind == LibraryPage.Downloads) { ShowDownloads(); return; }
+        if (TakeBySpacesSpread(kind == LibraryPage.History ? SpreadPlace.History : SpreadPlace.Bookmarks)) return;
         CloseDownloadsPopup();
         DismissOverlay();
         ClosePeek();
         libraryPanel = kind;
-        var panel = SidePanel();
-        var header = new DockPanel { Margin = new Thickness(9, 6, 8, 3) };
-        var close = Design.Button("×", "Close panel", () =>
+        var panel = BuildLibraryPanel(kind, () =>
         {
             libraryPanel = null;
             accessory.Children.Clear();
             accessory.Width = 0;
         });
+        ShowAccessory(panel, kind == LibraryPage.History ? 344 : 315);
+    }
+
+    private DockPanel BuildLibraryPanel(LibraryPage kind, Action dismiss)
+    {
+        var panel = SidePanel();
+        var header = new DockPanel { Margin = new Thickness(9, 6, 8, 3) };
+        var close = Design.Button("×", "Close panel", dismiss);
         DockPanel.SetDock(close, Dock.Right);
         header.Children.Add(close);
         var title = Design.Text(kind.ToString(), "Ink", 16);
@@ -79,7 +87,7 @@ internal sealed partial class BrowserWindow
         if (kind == LibraryPage.History)
         {
             ShowHistoryPanel(panel);
-            return;
+            return panel;
         }
         var filter = Design.Entry("Search " + kind.ToString().ToLowerInvariant());
         filter.Margin = new Thickness(9, 4, 9, 4);
@@ -101,7 +109,7 @@ internal sealed partial class BrowserWindow
         panel.Children.Add(scroll);
         filter.TextChanged += (_, _) => FillBookmarks(list, filter.Text);
         FillBookmarks(list, "");
-        ShowAccessory(panel);
+        return panel;
     }
 
     internal void ImportBookmarks() => ReadBookmarks(replace: false);

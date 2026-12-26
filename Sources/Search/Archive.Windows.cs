@@ -14,11 +14,19 @@ internal sealed partial class BrowserWindow
     internal void ShowArchive()
     {
         if (PrivateWindow || Transient) { app.RegularWindow(CurrentProfile).ShowArchive(); return; }
+        if (TakeBySpacesSpread(SpreadPlace.Archive)) return;
+        var body = BuildArchivePanel(DismissOverlay, DismissOverlay);
+        body.MaxHeight = Math.Clamp(ActualHeight - 108, 190, 620);
+        ShowCard(body, width: Math.Clamp(ActualWidth - 32, 260, 600), dim: true);
+    }
+
+    private DockPanel BuildArchivePanel(Action dismiss, Action beforeOpen)
+    {
         var library = Library;
         var profile = CurrentProfile;
-        var body = new DockPanel { MaxHeight = Math.Clamp(ActualHeight - 108, 190, 620) };
+        var body = new DockPanel();
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
-        var close = Design.Button("×", "Close archive", DismissOverlay);
+        var close = Design.Button("×", "Close archive", dismiss);
         DockPanel.SetDock(close, Dock.Right);
         header.Children.Add(close);
         header.Children.Add(Design.Text("Archived Tabs", "Ink", 16));
@@ -32,8 +40,8 @@ internal sealed partial class BrowserWindow
         body.Children.Add(scroll);
         query.TextChanged += (_, _) => Render();
         Render();
-        ShowCard(body, width: Math.Clamp(ActualWidth - 32, 260, 600), dim: true);
-        _ = Dispatcher.BeginInvoke(() => { if (query.IsLoaded) query.Focus(); });
+        query.Loaded += (_, _) => { if (query.IsVisible) query.Focus(); };
+        return body;
 
         void Render()
         {
@@ -64,7 +72,7 @@ internal sealed partial class BrowserWindow
                 var open = Design.Button(text, "Reopen " + title, () =>
                 {
                     if (profile != CurrentProfile || !library.ArchivedTabs.Remove(item)) return;
-                    DismissOverlay();
+                    beforeOpen();
                     OpenTab(item.Url);
                     app.Dirty();
                 });

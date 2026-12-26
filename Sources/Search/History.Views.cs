@@ -219,7 +219,6 @@ internal sealed partial class BrowserWindow
             else return;
             args.Handled = true;
         };
-        ShowAccessory(panel, 344);
 
         void Reload()
         {

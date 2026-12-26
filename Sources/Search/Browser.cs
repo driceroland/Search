@@ -215,6 +215,8 @@ internal sealed partial class BrowserWindow : Window
     private void OnClosed(object? sender, EventArgs args)
     {
         closed = true;
+        CloseWebPanel();
+        CloseSpacesSpread();
         EndSwitcher();
         ResetShortcutRows();
         CloseFullScreen();
@@ -655,7 +657,10 @@ internal sealed partial class BrowserWindow : Window
         catch (FormatException) { return null; }
     }
 
-    internal void OpenSettings() => OpenSettingsTab();
+    internal void OpenSettings()
+    {
+        if (!TakeBySpacesSpread(SpreadPlace.Settings)) OpenSettingsTab();
+    }
 
     private WpfSettings SettingsView(Tab tab)
     {
@@ -679,6 +684,7 @@ internal sealed partial class BrowserWindow : Window
 
     internal void CloseSettings()
     {
+        if (LeaveSpacesSpread(SpreadPlace.Settings)) return;
         if (Active is { Url: Address.Settings } tab) CloseTab(tab, single: true);
     }
 

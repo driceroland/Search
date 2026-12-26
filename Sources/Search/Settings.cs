@@ -254,6 +254,10 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Place the address bar above the page", Prefs.AddressAbovePage, value => { Prefs.AddressAbovePage = value; Render(); });
                 Toggle("A toolbar on each page in Split View", Prefs.PaneToolbars, value => Prefs.PaneToolbars = value,
                     "split addresses navigation", Prefs.AlwaysShowAddress && Prefs.AddressAbovePage && Prefs.Layout == TabLayout.Sidebar);
+                Toggle("A toolbar for the page beside the Side Panel", Prefs.PanelBeside,
+                    value => { Prefs.PanelBeside = value; Render(); }, "address bar side panel websites", Prefs.Toolbar);
+                Toggle("Show Side Panel's toolbar", Prefs.PanelToolbar, value => Prefs.PanelToolbar = value,
+                    "address bar side panel websites", Prefs.Toolbar && Prefs.PanelBeside);
                 Toggle("Show only the site in the address bar", !Prefs.ShowFullAddress, value => Prefs.ShowFullAddress = !value,
                     "domain hide full address", Prefs.AlwaysShowAddress);
                 Toggle("The address bar in the page's colour", Prefs.PageColourAddress, value => Prefs.PageColourAddress = value,
@@ -333,6 +337,14 @@ internal sealed partial class WpfSettings : UserControl
                 AddSleepSettings(query, Found, Toggle);
                 break;
             case "Browsing":
+                AddTranslationSettings(query, Found);
+                if (query.Length > 0 && Found("Websites in the side panel Claude ChatGPT Gemini Perplexity own sites add site custom note.panel"))
+                {
+                    var hint = Design.Text("Choose Side Panel from the main menu or right-click a tab. Use Keep This Page in Side Panel to add your own sites.", "Muted");
+                    hint.TextWrapping = TextWrapping.Wrap;
+                    hint.MaxWidth = 325;
+                    Row("Websites in the side panel", hint);
+                }
                 Toggle("Move and resize with Hide Elements", Prefs.HidingShapes, value => Prefs.HidingShapes = value,
                     "hide elements move resize drag size position zap arc boost");
                 if (query.Length > 0 && Found("Show where links go status bar hover"))
@@ -426,6 +438,10 @@ internal sealed partial class WpfSettings : UserControl
                 break;
             case "Spaces & Pins":
                 Toggle("Spaces", Prefs.UsesSpaces, on => { Prefs.UsesSpaces = on; Render(); }, "workspaces profiles");
+                Toggle("Every space side by side", Prefs.SpacesSpread, value => { Prefs.SpacesSpread = value; Render(); },
+                    "spaces all overview spread columns footer", Prefs.UsesSpaces && Prefs.Layout == TabLayout.Sidebar);
+                Toggle("Search's own pages beside the spaces", Prefs.SpacesSpreadPages, value => Prefs.SpacesSpreadPages = value,
+                    "bookmarks history settings downloads archive panels", Prefs.ShowsSpacesSpread && Prefs.Layout == TabLayout.Sidebar);
                 Toggle("Send links to a space", Prefs.SendsLinksToSpaces, on => { Prefs.SendsLinksToSpaces = on; Render(); },
                     "air traffic control open in space routing default space everything else", Prefs.UsesSpaces);
                 if (Prefs.UsesSpaces && Prefs.SendsLinksToSpaces) RoutingSettings(Found);

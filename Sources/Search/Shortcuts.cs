@@ -58,6 +58,9 @@ internal sealed partial class BrowserWindow
         new("view.capture", "Capture…", Key.None, ModifierKeys.None, ""),
         new("view.style", "Edit Site Style…", Key.None, ModifierKeys.None, ""),
         new("view.toolbar", "Show Toolbar", Key.None, ModifierKeys.None, ""),
+        new("view.sitePanel", "Show Side Panel", Key.None, ModifierKeys.None, ""),
+        new("view.translate", "Translate Page", Key.None, ModifierKeys.None, ""),
+        new("spaces.spread", "Every space side by side", Key.None, ModifierKeys.None, ""),
         new("edit.findNext", "Find next", Key.G, Ctrl, "Ctrl+G"),
         new("edit.findPrevious", "Find previous", Key.G, Ctrl | Shift, "Ctrl+Shift+G"),
         new("duplicate", "Duplicate tab", Key.D, Ctrl, "Ctrl+D"),
@@ -146,6 +149,8 @@ internal sealed partial class BrowserWindow
             else if (findTerm is not null) CloseFind();
             else if (peek is not null) DismissPeek();
             else if (extensionPanel != null) CloseExtensionPanel();
+            else if (CloseSpacesSpread()) { }
+            else if (CloseWebPanel()) { }
             else if (LittlePreview) CloseRequested();
             else if (hiddenRevealed) { hiddenRevealed = false; DrawChrome(); }
             else if (browser.Selection.Count > 0) { browser.Selection.Clear(); DrawChrome(); }
@@ -280,12 +285,19 @@ internal sealed partial class BrowserWindow
             case "view.float": case "pip": if (target is not null) _ = target.PictureInPicture(); break;
             case "hide": CancelPageCapture(); if (target is not null) _ = target.PickElement(); break;
             case "hidden": ShowHidden(); break;
-            case "find": if (Active?.Url == Address.Settings) settings?.FocusSearch(); else OpenFind(); break;
+            case "find":
+                if (spreadSettings != null) spreadSettings.FocusSearch();
+                else if (Active?.Url == Address.Settings) settings?.FocusSearch();
+                else OpenFind();
+                break;
             case "edit.findNext": if (findTerm != null) FindAgain(false); break;
             case "edit.findPrevious": if (findTerm != null) FindAgain(true); break;
             case "view.capture": if (Prefs.CapturesPages) CaptureScreenshot(); break;
             case "view.style": if (Prefs.SitesStyles) EditSiteStyle(); break;
             case "view.toolbar": Prefs.ToggleToolbar(); app.PreferencesChanged(); break;
+            case "view.translate": TranslatePage(); break;
+            case "view.sitePanel": WebPanelCommands().FirstOrDefault().Item2?.Invoke(); break;
+            case "spaces.spread": if (Prefs.ShowsSpacesSpread && !PrivateWindow && !top) ShowSpacesSpread(); break;
             case "duplicate": if (Active is { } original) OpenTab(original.Url, original.Private); break;
             case "copy": CopyTabAddresses(); break;
             case "edit.copyCleanLink": CopyTabAddresses(target?.Tab, true); break;
@@ -458,6 +470,12 @@ internal sealed partial class BrowserWindow
         AddHomeTileMenu(menu, tab);
         AddSplitTabMenu(menu, tab);
         AddGroundCommand(menu, tab);
+        if (CanShowWebPanel(tab))
+        {
+            var inPanel = new MenuItem { Header = "Open in Side Panel" };
+            inPanel.Click += (_, _) => ShowWebPanel(tab);
+            menu.Items.Add(inPanel);
+        }
         if (Prefs.BookmarksFromMenu && Address.IsBookmark(tab.Url))
         {
             var bookmark = new MenuItem { Header = BookmarkCommand(tab) };
@@ -552,6 +570,7 @@ internal sealed partial class BrowserWindow
             ("Site card", ShowSiteCard),
             ("Find on page", OpenFind),
             ("Reading mode", () => ExecuteCommand("reader")),
+            ("Translate Page", TranslatePage),
             ("Float video", () => ExecuteCommand("pip")),
             ("Hide an element", () => ExecuteCommand("hide")),
             ("Show hidden elements", ShowHidden),
@@ -582,6 +601,18 @@ internal sealed partial class BrowserWindow
             ("Settings", OpenSettings),
             ("Exit Search", app.ExitSearch)
         ]);
+        if (!PrivateWindow && !Transient && Active is not { Private: true })
+        {
+            var side = new MenuItem { Header = "Side Panel" };
+            foreach (var (name, action) in WebPanelCommands())
+            {
+                if (action == null) { side.Items.Add(new Separator()); continue; }
+                var item = new MenuItem { Header = name };
+                item.Click += (_, _) => action();
+                side.Items.Add(item);
+            }
+            if (side.Items.Count > 0) menu.Items.Insert(3, side);
+        }
         Design.ShowMenu(anchor, menu);
     }
 
@@ -637,13 +668,14 @@ internal sealed partial class BrowserWindow
         app.Dirty();
     }
 
-    internal void ChangeSpace(Workspace space, bool precise = false)
+    internal void ChangeSpace(Workspace space, bool precise = false, Tab? taking = null)
     {
         var direction = Math.Sign(browser.Session.Spaces.IndexOf(space) - browser.Session.Spaces.IndexOf(browser.Space));
         DismissOverlay();
         CloseAllPeeks();
         ReleaseFind();
         browser.SwitchSpace(space);
+        if (taking != null && space.Tabs.Contains(taking)) browser.Select(taking);
         Draw();
         SlideToSpace(direction, precise);
         if (libraryPanel == LibraryPage.Downloads) { CloseDownloadSidePanel(); ShowDownloadsSidePanel(toggle: false); }

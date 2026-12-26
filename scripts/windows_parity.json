@@ -942,7 +942,7 @@
     ],
     "Sources/Search/SidePanel.swift": [
       "Partial",
-      "SidePanel.cs docks a real WebView2 extension page in the active profile. ExtensionPopupSizingTests.cs exercises opening and closing. Programmatic changes and API events remain."
+      "WebSidePanel.cs and SidePanel.Windows.cs open a saved or custom site in a profile-specific WebView2 with independent navigation. SidePanel.WindowsTests.cs checks layout, cookies, privacy, new windows and controls. Live custom filter and site script updates remain."
     ],
     "Tests/SearchTests/ExtensionPopupSizingTests.swift": [
       "Partial",
@@ -1463,6 +1463,18 @@
     "Tests/SearchTests/MeetPiPTests.swift": [
       "Partial",
       "MeetPiPTests.cs limits call detection by origin and validates site settings, grounding and privacy. No live call is exercised."
+    ],
+    "Sources/Search/SpacesSpread.swift": [
+      "Partial",
+      "SpacesSpread.cs and SpacesSpread.Windows.cs render and rearrange spaces, move tabs and groups, and reuse five native panels. Desktop tests confirm parked tabs, live WebView retention, profile isolation, Escape and layout. Pointer gestures, inline renaming and staggered motion remain."
+    ],
+    "Sources/Search/Translate.swift": [
+      "Partial",
+      "Translate.cs and Translate.Windows.cs translate and restore live text and attributes using WebView2's local Translator where available. Translate.WindowsTests.cs checks dynamic content, stop, navigation and failure feedback with a test translator. Installed language models remain unverified."
+    ],
+    "Tests/SearchTests/TranslateTests.swift": [
+      "Partial",
+      "TranslateTests.cs covers markers, fallback, cancellation and language codes. Translate.WindowsTests.cs checks document changes while translation runs. Real language detection and installed language pairs still need testing."
     ]
   },
   "settings": {
@@ -1767,8 +1779,8 @@
       "Alt-click can create a split and the peek header can move its live page beside the opener. Additional gesture and presentation options remain."
     ],
     "note.panel": [
-      "Partial",
-      "The WebView2 host supports side peeks and drop-to-split. Selection and presentation variants remain."
+      "Verified",
+      "Searching Settings explains the Side Panel menu, tab action and saved sites. SidePanel.WindowsTests.cs exercises these actions."
     ],
     "reader.follows": [
       "Verified",
@@ -2457,6 +2469,30 @@
     "note.flick": [
       "Partial",
       "Floating video supports a corner gesture. Geometry is tested, physical touchpad input remains."
+    ],
+    "spaces.spread": [
+      "Verified",
+      "SpacesSpreadTests.cs and SpacesSpread.WindowsTests.cs exercise the release preference keys, enabling the overview, all five native page targets, layout and fallback behavior."
+    ],
+    "spaces.spreadPages": [
+      "Verified",
+      "SpacesSpreadTests.cs and SpacesSpread.WindowsTests.cs exercise the release preference keys, enabling the overview, all five native page targets, layout and fallback behavior."
+    ],
+    "address.panelBeside": [
+      "Verified",
+      "SidePanelTests.cs and SidePanel.WindowsTests.cs check the saved keys, each toolbar, placement, independent controls and switching profiles."
+    ],
+    "address.panelToolbar": [
+      "Verified",
+      "SidePanelTests.cs and SidePanel.WindowsTests.cs check the saved keys, each toolbar, placement, independent controls and switching profiles."
+    ],
+    "translate.target": [
+      "Verified",
+      "TranslateTests.cs verifies persisted target selection and system fallback. Translate.WindowsTests.cs exercises source and target decisions with a test translator."
+    ],
+    "note.translate": [
+      "Verified",
+      "Settings search explains the page context menu and the local language model requirement. Translate.WindowsTests.cs exercises the associated action."
     ]
   },
   "features": {
@@ -2510,7 +2546,7 @@
     ],
     "Spaces, profiles and routing": [
       "Partial",
-      "Settings include spaces, gradients, shared pages, profile-aware buttons, site rules and an external link chooser. Gesture navigation and the space overview remain."
+      "Spaces support gradients, shared pages, profile-aware buttons, routing and a side-by-side overview with five built-in panels. Gesture and full window switching behavior remain."
     ],
     "Arc sidebar and Zen current session imports": [
       "Partial",
@@ -2609,8 +2645,8 @@
       "`SettingsTransferTests.cs`, `SpacesExportTests.cs` and `WindowsSpacesSmoke.cs` cover v1 settings and spaces, optional filter subscriptions and bookmarks HTML."
     ],
     "Translate a page on-device": [
-      "Open",
-      ""
+      "Partial",
+      "WebView2 uses an available local language model to translate in place. Desktop tests exercise the pipeline with deterministic text, including dynamic content and restoring the original. Live model availability and language coverage remain unverified."
     ],
     "Network proxy, private proxy routes, and PAC": [
       "Open",

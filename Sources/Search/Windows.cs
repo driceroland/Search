@@ -87,6 +87,6 @@ internal sealed partial class BrowserWindow
     {
         var target = PrivateWindow ? app.RegularWindow(CurrentProfile) : this;
         target.OpenSettings();
-        target.settings?.SwitchTo(category);
+        (target.spreadSettings ?? target.settings)?.SwitchTo(category);
     }
 }

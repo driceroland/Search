@@ -109,6 +109,7 @@ internal sealed partial class BrowserWindow
     {
         var reset = id == "zoomReset";
         var factor = id == "zoomIn" ? WheelZoom.Step : 1 / WheelZoom.Step;
+        if (ZoomSpacesSpread(reset ? null : factor)) return;
         if (peek == null)
         {
             if (CurrentMarkdown is { } document)

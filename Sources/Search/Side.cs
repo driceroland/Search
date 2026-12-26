@@ -181,6 +181,7 @@ internal sealed partial class BrowserWindow
             scene.Children.Add(reveal);
         }
 
+        DockWebPanel(beforeToolbar: true);
         if (!little && Prefs.Toolbar && !PaneToolbarsShown)
         {
             var field = MakePageToolbar();
@@ -195,6 +196,7 @@ internal sealed partial class BrowserWindow
             page.Children.Add(bar);
         }
         DockPanel.SetDock(accessory, Dock.Right);
+        DockWebPanel(beforeToolbar: false);
         page.Children.Add(accessory);
         var card = Prefs.DrawPageCard(top, barHidden, fullScreen);
         stageCard.Margin = card ? new Thickness(0, Design.CardGap, Design.CardGap, Design.CardGap) : new Thickness(0);
@@ -221,6 +223,7 @@ internal sealed partial class BrowserWindow
         PresentFold(wasVisible);
         PaintHomeChrome();
         RestoreHints();
+        ApplySpacesSpreadLayout();
     }
 
     private void ClipStage(object sender, SizeChangedEventArgs args) => ApplyStageClip();
@@ -853,6 +856,8 @@ internal sealed partial class BrowserWindow
     private FrameworkElement MakeFoot()
     {
         var foot = new WrapPanel { Orientation = icons ? Orientation.Vertical : Orientation.Horizontal };
+        if (!PrivateWindow && !top && Prefs.ShowsSpacesSpread)
+            foot.Children.Add(Design.Button(Design.Icon("\uE7F4"), "Every space side by side", ShowSpacesSpread));
         if (!PrivateWindow && Prefs.UsesSpaces && Prefs.SpaceButtons) foot.Children.Add(MakeSpaceButtons());
         else if (Prefs.UsesSpaces && browser.Session.Spaces.Count > 1)
         {

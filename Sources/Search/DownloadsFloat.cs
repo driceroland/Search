@@ -22,6 +22,7 @@ internal sealed partial class BrowserWindow
 
     private void ShowDownloads(bool toggle)
     {
+        if (TakeBySpacesSpread(SpreadPlace.Downloads)) return;
         if (HasFloatingDownloads)
         {
             if (toggle) CloseDownloadsPopup();

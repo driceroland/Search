@@ -35,6 +35,12 @@ The C# files are beside the corresponding Swift files in `Sources/Search`. The a
 
 ## Tabs and filtering
 
+In **Spaces & Pins**, turn on **Every space side by side** to browse the tabs in each space, move a tab or group between spaces, and rearrange spaces. Enable **Search's own pages beside the spaces** to keep the overview visible while using Settings, Bookmarks, History, Downloads or Archived Tabs.
+
+Right-click a tab and choose **Open in Side Panel** to keep a website beside the page. The panel shares the current profile's sign-ins. Its saved sites are available from the **Side Panel** menu. **Appearance** controls both toolbars. Private tabs hide the panel.
+
+Set **Translation language** in **Browsing**, then right-click a page and choose **Translate Page**. WebView2 needs a local model for the language pair. Search reports unavailable models and keeps the original page. You can stop translation and restore the original text at any time.
+
 Turn on **Snappier space switches** in **Appearance** for a faster transition when you click a space or use a shortcut. Precision scrolling keeps its normal response. **Reduce animations** skips the transition.
 
 Press **Ctrl+S** to fold the sidebar. Move the pointer to the edge to see tabs over the page. Under **Appearance**, you can limit the reveal to the keyboard, show a rounded card, choose square corners while folded, or enable sliding. Windows animation preferences and **Reduce animations** affect the transition.

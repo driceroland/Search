@@ -36,6 +36,7 @@
     <Compile Include="Curtain.Windows.cs;Hidden.Windows.cs" />
     <Compile Include="Float.Windows.cs;Float.Controls.cs;DownloadFlight.Windows.cs" />
     <Compile Include="Toolbar.Windows.cs;IconBackdrop.Windows.cs" />
+    <Compile Include="SpacesSpread.Windows.cs;SidePanel.Windows.cs;Translate.Windows.cs" />
     <Compile Include="TabSwitcher.Windows.cs" />
     <Compile Include="SplitControls.cs;SplitTabItem.cs;SiteStyles.Windows.cs;UserScripts.Windows.cs" />
     <Compile Include="HomeGrid.Windows.cs;HomeTheme.Windows.cs;HomeTiles.Windows.cs" />
@@ -49,8 +50,7 @@
     <Compile Include="../../Tests/SearchTests/FloatingAddressCommandTests.cs" Link="FloatingAddressCommandTests.cs" />
     <Compile Include="../../Tests/SearchTests/AddressLineLaunchTests.cs" Link="AddressLineLaunchTests.cs" />
     <Compile Include="../../Tests/SearchTests/ReturnTakesTopTests.cs" Link="ReturnTakesTopTests.cs" />
-    <Compile Include="../../Tests/SearchTests/IconBackdrop.WindowsTests.cs" Link="IconBackdrop.WindowsTests.cs" />
-    <Compile Include="../../Tests/SearchTests/ArcToolbar.WindowsTests.cs" Link="ArcToolbar.WindowsTests.cs" />
+    <Compile Include="../../Tests/SearchTests/*.WindowsTests.cs" Link="%(Filename)%(Extension)" />
     <Compile Include="../../Tests/SearchTests/FloatUnseenTests.cs" Link="FloatUnseenTests.cs" />
     <Compile Include="../../Tests/SearchTests/FoldIconsEdgeTests.cs" Link="FoldIconsEdgeTests.cs" />
     <Compile Include="../../Tests/SearchTests/VeilingTabSwitchTests.cs" Link="VeilingTabSwitchTests.cs" />
@@ -59,8 +59,6 @@
     <Compile Include="../../Tests/SearchTests/ReaderGuessTests.cs" Link="ReaderGuessTests.cs" />
     <Compile Include="../../Tests/SearchTests/SleepFrontTests.cs" Link="SleepFrontTests.cs" />
     <Compile Include="../../Tests/SearchTests/OpenedBehindNoticeTests.cs" Link="OpenedBehindNoticeTests.cs" />
-    <Compile Include="../../Tests/SearchTests/UserScripts.WindowsTests.cs" Link="UserScripts.WindowsTests.cs" />
-    <Compile Include="../../Tests/SearchTests/SiteStyles.WindowsTests.cs" Link="SiteStyles.WindowsTests.cs" />
     <Compile Include="../../Tests/SearchTests/SplitControlsTests.cs" Link="SplitControlsTests.cs" />
     <Compile Include="../../Tests/SearchTests/SpaceShortcutHintTests.cs" Link="SpaceShortcutHintTests.cs" />
     <Compile Include="../../Tests/SearchTests/DownloadLifecycleTests.cs" Link="DownloadLifecycleTests.cs" />
@@ -75,7 +73,6 @@
     <Compile Include="../../Tests/SearchTests/PeekStackTests.cs" Link="PeekStackTests.cs" />
     <Compile Include="../../Tests/SearchTests/TabLinksTests.cs" Link="TabLinksTests.cs" />
     <Compile Include="../../Tests/SearchTests/SettingsScrollKeptTests.cs" Link="SettingsScrollKeptTests.cs" />
-    <Compile Include="../../Tests/SearchTests/HomeTiles.WindowsTests.cs" Link="HomeTiles.WindowsTests.cs" />
     <Compile Include="../../Tests/SearchTests/OptionClickSplitTests.cs" Link="OptionClickSplitTests.cs" />
     <Compile Include="../../Tests/SearchTests/BookmarksBarMenuTests.cs" Link="BookmarksBarMenuTests.cs" />
     <Compile Include="../../Tests/SearchTests/MarkdownRoutingTests.cs" Link="MarkdownRoutingTests.cs" />
