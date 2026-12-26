@@ -1357,14 +1357,15 @@ struct ContentView: View {
     private var field: some View {
         // SplitStage draws fields within their panes. Draw window-centred
         // fields here instead, with one owner for the keyboard.
-        if (browser.fieldOnWindow && browser.pageAhead == nil) || browser.fieldOverPeek {
-            // Settings › The field in the middle of the window: over the
-            // whole window, as Arc's, in place of the page's (idea 753).
-            // And over a peek, whose panel covers the pane's field. It
-            // keeps the place the setting gives it (see fieldOverPeek).
+        if (browser.fieldOnWindow && browser.pageAhead == nil) || (browser.fieldOverPeek && browser.prefs.fieldOnWindow) {
+            // The floating cards and their cover span the whole window.
+            Omnibox(browser: browser, over: true, high: true)
+        } else if browser.fieldOverPeek {
+            // A peek covers the pane's own field. With window centring off,
+            // draw the field over it in the page's room as before.
             ActiveWindowWidth(windowRoom: windowRoom) { width in
                 let inset = windowFieldInset(for: width)
-                Omnibox(browser: browser, over: true, high: browser.prefs.fieldOnWindow)
+                Omnibox(browser: browser, over: true)
                     .padding(.leading, sideOnRight ? 0 : inset)
                     .padding(.trailing, sideOnRight ? inset : 0)
             }

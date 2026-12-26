@@ -43,8 +43,8 @@ struct Omnibox: View {
     /// (AddressLine.swift), which stands where the line is.
     var listOnly: CGFloat?
 
-    /// Centred on the window and nearer its top, as Spotlight's, for
-    /// Settings › The field in the middle of the window (idea 753).
+    /// Over the whole window when raised over a page, or higher up when
+    /// standing on an empty tab (the two field position settings).
     var high = false
 
     /// The page's card corners, for the cover over a pane (see CardClip):
@@ -156,37 +156,26 @@ struct Omnibox: View {
                 }
 
                 let showsTiles = over && HomeTiles.showing(browser)
-
-                field(scale: scale)
-                    .frame(width: width)
-                // The list hangs below the field rather than stacking with it,
-                // so a list that grows never lifts the field out from under
-                // what is being typed. In ⌘T's floating field, site chips sit
-                // underneath the list (or directly under the field when the
-                // list is empty) so typing never shifts the list up (#1951).
-                .overlay(alignment: .top) {
-                    // Present or gone, not always-on-and-hidden: the list keeps
-                    // the appear and disappear it had, and the overlay is what
-                    // keeps that from moving the field.
-                    if showsList || showsTiles {
-                        VStack(spacing: 12) {
-                            if showsList {
-                                list
-                                    .frame(width: width)
-                            }
-                            if showsTiles {
-                                HomeTiles(browser: browser, floating: true, floatingWidth: width)
-                                    .transition(.opacity)
-                            }
+                let editor = field(scale: scale).frame(width: width)
+                let cards = extraCards(width: width, showsTiles: showsTiles)
+                let gap: CGFloat = showsList ? 8 : 12
+                Group {
+                    if over && high {
+                        // Centre the initial group, not every new suggestion.
+                        CentredFloatingField(width: width) {
+                            editor
+                            FittingFieldCards(offers: browser.offers, picked: browser.picked) { cards }
+                                .padding(.top, showsList || showsTiles ? gap : 0)
                         }
-                        .offset(y: Self.fieldHeight * scale + (showsList ? 8 : 12))
+                    } else {
+                        // The ordinary field keeps its original overlay and position.
+                        editor.overlay(alignment: .top) {
+                            if showsList || showsTiles { cards.offset(y: Self.fieldHeight * scale + gap) }
+                        }
+                        .padding(.bottom, top == nil ? Self.centrePadding : 0)
+                        .padding(.top, top ?? 0)
                     }
                 }
-                // Lifted a little above centre: dead centre reads as low,
-                // because the strip at the top isn't part of what the eye is
-                // measuring.
-                .padding(.bottom, top == nil ? Self.centrePadding : 0)
-                .padding(.top, top ?? 0)
                 .transition(.scale(scale: 0.97).combined(with: .opacity))
                 // The list's arrival and its leaving are animated from here,
                 // briefly: nothing that changes the suggestions does it inside
@@ -199,6 +188,16 @@ struct Omnibox: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: top == nil || high ? .center : .top)
+    }
+
+    private func extraCards(width: CGFloat, showsTiles: Bool) -> some View {
+        VStack(spacing: 12) {
+            if showsList { list.frame(width: width) }
+            if showsTiles {
+                HomeTiles(browser: browser, floating: true, floatingWidth: width)
+                    .transition(.opacity)
+            }
+        }
     }
 
     private func field(scale: CGFloat) -> some View {
@@ -286,6 +285,7 @@ struct Omnibox: View {
                     switches: !browser.summoning && browser.picked == index && browser.switchesToTab(offer))
                     .contentShape(Rectangle())
                     .onTapGesture { browser.take(offer) }
+                    .id(offer.id)
             }
             if let note = browser.switcherNote {
                 Text(note)
@@ -440,6 +440,70 @@ struct Omnibox: View {
             let host = offer.url.host().map(Address.withoutWWW) ?? ""
             return host.first.map { String($0).uppercased() } ?? "•"
         }
+    }
+}
+
+/// A short window or display scrolls the cards, without moving the editor.
+struct FittingFieldCards<Content: View>: View {
+    let offers: [Suggestion]
+    let picked: Int?
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            content().fixedSize(horizontal: false, vertical: true)
+            ScrollViewReader { reader in
+                ScrollView { content() }
+                    .onChange(of: picked, initial: true) { _, _ in scroll(reader) }
+                    .onChange(of: offers) { _, _ in scroll(reader) }
+            }
+        }
+    }
+
+    private func scroll(_ reader: ScrollViewProxy) {
+        if let picked, offers.indices.contains(picked) { reader.scrollTo(offers[picked].id) }
+    }
+}
+
+/// The initial group is centred once per presentation, so changing
+/// suggestions cannot move the caret.
+struct CentredFloatingField: Layout {
+    let width: CGFloat
+
+    struct Cache {
+        var initialHeight: CGFloat?
+    }
+
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+
+    // Different rows in the same presentation are not a new presentation.
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {}
+
+    static func placement(height: CGFloat, field: CGFloat, initial: CGFloat) -> (top: CGFloat, room: CGFloat) {
+        let margin = min(14, max(0, (height - field) / 2))
+        let top = max(margin, (height - max(field, initial)) / 2)
+        return (top, max(0, height - top - field - margin))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        let height = proposal.height.flatMap { $0.isFinite ? $0 : nil } ?? subviews.reduce(CGFloat.zero) {
+            $0 + $1.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+        }
+        return CGSize(width: proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        guard subviews.count == 2 else { return }
+        let natural = ProposedViewSize(width: width, height: nil)
+        let field = subviews[0].sizeThatFits(natural).height
+        let extra = subviews[1].sizeThatFits(natural).height
+        let initial = cache.initialHeight ?? (field + extra)
+        if bounds.height > 0, width > 0, cache.initialHeight == nil { cache.initialHeight = initial }
+        let place = Self.placement(height: bounds.height, field: field, initial: initial)
+        subviews[0].place(at: CGPoint(x: bounds.midX, y: bounds.minY + place.top),
+                          anchor: .top, proposal: ProposedViewSize(width: width, height: field))
+        subviews[1].place(at: CGPoint(x: bounds.midX, y: bounds.minY + place.top + field),
+                          anchor: .top, proposal: ProposedViewSize(width: width, height: min(extra, place.room)))
     }
 }
 

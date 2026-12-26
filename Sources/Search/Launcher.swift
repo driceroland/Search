@@ -289,7 +289,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         previous = front?.processIdentifier == getpid() ? nil : front
         let panel = self.panel ?? makePanel()
         self.panel = panel
-        panel.present()
+        panel.present(centredField: Self.panelSize)
         // A click anywhere else: in another app's window, the panel never
         // sees it, but this does.
         clicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
@@ -297,9 +297,11 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         }
     }
 
+    private static let panelSize = NSSize(width: Metrics.fieldWidth + LauncherPanel.margin * 2, height: 460)
+
     private func makePanel() -> LauncherPanel {
         let panel = LauncherPanel(
-            size: NSSize(width: Metrics.fieldWidth + LauncherPanel.margin * 2, height: 460),
+            size: Self.panelSize,
             content: NSHostingView(rootView: LauncherView(launcher: self))
         )
         panel.delegate = self
@@ -577,11 +579,22 @@ final class LauncherPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
-    /// On the screen with the pointer, a little above the middle, as
-    /// Spotlight's: keys to it, while the app in front stays in front.
-    func present() {
+    /// The input is centred on the pointer's display; its suggestions hang
+    /// below without moving it. Constrain the unused panel to the screen.
+    static let fieldHeight: CGFloat = 50
+    static func centredFieldFrame(in area: NSRect, preferred size: NSSize) -> NSRect {
+        let width = min(size.width, area.width)
+        let top = min(area.maxY, area.midY + margin + fieldHeight / 2)
+        let height = min(size.height, max(0, top - area.minY))
+        return NSRect(x: area.midX - width / 2, y: top - height, width: width, height: height)
+    }
+
+    /// Keys to it, while the app in front stays in front. The link chooser
+    /// still stands at its familiar Spotlight-like position.
+    func present(centredField size: NSSize? = nil) {
         if let area = Self.area {
-            setFrameOrigin(NSPoint(x: area.midX - frame.width / 2, y: area.maxY - area.height * Self.drop - frame.height))
+            if let size { setFrame(Self.centredFieldFrame(in: area, preferred: size), display: false) }
+            else { setFrameOrigin(NSPoint(x: area.midX - frame.width / 2, y: area.maxY - area.height * Self.drop - frame.height)) }
         }
         orderFrontRegardless()
         makeKey()
@@ -613,10 +626,10 @@ private struct LauncherView: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            field
+            field.fixedSize(horizontal: false, vertical: true)
             if !launcher.offers.isEmpty { list }
         }
-        .frame(width: Metrics.fieldWidth)
+        .frame(maxWidth: Metrics.fieldWidth)
         .padding(LauncherPanel.margin)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // A click beside the field, in the panel, puts it away as a click
@@ -650,13 +663,7 @@ private struct LauncherView: View {
     }
 
     private var list: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(launcher.offers.enumerated()), id: \.element.id) { index, offer in
-                Omnibox.Row(offer: offer, picked: launcher.picked == index)
-                    .contentShape(Rectangle())
-                    .onTapGesture { launcher.take(offer) }
-            }
-        }
+        FittingFieldCards(offers: launcher.offers, picked: launcher.picked) { listRows }
         .padding(6)
         .background(Palette.ground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
@@ -665,6 +672,17 @@ private struct LauncherView: View {
         )
         .shadow(color: .black.opacity(0.14), radius: 20, y: 6)
         .transition(.scale(scale: 0.98, anchor: .top).combined(with: .opacity))
+    }
+
+    private var listRows: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(launcher.offers.enumerated()), id: \.element.id) { index, offer in
+                Omnibox.Row(offer: offer, picked: launcher.picked == index)
+                    .contentShape(Rectangle())
+                    .onTapGesture { launcher.take(offer) }
+                    .id(offer.id)
+            }
+        }
     }
 }
 

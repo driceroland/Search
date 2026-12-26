@@ -20,6 +20,19 @@ final class LauncherTests: XCTestCase {
         Self.keys.forEach { Store.settings.removeObject(forKey: $0) }
     }
 
+    func testGlobalFieldStaysCentredOnThePointersDisplayWithoutClippingPanel() {
+        let preferred = NSSize(width: 624, height: 460)
+        for area in [NSRect(x: 0, y: 30, width: 1280, height: 800),
+                     NSRect(x: -1920, y: -70, width: 1920, height: 1080),
+                     NSRect(x: 200, y: 100, width: 600, height: 480)] {
+            let frame = LauncherPanel.centredFieldFrame(in: area, preferred: preferred)
+            XCTAssertEqual(frame.midX, area.midX, accuracy: 0.01)
+            XCTAssertEqual(frame.maxY - LauncherPanel.margin - LauncherPanel.fieldHeight / 2, area.midY, accuracy: 0.01)
+            XCTAssertTrue(area.contains(frame))
+            XCTAssertLessThanOrEqual(frame.height, preferred.height)
+        }
+    }
+
     func testOffUntilAskedForAndNoKeyTaken() {
         let prefs = Preferences()
         XCTAssertFalse(prefs.launcher)
