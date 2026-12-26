@@ -25,7 +25,13 @@ internal static partial class SmokeTest
 
         var tab = new Tab { Name = "Downloads visual test" };
         var space = new Workspace { Profile = "Profile-" + Guid.NewGuid().ToString("N"), Tabs = [tab], ActiveId = tab.Id };
-        var window = app.OpenWindow(new WindowSession { SpaceId = space.Id, Spaces = [space], Width = 1040, Height = 720 });
+        // A real desktop click or pointer over a row can dismiss or change the
+        // card while the fixture is resizing it. Route our own input offscreen.
+        var window = app.OpenWindow(new WindowSession { SpaceId = space.Id, Spaces = [space], Width = 1040, Height = 720 }, show: false);
+        window.ShowInTaskbar = window.ShowActivated = false;
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        window.Left = window.Top = -30000;
+        window.Show();
         var area = (Grid)window.Content;
         var field = new TextBox
         {
@@ -108,6 +114,8 @@ internal static partial class SmokeTest
             Check(Bounds(card).Height < tall && Bounds(card).Height <= area.ActualHeight / 2 + 1,
                 "The card follows the browser's new height while open.");
 
+            Check(window.HasFloatingDownloads && card.IsAncestorOf(list) && window.IsAncestorOf(card),
+                $"Resizing keeps the floating card attached before a click. Active window: {window.IsActive}.");
             PressDownloadVisual(list, MouseButton.Right);
             Check(window.HasFloatingDownloads, "Right-click inside the card keeps it open.");
             PressDownloadVisual(Door(), MouseButton.Left);
