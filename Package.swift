@@ -101,7 +101,9 @@ let windowsSourceFiles = [
     "Search.Core.csproj", "Search.Windows.csproj", "Session.cs", "Settings.cs", "SettingsTransfer.cs",
     "Screenshots.cs", "Shield.cs", "Shield.json", "Shortcuts.cs", "Side.cs", "Store.cs", "Tab.cs", "WheelZoom.cs",
     "AtRest.Windows.cs", "AtRest.cs", "TabBar.cs", "Welcome.Import.cs", "Welcome.cs",
-    "app.manifest",
+    "Browser.TabHistory.Windows.cs", "Dusk.cs", "Dusk.generated.cs", "Glass.cs", "GoToSelection.cs",
+    "OtherBrowsers.cs", "Picker.Menu.cs", "Picker.Windows.cs", "Scrollbars.Chrome.cs", "Sharing.cs",
+    "Typography.Windows.cs", "Fonts", "app.manifest",
 ]
 
 func windowsCandidates(in folder: String) -> [String] {
@@ -317,6 +319,12 @@ let package = Package(
                       "CustomFiltersTests.cs", "FilterRulesTests.cs", "FilterResponsesTests.cs",
                       "PinSpeakerTests.cs", "PinSpeakerClickTests.cs", "TabSpeakerClickTests.cs", "MutedTabRestoreTests.cs",
                       "TabKeysPinsTests.cs", "PinRowCrossTests.cs",
+                      "ChromeScrollbars.WindowsTests.cs", "ColumnDrag.WindowsTests.cs", "Design.WindowsTests.cs",
+                      "DuskSwitchTests.WindowsTests.cs", "FullScreenHelm.WindowsTests.cs", "Glass.WindowsTests.cs",
+                      "GlassSettings.WindowsTests.cs", "HistoryScopeTests.cs", "LoadingLine.WindowsTests.cs",
+                      "MotionSettings.WindowsTests.cs", "NavigationReload.WindowsTests.cs", "Picker.WindowsTests.cs",
+                      "PinSleepAppearance.WindowsTests.cs", "QuitConfirmation.WindowsTests.cs", "SelectedAddressTests.cs",
+                      "TabHistory.WindowsTests.cs", "TabShare.WindowsTests.cs", "Typography.WindowsTests.cs",
                       "LocalMarkdownPreviewTests.cs", "SessionTests.cs", "SettingsTransferTests.cs", "WheelZoomTests.cs"]
                 + windowsCandidates(in: "Tests/SearchTests"),
             swiftSettings: [.swiftLanguageMode(.v5)]
