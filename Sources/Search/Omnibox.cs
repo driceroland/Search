@@ -149,8 +149,8 @@ internal sealed partial class BrowserWindow
         };
         AutomationProperties.SetName(offers, switchMode ? "Open tabs" : "Address suggestions");
         addressOffers = offers;
-        InstallHomeSites(stack, box);
         stack.Children.Add(offers);
+        InstallHomeSites(stack, box);
         var barAnchor = PaneAddressAnchor ?? addressAnchor;
         var anchored = !addressFloating && barAnchor is { IsLoaded: true };
         if (anchored)

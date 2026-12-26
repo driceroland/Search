@@ -13,8 +13,8 @@ public static partial class TileAddress
     {
         TileProblem.Empty => "Type the site’s address.",
         TileProblem.TooLong => "That address is too long for a tile.",
-        TileProblem.Scheme => "Only an http or https website can be a tile.",
-        TileProblem.Credentials => "An address with a name or password can’t be a tile.",
+        TileProblem.Scheme => "Only a website’s address, http or https, can be a tile.",
+        TileProblem.Credentials => "An address with a name or password in it can’t be a tile.",
         TileProblem.Full => $"There’s room for {HomeTiles.Most} tiles.",
         TileProblem.Already => "That site is a tile already.",
         _ => "That isn’t a website’s address."
@@ -93,6 +93,28 @@ public static partial class HomeTiles
 
     public static string Label(Bookmark tile) => tile.Unnamed && Uri.TryCreate(tile.Url, UriKind.Absolute, out var url)
         ? TileAddress.Shown(url) : TileName.Clean(tile.Title);
+
+    public static string Letter(string label)
+    {
+        var characters = StringInfo.GetTextElementEnumerator(label);
+        while (characters.MoveNext())
+        {
+            var character = characters.GetTextElement();
+            if (Rune.TryGetRuneAt(character, 0, out var first) && (Rune.IsLetter(first) || Rune.IsNumber(first)))
+                return character.ToUpperInvariant();
+        }
+        return "·";
+    }
+
+    public static Tab? MatchingPin(Uri url, IEnumerable<Tab> pins)
+    {
+        var destination = url.AbsoluteUri.TrimEnd('/');
+        var visible = pins.Where(tab => tab.IsPin && !tab.Private && !tab.PutDown).ToArray();
+        bool Matches(string? address) => Uri.TryCreate(address, UriKind.Absolute, out var page) &&
+            page.AbsoluteUri.TrimEnd('/') == destination;
+        return visible.FirstOrDefault(tab => Matches(tab.SharedPinUrl ?? tab.PinHome)) ??
+            visible.FirstOrDefault(tab => Matches(tab.Url));
+    }
 
     public readonly record struct Row(int First, int Count, double Width);
 

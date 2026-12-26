@@ -407,6 +407,7 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
         var index = space.Tabs.IndexOf(tab);
         if (index < 0)
             return;
+        ForgetSplitUndo();
         if (remember && !tab.Private && !Address.IsInternal(tab.Url))
             RememberClosed(space, tab, index);
         var split = space.Splits.Find(candidate => candidate.Contains(tab.Id));
@@ -427,6 +428,8 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
         }
     }
 
+    // A stored split may contain non-adjacent tabs, including shared pins.
+    // User gestures use PairTabs to also move the tabs into a contiguous row.
     public bool Split(Tab anchor, Tab other)
     {
         if (anchor == other || anchor.Private != other.Private ||
@@ -437,19 +440,20 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
         var right = Space.Splits.Find(split => split.Contains(other.Id));
         if (left is not null && left == right || (left?.Count ?? 1) + (right?.Count ?? 1) > 4)
             return false;
+        var before = SplitScene.Capture(Space);
         var merged = (left ?? [anchor.Id]).Concat(right ?? [other.Id]).ToList();
         if (left is not null) Space.Splits.Remove(left);
         if (right is not null) Space.Splits.Remove(right);
         Space.Splits.Add(merged);
         Space.RebalanceSplit(merged);
         Select(other);
+        RememberSplitEdit(before);
         return true;
     }
 
     public void Separate()
     {
-        if (Active is { } tab)
-            Space.Splits.RemoveAll(split => split.Contains(tab.Id));
+        if (Active is { } tab) SeparateSplit(tab);
     }
 
     public void SwitchSpace(Workspace space)
@@ -457,6 +461,7 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
         Selection.Clear();
         if (!Session.Spaces.Contains(space))
             throw new ArgumentException("The space belongs to another window.", nameof(space));
+        if (space.Id != Session.SpaceId) ForgetSplitUndo();
         if (prefs.PinsSameTab && space.Id != Session.SpaceId && Session.Spaces.Any(row => row.Id == Session.SpaceId))
             ExchangeSharedPins(space);
         Session.SpaceId = space.Id;

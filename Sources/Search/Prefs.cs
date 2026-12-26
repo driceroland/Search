@@ -17,6 +17,58 @@ public enum TabKeyPins { All, Squares, None }
 
 public sealed partial class Preferences
 {
+    // The setup is shared by Settings tabs. Undo belongs to this run, never to the saved profile.
+    private sealed record ArcSetup(TabLayout Layout, SidebarState Sidebar, bool Right, bool Narrow,
+        bool Spaces, bool Rows, bool Home, bool Peek, bool Floating, int Lifetime,
+        bool Leave, bool Away, bool Swipe, bool Links, LinkPeekKey Modifier);
+    private ArcSetup? beforeArc;
+
+    private bool LeftColumn => Layout == TabLayout.Sidebar && Sidebar == SidebarState.Full && !SidebarOnRight && !Narrowed;
+    public bool LooksLikeArc() => LeftColumn && UsesSpaces && ListPins && PinsGoHome && PinsPeek &&
+        FloatingNewTab && CloseAfterHours > 0 && (FloatsOnLeave || FloatsAway) && SwipeBackCloses && PeekLinks;
+    public bool CanUndoArc() => beforeArc != null && LooksLikeArc();
+
+    public IReadOnlyList<string> SetUpLikeArc()
+    {
+        var was = new ArcSetup(Layout, Sidebar, SidebarOnRight, Narrowed, UsesSpaces, ListPins,
+            PinsGoHome, PinsPeek, FloatingNewTab, CloseAfterHours, FloatsOnLeave, FloatsAway,
+            SwipeBackCloses, PeekLinks, PeekModifier);
+        var changes = new List<string>();
+        if (!LeftColumn)
+        {
+            Layout = TabLayout.Sidebar;
+            Sidebar = SidebarState.Full;
+            SidebarOnRight = Narrowed = false;
+            changes.Add("tabs on the left");
+        }
+        if (!UsesSpaces) { UsesSpaces = true; changes.Add("Spaces"); }
+        if (!ListPins) { ListPins = true; changes.Add("pinned rows"); }
+        if (!PinsGoHome || !PinsPeek) { PinsGoHome = PinsPeek = true; changes.Add("pins keep their site"); }
+        if (!FloatingNewTab) { FloatingNewTab = true; changes.Add("the floating new tab"); }
+        if (CloseAfterHours <= 0) { CloseAfterHours = 12; changes.Add("tabs close after 12 hours"); }
+        if (!FloatsOnLeave && !FloatsAway) { FloatsOnLeave = true; changes.Add("the video floats on its own"); }
+        if (!SwipeBackCloses) { SwipeBackCloses = true; changes.Add("swipe back closes a link's tab"); }
+        if (!PeekLinks)
+        {
+            PeekLinks = true;
+            PeekModifier = LinkPeekKey.Shift;
+            changes.Add("Shift-click peeks at a link");
+        }
+        if (changes.Count != 0) beforeArc = was;
+        return changes;
+    }
+
+    public bool UndoArc()
+    {
+        if (beforeArc is not { } was || !LooksLikeArc()) return false;
+        (Layout, Sidebar, SidebarOnRight, Narrowed) = (was.Layout, was.Sidebar, was.Right, was.Narrow);
+        (UsesSpaces, ListPins, PinsGoHome, PinsPeek) = (was.Spaces, was.Rows, was.Home, was.Peek);
+        (FloatingNewTab, CloseAfterHours, FloatsOnLeave, FloatsAway) = (was.Floating, was.Lifetime, was.Leave, was.Away);
+        (SwipeBackCloses, PeekLinks, PeekModifier) = (was.Swipe, was.Links, was.Modifier);
+        beforeArc = null;
+        return true;
+    }
+
     [System.Text.Json.Serialization.JsonPropertyName("privacy.httpsFirst")] public bool TriesHTTPSFirst { get; set; } = true;
     [System.Text.Json.Serialization.JsonPropertyName("network.captivePortal")] public bool DetectsCaptivePortals { get; set; }
     [System.Text.Json.Serialization.JsonPropertyName("inspector.chrome")] public bool InspectorChrome { get; set; }
@@ -95,7 +147,7 @@ public sealed partial class Preferences
     public bool HideProfileButton { get; set; }
     public bool ButtonsAtTop { get; set; }
     public bool PageCard { get; set; } = true;
-    public bool SiteIcons { get; set; }
+    public bool SiteIcons { get; set; } = true;
     public bool RoomyTabs { get; set; }
     public bool RoomySquares { get; set; } = true;
     public PinCorner PinCorner { get; set; } = PinCorner.Rounded;

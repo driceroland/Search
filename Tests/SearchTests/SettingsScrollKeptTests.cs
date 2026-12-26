@@ -100,6 +100,107 @@ internal static partial class SmokeTest
             window.ShowSettingsCategory("Keyboard & Mouse");
             await ExpectOffset(0, "A new Settings tab starts without the old tab's position.");
             Check(View() != view && Search().Text.Length == 0, "Closing Settings forgets the previous tab's query.");
+            var prefs = app.Prefs;
+            var saved = (prefs.Look, prefs.FloatingNewTab, prefs.InstantMotion, prefs.SiteIcons, prefs.AlwaysShowAddress, prefs.AddressWidth, prefs.AddressAbovePage);
+            var layout = (prefs.Layout, prefs.Sidebar, prefs.SidebarOnRight, prefs.Narrowed, prefs.PageCard);
+            try
+            {
+                prefs.InstantMotion = true;
+                prefs.FloatingNewTab = false;
+                prefs.AlwaysShowAddress = true;
+                View().SwitchTo("Appearance");
+                await Idle(window, token);
+                Button Action(string label) => VisualChildren(Section()).OfType<Button>().Single(item =>
+                    AutomationProperties.GetName(item) == label);
+                async Task Choose(string label)
+                {
+                    var item = Action(label);
+                    item.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, item));
+                    await Idle(window, token);
+                }
+                var rings = VisualChildren(Section()).OfType<Border>().Where(item =>
+                    AutomationProperties.GetAutomationId(item) == "PictureRing").ToList();
+                Check(rings.Count == 9 && rings.All(r => r.RenderSize == new Size(82, 56) &&
+                    r.BorderThickness == new Thickness(2) && r.Child.RenderSize == new Size(76, 50)),
+                    "Appearance, tab position and page insets use the release picture and selection ring.");
+                foreach (var (name, look) in new[] { ("Light", Look.Light), ("Dark", Look.Dark), ("Auto", Look.System) })
+                {
+                    await Choose(name);
+                    Check(prefs.Look == look && AutomationProperties.GetItemStatus(Action(name)) == "Selected",
+                        $"The {name} picture applies and remains selected.");
+                }
+                RadioButton Segment(string name) => VisualChildren(Section()).OfType<RadioButton>()
+                    .Single(item => AutomationProperties.GetName(item) == name);
+                async Task SelectSegment(string name)
+                {
+                    var item = Segment(name);
+                    Check(item.IsEnabled, $"The {name} option is available.");
+                    item.IsChecked = true;
+                    await Idle(window, token);
+                    Check(Segment(name).IsChecked == true, $"The selected segment stays on {name}.");
+                }
+                Check(new Preferences().SiteIcons, "New profiles start with the release's site icon choice.");
+                await SelectSegment("Letters");
+                Check(!prefs.SiteIcons && Segment("Site icons").IsChecked == false,
+                    "The letter choice switches off site images.");
+                await SelectSegment("Site icons");
+                Check(prefs.SiteIcons && Segment("Letters").IsChecked == false,
+                    "The site icon choice restores them.");
+                foreach (var name in new[] { "Top", "Left", "Right", "Icons only" })
+                {
+                    await Choose(name);
+                    if (name == "Top")
+                    {
+                        await SelectSegment("Medium");
+                        Check(prefs.AddressWidth == AddressWidth.Medium, "The wider top address field is selected.");
+                        await SelectSegment("Small");
+                        Check(prefs.AddressWidth == AddressWidth.Small, "The small top address field is selected.");
+                    }
+                    if (name == "Left")
+                    {
+                        await SelectSegment("Above the page");
+                        Check(prefs.AddressAbovePage, "The field moves above the page.");
+                        await SelectSegment("Sidebar");
+                        Check(!prefs.AddressAbovePage, "The field returns to the sidebar.");
+                    }
+                    Check(AutomationProperties.GetItemStatus(Action(name)) == "Selected" &&
+                        (prefs.Layout == TabLayout.AcrossTop) == (name == "Top") &&
+                        (prefs.Sidebar == SidebarState.Icons) == (name == "Icons only") &&
+                        prefs.SidebarOnRight == (name is "Right" or "Icons only") && !prefs.Narrowed,
+                        $"The {name} picker saves the tab layout and reflects it after the browser redraw.");
+                }
+                foreach (var name in new[] { "Edge to edge", "As a card" })
+                {
+                    await Choose(name);
+                    Check(prefs.PageCard == (name == "As a card") && AutomationProperties.GetItemStatus(Action(name)) == "Selected",
+                        $"The {name} page setting reflects the saved choice.");
+                }
+                foreach (var words in new[] { "arc", "auto archive", "peek" })
+                {
+                    Search().Text = words;
+                    await Idle(window, token);
+                    Check(Action("Set Up Like Arc").IsEnabled, $"Arc setup is searchable by {words}.");
+                }
+                Search().Clear();
+                View().SwitchTo("Spaces & Pins");
+                await Idle(window, token);
+                var prior = (prefs.Layout, prefs.Sidebar, prefs.SidebarOnRight, prefs.UsesSpaces,
+                    prefs.PinsGoHome, prefs.PinsPeek, prefs.CloseAfterHours, prefs.PeekModifier);
+                await Choose("Set Up Like Arc");
+                Check(prefs.CanUndoArc(), "The setup can be undone from Spaces and Pins.");
+                await Choose("Undo Arc setup");
+                Check(!prefs.FloatingNewTab && !prefs.CanUndoArc() &&
+                    prior == (prefs.Layout, prefs.Sidebar, prefs.SidebarOnRight, prefs.UsesSpaces,
+                        prefs.PinsGoHome, prefs.PinsPeek, prefs.CloseAfterHours, prefs.PeekModifier),
+                    "Undo restores the previous window and pin choices.");
+            }
+            finally
+            {
+                if (prefs.CanUndoArc()) prefs.UndoArc();
+                (prefs.Look, prefs.FloatingNewTab, prefs.InstantMotion, prefs.SiteIcons, prefs.AlwaysShowAddress, prefs.AddressWidth, prefs.AddressAbovePage) = saved;
+                (prefs.Layout, prefs.Sidebar, prefs.SidebarOnRight, prefs.Narrowed, prefs.PageCard) = layout;
+                app.PreferencesChanged();
+            }
         }
         finally { window.CloseRequested(); }
     }

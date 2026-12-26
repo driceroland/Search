@@ -191,7 +191,7 @@ internal sealed partial class BrowserWindow
         list.Insert(at, tab);
         web[tab.Id] = page;
         page.PromotePeek();
-        if (!beside || !browser.Split(from, tab)) browser.Select(tab);
+        if (!beside || !browser.PairTabs(from, tab, beside: true)) browser.Select(tab);
         DismissOverlay();
         Draw();
         (peek ?? page).FocusPage();

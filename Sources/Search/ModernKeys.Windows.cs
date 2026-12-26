@@ -92,6 +92,7 @@ internal sealed partial class TabPage
           function install() {
             {{NavigationKeys}}
             {{HistoryKeys}}
+            {{SplitSizeUndoKey}}
           }
           document.addEventListener('DOMContentLoaded', install, {once:true});
         })();
@@ -120,6 +121,7 @@ internal sealed partial class TabPage
             if (disposed || !visible || revision != inputRevision || Source != from || pointerLocked || picking ||
                 !control.IsKeyboardFocusWithin || !owner.AcceptsPageKeys(this)) return;
             var key = fields[2];
+            if (key == "undoSplitSize") { owner.UndoSplitChange(); return; }
             if (key is "back" or "forward")
             {
                 if (app.Prefs.BackspaceGoesBack) _ = owner.StepPage(key == "back", this);

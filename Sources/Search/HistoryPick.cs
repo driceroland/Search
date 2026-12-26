@@ -63,6 +63,16 @@ public sealed class HistoryPick
 
     public void Begin() => Picking = true;
 
+    public void RememberAnchor(string key) => Anchor = key;
+
+    public void RetainVisible(string[] order)
+    {
+        if (Anchor != null && !order.Contains(Anchor, StringComparer.Ordinal)) Anchor = null;
+        if (picked.Count == 0) return;
+        picked.IntersectWith(order);
+        if (picked.Count == 0) Cancel();
+    }
+
     public void Cancel()
     {
         Picking = false;

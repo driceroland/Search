@@ -58,7 +58,9 @@ internal static partial class SmokeTest
             await WaitForOutcome(running, result => result.StartsWith("Running step 2", StringComparison.Ordinal));
             Press(running, "LocalAutomationStop");
             await WaitForOutcome(running, result => result == "Run cancelled.");
-            Check(!window.IsLocalAutomationRunning && !Tabs(running).IsVisible, "Cancelling removes the isolated test tab.");
+            Check(!window.IsLocalAutomationRunning && Tabs(running) is { IsVisible: false, Items.Count: 0 },
+                $"Cancelling removes the isolated test tab. Running {window.IsLocalAutomationRunning}, " +
+                $"visible {Tabs(running).IsVisible}, tabs {Tabs(running).Items.Count}.");
         }
         finally
         {

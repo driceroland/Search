@@ -11,7 +11,7 @@ internal static partial class SmokeTest
         var before = (prefs.Layout, prefs.Sidebar, prefs.SidebarWidth, prefs.SidebarOnRight, prefs.HideSidebarUntilHover,
             prefs.ShowSidebarButton, prefs.ShowBack, prefs.ShowForward, prefs.ShowReload, prefs.AlwaysShowAddress, prefs.ArcSidebar,
             prefs.RoomyTabs, prefs.ListPins, prefs.PinFolders, prefs.PinSize, prefs.Look, prefs.UsesSpaces, prefs.SpaceButtons,
-            prefs.SpacePlus, prefs.HomeTheme, prefs.HomeColor, prefs.HomeImage, prefs.HomeTiles, prefs.NewTabFieldHigh);
+            prefs.SpacePlus, prefs.PageCard, prefs.HomeTheme, prefs.HomeColor, prefs.HomeImage, prefs.HomeTiles, prefs.NewTabFieldHigh);
         prefs.Layout = TabLayout.Sidebar;
         prefs.Sidebar = SidebarState.Full;
         prefs.SidebarWidth = 232;
@@ -19,6 +19,7 @@ internal static partial class SmokeTest
         prefs.ShowSidebarButton = prefs.ShowBack = prefs.ShowForward = prefs.ShowReload = true;
         prefs.ListPins = prefs.PinFolders = prefs.UsesSpaces = prefs.SpaceButtons = prefs.HomeTiles = true;
         prefs.SpacePlus = prefs.NewTabFieldHigh = false;
+        prefs.PageCard = true;
         prefs.PinSize = PinSize.Compact;
         prefs.Look = Look.Dark;
         prefs.HomeTheme = null;
@@ -82,15 +83,16 @@ internal static partial class SmokeTest
                 Math.Abs(tiles[3].Left - tiles[0].Left) < 1 && Math.Abs(tiles[3].Top - tiles[0].Bottom - 4) < 1,
                 "The full sidebar shows three tiles across with even gutters and a left-aligned last row.");
             var heading = Find(folder.Name);
-            Check(heading.ActualHeight == 32 && heading.Content is DockPanel { Children.Count: 3 } stack &&
-                stack.Children[2] is TextBlock { FontWeight: var weight } && weight == FontWeights.Medium,
+            Check(heading.ActualHeight == 28 && VisualChildren(heading).OfType<FrameworkElement>()
+                .Any(item => AutomationProperties.GetAutomationId(item) == "SectionDisclosure") &&
+                VisualChildren(heading).OfType<TextBlock>().Any(label => label.Text == folder.Name && label.FontWeight == FontWeights.Medium),
                 "The folder heading has separate chevron, folder icon and medium label.");
             var row = Find(home.Label);
             Check(row.BorderBrush is SolidColorBrush { Color.A: 0 } &&
                 Find("Minimize").BorderBrush is SolidColorBrush { Color.A: 0 },
                 "Idle tabs and captions do not inherit an outline from the system button style.");
-            Check(row.ActualHeight >= 32 && row.ActualHeight <= 34 && row.Tag is CornerRadius { TopLeft: 8 },
-                "The selected page row is compact and uses eight-point corners.");
+            Check(row.ActualHeight == 28 && row.Tag is CornerRadius { TopLeft: 9 },
+                "The compact page row has the release height of 28 and nine-point corners.");
             Check(Math.Abs(Centre(Find(space.Name)).X - Centre(row).X) < 1, "The space button sits at the center of the sidebar.");
 
             if (!SystemParameters.HighContrast)
@@ -100,8 +102,42 @@ internal static partial class SmokeTest
                 Check(field.Parent is Grid { Background: SolidColorBrush { Color.A: 0 } } pane &&
                     Math.Abs(field.ActualWidth - BrowserWindow.SpaceHomeField(pane.ActualWidth, pane.ActualHeight, false).Width) < 1,
                     "Default Home shows the space background through the pane and scales the centered field.");
-                Check(add.ActualHeight == 24 && Math.Abs(Centre(field).X - Centre(add).X) < 1 &&
+                Check(add.ActualHeight == 28 && Math.Abs(Centre(field).X - Centre(add).X) < 1 &&
                     Bounds(add).Top > Bounds(field).Bottom, "The small Add control is centered beneath the Home address pill.");
+            }
+
+            if (!SystemParameters.HighContrast)
+            {
+                static Color Fill(FrameworkElement element, string key) => ((SolidColorBrush)element.FindResource(key)).Color;
+                Check(Fill(row, "RowLive") == Color.FromArgb(22, 255, 255, 255) &&
+                    Fill(row, "PinRest").A == 11 && Fill(row, "Muted").A == 139 && Fill(row, "Faint").A == 68,
+                    "The dark card uses the translucent frame palette for tabs, tiles and quiet labels.");
+                prefs.PageCard = false;
+                window.RefreshPreferences();
+                await Layout();
+                Check(Fill(Find(home.Label), "RowLive").A == 19 && Fill(Find(pins[0].Label), "PinRest").A == 10,
+                    "An edge-to-edge page uses the release's plain column palette.");
+                prefs.PageCard = true;
+                var current = window.ActiveProfileSpace;
+                current.Color = "#005F42";
+                current.Strength = SpaceStrength.Bold;
+                window.RefreshPreferences();
+                await Layout();
+                Check(Fill(Find(home.Label), "RowLive") == Fill(Find(home.Label), "Ground") &&
+                    Fill(Find(pins[0].Label), "PinRest").A == 51,
+                    "A bold space gives the front row a solid ground and keeps the pins translucent.");
+                prefs.ArcSidebar = true;
+                prefs.RoomyTabs = true;
+                prefs.Look = Look.Light;
+                window.RefreshPreferences();
+                await Layout();
+                Check(Find(home.Label) is { ActualHeight: 36, Tag: CornerRadius { TopLeft: 10 } } &&
+                    Fill(Find(home.Label), "RowLive") == Color.FromArgb(235, 255, 255, 255) &&
+                    Fill(Find(pins[0].Label), "PinRest").A == 115 &&
+                    Find("New tab (Ctrl+T)").ActualHeight == 36,
+                    "Roomy Arc controls share their height, stronger light fill and ten-point corners.");
+                prefs.ArcSidebar = prefs.RoomyTabs = false;
+                prefs.Look = Look.Dark;
             }
 
             prefs.SidebarOnRight = true;
@@ -126,7 +162,7 @@ internal static partial class SmokeTest
             (prefs.Layout, prefs.Sidebar, prefs.SidebarWidth, prefs.SidebarOnRight, prefs.HideSidebarUntilHover,
                 prefs.ShowSidebarButton, prefs.ShowBack, prefs.ShowForward, prefs.ShowReload, prefs.AlwaysShowAddress, prefs.ArcSidebar,
                 prefs.RoomyTabs, prefs.ListPins, prefs.PinFolders, prefs.PinSize, prefs.Look, prefs.UsesSpaces, prefs.SpaceButtons,
-                prefs.SpacePlus, prefs.HomeTheme, prefs.HomeColor, prefs.HomeImage, prefs.HomeTiles, prefs.NewTabFieldHigh) = before;
+                prefs.SpacePlus, prefs.PageCard, prefs.HomeTheme, prefs.HomeColor, prefs.HomeImage, prefs.HomeTiles, prefs.NewTabFieldHigh) = before;
         }
     }
 }

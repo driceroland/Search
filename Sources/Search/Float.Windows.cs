@@ -12,7 +12,9 @@ internal sealed partial class BrowserWindow
     private FloatingVideo? floatingVideo;
     private FloatReason liftedFor;
     private int floatRevision;
-    private bool returningToVideo, checkingMovie, windowAway;
+    private bool returningToVideo, windowAway;
+    private int movieCommands;
+    private readonly SemaphoreSlim movieRefresh = new(1);
     private TabPage[]? lifting;
     private readonly DispatcherTimer floatPulse = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly DispatcherTimer awayPulse = new() { Interval = TimeSpan.FromMilliseconds(600) };
@@ -199,16 +201,27 @@ internal sealed partial class BrowserWindow
 
     internal async Task RefreshMovie(string command = "")
     {
-        if (movie is not { } current || checkingMovie && command.Length == 0) return;
-        checkingMovie = true;
+        if (movie is not { } current) return;
+        var playback = command.Length != 0;
+        if (playback)
+        {
+            movieCommands++;
+            await movieRefresh.WaitAsync();
+        }
+        else if (!movieRefresh.Wait(0)) return;
         try
         {
+            if (movie != current) return;
             await current.Refresh(command);
             if (movie != current) return;
             if (!current.Available || !current.Current || !CanLift(current.Page, liftedFor)) LandVideo();
-            else floatingVideo?.UpdateControls(current);
+            else if (movieCommands == (playback ? 1 : 0)) floatingVideo?.UpdateControls(current);
         }
-        finally { checkingMovie = false; }
+        finally
+        {
+            if (playback) movieCommands--;
+            movieRefresh.Release();
+        }
     }
 
     internal void LandVideo(bool visit = false)

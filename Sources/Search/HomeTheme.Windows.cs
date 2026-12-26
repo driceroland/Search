@@ -6,7 +6,7 @@ internal sealed partial class BrowserWindow
 {
     private (string Path, DateTime Written, BitmapImage Image)? homePicture;
 
-    private BitmapImage? HomePicture()
+    internal BitmapImage? HomePicture()
     {
         if (string.IsNullOrEmpty(Prefs.HomeImage)) return null;
         try
@@ -31,23 +31,50 @@ internal sealed partial class BrowserWindow
         return Color.FromRgb(channels.Red, channels.Green, channels.Blue);
     }
 
-    internal Brush? HomeWall()
+    internal Brush? HomeWall(Size size = default)
     {
         if (SystemParameters.HighContrast) return null;
         var theme = CurrentTheme;
-        if (theme == HomeTheme.Off) return null;
+        if (theme is HomeTheme.Off) return null;
         var t = Prefs.HomeTuning;
-        var dark = Design.IsDark(Prefs.Look);
-        Brush? wall = theme switch
+        if (Prefs.HomeTheme != null || theme == HomeTheme.Image)
         {
-            HomeTheme.Image => new ImageBrush(HomePicture()) { Stretch = Stretch.UniformToFill },
-            _ when Prefs.HomeTheme == null => Paint(Prefs.HomeColor),
+            if (size.Width <= 0 || size.Height <= 0) size = new Size(stage.ActualWidth, stage.ActualHeight);
+            return HomeWall(theme, t, size);
+        }
+        return FinishWall(Paint(Prefs.HomeColor), t.Intensity);
+    }
+
+    internal Brush? HomeWall(HomeTheme theme, HomeTuning t, Size size = default, bool thumbnail = false)
+    {
+        if (SystemParameters.HighContrast) return null;
+        var dark = Design.IsDark(Prefs.Look);
+        var wall = theme switch
+        {
+            HomeTheme.Image when HomePicture() is { } image => (Brush)new ImageBrush(image) { Stretch = Stretch.UniformToFill },
             HomeTheme.Solid => new SolidColorBrush(HomeColour(t.Solid, dark)),
-            HomeTheme.Gradient => new LinearGradientBrush(HomeColour(t.GradientA, dark), HomeColour(t.GradientB, dark), t.Angle),
+            HomeTheme.Gradient => HomeGradient(t, size, dark),
             _ => null
         };
+        return FinishWall(wall, thumbnail ? 1 : t.Intensity);
+    }
+
+    private static LinearGradientBrush HomeGradient(HomeTuning t, Size size, bool dark)
+    {
+        var angle = t.Angle * Math.PI / 180;
+        var x = Math.Max(1, size.Width) * Math.Cos(angle);
+        var y = Math.Max(1, size.Height) * Math.Sin(angle);
+        // WPF interpolates in relative coordinates. Project the box onto
+        // the actual angle so the two extreme corners reach the two colours.
+        var half = (Math.Abs(x) + Math.Abs(y)) / (2 * (x * x + y * y));
+        return new LinearGradientBrush(HomeColour(t.GradientA, dark), HomeColour(t.GradientB, dark),
+            new Point(.5 - x * half, .5 - y * half), new Point(.5 + x * half, .5 + y * half));
+    }
+
+    private static Brush? FinishWall(Brush? wall, double intensity)
+    {
         if (wall == null) return null;
-        wall.Opacity = t.Intensity;
+        wall.Opacity = intensity;
         wall.Freeze();
         return wall;
     }
@@ -62,11 +89,32 @@ internal sealed partial class BrowserWindow
         return backing;
     }
 
+    private Brush HomeSiteBrush(string resource, double opacity)
+    {
+        var brush = ((Brush)FindResource(resource)).CloneCurrentValue();
+        brush.Opacity = opacity;
+        brush.Freeze();
+        return brush;
+    }
+
+    private Brush HomeSiteWarning() => SystemParameters.HighContrast ? SystemColors.WindowTextBrush :
+        new SolidColorBrush(Design.IsDark(Prefs.Look) ? Color.FromRgb(250, 191, 36) : Color.FromRgb(181, 84, 10));
+
+    private (Brush Backing, Brush Outline) HomeSiteBacking(bool floating)
+    {
+        if (SystemParameters.HighContrast)
+            return (SystemColors.WindowBrush, SystemColors.WindowTextBrush);
+        if (!floating && CurrentTheme == HomeTheme.Off) return (Brushes.Transparent, Brushes.Transparent);
+        return (HomeSiteBrush("Ground", floating ? .92 : .82), (Brush)FindResource("Hairline"));
+    }
+
     private void PaintHomeChrome()
     {
-        if (!HomeCoversChrome(true) || HomeWall() is not { } wall) return;
+        if (!HomeCoversChrome(true) || HomeWall(new Size(chrome.ActualWidth, chrome.ActualHeight)) is not { } wall) return;
         Design.Use(chrome, Panel.BackgroundProperty, "Ground");
         var background = new Border { Background = wall, IsHitTestVisible = false };
+        if (wall is LinearGradientBrush && Prefs.HomeTheme != null)
+            background.SizeChanged += (_, e) => background.Background = HomeWall(e.NewSize);
         Grid.SetRowSpan(background, 2);
         Panel.SetZIndex(background, -10);
         chrome.Children.Insert(0, background);

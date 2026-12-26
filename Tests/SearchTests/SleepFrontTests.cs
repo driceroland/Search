@@ -141,5 +141,6 @@ internal static partial class SmokeTest
             app.Fetches.ForgetFolder(space.Id);
             window.CloseRequested();
         }
+        await ExerciseSleepActivity(app, origin, token);
     }
 }

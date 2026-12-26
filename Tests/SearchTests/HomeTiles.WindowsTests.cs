@@ -89,14 +89,34 @@ internal static partial class SmokeTest
             prefs.HomeTiles = true;
             window.RefreshPreferences();
             await Layout();
-            Check(Find("Saved site")?.Height == 28 && Find("Add a site") != null,
-                "Site tiles replace the plain grid and offer Add.");
+            var chip = Find("Saved site")!;
+            var addChip = Find("Add a site")!;
+            var restingField = Find("New tab field")!;
+            double Y(FrameworkElement element) => element.TranslatePoint(new Point(), window).Y;
+            var chipLabel = VisualChildren(chip).OfType<TextBlock>().Single(label => label.Text == "Saved site");
+            Check(chip.Height == 28 && addChip.Height == chip.Height && chipLabel.FontSize == 12 &&
+                chipLabel.Width <= 140 && chipLabel.TextTrimming == TextTrimming.CharacterEllipsis &&
+                Math.Abs(Y(chip) - Y(restingField) - restingField.ActualHeight - 14) < 1,
+                "Site and Add capsules share their height, with 12-DIP labels and a row 14 DIPs below the field.");
+            if (!SystemParameters.HighContrast)
+                Check(chip.Background.Opacity == .82 && ((Border)chip.Content).Background.Opacity is .035 or .07,
+                    "The Home wall shows through the chip backing and its separate ink wash.");
+            Click("Add a site");
+            await Layout();
+            Check(!Find("Add site")!.IsEnabled && Input("Name").IsKeyboardFocused && Input("Address").Text == "",
+                "The editor opens in Name, with Add disabled until an address is entered.");
+            Check(window.RunShortcut(Key.Escape, ModifierKeys.None), "Escape closes the tile editor.");
+            await Layout();
+            Check(Find("Add a site")?.IsKeyboardFocused == true && Find("Add site") == null,
+                "Cancelling restores keyboard focus to the Add chip.");
             Click("Add a site");
             await Layout();
             Input("Name").Text = "Second tile";
             Input("Address").Text = "not a website";
             Click("Add site");
-            Check(library.Tiles().Count == 1, "Invalid input leaves the tile editor open and the library alone.");
+            Check(library.Tiles().Count == 1 && Input("Address").IsKeyboardFocused &&
+                VisualChildren(window).OfType<TextBlock>().Any(label => label.Text == TileAddress.Describe(TileProblem.NotAddress)),
+                "Invalid input keeps the editor open, explains the failure and refocuses Address.");
             Input("Address").Text = origin + "/second-home-site";
             Click("Add site");
             await Layout();
@@ -104,6 +124,7 @@ internal static partial class SmokeTest
             var edit = Find("Second tile")!.ContextMenu!.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Edit…"));
             edit.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             await Layout();
+            Check(Find("Remove site") != null, "The edit card offers Remove alongside Cancel and Save.");
             Input("Name").Text = "Renamed tile";
             Click("Save site");
             await Layout();
@@ -119,8 +140,11 @@ internal static partial class SmokeTest
             var data = drag.Begin(0);
             Check(!new HomeTileDrag(library, library.Tiles()).Accepts(data) && !drag.Drop(new DataObject("plain text"), 1),
                 "A drop stays inside its originating tile row.");
+            Check(drag.Preview(data, 1)?.SequenceEqual([1, 0]) == true && library.Tiles()[0].Title == "Renamed tile",
+                "Dragging previews the incoming order before changing the bookmarks.");
             Check(drag.Drop(data, 1) && library.Tiles()[1].Title == "Renamed tile",
                 "The WPF drag payload moves the correct bookmark to the drop index.");
+            Check(!drag.Drop(data, 0), "A drag snapshot cannot change a row after the library order changes.");
             window.RefreshPreferences();
             await Layout();
 
@@ -174,8 +198,10 @@ internal static partial class SmokeTest
             settings.SwitchTo("Themes");
             await Layout();
             Check(!TintedBar(), "An internal tab keeps its ordinary background.");
-            Check(Find("Home background") != null && Find("Mint") != null && Find("Field size") != null,
-                "Themes offers background, gradient and field options.");
+            bool Offers(string label) => Find(label) != null || VisualChildren(settings).OfType<RadioButton>()
+                .Any(item => item.IsVisible && AutomationProperties.GetAutomationId(item).StartsWith(label + "/", StringComparison.Ordinal));
+            Check(Offers("Home background") && Find("Mint") != null && Offers("Field size"),
+                "Themes offers background, gradient and field options as segments or compact menus.");
             Click("Mint");
             await Layout();
             Check(prefs.HomeTuning.GradientA == "#DDF0DC" && prefs.HomeTuning.Angle == 140,
@@ -192,7 +218,7 @@ internal static partial class SmokeTest
             using (var file = File.Create(original)) encoder.Save(file);
             var requests = new List<Uri>();
             var png = File.ReadAllBytes(original);
-            var icons = new HomeIcons(() => new HomeIconReply(requests, png));
+            var icons = new Favicons(() => new HomeIconReply(requests, png));
             var site = new Uri(origin + "/first-home-site?local=1");
             Check(icons.Cached(profile, site) == null && requests.Count == 0,
                 "Reading cached icons on a blank tab performs no request.");
@@ -207,7 +233,7 @@ internal static partial class SmokeTest
                 "A private tab never writes a cached icon.");
             Check(icons.Persist(profile, site, saved, false), "The saved site keeps a bounded thumbnail.");
             var restarted = System.Text.Json.JsonSerializer.Deserialize<Library>(System.Text.Json.JsonSerializer.Serialize(saved))!;
-            var cold = new HomeIcons(() => new HomeIconReply(requests, png));
+            var cold = new Favicons(() => new HomeIconReply(requests, png));
             Check(cold.Cached(profile, site, restarted) is BitmapSource { PixelWidth: 32, PixelHeight: 32 } && requests.Count == 1,
                 "A restart restores the profile’s cached tile image without another request.");
             prefs.HomeImage = original;

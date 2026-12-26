@@ -27,7 +27,7 @@ internal sealed class CaptureSelection
     private bool taking;
     private int movement;
     private Point? queuedPoint;
-    private bool inspecting;
+    private Task inspection = Task.CompletedTask;
 
     internal Task<CaptureResult?> Completion => finished.Task;
     internal bool IsVisible => surface.IsVisible;
@@ -150,6 +150,7 @@ internal sealed class CaptureSelection
     private void HideOutline()
     {
         movement++;
+        queuedPoint = null;
         shade.Visibility = tag.Visibility = frame.Visibility = Visibility.Collapsed;
     }
 
@@ -181,36 +182,39 @@ internal sealed class CaptureSelection
     {
         if (taking || finished.Task.IsCompleted) return;
         movement++;
+        queuedPoint = null;
         start = point;
         dragging = false;
     }
 
-    internal async Task Move(Point point)
+    internal Task Move(Point point)
     {
-        if (taking || finished.Task.IsCompleted) return;
+        if (taking || finished.Task.IsCompleted) return Task.CompletedTask;
         if (start is { } origin)
         {
-            if (!dragging && (point - origin).LengthSquared < 16) return;
+            if (!dragging && (point - origin).LengthSquared < 16) return Task.CompletedTask;
             dragging = true;
             Outline(CaptureRect.Between(origin.X, origin.Y, point.X, point.Y), null);
-            return;
+            return Task.CompletedTask;
         }
         queuedPoint = point;
-        if (inspecting) return;
-        inspecting = true;
-        try
+        // A second move may arrive while WebView2 is still resolving the first.
+        // Share the pending task so awaiting either move observes the latest hit.
+        if (inspection.IsCompleted) inspection = InspectPointer();
+        return inspection;
+    }
+
+    private async Task InspectPointer()
+    {
+        while (queuedPoint is { } next && !taking && start == null && !finished.Task.IsCompleted)
         {
-            while (queuedPoint is { } next && !taking && start == null && !finished.Task.IsCompleted)
-            {
-                queuedPoint = null;
-                var revision = ++movement;
-                var element = await page.ElementAt(next);
-                if (revision != movement || finished.Task.IsCompleted || queuedPoint != null) continue;
-                if (element == null) HideOutline();
-                else Outline(element.View, element.Label);
-            }
+            queuedPoint = null;
+            var revision = ++movement;
+            var element = await page.ElementAt(next);
+            if (revision != movement || finished.Task.IsCompleted || queuedPoint != null) continue;
+            if (element == null) HideOutline();
+            else Outline(element.View, element.Label);
         }
-        finally { inspecting = false; }
     }
 
     internal async Task Release(Point point)

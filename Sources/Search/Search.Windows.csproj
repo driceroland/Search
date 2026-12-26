@@ -12,7 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Spaces.cs;Pins.cs;FolderPeek.cs;PinPreview.cs;SideIcons.cs;PinFolderViews.cs" />
-    <Compile Include="App.cs;Browser.cs;BrowserPanels.cs;DefaultBrowser.cs;Design.cs;DownloadsFloat.cs;DownloadsPanel.cs;Extensions.cs;Fetching.cs;GlobalUsings.cs;ImportPanel.cs;KeptScroll.cs;Launcher.cs;Lights.cs;LocalMarkdownView.cs;Omnibox.cs;PageScripts.cs;RemoteMarkdown.cs;Screenshots.cs;Settings.cs;Shortcuts.cs;Side.cs;Tab.cs" />
+    <Compile Include="App.cs;Browser.cs;BrowserPanels.cs;DefaultBrowser.cs;Design.cs;DownloadsFloat.cs;DownloadsPanel.cs;Extensions.cs;Fetching.cs;GlobalUsings.cs;ImportPanel.cs;KeptScroll.cs;Launcher.cs;Lights.cs;WindowCorners.cs;LocalMarkdownView.cs;Omnibox.cs;PageScripts.cs;RemoteMarkdown.cs;Screenshots.cs;Settings.cs;Shortcuts.cs;Side.cs;Tab.cs" />
     <Compile Include="../../Icon/IconSource.cs" Link="IconSource.cs" />
     <Compile Include="../../Tests/WindowsSmoke.cs" Link="WindowsSmoke.cs" />
     <Compile Include="ShieldSettings.cs;Windows.cs;SpaceRouteSettings.cs" />
@@ -40,7 +40,7 @@
     <Compile Include="Scrollbars.Windows.cs;TidyTitles.Windows.cs;PullRequestStatus.Windows.cs" />
     <Compile Include="Swipe.Windows.cs;SideIcons.Windows.cs;DevMode.Windows.cs;OneWindow.Windows.cs" />
     <Compile Include="Pinless.Windows.cs;Inspector.Windows.cs;Inspector.Protocol.Windows.cs;FrameRate.Windows.cs;CaptivePortal.Windows.cs;CaptivePortalBar.cs;Sync.Windows.cs" />
-    <Compile Include="SettingsIndex.cs" />
+    <Compile Include="SettingsIndex.cs;Profiles.cs" />
     <Compile Include="Twins.Windows.cs;LivePages.cs;Proxy.Windows.cs;ExtensionSiteAccess.Windows.cs" />
     <Compile Include="DeveloperLite.Windows.cs;../DevToolsShared/LighthouseScripts.cs" />
     <Compile Include="CardEdge.Windows.cs;Symbols.Windows.cs" />
@@ -50,7 +50,7 @@
     <Compile Include="Links.cs;OptIn.Windows.cs;WhatsNew.Windows.cs" />
     <Compile Include="TabSwitcher.Windows.cs" />
     <Compile Include="SplitControls.cs;SplitTabItem.cs;SiteStyles.Windows.cs;UserScripts.Windows.cs" />
-    <Compile Include="HomeGrid.Windows.cs;HomeTheme.Windows.cs;HomeTiles.Windows.cs" />
+    <Compile Include="HomeGrid.Windows.cs;HomeTheme.Windows.cs;HomeTiles.Windows.cs;Icons.cs" />
     <Compile Include="ThemesPage.cs;ScrollKept.cs" />
     <Compile Include="Peek.Windows.cs;PeekMission.cs" />
     <Compile Include="BookmarksBar.cs;BookmarksFile.cs;MediaKeys.Windows.cs;LocalMarkdownPreview.cs" />

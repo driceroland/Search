@@ -36,14 +36,19 @@ internal static class SleepResources
     }
 }
 
-internal readonly record struct SleepCheck(bool Typed, string? Busy, bool MayNotify, double X, double Y);
+internal readonly record struct SleepCheck(bool Typed, string? Busy, bool MayNotify, double X, double Y, ulong Revision);
 
 internal sealed partial class TabPage
 {
     private bool protectingDevTools;
     private bool sleepHeldDraft;
     private bool suspending;
+    private bool sleepNeedsRefresh;
+    private bool retryingWake;
+    private bool wakeForActivity;
+    private ulong sleepRevision;
     private readonly string sleepProbe = "__searchCanRest" + Guid.NewGuid().ToString("N");
+    private const string WakeFailure = "Search couldn't wake this tab. Try selecting it again or reload the page.";
 
     internal void OpenSleepProtectedDevTools()
     {
@@ -58,34 +63,136 @@ internal sealed partial class TabPage
     {
         var drafts = PageDrafts.Script.Replace("window.webkit.messageHandlers.officeDrafts.postMessage(true);", "void 0;",
             StringComparison.Ordinal);
-        var probe = $$"""
+        core.WebMessageReceived += SleepActivityChanged;
+        core.FrameCreated += WatchSleepFrame;
+        // The native event is an immediate invalidation when a picker opens.
+        // The probe tracks the resulting request and stream through their end.
+        try { core.ScreenCaptureStarting += (_, _) => sleepRevision++; }
+        catch (Exception error) when (IsSleepRuntimeError(error)) { }
+        await core.AddScriptToExecuteOnDocumentCreatedAsync(drafts + "\n" + SleepProbeScript(sleepProbe));
+    }
+
+    private void WatchSleepFrame(object? sender, CoreWebView2FrameCreatedEventArgs args)
+    {
+        var frame = args.Frame;
+        sleepRevision++;
+        frame.ContentLoading += (_, _) => sleepRevision++;
+        frame.Destroyed += (_, _) => sleepRevision++;
+        frame.WebMessageReceived += SleepActivityChanged;
+        try { frame.FrameCreated += WatchSleepFrame; }
+        catch (Exception error) when (error is COMException or InvalidOperationException or NotImplementedException) { }
+    }
+
+    private void SleepActivityChanged(object? sender, CoreWebView2WebMessageReceivedEventArgs args)
+    {
+        if (disposed) return;
+        var message = args.WebMessageAsJson;
+        var active = message == $"\"{sleepProbe}:busy\"";
+        if (!active && message != $"\"{sleepProbe}:idle\"") return;
+        // Revoke an earlier answer while another frame or split pane is answering.
+        sleepRevision++;
+        if (active) WakeIfNeeded(keepRunning: true);
+    }
+
+    // WebView2 supplies live audio state and can decline a suspend request. Its
+    // permission and screen-picker events do not describe the lifetime of a stream.
+    internal static string SleepProbeScript(string probe) => $$"""
             (() => {
               const draft = globalThis.__officeDrafts;
-              if (typeof draft !== "function") return;
-              const live = new Set(), extra = new Set();
-              for (const name of ["getUserMedia", "getDisplayMedia"]) {
-                const devices = navigator.mediaDevices, get = devices?.[name];
-                if (!get) continue;
-                try {
-                  devices[name] = function(...args) {
-                    const result = get.apply(this, args);
-                    result.then(stream => {
-                      for (const track of stream.getTracks()) {
-                        live.add(track);
-                        track.addEventListener("ended", () => live.delete(track), { once:true });
-                      }
-                    }, () => {});
-                    return result;
-                  };
-                } catch {}
+              const post = globalThis.chrome?.webview?.postMessage?.bind(globalThis.chrome.webview);
+              const tracks = new Set(), sources = new WeakMap(), peers = new Set(), extra = new Set();
+              let requesting = 0, last = null;
+
+              function activity() {
+                let calling = false, sharing = false;
+                for (const ref of tracks) {
+                  const track = ref.deref();
+                  if (!track || track.readyState === "ended") tracks.delete(ref);
+                  else if (sources.get(track) === "screen") sharing = true;
+                  else calling = true;
+                }
+                for (const ref of peers) {
+                  const peer = ref.deref();
+                  if (!peer || peer.connectionState === "closed") peers.delete(ref);
+                  else if (["connecting", "connected", "disconnected"].includes(peer.connectionState)) {
+                    calling ||= peer.getTransceivers().some(({currentDirection, sender, receiver}) =>
+                      ((currentDirection === "sendrecv" || currentDirection === "sendonly") && sender.track?.readyState === "live") ||
+                      ((currentDirection === "sendrecv" || currentDirection === "recvonly") && receiver.track?.readyState === "live"));
+                  }
+                }
+                return calling ? "on a call" : sharing ? "recording the screen" : requesting ? "a question waiting" : null;
               }
+
+              function changed() {
+                const now = activity();
+                if (now === last) return;
+                last = now;
+                try { post?.("{{probe}}:" + (now ? "busy" : "idle")); } catch {}
+              }
+
+              function observe(track, source) {
+                if (sources.has(track)) return;
+                sources.set(track, source);
+                tracks.add(new WeakRef(track));
+                track.addEventListener("ended", changed, { once: true });
+              }
+
+              function wrap(prototype, name, after) {
+                const method = prototype?.[name];
+                if (typeof method !== "function") return;
+                prototype[name] = new Proxy(method, { apply(method, target, args) {
+                  const result = Reflect.apply(method, target, args);
+                  try { after(target, result); } catch {}
+                  return result;
+                } });
+              }
+
+              for (const [name, source] of [["getUserMedia", "device"], ["getDisplayMedia", "screen"]]) {
+                wrap(globalThis.MediaDevices?.prototype, name, (_, result) => {
+                  requesting++;
+                  changed();
+                  result.then(stream => {
+                    requesting--;
+                    for (const track of stream.getTracks()) observe(track, source);
+                    changed();
+                  }, () => { requesting--; changed(); });
+                });
+              }
+              wrap(globalThis.MediaStreamTrack?.prototype, "stop", changed);
+              wrap(globalThis.MediaStreamTrack?.prototype, "clone", (track, copy) => {
+                if (sources.has(track)) observe(copy, sources.get(track));
+                changed();
+              });
+              wrap(globalThis.MediaStream?.prototype, "clone", (stream, copy) => {
+                const original = stream.getTracks();
+                copy.getTracks().forEach((track, i) => {
+                  if (sources.has(original[i])) observe(track, sources.get(original[i]));
+                });
+                changed();
+              });
+
+              const Peer = globalThis.RTCPeerConnection;
+              if (Peer) {
+                wrap(Peer.prototype, "close", changed);
+                const observed = new Proxy(Peer, { construct(Peer, args, type) {
+                  const peer = Reflect.construct(Peer, args, type);
+                  peers.add(new WeakRef(peer));
+                  for (const event of ["connectionstatechange", "signalingstatechange", "negotiationneeded", "track"])
+                    peer.addEventListener(event, changed);
+                  return peer;
+                } });
+                if (globalThis.webkitRTCPeerConnection === Peer) globalThis.webkitRTCPeerConnection = observed;
+                globalThis.RTCPeerConnection = observed;
+              }
+
               document.addEventListener("change", e => {
                 if (!e.isTrusted) return;
                 const el = e.composedPath()[0];
                 if (el instanceof HTMLSelectElement || el instanceof HTMLInputElement &&
                     ["password","file","checkbox","radio"].includes(el.type)) extra.add(new WeakRef(el));
               }, true);
-              Object.defineProperty(globalThis, "{{sleepProbe}}", { value: () => {
+              Object.defineProperty(globalThis, "{{probe}}", { value: () => {
+                if (typeof draft !== "function") return null;
                 let typed = draft() === true;
                 for (const ref of extra) {
                   const el = ref.deref();
@@ -94,20 +201,18 @@ internal sealed partial class TabPage
                   else if (el.type === "checkbox" || el.type === "radio") typed ||= el.checked !== el.defaultChecked;
                   else typed ||= !!el.value && el.value !== el.defaultValue;
                 }
-                for (const track of live) if (track.readyState === "ended") live.delete(track);
-                const busy = live.size ? "on a call or recording the screen" :
-                  document.pictureInPictureElement ? "its video is out" :
-                  [...document.querySelectorAll("audio, video")].some(m => !m.paused && !m.ended) ? "playing media" : null;
+                const busy = activity() ?? (document.pictureInPictureElement ? "its video is out" :
+                  [...document.querySelectorAll("audio, video")].some(m => !m.paused && !m.ended) ? "playing media" : null);
                 return [typed, busy, globalThis.Notification?.permission === "granted", scrollX, scrollY];
               } });
             })();
             """;
-        await core.AddScriptToExecuteOnDocumentCreatedAsync(drafts + "\n" + probe);
-    }
 
     internal string? BusyReason()
     {
         if (disposed || Core == null) return "no page";
+        if (suspending) return "still going to sleep";
+        if (wakeForActivity) return "still waking up";
         if (protectingDevTools || WebInspectorOpen) return "a developer tool is open";
         if (PermissionPending) return "a question waiting";
         if (Loading) return "still loading";
@@ -120,22 +225,24 @@ internal sealed partial class TabPage
         Player.LeftLongEnough(Tab.LastLook, lastHeard, now, wait, pressure);
 
     internal ulong SleepDocument => currentNavigationId;
+    internal (ulong Navigation, ulong Activity) SleepState => (SleepDocument, sleepRevision);
 
     internal async Task<SleepCheck?> CheckSleep()
     {
         if (Core is not { } core || disposed) return null;
-        if (core.IsSuspended) return new SleepCheck(sleepHeldDraft, null, false, Tab.ScrollX, Tab.ScrollY);
         var script = $"globalThis.{sleepProbe}?.()";
-        var navigation = currentNavigationId;
+        var document = SleepState;
         try
         {
+            if (core.IsSuspended)
+                return wakeForActivity ? null : new SleepCheck(sleepHeldDraft, null, false, Tab.ScrollX, Tab.ScrollY, document.Activity);
             // Some WebView2 builds leave a detached srcdoc frame in the set
             // before (or without) delivering its Destroyed event.
             mediaFrames.RemoveWhere(frame => frame.IsDestroyed() != 0);
             var frames = mediaFrames.ToArray();
             var answers = await Task.WhenAll(frames.Select(frame => frame.ExecuteScriptAsync(script))
                 .Prepend(core.ExecuteScriptAsync(script))).WaitAsync(TimeSpan.FromSeconds(2));
-            if (disposed || currentNavigationId != navigation || !mediaFrames.SetEquals(frames)) return null;
+            if (disposed || SleepState != document || !mediaFrames.SetEquals(frames)) return null;
             var typed = false;
             string? busy = null;
             bool notify = false;
@@ -152,10 +259,10 @@ internal sealed partial class TabPage
                 x = fields[3].GetDouble();
                 y = fields[4].GetDouble();
             }
-            return new SleepCheck(typed, busy, notify, x, y);
+            return new SleepCheck(typed, busy, notify, x, y, document.Activity);
         }
-        catch (Exception error) when (error is JsonException or TimeoutException or InvalidOperationException or
-            ArgumentException or COMException or NotSupportedException) { return null; }
+        catch (Exception error) when (IsSleepRuntimeError(error) || error is JsonException or TimeoutException or ArgumentException)
+        { return null; }
     }
 
     // A native suspension preserves history, arbitrary inner scroll positions,
@@ -164,18 +271,24 @@ internal sealed partial class TabPage
 
     internal async Task<bool> SuspendChecked(SleepCheck check)
     {
-        if (suspending || visible || BusyReason() != null || Core is not { IsSuspended: false } core) return false;
+        var document = SleepState;
+        if (visible || check.Revision != document.Activity || BusyReason() != null || Core is not { } core) return false;
         suspending = true;
         try
         {
+            if (core.IsSuspended) return false;
             Tab.ScrollX = check.X;
             Tab.ScrollY = check.Y;
             if (!Tab.Private) app.Dirty();
             sleepHeldDraft = check.Typed;
             var success = await core.TrySuspendAsync();
-            if (disposed) return false;
-            if (visible && core.IsSuspended) WakeIfNeeded();
-            if (!success || !core.IsSuspended) return false;
+            if (disposed || !success || !core.IsSuspended) return false;
+            sleepNeedsRefresh = true;
+            if (visible || SleepState != document)
+            {
+                WakeIfNeeded(keepRunning: true);
+                return false;
+            }
             if (!IsPeek)
             {
                 PutAwayPlayer();
@@ -184,37 +297,60 @@ internal sealed partial class TabPage
             owner.PageChanged(this);
             return true;
         }
-        catch (Exception error) when (error is InvalidOperationException or COMException) { return false; }
+        catch (Exception error) when (IsSleepRuntimeError(error)) { return false; }
         finally { suspending = false; }
     }
 
-    private void WakeIfNeeded()
+    private static bool IsSleepRuntimeError(Exception error) =>
+        error is COMException or InvalidOperationException or NotSupportedException or NotImplementedException;
+
+    private void WakeIfNeeded(bool keepRunning = false)
     {
-        if (Core is not { IsSuspended: true } core) return;
+        if (Core is not { } core) return;
+        wakeForActivity |= keepRunning;
+        if (!TryWake(core) && !retryingWake) _ = RetryWake(core, currentNavigationId);
+    }
+
+    private bool TryWake(CoreWebView2 core)
+    {
         try
         {
-            core.Resume();
-            if (core.IsSuspended) { _ = RetryWake(core, currentNavigationId); return; }
-            RefreshAfterWake();
+            if (core.IsSuspended)
+            {
+                sleepNeedsRefresh = true;
+                core.Resume();
+                if (core.IsSuspended) return false;
+            }
         }
-        catch (Exception error) when (error is COMException or InvalidOperationException)
+        catch (Exception error) when (IsSleepRuntimeError(error)) { return false; }
+
+        wakeForActivity = false;
+        // Showing the controller can resume it before this handler runs.
+        if (notice.Text == WakeFailure) notice.Visibility = Visibility.Collapsed;
+        if (sleepNeedsRefresh)
         {
-            _ = RetryWake(core, currentNavigationId);
+            sleepNeedsRefresh = false;
+            try { RefreshAfterWake(); }
+            catch (Exception error) when (IsSleepRuntimeError(error)) { }
         }
+        return true;
     }
 
     private async Task RetryWake(CoreWebView2 core, ulong navigation)
     {
-        await Task.Delay(350);
-        if (disposed || !visible || currentNavigationId != navigation || core != Core) return;
+        retryingWake = true;
         try
         {
-            if (core.IsSuspended) core.Resume();
-            if (!core.IsSuspended) { RefreshAfterWake(); return; }
+            await Task.Delay(350);
+            if (disposed || (!visible && !wakeForActivity) || currentNavigationId != navigation || core != Core) return;
+            if (!TryWake(core) && visible)
+            {
+                notice.Text = WakeFailure;
+                notice.Visibility = Visibility.Visible;
+                owner.PageChanged(this);
+            }
         }
-        catch (Exception error) when (error is COMException or InvalidOperationException) { }
-        // Never reload over a draft or replay the last request without consent.
-        Fail("Search couldn't wake this tab. Try selecting it again or reload the page.");
+        finally { retryingWake = false; }
     }
 
     private void RefreshAfterWake()
@@ -247,7 +383,7 @@ internal sealed partial class BrowserWindow
             var version = ++visibilityVersion;
             if (IsVisible)
             {
-                foreach (var id in browser.Space.Panes) web.GetValueOrDefault(id)?.SetVisible(true);
+                foreach (var id in browser.Space.Panes) web.GetValueOrDefault(id)?.SetVisible(SplitPaneIsVisible(id));
                 return;
             }
             if (!Prefs.SleepTabs || PrivateWindow || Transient || IsTucked) return;
@@ -332,7 +468,7 @@ internal sealed partial class BrowserWindow
     {
         if (AwakeReason(tab, manual, !leaveFront) is { } initial) return initial;
         var page = web[tab.Id];
-        var navigation = page.SleepDocument;
+        var document = page.SleepState;
         var touched = tab.LastLook;
         if (await page.CheckSleep() is not { } check) return "the page didn't answer";
         if (check.Busy != null) return check.Busy;
@@ -346,7 +482,7 @@ internal sealed partial class BrowserWindow
                     "Put Tab to Sleep?", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
             if (!approved) return "cancelled";
         }
-        if (page.SleepDocument != navigation || tab.LastLook != touched || page.IsDisposed) return "page changed";
+        if (page.SleepState != document || tab.LastLook != touched || page.IsDisposed) return "page changed";
         if (leaveFront)
         {
             if (tab != Active || browser.Space.Panes.Count != 1) return "page changed";
@@ -356,7 +492,7 @@ internal sealed partial class BrowserWindow
             else Select(before, focus: false);
             touched = tab.LastLook;
         }
-        if (await page.CheckSleep() is not { } last || page.SleepDocument != navigation ||
+        if (await page.CheckSleep() is not { } last || page.SleepState != document ||
             tab.LastLook != touched || page.IsDisposed) return "page changed";
         if (last.Busy != null) return last.Busy;
         if (last.Typed && !approved && !Prefs.AllowsTypedSleep(tab)) return "holding something typed";

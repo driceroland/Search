@@ -89,7 +89,11 @@ internal static class Design
         return button;
     }
 
-    private static ControlTemplate ButtonTemplate(bool close)
+    internal static readonly Lazy<ControlTemplate> SidebarRow = new(() => ButtonTemplate(false, "RowHover"));
+    internal static readonly Lazy<ControlTemplate> SidebarPin = new(() => ButtonTemplate(false, "PinHover"));
+    internal static readonly Lazy<ControlTemplate> SidebarSelection = new(() => ButtonTemplate(false, null));
+
+    private static ControlTemplate ButtonTemplate(bool close, string? hoverKey = "Hover")
     {
         var border = new FrameworkElementFactory(typeof(Border), "Surface");
         border.SetBinding(Border.CornerRadiusProperty, new Binding(nameof(FrameworkElement.Tag)) { RelativeSource = RelativeSource.TemplatedParent });
@@ -102,9 +106,12 @@ internal static class Design
         presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         border.AppendChild(presenter);
         var template = new ControlTemplate(typeof(Button)) { VisualTree = border };
-        var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-        hover.Setters.Add(new Setter(Border.BackgroundProperty, close ? Brushes.IndianRed : new DynamicResourceExtension("Hover"), "Surface"));
-        template.Triggers.Add(hover);
+        if (hoverKey != null)
+        {
+            var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(Border.BackgroundProperty, close ? Brushes.IndianRed : new DynamicResourceExtension(hoverKey), "Surface"));
+            template.Triggers.Add(hover);
+        }
         var focus = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
         focus.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("Muted"), "Surface"));
         template.Triggers.Add(focus);
@@ -138,15 +145,19 @@ internal static class Design
         var from = (double)offset.GetValue(axis);
         offset.BeginAnimation(axis, null);
         offset.SetValue(axis, destination);
-        if (!animate || Math.Abs(destination - from) < .01 || !SystemParameters.ClientAreaAnimation ||
-            Application.Current is App { Prefs.InstantMotion: true }) return;
+        if (animate) offset.BeginAnimation(axis, Settle(from, destination, glide));
+    }
+
+    private static DoubleAnimationBase? Settle(double from, double destination, bool glide = false)
+    {
+        if (Math.Abs(destination - from) < .01 || !SystemParameters.ClientAreaAnimation ||
+            Application.Current is App { Prefs.InstantMotion: true }) return null;
         if (System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Offline)
         {
-            offset.BeginAnimation(axis, new DoubleAnimation(from, destination, TimeSpan.FromSeconds(.16))
+            return new DoubleAnimation(from, destination, TimeSpan.FromSeconds(.16))
             {
                 EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop
-            });
-            return;
+            };
         }
         var response = glide ? .34 : .30;
         var damping = glide ? .82 : .86;
@@ -161,7 +172,81 @@ internal static class Design
             animation.KeyFrames.Add(new LinearDoubleKeyFrame(destination + (from - destination) * x,
                 KeyTime.FromTimeSpan(TimeSpan.FromSeconds(t))));
         }
-        offset.BeginAnimation(axis, animation);
+        return animation;
+    }
+
+    internal static Border Segmented(string name, string first, string second, bool useSecond, Action<bool> choose)
+    {
+        var offset = new TranslateTransform();
+        var chosen = new Border
+        {
+            IsHitTestVisible = false, CornerRadius = new CornerRadius(7), HorizontalAlignment = HorizontalAlignment.Left,
+            RenderTransform = offset, Width = 0, Effect = SystemParameters.HighContrast ? null :
+                new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 3, ShadowDepth = 1, Direction = 270, Opacity = .08 }
+        };
+        Use(chosen, Border.BackgroundProperty, "Ground");
+        var choices = new StackPanel { Orientation = Orientation.Horizontal };
+        var body = new Grid();
+        body.Children.Add(chosen);
+        body.Children.Add(choices);
+        var track = new Border { Child = body, CornerRadius = new CornerRadius(9), Padding = new Thickness(2) };
+        AutomationProperties.SetName(track, name);
+        Use(track, Border.BackgroundProperty, "Wash");
+        var left = Option(first, false);
+        var right = Option(second, true);
+        right.Margin = new Thickness(2, 0, 0, 0);
+        choices.Children.Add(left);
+        choices.Children.Add(right);
+        left.Checked += (_, _) => Select(false);
+        right.Checked += (_, _) => Select(true);
+        choices.Loaded += (_, _) => Place(false);
+        choices.SizeChanged += (_, _) => Place(false);
+        return track;
+
+        RadioButton Option(string title, bool value)
+        {
+            var label = Text(title, value == useSecond ? "Ink" : "Muted", 11.5);
+            // Reserve the selected weight so the strip stays still during the slide.
+            label.FontWeight = FontWeights.Medium;
+            label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            label.MinWidth = Math.Ceiling(label.DesiredSize.Width);
+            label.FontWeight = value == useSecond ? FontWeights.Medium : FontWeights.Regular;
+            var surface = new FrameworkElementFactory(typeof(Border));
+            surface.SetValue(Border.PaddingProperty, new Thickness(10, 5, 10, 5));
+            surface.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+            surface.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
+            var button = new RadioButton
+            {
+                Content = label, IsChecked = value == useSecond,
+                Template = new ControlTemplate(typeof(RadioButton)) { VisualTree = surface }
+            };
+            AutomationProperties.SetName(button, title);
+            return button;
+        }
+
+        void Select(bool value)
+        {
+            if (value == useSecond) return;
+            useSecond = value;
+            Place(true);
+            choose(value);
+        }
+
+        void Place(bool animate)
+        {
+            var current = useSecond ? right : left;
+            if (current.ActualWidth <= 0) return;
+            foreach (var button in choices.Children.OfType<RadioButton>())
+            {
+                var label = (TextBlock)button.Content;
+                Use(label, TextBlock.ForegroundProperty, button == current ? "Ink" : "Muted");
+                label.FontWeight = button == current ? FontWeights.Medium : FontWeights.Regular;
+            }
+            var width = chosen.Width;
+            chosen.Width = current.ActualWidth;
+            chosen.BeginAnimation(FrameworkElement.WidthProperty, animate ? Settle(width, chosen.Width) : null);
+            Slide(offset, TranslateTransform.XProperty, useSecond ? left.ActualWidth + 2 : 0, animate: animate);
+        }
     }
 
     internal static CheckBox Toggle(string label, bool isChecked)

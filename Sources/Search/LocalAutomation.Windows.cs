@@ -206,6 +206,7 @@ internal sealed class LocalAutomationWindow : Window
         outcome.Text = "Starting the isolated test tab…";
         var total = Stopwatch.StartNew();
         int index = 0;
+        string? result = null;
         try
         {
             var active = page = new LocalAutomationPage();
@@ -225,7 +226,7 @@ internal sealed class LocalAutomationWindow : Window
                 steps.Items[index] = $"Passed · {elapsed.ElapsedMilliseconds} ms · {step.Description}";
                 steps.ScrollIntoView(steps.Items[index]);
             }
-            outcome.Text = $"Passed {index} steps in {total.ElapsedMilliseconds} ms.";
+            result = $"Passed {index} steps in {total.ElapsedMilliseconds} ms.";
         }
         catch (OperationCanceledException)
         {
@@ -251,6 +252,7 @@ internal sealed class LocalAutomationWindow : Window
             {
                 choose.IsEnabled = true;
                 cancel.Content = "Close";
+                if (result != null) outcome.Text = result;
             }
         }
 
@@ -261,7 +263,7 @@ internal sealed class LocalAutomationWindow : Window
             if (!cleanup.IsCompleted) outcome.Text = "Closing the test tab…";
             try { await cleanup.WaitAsync(TimeSpan.FromSeconds(5)); }
             catch (TimeoutException) { }
-            if (!closed) outcome.Text = message;
+            result = message;
         }
     }
 

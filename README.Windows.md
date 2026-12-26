@@ -4,6 +4,8 @@ Search for Windows uses a native C# and WPF frame with the Microsoft Edge WebVie
 
 Drag the sidebar edge inward past 96 pixels to switch to icons. Pull it out 24 pixels to restore titles, press **Ctrl+S** to recover the previous width, or double-click the edge to reset it. Under **Appearance**, you can disable narrowing, add navigation to the narrow strip, or choose **Icons only** to keep navigation visible. The active icon's close button appears after half a second. You can put it in the center for immediate access or add corner buttons to background tabs. Pins are excluded.
 
+The browser and floating video windows have a one-pixel outline and use the Windows desktop shadow. The outline follows light, dark and high contrast themes and disappears in full screen or when maximized. Shadow visibility follows your Windows visual effects settings.
+
 ## Run
 
 Extract the Windows archive and open `Search.exe`. The x64 and ARM64 archives include the .NET runtime. Install the [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download) if Windows does not already have it. The app supports Windows 10 version 2004 or later and Windows 11.
@@ -35,6 +37,16 @@ In **Passwords**, turn on **Suggest strong passwords**, then right-click an elig
 }
 ```
 
+In **Appearance**, choose **Light**, **Dark** or **Auto**. Auto follows Windows. The picture controls also set tab placement and whether the page sits in a rounded card or reaches the window edge.
+
+**Appearance → Tabs show** switches between **Letters** and **Site icons**. New profiles use site icons. Turning them on updates open tabs without reloading pages. With the address bar visible, choose **Sidebar** or **Above the page** for side tabs, or **Small** or **Medium** for the top bar.
+
+Double-click a group or folder heading, or focus it and press **F2**, to edit its name. Enter saves the name and Escape cancels the edit.
+
+**Spaces & Pins → Set Up Like Arc** puts tabs on the left and enables spaces, pinned rows, site retention, a floating new tab, automatic tab closure, video floating, swipe-to-close and link previews. Your existing timer and Peek shortcut take precedence. Choose **Undo** to restore the previous settings.
+
+With several profiles open, **Spaces & Pins → Profiles** shows each profile’s spaces. Rename a profile, switch to another one or use the arrows to change the order in the link chooser. **Send links to a space** lets you add a site rule and choose where unmatched external links go.
+
 Under **Spaces & Pins**, turn on **Profiles in one window** to switch between profiles with the space controls. Each profile keeps its own WebView2 storage and its pages stay open while you switch. Turning the option off separates the windows again.
 
 Under **Tabs**, **Same tabs in every window** shares regular web tabs between windows in the same space and profile. Enable **Move the page to the window you're using** to bring a live page over with its navigation history and unsaved state. Private pages stay separate.
@@ -64,6 +76,10 @@ In **Spaces & Pins**, **Pins keep their site** opens links to other sites in a P
 To open the address field over another app, turn on **Open the address field from any app** under **Keyboard & Mouse**, then choose a **Launcher key**. Search suggests **Ctrl+Shift+Space**. Escape dismisses the field. Enter opens a page or selects its existing tab, and Shift+Enter uses your alternate engine if set. **Also with Search in front** keeps the shortcut active in the browser. **Open in a small window** also enables it there.
 
 In **General**, select **Email links open in** to use your Windows mail app, Gmail, Outlook.com, Fastmail or Proton Mail. With a webmail service chosen, use **Make Search open email links** to open Windows Default Apps. Windows asks you to choose the handler. Opening a mail link prepares a draft.
+
+History and Archived Tabs update across windows in the same profile. Search keeps the filter, scroll position and any selections that still exist. You can clear a time range from History. Clearing history also releases cached site icons while open tabs retain the icons they display.
+
+Search checks for ongoing calls and camera, microphone and screen sharing activity before putting a page to sleep or automatically closing it. These checks cover embedded frames too.
 
 Under **General**, choose a trusted folder to sync bookmarks, spaces, pins and supported settings between devices. Anyone with access to the folder can read and modify these files. Test with a separate folder before connecting existing data from another platform.
 
@@ -118,7 +134,11 @@ Press **Ctrl+Shift+H** and select an element to hide it. Alt-click matches simil
 
 Middle-click or Ctrl-click a link to open it in the background. With the column folded, click **Opened in a new tab** to go straight to it. **Appearance** lets you turn off that notice. Enable **Load background tabs when you go to them** in **Tabs** to wait until selection before loading ordinary links. Ctrl+Shift-click opens in front. Hover over a link to see its destination in the page corner.
 
-Drag a split divider to set the width of each page. Search remembers those widths. Under **Appearance**, put the address bar above the page and keep it visible to enable **A toolbar on each page in Split View**. Search Settings for **Controls over a page in Split View** to enable the move, separate and close buttons on hover. **Splits side by side in the column** puts the pages on one row.
+Press **Ctrl+Alt+N** to add a blank page beside the current one. Press it again to separate the pages. To split existing tabs, Ctrl-click or Shift-click two to four tabs, then press **Ctrl+Alt+N**. A pin paired with an ordinary tab leaves a copy at home.
+
+**Ctrl+Z** can undo the most recent split change, including adding a pane, separating a group or resizing it. An untouched blank pane closes on undo. If you type a draft or navigate in the new pane, Search keeps it open.
+
+Drag a split divider to set the width of each page. It snaps near the midpoint. Double-click the divider to even its two neighbors. Choose **Even Out** for all panes, or **Undo Resize** to restore their previous widths. A narrow window temporarily shows the focused pane and restores the others when there is room. Under **Appearance**, put the address bar above the page and keep it visible to enable **A toolbar on each page in Split View**. Search Settings for **Controls over a page in Split View** to enable the move, separate and close buttons on hover. **Splits side by side in the column** puts the pages on one row.
 
 Turn on **Your own style for a site** under **Browsing** and use **Edit Site Style** in the site menu to preview CSS as you type. Private tabs can display saved styles. To change one, open the editor in a regular tab.
 
@@ -136,7 +156,7 @@ With spaces enabled, turn on **Ask which space for links from other apps** under
 
 Under **Privacy**, **Stop trackers following you between sites** requests Strict tracking prevention from WebView2. Regular profiles use Balanced protection by default and private profiles always request Strict. **Clear cookies** signs out the selected profile without clearing its local storage. Restoring tabs after a full exit may require signing in again.
 
-Under **Tabs**, a blank tab can show up to 16 bookmarks from your Home folder. Choose **Your sites on a new tab** to use up to 12 editable shortcuts in their place. Drag to reorder sites or right-click to change a name or address. Each profile keeps its own list and small site icons. **Themes** lets you set a background, adjust the search field and extend the background behind the sidebar.
+Under **Tabs**, a blank tab can show up to 16 bookmarks from your Home folder. Choose **Your sites on a new tab** to use up to 12 editable shortcuts in their place. Drag to reorder sites or right-click to change a name or address. Each profile keeps its own list and small site icons. **Themes** previews a color, gradient or local image behind the field. Adjust the field position, size and transparency, or extend the background behind the tab bar. Removing a picture deletes Search’s copy and leaves the original in place.
 
 On a new installation, **Shift-click** opens a link in a peek. **Ctrl+L**, Back, Forward and Reload work on the page in front. **Escape** closes the address field first, then dismisses one peek at a time. Open the page as a tab or beside its opener to keep the live page. In **Browsing**, turn on **Peek stays with its tab** to return to a stack later, and **Mission Control for peeks** to pick a page from the overview. **Keyboard & Mouse** can also open a link beside the current page with **Alt-click**.
 

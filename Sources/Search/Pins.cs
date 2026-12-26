@@ -84,6 +84,12 @@ internal sealed partial class BrowserWindow
             }
             else OpenSharedPin(pin);
         }, live is not null && live == Active ? "Wash" : "Tile");
+        if (!top && !OpeningIcons)
+        {
+            var selected = live != null && live == Active;
+            Design.Use(button, Control.BackgroundProperty, selected ? "PinLive" : "PinRest");
+            button.Template = (selected ? Design.SidebarSelection : Design.SidebarPin).Value;
+        }
         shortcutRows[pin.Url] = button;
         AttachPreview(button, shown);
         button.Margin = new Thickness(1);
@@ -178,9 +184,9 @@ internal sealed partial class BrowserWindow
     {
         var modifiers = Keyboard.Modifiers;
         if (tab.IsPin && Prefs.PinControlNewTab && modifiers == Ctrl) ControlClickPin(tab);
-        else if (modifiers is Ctrl or Shift)
+        else if (modifiers is Ctrl or Shift || modifiers == (Ctrl | Shift))
         {
-            browser.ExtendSelection(tab, modifiers == Shift);
+            browser.ExtendSelection(tab, modifiers.HasFlag(Shift), modifiers.HasFlag(Ctrl));
             DrawChrome();
         }
         else if (tab == Active && browser.Selection.Count == 0 && !tab.IsPin) ClickCurrentTab(tab);

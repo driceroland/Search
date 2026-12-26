@@ -205,7 +205,7 @@ internal sealed partial class BrowserWindow
         if (restoreWindow) LeaveWindowFullScreen();
         if (!target.IsDisposed)
         {
-            target.SetVisible(target == peek || browser.Space.Panes.Contains(target.Tab.Id));
+            target.SetVisible(target == peek || SplitPaneIsVisible(target.Tab.Id));
             if ((peek ?? ActivePage) == target) target.FocusPage();
         }
     }

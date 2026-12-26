@@ -13,7 +13,13 @@ internal static partial class SmokeTest
         prefs.CapturesPages = true;
         prefs.CopiesCapturesOnly = false;
         prefs.DefaultZoom = 1;
-        var window = app.OpenWindow(new WindowSession { Width = 1040, Height = 730 });
+        // This fixture supplies pointer positions directly. Keep live mouse
+        // motion on the desktop from replacing them during a WebView hit test.
+        var window = app.OpenWindow(new WindowSession { Width = 1040, Height = 730 }, show: false);
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        window.Left = window.Top = -30000;
+        window.ShowInTaskbar = window.ShowActivated = false;
+        window.Show();
         var folder = Path.Combine(app.DataPath, "captures");
         int Count() => Directory.Exists(folder) ? Directory.GetFiles(folder, "*.png").Length : 0;
         var originalCount = Count();
@@ -88,9 +94,11 @@ internal static partial class SmokeTest
 
             var element = await Begin();
             var point = new Point(100, 120);
+            var firstMove = element.Move(new Point(18, 30));
             await element.Move(point);
-            Check(element.OutlineText?.Contains("Capture target", StringComparison.Ordinal) == true,
-                "Hover outlines the element and identifies the link by its title.");
+            Check(firstMove.IsCompletedSuccessfully &&
+                element.OutlineText?.Contains("Capture target", StringComparison.Ordinal) == true,
+                $"Rapid hover picks the last link by title. Saw {element.OutlineText ?? "no outline"}, first query {firstMove.Status}.");
             element.Press(point);
             await element.Release(point);
             var box = await element.Completion.WaitAsync(token) ?? throw new InvalidOperationException("Element capture failed.");

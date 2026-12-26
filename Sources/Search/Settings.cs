@@ -323,21 +323,16 @@ internal sealed partial class WpfSettings : UserControl
                 });
                 break;
             case "Appearance":
-                Section("Light and dark", "\uE793");
-                Choice("Look", Prefs.Look, value => Prefs.Look = value);
-                Section("Web Inspector", "\uE943");
-                Toggle("Chrome's colors in the Web Inspector", Prefs.InspectorChrome, value => Prefs.InspectorChrome = value,
-                    "devtools inspector.colors inspector.chrome");
-                Toggle("Keep the Web Inspector dark", Prefs.InspectorDark, value => Prefs.InspectorDark = value,
-                    "devtools inspector.colors inspector.dark");
+                Section("Light and dark", "circle.lefthalf.filled");
+                if (Found("Appearance Look Light Dark Auto System theme mode")) AddLookCards();
+                Toggle("Darken pages that stay light", Prefs.DarkenPages, value => Prefs.DarkenPages = value,
+                    "darken bright pages in dark mode dusk night");
                 Section("Window", "\uE7C3");
                 if (Found("Tab placement top left right icons only")) AddPlacementCards();
-                Toggle("Back, forward and reload on the left", Prefs.NavigationOnLeft, value => Prefs.NavigationOnLeft = value,
-                    "toolbar buttons navigation", Prefs.Layout == TabLayout.AcrossTop);
-                Toggle("Shorter tab bar", Prefs.CompactTabStrip, value => Prefs.CompactTabStrip = value,
-                    "compact slim thin height padding toolbar", Prefs.Layout == TabLayout.AcrossTop);
                 Toggle("Hide the column until the pointer reaches the edge", Prefs.HideSidebarUntilHover,
                     value => { Prefs.HideSidebarUntilHover = value; Render(); });
+                Toggle("Loading line along the page's top", Prefs.ShowLoadingLine, value => Prefs.ShowLoadingLine = value);
+                if (Found("The page as a rounded card edge to edge")) AddPageCards();
                 Toggle("Ctrl+S makes the column icons only", Prefs.FoldToIcons, value => { Prefs.FoldToIcons = value; Render(); });
                 Toggle("Opened icons as one pill per tab", Prefs.OpenedIconPills, value => Prefs.OpenedIconPills = value,
                     "pill icons only hover titles close button speaker",
@@ -378,14 +373,16 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Show extensions button", !Prefs.HideExtensionsButton, value => Prefs.HideExtensionsButton = !value, "buttons under the column");
                 Toggle("Show bookmarks button", !Prefs.HideBookmarksButton, value => Prefs.HideBookmarksButton = !value, "buttons under the column");
                 Toggle("Show profile button", !Prefs.HideProfileButton, value => Prefs.HideProfileButton = !value, "buttons under the column");
-                if (Found("The page as a rounded card edge to edge")) AddPageCards();
                 Toggle("Keep the page card in full screen", Prefs.CardsInFullScreen,
                     value => Prefs.CardsInFullScreen = value, enabled: Prefs.PageCard);
                 Toggle("Show window controls in full screen", Prefs.LightsInFullScreen,
                     value => Prefs.LightsInFullScreen = value, "traffic lights buttons");
                 Toggle("Menu bar over the page in full screen", Prefs.MenuBarOverPage,
                     value => Prefs.MenuBarOverPage = value, "fullscreen overlay hover reveal window.menuBarOver");
-                Toggle("Loading line along the page's top", Prefs.ShowLoadingLine, value => Prefs.ShowLoadingLine = value);
+                Toggle("Back, forward and reload on the left", Prefs.NavigationOnLeft, value => Prefs.NavigationOnLeft = value,
+                    "toolbar buttons navigation", Prefs.Layout == TabLayout.AcrossTop);
+                Toggle("Shorter tab bar", Prefs.CompactTabStrip, value => Prefs.CompactTabStrip = value,
+                    "compact slim thin height padding toolbar", Prefs.Layout == TabLayout.AcrossTop);
                 Section("Tabs", "\uE8D2");
                 Toggle("Roomier tabs", Prefs.RoomyTabs, value => Prefs.RoomyTabs = value);
                 Toggle("Show counts on pins", Prefs.ShowPinCounts, value => Prefs.ShowPinCounts = value,
@@ -398,14 +395,17 @@ internal sealed partial class WpfSettings : UserControl
                     "arc pins favourites favorites ring border outline colour color dim fade grey gray sleeping favicon", Prefs.ShowsPinSquares);
                 Toggle("High contrast tab titles", Prefs.HighContrastTabs, value => Prefs.HighContrastTabs = value);
                 Toggle("Arc sidebar layout", Prefs.ArcSidebar, value => Prefs.ArcSidebar = value);
-                Toggle("Show site icons on tabs", Prefs.SiteIcons, value => Prefs.SiteIcons = value);
+                Pair("Tabs show", "Letters", "Site icons", Prefs.SiteIcons, value => Prefs.SiteIcons = value,
+                    "glyph show site icons on tabs favicon monogram");
                 Section("Address bar", "\uE721");
                 Toggle("Always show the address bar", Prefs.AlwaysShowAddress, value => { Prefs.AlwaysShowAddress = value; Render(); });
                 Toggle("Ctrl+L opens the floating address field", Prefs.FloatingAddressOnCommand,
                     value => Prefs.FloatingAddressOnCommand = value, "address bar command", Prefs.AlwaysShowAddress);
                 Toggle("A click on the address bar opens the floating field", Prefs.FloatingAddressOnClick,
                     value => Prefs.FloatingAddressOnClick = value, "floating address", Prefs.AlwaysShowAddress);
-                Toggle("Place the address bar above the page", Prefs.AddressAbovePage, value => { Prefs.AddressAbovePage = value; Render(); });
+                Pair("Address bar position", "Sidebar", "Above the page", Prefs.AddressAbovePage,
+                    value => { Prefs.AddressAbovePage = value; Render(); }, "place the address bar above the page",
+                    Prefs.AlwaysShowAddress && Prefs.Layout == TabLayout.Sidebar);
                 Toggle("A toolbar on each page in Split View", Prefs.PaneToolbars, value => Prefs.PaneToolbars = value,
                     "split addresses navigation", Prefs.AlwaysShowAddress && Prefs.AddressAbovePage && Prefs.Layout == TabLayout.Sidebar);
                 Toggle("A toolbar for the page beside the Side Panel", Prefs.PanelBeside,
@@ -416,7 +416,8 @@ internal sealed partial class WpfSettings : UserControl
                     "domain hide full address", Prefs.AlwaysShowAddress);
                 Toggle("The address bar in the page's colour", Prefs.PageColourAddress, value => Prefs.PageColourAddress = value,
                     "toolbar colour color tint blend theme page colour dark Safari", Prefs.AlwaysShowAddress);
-                Choice("Address width", Prefs.AddressWidth, value => Prefs.AddressWidth = value,
+                Pair("Address width", "Small", "Medium", Prefs.AddressWidth == AddressWidth.Medium,
+                    value => Prefs.AddressWidth = value ? AddressWidth.Medium : AddressWidth.Small,
                     "address bar url width wide", Prefs.AlwaysShowAddress && Prefs.Layout == TabLayout.AcrossTop);
                 Section("Bookmarks and navigation", "\uE8A4");
                 Toggle("Show the bookmarks bar", Prefs.ShowBookmarksBar, value => { Prefs.ShowBookmarksBar = value; Render(); });
@@ -440,6 +441,11 @@ internal sealed partial class WpfSettings : UserControl
                     "motion snappy spaces spring animation faster shortcut");
                 Toggle("Animate downloads", Prefs.AnimatesDownloads, value => Prefs.AnimatesDownloads = value,
                     "motion download file fly checkmark");
+                Section("Web Inspector", "\uE943");
+                Toggle("Chrome's colors in the Web Inspector", Prefs.InspectorChrome, value => Prefs.InspectorChrome = value,
+                    "devtools inspector.colors inspector.chrome");
+                Toggle("Keep the Web Inspector dark", Prefs.InspectorDark, value => Prefs.InspectorDark = value,
+                    "devtools inspector.colors inspector.dark");
                 break;
             case "Themes":
                 HomeThemeSettings();
@@ -582,7 +588,8 @@ internal sealed partial class WpfSettings : UserControl
                     "find ctrl f center middle scroll animation");
                 Section("Video", "\uE714");
                 Choice("Auto-play", Prefs.Autoplay, value => Prefs.Autoplay = value, "autoplay sound videos");
-                Choice("The floating video", Prefs.FloatStyle, value => Prefs.FloatStyle = value, "picture in picture");
+                Pair("The floating video", "Search’s window", "Picture in picture", Prefs.FloatStyle == FloatStyle.System,
+                    value => Prefs.FloatStyle = value ? FloatStyle.System : FloatStyle.Search, "picture in picture");
                 Toggle("Float the video on its own", Prefs.FloatsOnLeave, value => Prefs.FloatsOnLeave = value,
                     "picture in picture when switching tabs");
                 Toggle("Float video when Search is minimized", Prefs.FloatsAway, value => Prefs.FloatsAway = value,
@@ -617,7 +624,6 @@ internal sealed partial class WpfSettings : UserControl
                     value => { Prefs.KeepsWindow = value; Render(); }, "fullscreen video");
                 Toggle("Press Esc twice to leave full screen", Prefs.EscapeTwice,
                     value => Prefs.EscapeTwice = value, "escape fullscreen");
-                Toggle("Darken bright pages in dark mode", Prefs.DarkenPages, value => Prefs.DarkenPages = value);
                 Section("Reading mode", "\uE736");
                 Toggle("Reading mode follows light and dark", Prefs.ReaderFollowsLook, value => Prefs.ReaderFollowsLook = value);
                 Toggle("Read the site's own Markdown", Prefs.ReadsTwins, value => Prefs.ReadsTwins = value,
@@ -638,33 +644,21 @@ internal sealed partial class WpfSettings : UserControl
                     Row("Show where links go", Design.Text("At the bottom of the page", "Muted"));
                 break;
             case "Spaces & Pins":
-                Section("Spaces and profiles", "\uECA5");
+                Section("Coming from Arc?", "square.and.arrow.down");
+                if (Found("Set Up Like Arc auto archive tabs after 12 hours floating new tab peek swipe back video pinned rows"))
+                    ArcSetupRow();
+                if (Found("Bring Arc's spaces and pins over import Arc sidebar"))
+                    Row("Bring Arc's spaces and pins over", Design.Button(Design.Text("Bring Over…"),
+                        "Import Arc sidebar", () => browser.ImportSpaces(false)));
+                Section("Spaces and profiles", "rectangle.3.group");
                 Toggle("Spaces", Prefs.UsesSpaces, on => { Prefs.UsesSpaces = on; Render(); }, "workspaces profiles");
-                Choice("When Search opens", Prefs.StartupMode, value => Prefs.StartupMode = value,
-                    "restore session startup fresh window continue where you left off new tab page", Prefs.RestoreSession);
-                Toggle("Profiles in one window", Prefs.ProfilesInOneWindow, value => Prefs.ProfilesInOneWindow = value,
-                    "merge switch profiles keep spaces together");
-                Toggle("Show a note after updates", Prefs.UpdateNote, value => Prefs.UpdateNote = value,
-                    "what's new onboarding update release notes popup news.note");
-                Toggle("Every space side by side", Prefs.SpacesSpread, value => { Prefs.SpacesSpread = value; Render(); },
-                    "spaces all overview spread columns footer", Prefs.UsesSpaces && Prefs.Layout == TabLayout.Sidebar);
-                Toggle("Search's own pages beside the spaces", Prefs.SpacesSpreadPages, value => Prefs.SpacesSpreadPages = value,
-                    "bookmarks history settings downloads archive panels", Prefs.ShowsSpacesSpread && Prefs.Layout == TabLayout.Sidebar);
+                if (Found("Profiles new profile space rename order history sign-ins bookmarks")) ProfileRows();
                 Toggle("Send links to a space", Prefs.SendsLinksToSpaces, on => { Prefs.SendsLinksToSpaces = on; Render(); },
                     "air traffic control open in space routing default space everything else", Prefs.UsesSpaces);
                 if (Prefs.UsesSpaces && Prefs.SendsLinksToSpaces) RoutingSettings(Found);
                 if (Prefs.UsesSpaces)
                     Toggle("Ask which space for links from other apps", Prefs.AsksSpaceForLinks,
                         value => Prefs.AsksSpaceForLinks = value, "choose space which space links from other apps panel ask");
-                Button("Space color or gradient", "Change appearance", browser.ColorSpace);
-                Button("Space icon", "Change icon", browser.PickSpaceIcon);
-                Toggle("Ctrl+1–9 switch spaces and Ctrl+Alt+1–9 switch tabs", Prefs.SpacesOnControl, value => Prefs.SpacesOnControl = value);
-                Toggle("One button per space", Prefs.SpaceButtons, value => Prefs.SpaceButtons = value);
-                Toggle("Other spaces as dots", Prefs.SpaceDots, value => Prefs.SpaceDots = value, enabled: Prefs.SpaceButtons);
-                Toggle("A + after the last space", Prefs.SpacePlus, value => Prefs.SpacePlus = value, enabled: Prefs.SpaceButtons);
-                Toggle("Spaces of every profile", Prefs.SpaceButtonsEveryProfile, value => Prefs.SpaceButtonsEveryProfile = value);
-                Toggle("Space name above the tabs", Prefs.SpaceHeading, value => Prefs.SpaceHeading = value);
-                Toggle("Wrap spaces at the ends", Prefs.WrapSpaces, value => Prefs.WrapSpaces = value);
                 Section("Pins", "\uE718");
                 Toggle("Use the same tab across spaces", Prefs.PinsSameTab, value => Prefs.PinsSameTab = value);
                 Toggle("Pinned rows", Prefs.ListPins, value => Prefs.ListPins = value);
@@ -700,30 +694,32 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Ctrl+T finds your open tabs", Prefs.FindOpenTabsOnLaunch, value => Prefs.FindOpenTabsOnLaunch = value,
                     "Arc switch tab pins tab search", Prefs.FloatingNewTab);
                 Toggle("Address bar commands", Prefs.AddressBarCommands, value => Prefs.AddressBarCommands = value);
-                Section("Coming from Arc?", "\uE896");
-                Button("Set up like Arc", "Use Arc layout", () =>
-                {
-                    Prefs.Layout = TabLayout.Sidebar;
-                    Prefs.Sidebar = SidebarState.Full;
-                    Prefs.Narrowed = false;
-                    Prefs.SidebarOnRight = false;
-                    Prefs.ArcSidebar = true;
-                    Prefs.PinsGoHome = Prefs.PinsPeek = true;
-                    Prefs.ListPins = true;
-                    Prefs.RoomyTabs = true;
-                    Prefs.SiteIcons = true;
-                    Prefs.CloseAfterHours = 12;
-                    Changed();
-                    Render();
-                });
-                Button("Bring Arc's spaces and pins", "Import Arc sidebar", () => browser.ImportSpaces(false));
+                Section("Space options", "square.stack");
+                Choice("When Search opens", Prefs.StartupMode, value => Prefs.StartupMode = value,
+                    "restore session startup fresh window continue where you left off new tab page", Prefs.RestoreSession);
+                Toggle("Profiles in one window", Prefs.ProfilesInOneWindow, value => Prefs.ProfilesInOneWindow = value,
+                    "merge switch profiles keep spaces together");
+                Toggle("Show a note after updates", Prefs.UpdateNote, value => Prefs.UpdateNote = value,
+                    "what's new onboarding update release notes popup news.note");
+                Toggle("Every space side by side", Prefs.SpacesSpread, value => { Prefs.SpacesSpread = value; Render(); },
+                    "spaces all overview spread columns footer", Prefs.UsesSpaces && Prefs.Layout == TabLayout.Sidebar);
+                Toggle("Search's own pages beside the spaces", Prefs.SpacesSpreadPages, value => Prefs.SpacesSpreadPages = value,
+                    "bookmarks history settings downloads archive panels", Prefs.ShowsSpacesSpread && Prefs.Layout == TabLayout.Sidebar);
+                Button("Space color or gradient", "Change appearance", browser.ColorSpace);
+                Button("Space icon", "Change icon", browser.PickSpaceIcon);
+                Toggle("Ctrl+1–9 switch spaces and Ctrl+Alt+1–9 switch tabs", Prefs.SpacesOnControl, value => Prefs.SpacesOnControl = value);
+                Toggle("One button per space", Prefs.SpaceButtons, value => Prefs.SpaceButtons = value);
+                Toggle("Other spaces as dots", Prefs.SpaceDots, value => Prefs.SpaceDots = value, enabled: Prefs.SpaceButtons);
+                Toggle("A + after the last space", Prefs.SpacePlus, value => Prefs.SpacePlus = value, enabled: Prefs.SpaceButtons);
+                Toggle("Spaces of every profile", Prefs.SpaceButtonsEveryProfile, value => Prefs.SpaceButtonsEveryProfile = value);
+                Toggle("Space name above the tabs", Prefs.SpaceHeading, value => Prefs.SpaceHeading = value);
+                Toggle("Wrap spaces at the ends", Prefs.WrapSpaces, value => Prefs.WrapSpaces = value);
+                Button("Use a named space for related tabs", "New space", () => browser.CreateSpace(false));
+                Section("Import and export", "\uE8B7");
                 Button("Bring Zen's spaces, pins and open tabs", "Import Zen session", () => browser.ImportSpaces(true));
                 Button("Bring Ardia's spaces and pins", "Import Ardia session", browser.ImportArdia);
                 Button("Bring Yab's spaces and pins", "Import Yab spaces", browser.ImportYab);
                 Button("Bring Dia's spaces and pins", "Import Dia SQLite export", browser.ImportDia);
-                Button("Use a named space for related tabs", "New space", () => browser.CreateSpace(false));
-                Button("Use a separate site-data profile", "New profile space", () => browser.CreateSpace(true));
-                Section("Import and export", "\uE8B7");
                 Button("Import bookmarks from another browser", "Import HTML or ZIP", browser.ImportBookmarks);
                 Button("Import bookmarks from a folder", "Choose folder", browser.ImportBookmarkFolder);
                 Button("Import browser bookmarks", "Choose browser file", browser.ImportBrowserBookmarks);
@@ -928,6 +924,15 @@ internal sealed partial class WpfSettings : UserControl
             Row(title, control);
         }
 
+        void Pair(string title, string first, string second, bool right, Action<bool> set, string keywords, bool enabled = true)
+        {
+            if (!Found($"{title} {first} {second} {keywords}")) return;
+            var control = Design.Segmented(title, first, second, right, value => { set(value); Changed(); });
+            control.IsEnabled = enabled;
+            control.Opacity = enabled ? 1 : .45;
+            Row(title, control);
+        }
+
         void Choice<T>(string title, T value, Action<T> set, string keywords = "", bool enabled = true) where T : struct, Enum
         {
             if (!Found(title + " " + keywords)) return;
@@ -988,11 +993,11 @@ internal sealed partial class WpfSettings : UserControl
             Prefs.Layout == TabLayout.Sidebar && Prefs.SidebarOnRight && Prefs.Sidebar == SidebarState.Full);
         Preview("Icons only", TabLayout.Sidebar, SidebarState.Icons, Prefs.SidebarOnRight,
             Prefs.Layout == TabLayout.Sidebar && Prefs.Sidebar == SidebarState.Icons);
-        Row("Tab placement", choices);
+        Row("Tabs", choices, wide: true);
 
         void Preview(string label, TabLayout layout, SidebarState state, bool right, bool selected)
         {
-            choices.Children.Add(LayoutPreview(label, layout, state, right, Prefs.PageCard, selected, () =>
+            choices.Children.Add(LayoutPreview(label, layout, state, right, selected, () =>
             {
                 Prefs.Layout = layout;
                 Prefs.Sidebar = state;
@@ -1009,11 +1014,11 @@ internal sealed partial class WpfSettings : UserControl
         var choices = new WrapPanel();
         Preview("As a card", true);
         Preview("Edge to edge", false);
-        Row("The page", choices);
+        Row("The page as a card", choices, wide: true);
 
         void Preview(string label, bool card)
         {
-            choices.Children.Add(LayoutPreview(label, TabLayout.Sidebar, SidebarState.Full, false, card, Prefs.PageCard == card, () =>
+            choices.Children.Add(PagePreview(label, card, Prefs.PageCard == card, () =>
             {
                 Prefs.PageCard = card;
                 Changed();
@@ -1022,46 +1027,154 @@ internal sealed partial class WpfSettings : UserControl
         }
     }
 
-    private static Button LayoutPreview(string label, TabLayout layout, SidebarState state, bool right,
-        bool card, bool selected, Action choose)
+    private void ArcSetupRow()
     {
-        var mini = new DockPanel();
-        Design.Use(mini, Panel.BackgroundProperty, "Ground");
-        var rail = new StackPanel { Margin = new Thickness(2), Orientation =
-            layout == TabLayout.AcrossTop ? Orientation.Horizontal : Orientation.Vertical };
-        var dock = layout == TabLayout.AcrossTop ? Dock.Top : right ? Dock.Right : Dock.Left;
-        DockPanel.SetDock(rail, dock);
-        mini.Children.Add(rail);
-        for (var index = 0; index < 3; index++)
+        const string title = "Set Up Like Arc";
+        if (Prefs.CanUndoArc())
         {
-            var stroke = new Border
+            Row(title, Design.Button(Design.Text("Undo"), "Undo Arc setup", () =>
             {
-                Height = 3, Width = state == SidebarState.Icons ? 3 : 9,
-                CornerRadius = new CornerRadius(1), Margin = new Thickness(1)
-            };
-            Design.Use(stroke, Border.BackgroundProperty, index == 0 ? "Muted" : "Hairline");
-            rail.Children.Add(stroke);
+                if (!Prefs.UndoArc()) { Render(); return; }
+                Changed();
+                Render();
+                message.Text = "Put back as it was";
+            }));
         }
-        var surface = new Border
+        else if (Prefs.LooksLikeArc()) Row(title, Design.Text("Set up", "Muted", 11));
+        else Row(title, Design.Button(Design.Text("Set Up"), title, () =>
         {
-            Margin = new Thickness(card ? 3 : 0), CornerRadius = new CornerRadius(card ? 3 : 0)
-        };
-        Design.Use(surface, Border.BackgroundProperty, "Wash");
-        mini.Children.Add(surface);
-        var frame = new Border
+            var changes = Prefs.SetUpLikeArc();
+            Changed();
+            Render();
+            message.Text = changes.Count == 0 ? "Already set up like Arc" : "Turned on " + string.Join(", ", changes);
+        }), primary: true);
+    }
+
+    private void AddLookCards()
+    {
+        var choices = new WrapPanel();
+        foreach (var look in new[] { Look.Light, Look.Dark, Look.System })
         {
-            Width = 51, Height = 33, Child = mini, BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(5), ClipToBounds = true
+            var picture = Miniature();
+            if (look != Look.Dark) Window(false);
+            if (look != Look.Light) Window(true);
+            choices.Children.Add(Picture(look == Look.System ? "Auto" : look.ToString(), picture,
+                Prefs.Look == look, () =>
+                {
+                    Prefs.Look = look;
+                    Changed();
+                    Render();
+                }));
+
+            void Window(bool dark)
+            {
+                var view = new Canvas { Width = 76, Height = 50 };
+                if (look == Look.System && dark) view.Clip = new RectangleGeometry(new Rect(38, 0, 38, 50));
+                picture.Children.Add(view);
+                Brush Tone(byte light, byte dim)
+                {
+                    var v = dark ? dim : light;
+                    return new SolidColorBrush(Color.FromRgb(v, v, v));
+                }
+                var ink = Tone(23, 237);
+                view.Background = Tone(237, 43);
+                Mark(view, 6, 13, 14, 3.5, .55, ink);
+                Mark(view, 6, 19.5, 14, 3.5, .20, ink);
+                Mark(view, 25, 5, 46, 40, 1, Tone(255, 28), 3);
+                Mark(view, 30, 10, 20, 3, .40, ink);
+                Mark(view, 30, 15.5, 28, 2.5, .18, ink);
+            }
+        }
+        Row("Appearance", choices, wide: true);
+    }
+
+    // Settings.swift draws all three pickers at 76 by 50 inside a separate selection ring.
+    private static Canvas Miniature() => new()
+    {
+        Width = 76, Height = 50, Clip = new RectangleGeometry(new Rect(0, 0, 76, 50), 7, 7),
+        IsHitTestVisible = false
+    };
+
+    private static Border Mark(Canvas view, double x, double y, double width, double height, double opacity,
+        Brush? brush = null, double? radius = null)
+    {
+        var mark = new Border
+        {
+            Width = width, Height = height, Opacity = opacity, CornerRadius = new CornerRadius(radius ?? height / 2)
         };
-        Design.Use(frame, Border.BorderBrushProperty, selected ? "Ink" : "Hairline");
-        var content = new StackPanel();
-        content.Children.Add(frame);
-        var text = Design.Text(label, selected ? "Ink" : "Muted", 11);
-        text.HorizontalAlignment = HorizontalAlignment.Center;
-        text.Margin = new Thickness(0, 3, 0, 0);
-        content.Children.Add(text);
-        var button = Design.Button(content, label, choose);
-        button.Padding = new Thickness(5, 6, 5, 6);
+        if (brush == null) Design.Use(mark, Border.BackgroundProperty, "Ink");
+        else mark.Background = brush;
+        Canvas.SetLeft(mark, x);
+        Canvas.SetTop(mark, y);
+        view.Children.Add(mark);
+        return mark;
+    }
+
+    private static Button LayoutPreview(string label, TabLayout layout, SidebarState state, bool right,
+        bool selected, Action choose)
+    {
+        var view = Miniature();
+        Design.Use(view, Panel.BackgroundProperty, "Wash");
+        var top = layout == TabLayout.AcrossTop;
+        var icons = state == SidebarState.Icons;
+        if (top || !right || icons)
+            for (var i = 0; i < 3; i++)
+                Mark(view, icons ? 7.5 : 5 + i * 4.5, icons ? 5 + i * 4.5 : top ? 5.5 : 5, 3, 3, .25);
+        for (var i = 0; i < 3; i++)
+        {
+            var opacity = i == 0 ? .55 : .22;
+            if (top) Mark(view, 20 + 17 * i, 5, i == 2 ? 10 : 14, 4, opacity);
+            else if (icons) Mark(view, 6, 21 + i * 9, 6, 6, opacity, radius: 1.5);
+            else Mark(view, right ? 54 : 6, 11 + i * 6.5, i == 2 ? 12 : 16, 3.5, opacity);
+        }
+        var x = top ? 5 : icons ? 17 : right ? 5 : 27;
+        var y = top ? 13 : 5;
+        var page = Mark(view, x, y, top ? 66 : icons ? 54 : 44, top ? 32 : 40, 1, radius: 3);
+        Design.Use(page, Border.BackgroundProperty, "Ground");
+        Mark(view, x + 5, y + 5, 22, 3, .18);
+        Mark(view, x + 5, y + 10.5, 30, 2.5, .10);
+        Mark(view, x + 5, y + 15.5, 26, 2.5, .10);
+        return Picture(label, view, selected, choose);
+    }
+
+    private static Button PagePreview(string label, bool card, bool selected, Action choose)
+    {
+        var view = Miniature();
+        Design.Use(view, Panel.BackgroundProperty, card ? "Wash" : "Ground");
+        for (var i = 0; i < 3; i++)
+            Mark(view, 5, (card ? 13 : 8) + i * 6.5, i == 2 ? 11 : 15, 3.5, i == 0 ? .55 : .22);
+        if (!card)
+            Design.Use(Mark(view, 22, 0, 1, 50, 1, radius: 0), Border.BackgroundProperty, "Hairline");
+        else
+        {
+            var page = Mark(view, 26, 5, 45, 40, 1, radius: 4);
+            Design.Use(page, Border.BackgroundProperty, "Ground");
+            if (!SystemParameters.HighContrast)
+                page.Effect = new System.Windows.Media.Effects.DropShadowEffect
+                    { BlurRadius = 3, Direction = 270, ShadowDepth = .5, Opacity = .12 };
+        }
+        return Picture(label, view, selected, choose);
+    }
+
+    private static Button Picture(string label, Canvas scene, bool selected, Action choose)
+    {
+        var edge = new Border { CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(1) };
+        Design.Use(edge, Border.BorderBrushProperty, "Hairline");
+        var ring = new Border
+        {
+            Width = 82, Height = 56, Padding = new Thickness(1), BorderThickness = new Thickness(2),
+            CornerRadius = new CornerRadius(9.5), Child = new Grid { Children = { scene, edge } }
+        };
+        AutomationProperties.SetAutomationId(ring, "PictureRing");
+        if (selected) Design.Use(ring, Border.BorderBrushProperty, "Ink");
+        var title = Design.Text(label, selected ? "Ink" : "Muted", 11.5);
+        title.HorizontalAlignment = HorizontalAlignment.Center;
+        title.Margin = new Thickness(0, 6, 0, 0);
+        if (selected) title.FontWeight = FontWeights.Medium;
+        var button = Design.Button(new StackPanel { Children = { ring, title } }, label, choose);
+        button.Padding = new Thickness(0);
+        button.Margin = new Thickness(0, 0, 12, 3);
+        AutomationProperties.SetItemStatus(button, selected ? "Selected" : "");
         return button;
     }
 
@@ -1122,11 +1235,12 @@ internal sealed partial class WpfSettings : UserControl
         Row("Sync devices through a folder", panel);
     }
 
-    private void Row(string title, FrameworkElement control)
+    private void Row(string title, FrameworkElement control, bool wide = false, bool primary = false, string? subrow = null)
     {
         BeginSection();
         var row = new DockPanel { Margin = new Thickness(12, 7, 12, 7), MinHeight = 32 };
         var (symbol, detail) = RowPresentation(title);
+        if (subrow != null) detail = subrow;
         var plate = new Border
         {
             Child = Symbols.Draw(symbol, "Ink", 12), Width = 24, Height = 24, CornerRadius = new CornerRadius(6),
@@ -1134,7 +1248,8 @@ internal sealed partial class WpfSettings : UserControl
         };
         Design.Use(plate, Border.BackgroundProperty, "SettingsIcon");
         DockPanel.SetDock(plate, Dock.Left);
-        row.Children.Add(plate);
+        if (subrow == null) row.Children.Add(plate);
+        else row.Margin = new Thickness(47, 7, 12, 7);
         if (control is Button button)
         {
             button.MinHeight = 23;
@@ -1144,14 +1259,24 @@ internal sealed partial class WpfSettings : UserControl
             if (button.Content is TextBlock caption)
             {
                 caption.FontSize = 12;
-                button.Background = Brushes.Transparent;
-                Design.Use(button, Control.BorderBrushProperty, "Hairline");
+                if (primary)
+                {
+                    Design.Use(button, Control.BackgroundProperty, "Ink");
+                    Design.Use(caption, TextBlock.ForegroundProperty, "Ground");
+                    button.MouseEnter += (_, _) => Design.Use(caption, TextBlock.ForegroundProperty, "Ink");
+                    button.MouseLeave += (_, _) => Design.Use(caption, TextBlock.ForegroundProperty, "Ground");
+                }
+                else
+                {
+                    button.Background = Brushes.Transparent;
+                    Design.Use(button, Control.BorderBrushProperty, "Hairline");
+                }
             }
         }
         control.Margin = new Thickness(10, 0, 0, 0);
         control.VerticalAlignment = VerticalAlignment.Center;
         DockPanel.SetDock(control, Dock.Right);
-        row.Children.Add(control);
+        if (!wide) row.Children.Add(control);
         var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var label = Design.Text(title, "Ink", 12.5);
         label.TextWrapping = TextWrapping.Wrap;
@@ -1163,9 +1288,16 @@ internal sealed partial class WpfSettings : UserControl
             summary.Margin = new Thickness(0, 1, 0, 0);
             labels.Children.Add(summary);
         }
+        if (wide)
+        {
+            plate.VerticalAlignment = VerticalAlignment.Top;
+            plate.Margin = new Thickness(0, 4, 11, 0);
+            control.Margin = new Thickness(0, 9, 0, 1);
+            labels.Children.Add(control);
+        }
         row.Children.Add(labels);
         // Keep the label readable when the pane is narrow or the action is a wide editor.
-        if (control is not CheckBox)
+        if (!wide && control is not CheckBox)
         {
             row.SizeChanged += (_, e) =>
             {

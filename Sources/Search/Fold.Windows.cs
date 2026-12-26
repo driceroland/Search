@@ -1,9 +1,7 @@
-using System.Runtime.InteropServices;
 using System.Windows.Automation;
 using System.Windows.Interop;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
-using System.Windows.Shell;
 using FoldGesture = Search.Core.Fold;
 
 namespace Search.Windows;
@@ -12,7 +10,6 @@ internal sealed partial class BrowserWindow
 {
     private readonly Border edgeColumn = new();
     private bool dockedOverride;
-    private bool? squareCornerApplied;
     private int edgeTicket;
     private int motionTicket;
     private bool? wasColumnVisible;
@@ -26,7 +23,7 @@ internal sealed partial class BrowserWindow
     private bool OverPage => WantsEdgeColumn && hiddenRevealed;
     private bool WatchEdge => WantsEdgeColumn && !hiddenRevealed && WatchFoldEdge;
     internal bool IsFloatingColumn => edgeColumn.Parent == scene && !foldingAway;
-    internal bool HasSquareCorners => squareCornerApplied == true;
+    internal bool HasSquareCorners => windowCorners.Square;
 
     private void SetupEdgeColumn()
     {
@@ -232,19 +229,7 @@ internal sealed partial class BrowserWindow
 
     private void UpdateFoldCorners()
     {
-        if (PresentationSource.FromVisual(this) is not HwndSource source) return;
         var square = Prefs.SquareFolded && Prefs.Layout == TabLayout.Sidebar && RestingFolded && !fullScreen;
-        if (squareCornerApplied == square) return;
-        squareCornerApplied = square;
-        if (WindowChrome.GetWindowChrome(this) is { } frame)
-            frame.CornerRadius = new CornerRadius(square ? 0 : 10);
-        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
-        {
-            var preference = square ? 1 : 0;
-            _ = DwmSetWindowAttribute(source.Handle, 33, ref preference, sizeof(int));
-        }
+        windowCorners.Update(square, fullScreen, Design.IsDark(Prefs.Look));
     }
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr handle, int attribute, ref int value, int length);
 }

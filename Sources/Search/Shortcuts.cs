@@ -39,7 +39,7 @@ internal sealed partial class BrowserWindow
         new("tabs.visitedForward", "Next Visited Tab", Key.None, ModifierKeys.None, ""),
         new("tabs.sleep", "Put Tab to Sleep", Key.None, ModifierKeys.None, ""),
         new("history.archive", "Archived Tabs…", Key.None, ModifierKeys.None, ""),
-        new("bookmarks.bar", "Show bookmarks bar", Key.None, ModifierKeys.None, ""),
+        new("bookmarks.bar", "Show Bookmarks Bar", Key.None, ModifierKeys.None, ""),
         new("bookmarks.all", "Bookmark all tabs", Key.None, ModifierKeys.None, ""),
         new("reopen", "Reopen closed tab", Key.T, Ctrl | Shift, "Ctrl+Shift+T"),
         new("back", "Back", Key.OemOpenBrackets, Ctrl, "Ctrl+["),
@@ -50,7 +50,6 @@ internal sealed partial class BrowserWindow
         new("sidebar", "Fold or show tabs", Key.S, Ctrl, "Ctrl+S"),
         new("bookmark", "Bookmark this page", Key.B, Ctrl | Shift, "Ctrl+Shift+B"),
         new("bookmarks", "Show bookmarks", Key.B, Ctrl | Alt, "Ctrl+Alt+B"),
-        new("bookmarks.bar", "Show Bookmarks Bar", Key.None, ModifierKeys.None, ""),
         new("reader", "Reading mode", Key.R, Ctrl | Shift, "Ctrl+Shift+R"),
         new("pip", "Float video", Key.P, Ctrl | Shift, "Ctrl+Shift+P"),
         new("hide", "Hide Elements…", Key.H, Ctrl | Shift, "Ctrl+Shift+H"),
@@ -145,6 +144,7 @@ internal sealed partial class BrowserWindow
     internal bool RunShortcut(Key key, ModifierKeys mods)
     {
         if (TakePeekKey(key, mods)) return true;
+        if (TakeHistoryPickKey(key, mods)) return true;
         if (key == Key.Escape && mods == ModifierKeys.None && CancelWebInspectorPick()) return true;
         if (TryWebInspectorKey(key, mods)) return true;
         if (TakeLittleMenuKey(key, mods)) return true;
@@ -152,6 +152,8 @@ internal sealed partial class BrowserWindow
         if (HandlePageFullScreenKey(key, mods)) return true;
         if (key == Key.Escape && CancelPageCapture()) return true;
         if (key == Key.Z && mods == Ctrl && (peek ?? ActivePage)?.UndoPicking() == true) return true;
+        if (key == Key.Z && mods == Ctrl && TakeSplitUndo()) return true;
+        if (key == Key.Escape && mods == ModifierKeys.None && CancelSplitResize()) return true;
         if (nameEditor?.IsKeyboardFocusWithin == true && key is Key.Escape or Key.Enter) return false;
         if (key == Key.Escape && EscapeHomeSite()) return true;
         if (key == Key.S && mods == (Ctrl | Shift) && CurrentMarkdown is { } preview)
@@ -391,6 +393,12 @@ internal sealed partial class BrowserWindow
 
     private void ToggleSplit()
     {
+        if (browser.SplitSelection())
+        {
+            Draw();
+            app.Dirty();
+            return;
+        }
         if (Active is not { } target || Address.IsInternal(target.Url)) return;
         if (browser.Space.Panes.Count > 1)
         {
@@ -404,9 +412,8 @@ internal sealed partial class BrowserWindow
 
     private void SplitWithNewPage(Tab target)
     {
-        if (Address.IsInternal(target.Url) || browser.Space.Panes.Contains(target.Id) && browser.Space.Panes.Count >= 4) return;
-        var other = browser.Open(isPrivate: target.Private);
-        if (!browser.Split(target, other)) { browser.CloseOne(other); return; }
+        if (!browser.SplitWithNewTab(target)) return;
+        DismissOverlay();
         Draw();
         app.Dirty();
         FocusAddress(false);
@@ -654,7 +661,7 @@ internal sealed partial class BrowserWindow
     {
         if (PrivateWindow) return;
         var choices = new List<(string, Action?)>();
-        foreach (var group in SpaceRows.Concat(app.OtherSpaces(this)).GroupBy(space => App.ProfileName(space.Profile)))
+        foreach (var group in app.LinkSpaces().GroupBy(space => App.ProfileName(space.Profile)))
         {
             var profile = group.Key;
             var name = app.Library(profile).ProfileLabel ?? (profile == "Default" ? "Personal" : group.First().Name);

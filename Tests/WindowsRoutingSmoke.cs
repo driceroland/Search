@@ -62,7 +62,11 @@ internal static partial class SmokeTest
                 "The destination profile supplies the WebView2 storage.");
         }
         app.Prefs.SpaceRoutes.Clear();
-        app.OpenExternal(origin + "/outside");
+        // The fallback applies to a regular window, after the optional chooser and Little.
+        var little = app.Prefs.OpenLinksInLittle;
+        app.Prefs.OpenLinksInLittle = false;
+        try { app.OpenExternal(origin + "/outside"); }
+        finally { app.Prefs.OpenLinksInLittle = little; }
         Check(window.Active == other.Active && window.Active?.Url == origin + "/outside", "Unmatched external links honor the fallback.");
         await WaitFor(window.GetPage(other.Active!), "/outside", token);
         app.Prefs.SpaceForOtherLinks = null;

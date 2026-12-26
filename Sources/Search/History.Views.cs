@@ -1,5 +1,14 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows.Automation;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Documents;
+using System.Windows.Media.Animation;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
 
 namespace Search.Windows;
@@ -23,6 +32,7 @@ internal sealed partial class App
     internal void SaveHistoryRemoval(string profile)
     {
         // A recovery copy made just before deletion must not bring the forgotten pages back.
+        TileIcons.Forget(ProfileName(profile));
         purgeLibraryBackups.Add(ProfileName(profile));
         Save();
     }
@@ -43,7 +53,6 @@ internal sealed partial class BrowserWindow
             if (closed || Library != library) return;
             var count = library.ImportHistory(visits);
             app.Dirty();
-            if (libraryPanel == LibraryPage.History) ShowLibrary(LibraryPage.History);
             Status(count == 1 ? "1 page imported." : $"{count:N0} pages imported.");
         }
         catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException or InvalidDataException
@@ -81,25 +90,43 @@ internal sealed partial class BrowserWindow
 
     internal void ShowClearHistory()
     {
-        if (PrivateWindow) { app.RegularWindow(CurrentProfile).ShowClearHistory(); return; }
+        if (PrivateWindow || Transient) { app.RegularWindow(CurrentProfile).ShowClearHistory(); return; }
         var profile = CurrentProfile;
-        var library = Library;
         DismissOverlay();
-        var content = new StackPanel { Margin = new Thickness(10) };
-        content.Children.Add(Design.Text("Clear History", "Ink", 16));
-        var explanation = Design.Text("Remove visits, recently closed pages and download addresses from this profile. Downloaded files are kept.", "Muted", 12);
-        explanation.TextWrapping = TextWrapping.Wrap;
-        explanation.Margin = new Thickness(0, 7, 0, 10);
-        content.Children.Add(explanation);
+        if (OpenClearing()) return;
+        ShowLibrary(LibraryPage.History);
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            if (!closed && CurrentProfile == profile) OpenClearing();
+        });
+
+        bool OpenClearing() => historyClearingPanels.FindLast(open => open()) != null;
+    }
+
+    private FrameworkElement HistoryClearing(string profile, Library library, Action back, out ComboBox range)
+    {
+        var content = new StackPanel();
+        var card = new Border { Child = content, CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1) };
+        Design.Use(card, Border.BackgroundProperty, "Ground");
+        Design.Use(card, Border.BorderBrushProperty, "Hairline");
+        var controls = new StackPanel();
+        controls.Children.Add(card);
+        var backButton = HistoryPill("Back", "Back to history", back);
+        backButton.HorizontalAlignment = HorizontalAlignment.Right;
+        backButton.Margin = new Thickness(0, 8, 0, 0);
+        controls.Children.Add(backButton);
+
+        var dates = new StackPanel();
         var span = new ComboBox
         {
             ItemsSource = Enum.GetValues<HistorySpan>().Select(History.Title).ToArray(),
-            SelectedIndex = (int)HistorySpan.LastHour, MinHeight = 28, VerticalContentAlignment = VerticalAlignment.Center
+            SelectedIndex = (int)HistorySpan.All, MinHeight = 28, VerticalContentAlignment = VerticalAlignment.Center
         };
+        range = span;
         AutomationProperties.SetName(span, "Clear history time range");
-        content.Children.Add(span);
+        dates.Children.Add(span);
         var custom = new DockPanel { Margin = new Thickness(0, 7, 0, 0) };
-        var start = DateTime.Now.AddHours(-1);
+        var start = DateTime.Today;
         var date = new DatePicker { SelectedDate = start.Date, DisplayDateEnd = DateTime.Today };
         var time = Design.Entry("Clear history start time", start.ToShortTimeString());
         time.Width = 105;
@@ -108,22 +135,48 @@ internal sealed partial class BrowserWindow
         DockPanel.SetDock(time, Dock.Right);
         custom.Children.Add(time);
         custom.Children.Add(date);
-        content.Children.Add(custom);
+        dates.Children.Add(custom);
+
         var detail = Design.Text("", "Muted", 12);
-        detail.TextWrapping = TextWrapping.Wrap;
-        detail.Margin = new Thickness(0, 8, 0, 8);
-        content.Children.Add(detail);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        actions.Children.Add(Design.Button("Cancel", "Cancel clearing history", DismissOverlay));
-        var clear = Design.Button("Clear", "Confirm clear history", Confirm, "Tile");
-        actions.Children.Add(clear);
-        content.Children.Add(actions);
+        var clear = HistoryPill("Clear", "Confirm clear history", Confirm, destructive: true);
+        AddRow("History", detail, clear, dates);
+        content.Children.Add(Design.Line());
+        var signOut = HistoryPill("Sign out of everything", "Sign out of everything", () => _ = ClearSiteKind(signingOut: true));
+        AddRow("Cookies and sign-ins", Design.Text("Signs you out of every site", "Muted", 12), signOut);
+        content.Children.Add(Design.Line());
+        var cache = HistoryPill("Clear", "Clear cache", () => _ = ClearSiteKind(signingOut: false));
+        AddRow("Cache", Design.Text("Only what was fetched to draw pages", "Muted", 12), cache);
+
         span.SelectionChanged += (_, _) => Update();
         date.SelectedDateChanged += (_, _) => Update();
         time.TextChanged += (_, _) => Update();
         Update();
-        ShowCard(content, width: 376, dim: true);
-        _ = Dispatcher.BeginInvoke(() => { if (span.IsLoaded) span.Focus(); });
+        return new ScrollViewer
+        {
+            Content = controls, MaxHeight = 280,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+        };
+
+        void AddRow(string title, TextBlock caption, Button action, FrameworkElement? options = null)
+        {
+            var row = new DockPanel { Margin = new Thickness(12, 8, 12, 8) };
+            action.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(action, Dock.Right);
+            row.Children.Add(action);
+            var labels = new StackPanel { Margin = new Thickness(0, 0, 6, 0) };
+            labels.Children.Add(Design.Text(title, "Ink", 13));
+            caption.Margin = new Thickness(0, 2, 0, 0);
+            caption.TextWrapping = TextWrapping.Wrap;
+            labels.Children.Add(caption);
+            if (options != null)
+            {
+                options.Margin = new Thickness(0, 5, 0, 0);
+                labels.Children.Add(options);
+            }
+            row.Children.Add(labels);
+            content.Children.Add(row);
+        }
 
         bool Choice(out DateTimeOffset? cutoff)
         {
@@ -142,22 +195,53 @@ internal sealed partial class BrowserWindow
 
         void Update()
         {
-            custom.Visibility = span.SelectedIndex == (int)HistorySpan.Custom ? Visibility.Visible : Visibility.Collapsed;
+            var choice = (HistorySpan)span.SelectedIndex;
+            custom.Visibility = choice == HistorySpan.Custom ? Visibility.Visible : Visibility.Collapsed;
             clear.IsEnabled = Choice(out var cutoff);
             if (!clear.IsEnabled) { detail.Text = "Choose a valid date and time in the past."; return; }
-            var count = History.Everything(library.History).Count(item => cutoff == null || item.At >= cutoff.Value);
-            detail.Text = count == 1 ? "1 history entry" : $"{count:N0} history entries";
-            if (cutoff == null) detail.Text += ". Learned site searches will also be removed.";
+            detail.Text = choice switch
+            {
+                HistorySpan.All => "Everywhere you have been in this profile",
+                HistorySpan.Custom => $"Pages visited since {cutoff:g}, and their earlier visits",
+                _ => "Pages visited in this range, and their earlier visits"
+            };
         }
+
+        bool IsCurrent() => !closed && profile == CurrentProfile && library == Library;
 
         void Confirm()
         {
-            if (profile != CurrentProfile || library != Library || !Choice(out var cutoff)) { DismissOverlay(); return; }
-            DismissOverlay();
+            if (!IsCurrent() || !Choice(out var cutoff)) return;
             if (cutoff != null) app.ClearHistorySince(profile, cutoff.Value);
             else app.ClearHistory(profile);
-            if (libraryPanel == LibraryPage.History) ShowLibrary(LibraryPage.History);
+            back();
             Status("History cleared.");
+        }
+
+        async Task ClearSiteKind(bool signingOut)
+        {
+            if (!IsCurrent() || !content.IsEnabled) return;
+            content.IsEnabled = false;
+            try
+            {
+                var target = await BrowserProfile();
+                if (!IsCurrent()) return;
+                if (target == null || target.IsInPrivateModeEnabled || Active?.Private == true ||
+                    !target.ProfileName.Equals(profile, StringComparison.OrdinalIgnoreCase))
+                {
+                    Status("Open a regular tab to clear its profile's browsing data.");
+                    return;
+                }
+                var kinds = CoreWebView2BrowsingDataKinds.DiskCache | (signingOut
+                    ? CoreWebView2BrowsingDataKinds.AllSite : CoreWebView2BrowsingDataKinds.CacheStorage);
+                await target.ClearBrowsingDataAsync(kinds);
+                if (IsCurrent()) Status(signingOut ? "Signed out of everything." : "Cache cleared.");
+            }
+            catch (Exception error) when (error is InvalidOperationException or COMException or NotImplementedException)
+            {
+                if (IsCurrent()) Status("Couldn't clear browsing data. " + error.Message);
+            }
+            finally { content.IsEnabled = true; }
         }
     }
 
@@ -168,6 +252,7 @@ internal sealed partial class BrowserWindow
         var foreground = !other || modifiers.HasFlag(ModifierKeys.Shift);
         if (foreground)
         {
+            if (spreadPlace == SpreadPlace.History) CloseSpacesSpread();
             libraryPanel = null;
             accessory.Children.Clear();
             accessory.Width = 0;
@@ -176,144 +261,770 @@ internal sealed partial class BrowserWindow
         else Navigate(link.AbsoluteUri);
     }
 
+    private Func<Key, ModifierKeys, bool>? historyPickKeys;
+    private readonly List<Func<bool>> historyClearingPanels = [];
+
+    internal bool TakeHistoryPickKey(Key key, ModifierKeys modifiers) => historyPickKeys?.Invoke(key, modifiers) == true;
+
     private void ShowHistoryPanel(DockPanel panel)
     {
         var library = Library;
         var profile = CurrentProfile;
         var selection = new HistoryPick();
-        var filter = Design.Entry("Search history");
-        filter.Margin = new Thickness(9, 4, 9, 4);
-        DockPanel.SetDock(filter, Dock.Top);
-        panel.Children.Add(filter);
-        var recent = new StackPanel();
+        var list = new HistoryPageList<Visit>("History visits", item => item.At);
+        var filter = HistorySearch(panel, "Search history", "Search everywhere you have been", "Clear history search");
+        var recent = new StackPanel { Margin = new Thickness(22, 0, 22, 0) };
+        var closedPages = new StackPanel();
+        var archiveLink = new StackPanel();
+        recent.Children.Add(closedPages);
+        recent.Children.Add(archiveLink);
         DockPanel.SetDock(recent, Dock.Top);
         panel.Children.Add(recent);
-        AddRecentlyClosed(recent);
-        AddArchive(recent);
-        var tools = new WrapPanel { Margin = new Thickness(5, 2, 5, 5) };
-        DockPanel.SetDock(tools, Dock.Bottom);
-        panel.Children.Add(tools);
-        var list = new StackPanel { Margin = new Thickness(6, 2, 6, 5) };
-        var scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        panel.Children.Add(scroll);
-        const int pageSize = 75;
-        var shown = pageSize;
-        Visit[] rows = [];
+        Guid[] closedIds = [];
+        bool? offersArchive = null;
+        WatchHistorySurface(panel, RefreshRecent);
+
+        var count = Design.Text("", "Muted", 12);
+        var normal = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+        var picking = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Visibility = Visibility.Collapsed };
+        var actions = new Grid();
+        actions.Children.Add(normal);
+        actions.Children.Add(picking);
+        var footer = HistoryFooter(panel, count, actions);
+        FrameworkElement? clearingControls = null;
+        ComboBox? clearRange = null;
+        var clearing = false;
+        var previousOffset = 0d;
         string[] order = [];
+        Action? selectionChanged = null;
+        var select = HistoryPill("Select", "Select history", () => { selection.Begin(); selectionChanged?.Invoke(); list.Focus(); });
+        var all = HistoryPill("Select All", "Select all history", SelectAll);
+        var remove = HistoryPill("Remove", "Remove selected history", () => Remove(selection.Picked), destructive: true);
+        normal.Children.Add(select);
+        normal.Children.Add(HistoryPill("Import…", "Import History", ImportHistory));
+        normal.Children.Add(HistoryPill("Export…", "Export History", ExportHistory));
+        normal.Children.Add(HistoryPill("Clear…", "Clear history", () => OpenClearing()));
+        picking.Children.Add(all);
+        picking.Children.Add(remove);
+        picking.Children.Add(HistoryPill("Cancel", "Cancel history selection", Cancel));
+        var empty = HistoryResults(panel, list);
+        selectionChanged = UpdateSelection;
+
+        bool IsCurrent() => !closed && profile == CurrentProfile && Library == library;
         filter.TextChanged += (_, _) =>
         {
-            selection.Cancel();
-            shown = pageSize;
-            scroll.ScrollToTop();
+            previousOffset = 0;
+            Reload(resetScroll: true);
+        };
+        panel.Loaded += (_, _) =>
+        {
+            historyPickKeys = Keys;
+            historyClearingPanels.Add(OpenFromCommand);
+            library.HistoryChanged += HistoryChanged;
             Reload();
         };
-        panel.Loaded += (_, _) => { library.HistoryChanged += Reload; Reload(); };
-        panel.Unloaded += (_, _) => library.HistoryChanged -= Reload;
+        panel.Unloaded += (_, _) =>
+        {
+            library.HistoryChanged -= HistoryChanged;
+            historyClearingPanels.Remove(OpenFromCommand);
+            if (historyPickKeys == Keys) historyPickKeys = null;
+        };
         panel.PreviewKeyDown += (_, args) =>
         {
-            if (filter.IsKeyboardFocusWithin) return;
-            if (args.Key == Key.A && Keyboard.Modifiers == ModifierKeys.Control) SelectAll();
-            else if (!selection.Picking) return;
-            else if (args.Key is Key.Delete or Key.Back) Remove(selection.Picked);
-            else if (args.Key == Key.Escape) Cancel();
-            else return;
-            args.Handled = true;
+            if (Keys(args.Key, Keyboard.Modifiers)) args.Handled = true;
         };
 
-        void Reload()
+        bool Keys(Key key, ModifierKeys modifiers)
         {
-            if (Library != library) return;
-            rows = History.Everything(library.History, filter.Text).ToArray();
-            order = rows.Select(row => row.Key).ToArray();
-            if (selection.Picked.Except(order).Any()) selection.Cancel();
-            DrawRows();
+            if (!panel.IsKeyboardFocusWithin || Keyboard.FocusedElement is TextBoxBase) return false;
+            if (clearing) return false;
+            if (key == Key.A && modifiers == ModifierKeys.Control && order.Length > 0) SelectAll();
+            else if (!selection.Picking) return false;
+            else if (key is Key.Delete or Key.Back) Remove(selection.Picked);
+            else if (key == Key.Escape) Cancel();
+            else return false;
+            return true;
         }
 
-        void Cancel() { selection.Cancel(); DrawRows(); scroll.Focus(); }
-        void SelectAll() { selection.SelectAll(order); DrawRows(); scroll.Focus(); }
+        bool OpenFromCommand()
+        {
+            if (!panel.IsVisible || !IsCurrent()) return false;
+            if (spreadSurface != null && CanShowSpacesSpread && Prefs.SpacesSpreadPages && spreadOwnPage?.Child != panel)
+                return false;
+            OpenClearing();
+            return true;
+        }
+
+        void OpenClearing()
+        {
+            if (!IsCurrent()) return;
+            if (!clearing)
+            {
+                previousOffset = list.ScrollOffset;
+                clearing = true;
+                selection.Cancel();
+                UpdateSelection();
+                if (clearingControls == null)
+                {
+                    clearingControls = HistoryClearing(profile, library, BackFromClearing, out var range);
+                    clearRange = range;
+                    clearingControls.Margin = new Thickness(22, 12, 22, 12);
+                    DockPanel.SetDock(clearingControls, Dock.Bottom);
+                    panel.Children.Insert(panel.Children.IndexOf(footer), clearingControls);
+                }
+                footer.Visibility = Visibility.Collapsed;
+                clearingControls.Visibility = Visibility.Visible;
+            }
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+            {
+                if (clearing && clearRange?.IsVisible == true && IsActive) clearRange.Focus();
+            });
+        }
+
+        void BackFromClearing()
+        {
+            clearing = false;
+            if (clearingControls != null) clearingControls.Visibility = Visibility.Collapsed;
+            footer.Visibility = Visibility.Visible;
+            list.ScrollTo(previousOffset);
+            RefreshRecent();
+            filter.Focus();
+        }
+
+        void RefreshRecent()
+        {
+            if (!IsCurrent() || PrivateWindow || Transient) return;
+            var ids = browser.RecentlyClosed.Select(item => (item.Id, item.At))
+                .Concat(ClosedWindowEntries.Select(item => (item.Id, item.At)))
+                .OrderByDescending(item => item.At).Take(12).Select(item => item.Id).ToArray();
+            if (!closedIds.SequenceEqual(ids))
+            {
+                var expanded = closedPages.Children.OfType<Expander>().FirstOrDefault()?.IsExpanded == true;
+                closedIds = ids;
+                closedPages.Children.Clear();
+                AddRecentlyClosed(closedPages);
+                if (closedPages.Children.OfType<Expander>().FirstOrDefault() is { } expander) expander.IsExpanded = expanded;
+            }
+            var enabled = Prefs.CloseAfterHours > 0;
+            if (offersArchive == enabled) return;
+            offersArchive = enabled;
+            archiveLink.Children.Clear();
+            AddArchive(archiveLink);
+        }
+
+        void HistoryChanged() => Reload();
+
+        void Reload(bool resetScroll = false)
+        {
+            if (!IsCurrent()) return;
+            var rows = History.Everything(library.History, filter.Text).ToArray();
+            order = rows.Select(row => row.Key).ToArray();
+            selection.RetainVisible(order);
+            list.SetRows(rows, MakeRow, resetScroll);
+            empty.Label.Text = string.IsNullOrWhiteSpace(filter.Text) ? "Nothing yet." : "Nothing matches.";
+            empty.Parent.Visibility = rows.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            UpdateSelection();
+        }
+
+        void UpdateSelection()
+        {
+            var changed = selection.Picking != (picking.Visibility == Visibility.Visible);
+            normal.Visibility = selection.Picking ? Visibility.Collapsed : Visibility.Visible;
+            picking.Visibility = selection.Picking ? Visibility.Visible : Visibility.Collapsed;
+            select.Visibility = order.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            all.Visibility = selection.Picked.Count < order.Length ? Visibility.Visible : Visibility.Collapsed;
+            remove.IsEnabled = selection.Picked.Count != 0;
+            count.Text = selection.Picking ? $"{selection.Picked.Count:N0} selected" :
+                order.Length == 1 ? "1 page" : $"{order.Length:N0} pages";
+            foreach (var row in list.RealizedRows)
+                row.Select(selection.Picking, selection.Picked.Contains(row.Key), animate: true);
+            if (changed) HistoryFade(selection.Picking ? picking : normal, 1, from: 0);
+        }
+
+        void Cancel() { selection.Cancel(); selectionChanged?.Invoke(); list.Focus(); }
+        void SelectAll() { selection.SelectAll(order); selectionChanged?.Invoke(); list.Focus(); }
 
         void Remove(IEnumerable<string> keys)
         {
-            if (profile != CurrentProfile) return;
+            if (!IsCurrent()) return;
             var chosen = keys.ToArray();
             if (chosen.Length == 0) return;
             selection.Cancel();
             if (library.ForgetHistory(chosen) > 0) app.SaveHistoryRemoval(profile);
-            scroll.Focus();
+            selectionChanged?.Invoke();
+            list.Focus();
         }
 
-        void DrawRows()
+        HistoryPageRow MakeRow(Visit item, bool first, bool last)
         {
-            tools.Children.Clear();
-            list.Children.Clear();
-            if (selection.Picking)
+            var address = HistoryAddress(item.Url);
+            var row = new HistoryPageRow(item.Key, item.Title.Length == 0 ? address : item.Title, address, item.At,
+                HistoryMark(item.Url, address, profile, library), first, last, mods => Open(item, mods),
+                () => Remove([item.Key]), HistoryFade);
+            row.Open.ToolTip = item.Url;
+            row.Open.ContextMenu = Design.Menu([
+                ("Open in a new tab", () => Open(item, ModifierKeys.Control | ModifierKeys.Shift, follow: true)),
+                ("Open in a background tab", () => Open(item, ModifierKeys.Control, follow: true)),
+                ("Copy address", () => CopyAddress(item.Url)),
+                ("Copy clean address", () => CopyAddress(item.Url, true)),
+                ("Remove from history", () => Remove([item.Key]))
+            ]);
+            row.MouseDown += (_, args) =>
             {
-                tools.Children.Add(Design.Button("Cancel", "Cancel history selection", Cancel));
-                tools.Children.Add(Design.Button("All", "Select all history", SelectAll));
-                var remove = Design.Button($"Remove ({selection.Picked.Count})", "Remove selected history",
-                    () => Remove(selection.Picked), "Tile");
-                remove.IsEnabled = selection.Picked.Count != 0;
-                tools.Children.Add(remove);
-            }
-            else
-            {
-                tools.Children.Add(Design.Button("Select", "Select history", () => { selection.Begin(); DrawRows(); scroll.Focus(); }));
-                tools.Children.Add(Design.Button("Import…", "Import History", ImportHistory));
-                tools.Children.Add(Design.Button("Export…", "Export History", ExportHistory));
-                tools.Children.Add(Design.Button("Clear…", "Clear history", ShowClearHistory));
-            }
-            if (rows.Length == 0)
-                list.Children.Add(Design.Text(filter.Text.Length > 0 ? "No matches" : "Nothing here yet", "Muted"));
-            DateTime? day = null;
-            foreach (var item in rows.Take(shown))
-            {
-                var when = item.At.LocalDateTime;
-                if (day != when.Date)
-                {
-                    day = when.Date;
-                    var title = day == DateTime.Today ? "Today" : day == DateTime.Today.AddDays(-1) ? "Yesterday" : when.ToString("D");
-                    var heading = Design.Text(title, "Muted", 12);
-                    heading.Margin = new Thickness(5, 8, 0, 3);
-                    list.Children.Add(heading);
-                }
-                var text = new StackPanel();
-                var label = item.Title.Length == 0 ? Address.Pretty(item.Url) : item.Title;
-                var selected = selection.Picked.Contains(item.Key);
-                var prefix = !selection.Picking ? "" : selected ? "✓  " : "○  ";
-                text.Children.Add(Design.Text(prefix + label));
-                text.Children.Add(Design.Text(when.ToShortTimeString() + "  ·  " + Address.Pretty(item.Url), "Muted", 11.5));
-                var row = Design.Button(text, label, Click, selected ? "Wash" : null);
-                row.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-                row.Padding = new Thickness(5);
-                row.ToolTip = item.Url;
-                row.ContextMenu = Design.Menu([
-                    ("Open in a new tab", () => FollowHistory(item, ModifierKeys.Control | ModifierKeys.Shift)),
-                    ("Open in a background tab", () => FollowHistory(item, ModifierKeys.Control)),
-                    ("Copy address", () => CopyAddress(item.Url)),
-                    ("Copy clean address", () => CopyAddress(item.Url, true)),
-                    ("Remove from history", () => Remove([item.Key]))
-                ]);
-                list.Children.Add(row);
-
-                void Click()
-                {
-                    if (profile != CurrentProfile) return;
-                    var modifiers = Keyboard.Modifiers;
-                    if (!selection.Picking && (modifiers != ModifierKeys.Shift))
-                    {
-                        FollowHistory(item, modifiers);
-                        return;
-                    }
-                    selection.Click(order, item.Key, modifiers.HasFlag(ModifierKeys.Control), modifiers.HasFlag(ModifierKeys.Shift));
-                    DrawRows();
-                    scroll.Focus();
-                }
-            }
-            if (shown < rows.Length) list.Children.Add(Design.Button("Show more", "Show more history", () =>
-            {
-                shown += pageSize;
-                DrawRows();
-            }));
+                if (args.ChangedButton != MouseButton.Middle) return;
+                args.Handled = true;
+                Open(item, ModifierKeys.Control | (Keyboard.Modifiers & ModifierKeys.Shift), follow: true);
+            };
+            row.Select(selection.Picking, selection.Picked.Contains(item.Key), animate: false);
+            return row;
         }
+
+        void Open(Visit item, ModifierKeys modifiers, bool follow = false)
+        {
+            if (!IsCurrent()) return;
+            var control = modifiers.HasFlag(ModifierKeys.Control);
+            var shift = modifiers.HasFlag(ModifierKeys.Shift);
+            if (!follow && !clearing && (selection.Picking || shift && !control))
+            {
+                selection.Click(order, item.Key, control, shift);
+                UpdateSelection();
+                return;
+            }
+            selection.RememberAnchor(item.Key);
+            FollowHistory(item, modifiers);
+        }
+    }
+
+    private DockPanel BuildArchiveListing(Action dismiss, Action beforeOpen)
+    {
+        var library = Library;
+        var profile = CurrentProfile;
+        var body = new DockPanel();
+        var header = new DockPanel { Margin = new Thickness(22, 18, 22, 14) };
+        var close = Design.Button(Symbols.Draw("xmark", "Muted", 11), "Close archive", dismiss);
+        close.MinHeight = close.Width = 22;
+        close.Padding = new Thickness(0);
+        DockPanel.SetDock(close, Dock.Right);
+        header.Children.Add(close);
+        var title = Design.Text("Archived Tabs", "Ink", 17);
+        title.FontWeight = FontWeights.SemiBold;
+        header.Children.Add(title);
+        DockPanel.SetDock(header, Dock.Top);
+        body.Children.Add(header);
+        var filter = HistorySearch(body, "Search the tabs Search closed", "Search the tabs Search closed", "Clear archive search");
+
+        var count = Design.Text("", "Muted", 12);
+        var summary = new StackPanel { Orientation = Orientation.Horizontal };
+        summary.Children.Add(count);
+        var retention = Design.Text($"· kept for {Archive.Lifetime.TotalDays:0} days", "Faint", 12);
+        retention.Margin = new Thickness(6, 0, 0, 0);
+        summary.Children.Add(retention);
+        Action? clearArchive = null;
+        var clear = HistoryPill("Clear", "Clear archived tabs", () => clearArchive?.Invoke());
+        clear.HorizontalAlignment = HorizontalAlignment.Right;
+        HistoryFooter(body, summary, clear);
+        var list = new HistoryPageList<Archived>("Archived tabs list", item => item.Closed);
+        var empty = HistoryResults(body, list);
+        clearArchive = Clear;
+        filter.TextChanged += (_, _) => Reload(resetScroll: true);
+        Reload();
+        WatchArchive(body, library, IsCurrent, () => Reload());
+        return body;
+
+        bool IsCurrent() => !closed && !PrivateWindow && !Transient && profile == CurrentProfile && library == Library;
+
+        void Reload(bool resetScroll = false)
+        {
+            if (!IsCurrent()) return;
+            var rows = Archive.Listed(library.ArchivedTabs, filter.Text, DateTimeOffset.UtcNow).ToArray();
+            list.SetRows(rows, MakeRow, resetScroll);
+            empty.Label.Text = !string.IsNullOrWhiteSpace(filter.Text) ? "Nothing matches." : Prefs.CloseAfterHours == 0
+                ? "Tabs never close by themselves (Settings › Tabs)." : "Nothing yet. Tabs Search closes for you land here.";
+            empty.Parent.Visibility = rows.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            count.Text = rows.Length == 1 ? "1 tab" : $"{rows.Length:N0} tabs";
+            clear.Visibility = library.ArchivedTabs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void Clear()
+        {
+            if (!IsCurrent() || library.ArchivedTabs.Count == 0) return;
+            library.ClearArchive();
+            app.Dirty();
+            Reload();
+            filter.Focus();
+        }
+
+        HistoryPageRow MakeRow(Archived item, bool first, bool last)
+        {
+            var address = HistoryAddress(item.Url);
+            var site = Uri.TryCreate(item.Url, UriKind.Absolute, out var url) && url.Host.Length > 0
+                ? WithoutWww(url.IdnHost) : address;
+            var label = item.Title.Length == 0 ? address : item.Title;
+            var row = new HistoryPageRow(item.Id.ToString(), label, site, item.Closed, HistoryMark(item.Url, site, profile, library),
+                first, last, _ =>
+                {
+                    if (!Take()) return;
+                    beforeOpen();
+                    OpenTab(item.Url);
+                }, () =>
+                {
+                    if (!Take()) return;
+                    Reload();
+                    (list.HasRows ? (FrameworkElement)list : filter).Focus();
+                }, HistoryFade, "Reopen " + label);
+            row.Open.ToolTip = "Open again in this space";
+            return row;
+
+            bool Take()
+            {
+                if (!IsCurrent() || !library.ArchivedTabs.Remove(item)) return false;
+                app.Dirty();
+                return true;
+            }
+        }
+    }
+
+    private static string HistoryAddress(string url) => WithoutWww(Uri.TryCreate(url, UriKind.Absolute, out var page)
+        ? Address.Editable(page) : Address.Pretty(url));
+
+    private static string WithoutWww(string address) => address.StartsWith("www.", StringComparison.OrdinalIgnoreCase)
+        ? address[4..] : address;
+
+    private FrameworkElement HistoryMark(string address, string display, string profile, Library library)
+    {
+        const double size = 16;
+        var badge = new Border
+        {
+            Width = size, Height = size, CornerRadius = new CornerRadius(size * .22),
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0)
+        };
+        if (Prefs.SiteIcons && !PrivateWindow && Uri.TryCreate(address, UriKind.Absolute, out var url) &&
+            url.Scheme is "http" or "https")
+        {
+            var icon = app.TileIcons.Cached(profile, url, library) ?? web.Values.FirstOrDefault(page =>
+                !page.Tab.Private && !page.IsPeek && page.Profile == profile && page.Source == url && page.Favicon != null)?.Favicon;
+            if (icon != null)
+            {
+                badge.Background = new ImageBrush(icon);
+                return badge;
+            }
+        }
+        var first = display.Length == 0 ? "•" : StringInfo.GetNextTextElement(display).ToUpperInvariant();
+        var letter = Design.Text(first, "Muted", size * .56);
+        letter.FontWeight = FontWeights.Medium;
+        letter.HorizontalAlignment = HorizontalAlignment.Center;
+        badge.Child = letter;
+        Design.Use(badge, Border.BackgroundProperty, "Tile");
+        return badge;
+    }
+
+    private static TextBox HistorySearch(DockPanel panel, string name, string prompt, string clearName)
+    {
+        var search = new DockPanel();
+        var icon = Symbols.Draw("magnifyingglass", "Muted", 11);
+        icon.Margin = new Thickness(0, 0, 8, 0);
+        search.Children.Add(icon);
+        var field = Design.Entry(name);
+        field.Padding = new Thickness(0);
+        field.MinHeight = 0;
+        field.BorderThickness = new Thickness(0);
+        field.Background = Brushes.Transparent;
+        var clear = Design.Button(Symbols.Draw("xmark.circle.fill", "Faint", 11), clearName, () =>
+        {
+            field.Clear();
+            field.Focus();
+        });
+        clear.Width = 16;
+        clear.MinHeight = 0;
+        clear.Padding = new Thickness(0);
+        clear.Margin = new Thickness(8, 0, 0, 0);
+        clear.Visibility = Visibility.Collapsed;
+        DockPanel.SetDock(clear, Dock.Right);
+        search.Children.Add(clear);
+        var input = new Grid();
+        var placeholder = Design.Text(prompt, "Muted", 13);
+        placeholder.IsHitTestVisible = false;
+        input.Children.Add(placeholder);
+        input.Children.Add(field);
+        search.Children.Add(input);
+        var ground = new Border
+        {
+            Child = search, CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 8, 12, 8),
+            Margin = new Thickness(22, 0, 22, 14)
+        };
+        Design.Use(ground, Border.BackgroundProperty, "Wash");
+        DockPanel.SetDock(ground, Dock.Top);
+        panel.Children.Add(ground);
+        field.TextChanged += (_, _) =>
+        {
+            clear.Visibility = field.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            placeholder.Visibility = field.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        };
+        field.Loaded += (_, _) => _ = field.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            if (field.IsVisible && Window.GetWindow(field)?.IsActive == true) field.Focus();
+        });
+        return field;
+    }
+
+    private static Button HistoryPill(string title, string name, Action click, bool destructive = false)
+    {
+        var label = Design.Text(title, "Ink", 11.5);
+        if (destructive && !SystemParameters.HighContrast) label.Foreground = Brushes.IndianRed;
+        var button = Design.Button(label, name, click, "Ground");
+        button.Tag = new CornerRadius(20);
+        button.MinHeight = 0;
+        button.Padding = new Thickness(10, 5, 10, 5);
+        button.Margin = new Thickness(3, 0, 0, 0);
+        Design.Use(button, Control.BorderBrushProperty, "Hairline");
+        return button;
+    }
+
+    private static Border HistoryFooter(DockPanel panel, FrameworkElement summary, FrameworkElement actions)
+    {
+        var foot = new DockPanel { Margin = new Thickness(22, 14, 22, 14) };
+        DockPanel.SetDock(summary, Dock.Left);
+        foot.Children.Add(summary);
+        foot.Children.Add(actions);
+        var rule = new Border { Child = foot, BorderThickness = new Thickness(0, 1, 0, 0) };
+        Design.Use(rule, Border.BorderBrushProperty, "Hairline");
+        DockPanel.SetDock(rule, Dock.Bottom);
+        panel.Children.Add(rule);
+        return rule;
+    }
+
+    private static void WatchHistorySurface(FrameworkElement surface, Action refresh)
+    {
+        var timer = new DispatcherTimer(DispatcherPriority.Background, surface.Dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(250)
+        };
+        timer.Tick += (_, _) => refresh();
+        surface.Loaded += (_, _) => Update();
+        surface.IsVisibleChanged += (_, _) => Update();
+        surface.Unloaded += (_, _) => timer.Stop();
+
+        void Update()
+        {
+            if (!surface.IsLoaded || !surface.IsVisible) { timer.Stop(); return; }
+            refresh();
+            timer.Start();
+        }
+    }
+
+    private static (Border Parent, TextBlock Label) HistoryResults(DockPanel panel, ItemsControl list)
+    {
+        var results = new Grid { Margin = new Thickness(22, 0, 22, 18), VerticalAlignment = VerticalAlignment.Top };
+        results.Children.Add(list);
+        var empty = Design.Text("", "Muted", 13);
+        empty.TextWrapping = TextWrapping.Wrap;
+        var card = new Border
+        {
+            Child = empty, CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(1),
+            Padding = new Thickness(14, 18, 14, 18)
+        };
+        Design.Use(card, Border.BorderBrushProperty, "Hairline");
+        Design.Use(card, Border.BackgroundProperty, "Ground");
+        results.Children.Add(card);
+        panel.Children.Add(results);
+        return (card, empty);
+    }
+
+    private void HistoryFade(UIElement target, double to, double? from = null)
+    {
+        var start = from ?? target.Opacity;
+        target.BeginAnimation(OpacityProperty, null);
+        target.Opacity = to;
+        if (start == to || !target.IsVisible || Prefs.InstantMotion || !SystemParameters.ClientAreaAnimation) return;
+        target.BeginAnimation(OpacityProperty, new DoubleAnimation(start, to, TimeSpan.FromMilliseconds(140))
+        {
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop
+        });
+    }
+
+    private sealed class HistoryPageList<T> : ItemsControl
+    {
+        private readonly Func<T, DateTimeOffset> date;
+        private Func<T, bool, bool, HistoryPageRow>? makeRow;
+        private ScrollViewer? scroll;
+        private List<object> lines = [];
+        private static readonly ControlTemplate Scrolling = MakeScrollTemplate();
+        private static readonly ItemsPanelTemplate Lines = new(new FrameworkElementFactory(typeof(VirtualizingStackPanel)));
+        private sealed record Heading(DateTime Day, bool First);
+        private sealed record Line(T Item, bool First, bool Last);
+
+        internal HashSet<HistoryPageRow> RealizedRows { get; } = [];
+        internal bool HasRows => Items.Count > 0;
+        internal double ScrollOffset => scroll?.VerticalOffset ?? 0;
+
+        internal void ScrollTo(double offset) => scroll?.ScrollToVerticalOffset(offset);
+
+        internal HistoryPageList(string name, Func<T, DateTimeOffset> date)
+        {
+            this.date = date;
+            Focusable = true;
+            MaxHeight = 420;
+            Margin = new Thickness(0, 0, 0, 2);
+            Template = Scrolling;
+            ItemsPanel = Lines;
+            VirtualizingPanel.SetIsVirtualizing(this, true);
+            VirtualizingPanel.SetVirtualizationMode(this, VirtualizationMode.Recycling);
+            VirtualizingPanel.SetScrollUnit(this, ScrollUnit.Pixel);
+            AutomationProperties.SetName(this, name);
+        }
+
+        internal void SetRows(T[] rows, Func<T, bool, bool, HistoryPageRow> makeRow, bool resetScroll)
+        {
+            this.makeRow = makeRow;
+            var offset = resetScroll ? 0 : ScrollOffset;
+            var lines = new List<object>(rows.Length);
+            for (var start = 0; start < rows.Length;)
+            {
+                var day = date(rows[start]).LocalDateTime.Date;
+                var end = start + 1;
+                while (end < rows.Length && date(rows[end]).LocalDateTime.Date == day) end++;
+                lines.Add(new Heading(day, start == 0));
+                for (var index = start; index < end; index++)
+                    lines.Add(new Line(rows[index], index == start, index + 1 == end));
+                start = end;
+            }
+            if (!this.lines.SequenceEqual(lines))
+            {
+                this.lines = lines;
+                ItemsSource = lines;
+                ScrollTo(offset);
+            }
+            else if (resetScroll) ScrollTo(0);
+            Visibility = rows.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        public override void OnApplyTemplate()
+        {
+            base.OnApplyTemplate();
+            scroll = GetTemplateChild("Scroll") as ScrollViewer;
+        }
+
+        protected override DependencyObject GetContainerForItemOverride() => new ContentControl
+        {
+            Focusable = false, HorizontalContentAlignment = HorizontalAlignment.Stretch
+        };
+
+        protected override bool IsItemItsOwnContainerOverride(object item) => false;
+
+        protected override void PrepareContainerForItemOverride(DependencyObject element, object item)
+        {
+            var container = (ContentControl)element;
+            if (item is Heading heading)
+            {
+                var today = DateTime.Today;
+                var day = Design.Text(heading.Day == today ? "Today" : heading.Day == today.AddDays(-1)
+                    ? "Yesterday" : heading.Day.ToString("d MMMM"), "Muted", 11.5);
+                day.FontWeight = FontWeights.Medium;
+                day.Margin = new Thickness(2, heading.First ? 0 : 14, 0, 6);
+                container.Content = day;
+            }
+            else if (item is Line line && makeRow != null)
+            {
+                var row = makeRow(line.Item, line.First, line.Last);
+                container.Content = row;
+                RealizedRows.Add(row);
+            }
+        }
+
+        protected override void ClearContainerForItemOverride(DependencyObject element, object item)
+        {
+            var container = (ContentControl)element;
+            if (container.Content is HistoryPageRow row) RealizedRows.Remove(row);
+            container.Content = null;
+        }
+
+        private static ControlTemplate MakeScrollTemplate()
+        {
+            var scroll = new FrameworkElementFactory(typeof(ScrollViewer), "Scroll");
+            scroll.SetValue(ScrollViewer.CanContentScrollProperty, true);
+            scroll.SetValue(ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Auto);
+            scroll.SetValue(ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled);
+            scroll.AppendChild(new FrameworkElementFactory(typeof(ItemsPresenter)));
+            return new ControlTemplate(typeof(ItemsControl)) { VisualTree = scroll };
+        }
+    }
+
+    private sealed class HistoryPageRow : Grid
+    {
+        private static readonly ControlTemplate RowButton = MakeRowButton();
+        private readonly Border hover;
+        private readonly Grid indicator;
+        private readonly FrameworkElement ring;
+        private readonly Grid check;
+        private readonly Grid trailing;
+        private readonly Button remove;
+        private readonly TextBlock clock;
+        private readonly Action<UIElement, double, double?> fade;
+        private bool picking;
+        private bool picked;
+        internal string Key { get; }
+        internal Button Open { get; }
+
+        internal HistoryPageRow(string key, string title, string address, DateTimeOffset at, FrameworkElement mark,
+            bool first, bool last, Action<ModifierKeys> open, Action forget, Action<UIElement, double, double?> fade,
+            string? name = null)
+        {
+            Key = key;
+            this.fade = fade;
+            var radius = new CornerRadius(first ? 11 : 0, first ? 11 : 0, last ? 11 : 0, last ? 11 : 0);
+            var outline = new Border
+            {
+                CornerRadius = radius, BorderThickness = new Thickness(1, first ? 1 : 0, 1, last ? 1 : 0),
+                IsHitTestVisible = false
+            };
+            Design.Use(outline, Border.BorderBrushProperty, "Hairline");
+            hover = new Border { CornerRadius = radius, Opacity = 0, IsHitTestVisible = false };
+            Design.Use(hover, Border.BackgroundProperty, "Hover");
+            Children.Add(hover);
+
+            var surface = new Grid { Margin = new Thickness(0, first ? 0 : 1, 0, 0) };
+            Children.Add(surface);
+            if (!first)
+            {
+                var rule = new Border
+                {
+                    Height = 1, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(14, 0, 1, 0),
+                    IsHitTestVisible = false
+                };
+                Design.Use(rule, Border.BackgroundProperty, "Hairline");
+                Children.Add(rule);
+            }
+
+            var content = new DockPanel();
+            ring = Symbols.Draw("circle", "Muted", 16);
+            check = new Grid { Width = 16, Height = 16 };
+            var fill = new Ellipse { Width = 14, Height = 14 };
+            Design.Use(fill, Shape.FillProperty, "Ink");
+            check.Children.Add(fill);
+            check.Children.Add(Symbols.Draw("checkmark", "Ground", 9));
+            indicator = new Grid { Width = 16, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+            indicator.Children.Add(ring);
+            indicator.Children.Add(check);
+            content.Children.Add(indicator);
+            content.Children.Add(mark);
+
+            clock = Design.Text(at.LocalDateTime.ToShortTimeString(), "Muted", 11.5);
+            Typography.SetNumeralAlignment(clock, FontNumeralAlignment.Tabular);
+            clock.HorizontalAlignment = HorizontalAlignment.Right;
+            var removeText = Design.Text("Remove", "Ink", 11.5);
+            if (!SystemParameters.HighContrast) removeText.Foreground = Brushes.IndianRed;
+            remove = Design.Button(removeText, "Remove " + title, forget, "Wash");
+            remove.Tag = new CornerRadius(20);
+            remove.MinHeight = 0;
+            remove.Padding = new Thickness(8, 4, 8, 4);
+            remove.HorizontalAlignment = HorizontalAlignment.Right;
+            remove.VerticalAlignment = VerticalAlignment.Center;
+            trailing = new Grid { Margin = new Thickness(8, 0, 0, 0) };
+            trailing.Children.Add(clock);
+            DockPanel.SetDock(trailing, Dock.Right);
+            content.Children.Add(trailing);
+            var labels = new StackPanel();
+            labels.Children.Add(Design.Text(title, "Ink", 13));
+            var site = MiddleEllipsis(address);
+            site.Margin = new Thickness(0, 2, 0, 0);
+            labels.Children.Add(site);
+            content.Children.Add(labels);
+
+            Open = Design.Button(content, name ?? title, () => open(Keyboard.Modifiers));
+            Open.Template = RowButton;
+            Open.Padding = new Thickness(14, 9, 14, 9);
+            Open.MinHeight = 0;
+            surface.Children.Add(Open);
+            // The action sits beside the row button in the visual tree, so clicking it only removes.
+            var action = new Grid { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 14, 0) };
+            // Reserve the action's width so the address stays still on hover.
+            var placeholder = new Border { Visibility = Visibility.Hidden };
+            placeholder.SetBinding(WidthProperty, new Binding(nameof(ActualWidth)) { Source = remove });
+            trailing.Children.Add(placeholder);
+            action.Children.Add(remove);
+            surface.Children.Add(action);
+            Children.Add(outline);
+            MouseEnter += (_, _) => Refresh(animate: true);
+            MouseLeave += (_, _) => Refresh(animate: true);
+            IsKeyboardFocusWithinChanged += (_, _) => Refresh(animate: true);
+            Select(false, false, animate: false);
+        }
+
+        internal void Select(bool picking, bool picked, bool animate)
+        {
+            var entering = picking && !this.picking;
+            this.picking = picking;
+            this.picked = picked;
+            indicator.Visibility = picking ? Visibility.Visible : Visibility.Collapsed;
+            check.Visibility = picked ? Visibility.Visible : Visibility.Collapsed;
+            ring.Visibility = picked ? Visibility.Collapsed : Visibility.Visible;
+            trailing.Visibility = picking ? Visibility.Collapsed : Visibility.Visible;
+            AutomationProperties.SetItemStatus(Open, !picking ? "" : picked ? "Selected" : "Not selected");
+            if (entering && animate) fade(indicator, 1, 0);
+            Refresh(animate);
+        }
+
+        private void Refresh(bool animate)
+        {
+            var pointing = IsMouseOver || IsKeyboardFocusWithin;
+            var showRemove = !picking && pointing;
+            remove.Visibility = showRemove ? Visibility.Visible : Visibility.Hidden;
+            clock.Visibility = showRemove ? Visibility.Hidden : Visibility.Visible;
+            var opacity = picked || pointing ? 1 : 0;
+            if (animate) fade(hover, opacity, null);
+            else hover.Opacity = opacity;
+        }
+
+        private static TextBlock MiddleEllipsis(string address)
+        {
+            var site = Design.Text(address, "Muted", 11.5);
+            AutomationProperties.SetName(site, address);
+            site.SizeChanged += (_, args) =>
+            {
+                if (!args.WidthChanged) return;
+                var width = args.NewSize.Width;
+                var type = new Typeface(site.FontFamily, site.FontStyle, site.FontWeight, site.FontStretch);
+                var dpi = VisualTreeHelper.GetDpi(site).PixelsPerDip;
+                double Measure(string text) => new FormattedText(text, CultureInfo.CurrentCulture, site.FlowDirection,
+                    type, site.FontSize, Brushes.Black, dpi).WidthIncludingTrailingWhitespace;
+
+                if (Measure(address) <= width) { site.Text = address; return; }
+                var offsets = StringInfo.ParseCombiningCharacters(address);
+                var low = 0;
+                var high = offsets.Length - 1;
+                var result = "…";
+                while (low <= high)
+                {
+                    var keep = (low + high) / 2;
+                    var prefix = (keep + 1) / 2;
+                    var suffix = keep / 2;
+                    var shortened = address[..offsets[prefix]] + "…" + (suffix == 0 ? "" : address[offsets[^suffix]..]);
+                    if (Measure(shortened) <= width) { result = shortened; low = keep + 1; }
+                    else high = keep - 1;
+                }
+                site.Text = result;
+            };
+            return site;
+        }
+
+        private static ControlTemplate MakeRowButton()
+        {
+            var grid = new FrameworkElementFactory(typeof(Grid));
+            grid.SetValue(Panel.BackgroundProperty, Brushes.Transparent);
+            var content = new FrameworkElementFactory(typeof(ContentPresenter));
+            content.SetBinding(MarginProperty, new Binding(nameof(Control.Padding)) { RelativeSource = RelativeSource.TemplatedParent });
+            grid.AppendChild(content);
+            var border = new FrameworkElementFactory(typeof(Border), "Focus");
+            border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
+            border.SetValue(IsHitTestVisibleProperty, false);
+            grid.AppendChild(border);
+            var template = new ControlTemplate(typeof(Button)) { VisualTree = grid };
+            var focus = new Trigger { Property = IsKeyboardFocusedProperty, Value = true };
+            focus.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("Muted"), "Focus"));
+            template.Triggers.Add(focus);
+            return template;
+        }
+
     }
 }

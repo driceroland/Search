@@ -285,7 +285,7 @@ internal sealed partial class BrowserWindow
     {
         var iconHeader = icons || OpeningIcons;
         sidebar.Margin = iconHeader ? new Thickness(5, 6, 5, 6) : new Thickness(9, 6, 5, 6);
-        SetSidebarBrushes(!iconHeader);
+        SetSidebarBrushes();
 
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 6), MinHeight = iconHeader ? 0 : 40 };
         header.AllowDrop = true;
@@ -419,26 +419,53 @@ internal sealed partial class BrowserWindow
         }
     }
 
-    private void SetSidebarBrushes(bool full)
+    private bool ArcColumn => Prefs.ArcSidebar && !top && !icons && !OpeningIcons;
+
+    private void SetSidebarBrushes()
     {
         var dark = Design.IsDark(Prefs.Look);
-        Set("Tile", dark ? (byte)18 : (byte)9);
-        Set("Wash", dark ? (byte)40 : (byte)22);
-        Set("Hover", dark ? (byte)25 : (byte)14);
-        Set("Hairline", dark ? (byte)22 : (byte)20);
+        var space = browser.Space;
+        var bold = space.Strength == SpaceStrength.Bold &&
+            (space.Gradient is { Drawn.Length: >= 2 } || Paint(space.Color) != null);
+        var frame = Prefs.DrawPageCard(top, barHidden, fullScreen) && !hiddenRevealed;
+        var arc = ArcColumn;
+        // Design.swift's Greys retain the underlying space colour, including
+        // beneath an icon column. The frame and the page have different bases.
+        var wash = Shade(.063, .073, .0628, .0865, .10, .28);
+        var hover = Shade(.035, .045, .0419, .0595, .06, .16);
+        var tile = Shade(.063 * .55, .073 * .55, .0314, .0432, .07, .20);
+        var live = Shade(.10, .112, .0995, .1243, .16, .42);
+        var muted = Shade(.45, .5281, .4241, .5459, .66, .82);
+        var faint = Shade(.17, .236, .1309, .2649, .42, .62);
+        var ink = dark ? (byte)0xed : (byte)0x17;
+        Set("Tile", tile);
+        Set("Wash", wash);
+        Set("Hover", hover);
+        Set("Muted", muted);
+        Set("Faint", faint);
+        Set("Hairline", Shade(.09, .10, .09, .10, .14, .24));
+        Set("RowLive", arc ? Tint(dark ? .16 : .92, 255) : bold ? (Brush)FindResource("Ground") : wash, "Wash");
+        Set("RowHover", arc ? Tint(dark ? .07 : .045) : hover, "Hover");
+        Set("RowText", arc ? Tint(.76, ink) : muted, "Muted");
+        Set("QuietText", arc ? Tint(.68, ink) : faint, "Faint");
+        Set("RowHoverText", Tint(arc ? .92 : .70, ink), "Ink");
+        Set("PinRest", arc ? Tint(dark ? .08 : .45, 255) : tile, "Tile");
+        Set("PinLive", arc ? Tint(dark ? .18 : .92, 255) : live, "Wash");
+        Set("PinHover", arc ? Tint(dark ? .14 : .72, 255) : wash, "Hover");
 
-        void Set(string key, byte opacity)
+        Brush Shade(double light, double dim, double lightFrame, double darkFrame, double lightBold, double darkBold) =>
+            Tint(bold ? dark ? darkBold : lightBold : frame ? dark ? darkFrame : lightFrame : dark ? dim : light);
+
+        SolidColorBrush Tint(double opacity, byte? grey = null)
         {
-            if (!full || SystemParameters.HighContrast)
-            {
-                sidebar.Resources.Remove(key);
-                return;
-            }
-            var channel = dark ? (byte)255 : (byte)0;
-            var brush = new SolidColorBrush(Color.FromArgb(opacity, channel, channel, channel));
+            var channel = grey ?? (dark ? (byte)255 : (byte)0);
+            var brush = new SolidColorBrush(Color.FromArgb((byte)Math.Round(255 * opacity), channel, channel, channel));
             brush.Freeze();
-            sidebar.Resources[key] = brush;
+            return brush;
         }
+
+        void Set(string key, Brush value, string? fallback = null) =>
+            sidebar.Resources[key] = SystemParameters.HighContrast ? FindResource(fallback ?? key) : value;
     }
 
     private Grid DragArea(bool newTab = false)
@@ -479,6 +506,56 @@ internal sealed partial class BrowserWindow
         if (Prefs.ShowForward) nav.Children.Add(forward);
         if (Prefs.ShowReload) nav.Children.Add(reload);
         return nav;
+    }
+
+    private FrameworkElement MakeKeepLine()
+    {
+        var separator = new Grid { Height = 18, Background = Brushes.Transparent };
+        var line = Design.Line();
+        line.Margin = new Thickness(10, 0, 10, 0);
+        line.VerticalAlignment = VerticalAlignment.Center;
+        if (browser.Closing(TabCloseAction.Clear).Length > 0)
+        {
+            var label = new StackPanel { Orientation = Orientation.Horizontal };
+            if (!ArcColumn)
+            {
+                var arrow = Symbols.Draw("arrow.right", "Muted", 8);
+                arrow.RenderTransformOrigin = new Point(.5, .5);
+                arrow.RenderTransform = new RotateTransform(90);
+                arrow.Margin = new Thickness(0, 0, 3, 0);
+                label.Children.Add(arrow);
+            }
+            label.Children.Add(Design.Text("Clear", "Muted", 11));
+            var clear = Design.Button(label, "Clear loose tabs", ClearLooseTabs, ArcColumn ? "Tile" : null);
+            clear.Tag = new CornerRadius(5);
+            clear.MinHeight = 0;
+            clear.Padding = ArcColumn ? new Thickness(6, 0, 6, 0) : new Thickness(0);
+            clear.Margin = new Thickness(0, 0, 10, 0);
+            clear.Opacity = 0;
+            clear.IsHitTestVisible = false;
+            void Reveal()
+            {
+                var shown = separator.IsMouseOver || clear.IsKeyboardFocused;
+                clear.IsHitTestVisible = shown;
+                AddressMotion.Fade(clear, shown ? 1 : 0, Prefs);
+                line.Margin = new Thickness(10, 0, shown ? clear.ActualWidth + 16 : 10, 0);
+            }
+            separator.MouseEnter += (_, _) => Reveal();
+            separator.MouseLeave += (_, _) => Reveal();
+            clear.IsKeyboardFocusedChanged += (_, _) => Reveal();
+            clear.SizeChanged += (_, _) => Reveal();
+            clear.HorizontalAlignment = HorizontalAlignment.Right;
+            separator.Children.Add(clear);
+        }
+        separator.Children.Add(line);
+        return separator;
+    }
+
+    private static void ApplyHoverInk(Button button, string key)
+    {
+        // Only the quiet text changes. A close button inside the row keeps its own ink.
+        button.MouseEnter += (_, _) => button.Resources[key] = button.FindResource("RowHoverText");
+        button.MouseLeave += (_, _) => button.Resources.Remove(key);
     }
 
     private FrameworkElement MakeTabList(bool horizontal)
@@ -528,20 +605,7 @@ internal sealed partial class BrowserWindow
             {
                 if (Prefs.ShowsPinRows)
                 {
-                    var separator = new DockPanel { Height = 18, Background = Brushes.Transparent };
-                    var clear = Design.Button(Design.Text("Clear", "Muted", 11), "Clear loose tabs", ClearLooseTabs);
-                    clear.MinHeight = 0;
-                    clear.Padding = new Thickness(5, 0, 5, 0);
-                    clear.Opacity = 0;
-                    separator.MouseEnter += (_, _) => clear.Opacity = 1;
-                    separator.MouseLeave += (_, _) => clear.Opacity = clear.IsKeyboardFocused ? 1 : 0;
-                    clear.IsKeyboardFocusedChanged += (_, _) => clear.Opacity = separator.IsMouseOver || clear.IsKeyboardFocused ? 1 : 0;
-                    DockPanel.SetDock(clear, Dock.Right);
-                    separator.Children.Add(clear);
-                    var line = Design.Line();
-                    line.VerticalAlignment = VerticalAlignment.Center;
-                    separator.Children.Add(line);
-                    list.Children.Add(separator);
+                    list.Children.Add(MakeKeepLine());
                 }
                 else list.Children.Add(Design.Line());
                 showingPinned = false;
@@ -559,16 +623,25 @@ internal sealed partial class BrowserWindow
             if (!AddSplitRow(list, tab)) list.Children.Add(MakeTabRow(tab, compact: icons, pinned: false));
         }
         var addLine = new StackPanel { Orientation = Orientation.Horizontal };
-        addLine.Children.Add(Symbols.Draw("plus", "Faint", 12));
+        var quiet = horizontal ? "Faint" : "QuietText";
+        var plus = Symbols.Draw("plus", quiet, ArcColumn ? 11.5 : 10);
+        addLine.Children.Add(new Border { Width = 15, Child = plus });
         if (!icons && !horizontal)
         {
-            var title = Design.Text("New tab", "Faint");
-            title.Margin = new Thickness(9, 0, 0, 0);
+            var title = Design.Text("New tab", quiet, Prefs.RoomyTabs ? 14 : 12.5);
+            title.Margin = new Thickness(ArcColumn ? 10 : 8, 0, 0, 0);
             addLine.Children.Add(title);
         }
         var add = Design.Button(addLine, "New tab (Ctrl+T)", LaunchNewTab);
         add.HorizontalContentAlignment = icons || horizontal ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         if (icons) add.Width = 33;
+        if (!horizontal)
+        {
+            add.Height = icons || OpeningIcons ? Metrics.iconTile : SidebarRowHeight;
+            add.Tag = new CornerRadius(ArcColumn ? 10 : 9);
+            add.Padding = new Thickness(icons ? 0 : 9, 0, 0, 0);
+            ApplyHoverInk(add, quiet);
+        }
         AllowEndDrop(add);
         if (!browser.HidesPins)
             add.ContextMenu = Design.Menu([("New Folder", () => CreatePinFolder()), ("New Live Folder…", () => AskForFeed())]);
@@ -625,55 +698,9 @@ internal sealed partial class BrowserWindow
         void AddGroup(TabGroup group, int depth)
         {
             if (depth >= 64 || !renderedGroups.Add(group.Id)) return;
-            var fullFolder = group.PinFolder && !icons && !OpeningIcons;
-            var groupRow = Design.Button(fullFolder
-                    ? PinFolderHeading(group)
-                    : icons ? Symbols.Draw(group.PinFolder ? "folder" : group.Collapsed ? "chevron.right" : "chevron.down", size: 15)
-                    : Design.Text((group.Collapsed ? "▸  " : "▾  ") + group.Name, "Muted"),
-                group.Name, () => { group.Collapsed = !group.Collapsed; DrawChrome(); app.Dirty(); });
-            groupRow.HorizontalContentAlignment = icons ? HorizontalAlignment.Center :
-                fullFolder ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+            var groupRow = MakeSectionHeading(group, depth, horizontal, icons, tabsByGroup[group.Id].FirstOrDefault());
             shortcutRows[group.Id] = groupRow;
             AllowEndDrop(groupRow, group);
-            AttachFolderPeek(groupRow, group);
-            if (!fullFolder && group.FolderColour is int color && ParseColor(SpacePalette.Colour(color)) is { } swatch)
-            {
-                groupRow.BorderBrush = new SolidColorBrush(swatch);
-                groupRow.BorderThickness = new Thickness(3, 0, 0, 0);
-            }
-            groupRow.Margin = new Thickness(!horizontal && !icons ? Math.Min(depth, 4) * 9 : 0, 0, 0, 1);
-            if (group.PinFolder)
-            {
-                if (fullFolder) groupRow.MinHeight = SidebarRowHeight;
-                if (group.IsLive) groupRow.ToolTip = group.FeedFailed ?
-                    "Refresh failed. Showing the last saved posts." : group.FeedUrl;
-                FolderDrag(groupRow, group);
-                groupRow.ContextMenu = new ContextMenu();
-                groupRow.ContextMenuOpening += (_, args) =>
-                {
-                    args.Handled = true;
-                    Design.ShowMenu(groupRow, FolderMenu(group));
-                };
-            }
-            else groupRow.ContextMenu = Design.Menu([
-                ("Rename group", () =>
-                {
-                    if (AskText("Rename group", group.Name) is not { Length: > 0 } name) return;
-                    group.Name = name;
-                    DrawChrome();
-                    app.Dirty();
-                }),
-                ("Close group", () =>
-                {
-                    if (tabsByGroup[group.Id].FirstOrDefault() is { } member) CloseSet(TabCloseAction.Group, member);
-                }),
-                ("Ungroup", () =>
-                {
-                    PinTree.Remove(browser.Space, group);
-                    DrawChrome();
-                    app.Dirty();
-                })
-            ]);
             list.Children.Add(groupRow);
             if (group.IsLive)
             {
@@ -681,12 +708,7 @@ internal sealed partial class BrowserWindow
                     foreach (var post in group.Items ?? [])
                     {
                         if (Feed.Address(post.Link) is not { } link) continue;
-                        var item = Design.Button(Design.Text(icons ? "•" : post.Title, "Ink", 12), post.Title,
-                            () => OpenTab(link.AbsoluteUri));
-                        item.Margin = new Thickness(icons ? 0 : (depth + 1) * 12, 0, 0, 1);
-                        item.HorizontalContentAlignment = icons ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-                        item.ToolTip = post.Title + "\n" + link.AbsoluteUri;
-                        list.Children.Add(item);
+                        list.Children.Add(MakeFeedFolderRow(post, link, depth + 1, horizontal, icons));
                     }
                 return;
             }
@@ -705,7 +727,8 @@ internal sealed partial class BrowserWindow
             {
                 if (AddSplitRow(list, member, group, depth)) continue;
                 var row = MakeTabRow(member, compact: icons, pinned: false, inGroup: true);
-                if (!horizontal && !icons) row.Margin = new Thickness(Math.Min(depth, 4) * 9, 0, 0, 1);
+                if (!horizontal && !icons)
+                    row.Margin = new Thickness(group.PinFolder ? (depth + 1) * PinFolderIndent : Math.Min(depth, 4) * 9, 0, 0, 1);
                 if (!horizontal && !group.PinFolder && ParseColor(SpacePalette.Colour(group.FolderColour ?? 1)) is { } accent)
                 {
                     row.BorderBrush = new SolidColorBrush(accent);
@@ -807,12 +830,13 @@ internal sealed partial class BrowserWindow
             row.MouseLeave += (_, _) => { if (!close.IsKeyboardFocused) close.Opacity = 0; };
             close.IsKeyboardFocusedChanged += (_, _) => close.Opacity = close.IsKeyboardFocused || row.IsMouseOver ? 1 : 0;
             var showAddress = selected && Prefs.ShowAddressOnActiveTab && Address.IsBookmark(tab.Url);
-            var brush = selected || Prefs.HighContrastTabs ? "Ink" : "Muted";
+            var brush = selected || Prefs.HighContrastTabs ? "Ink" : top ? "Muted" : "RowText";
             var sleeping = tab.Pinned ? PinLooksAsleep(tab) : tab.PutDown ||
                 web.TryGetValue(tab.Id, out var target) && target.Core?.IsSuspended == true;
-            if (Prefs.DimSleepingTabs && sleeping && !selected) brush = "Faint";
+            if (Prefs.DimSleepingTabs && sleeping && !selected && top) brush = "Faint";
             var label = Design.Text(showAddress ? Address.Display(tab.Url, Prefs.ShowFullAddress) : tab.Label,
                 brush, Prefs.RoomyTabs ? 14 : 12.5);
+            if (!top && Prefs.DimSleepingTabs && sleeping && !selected) label.Opacity = .45;
             ApplyTidyGlint(label, tab);
             if (showAddress)
             {
@@ -823,7 +847,26 @@ internal sealed partial class BrowserWindow
             row.Children.Add(PullRequestTitle(tab, label, showAddress, row));
             WatchTabMemory(row, label, tab);
         }
-        var button = Design.Button(row, tab.Label, () => PickTab(tab), selected ? "Wash" : pinned && !listedTile ? "Tile" : null);
+        var pinTile = pinned && !listedTile;
+        var fill = (top || openedIcon, pinTile, selected) switch
+        {
+            (true, _, true) => "Wash",
+            (true, true, false) => "Tile",
+            (false, true, true) => "PinLive",
+            (false, true, false) => "PinRest",
+            (false, false, true) => "RowLive",
+            _ => null
+        };
+        var button = Design.Button(row, tab.Label, () => PickTab(tab), fill);
+        if (!top && !openedIcon)
+        {
+            button.Template = (selected ? Design.SidebarSelection : pinTile ? Design.SidebarPin : Design.SidebarRow).Value;
+            if (!compact)
+            {
+                button.Tag = new CornerRadius(ArcColumn ? 10 : 9);
+                if (!selected && !Prefs.HighContrastTabs) ApplyHoverInk(button, "RowText");
+            }
+        }
         shortcutRows[tab.Id] = button;
         MarkKeptAwake(button, tab, selected);
         if (pinned && !selected && PinLooksAsleep(tab)) button.Opacity = .55;
@@ -907,7 +950,7 @@ internal sealed partial class BrowserWindow
         return button;
     }
 
-    private double SidebarRowHeight => Prefs.RoomyTabs ? 36 : 32;
+    private double SidebarRowHeight => Prefs.RoomyTabs ? 36 : 28;
 
     private Border MakeTabBadge(Tab tab, bool tile = false)
     {
@@ -930,7 +973,8 @@ internal sealed partial class BrowserWindow
                 icon = app.TileIcons.Cached(CurrentProfile, url, Library);
             if (icon != null)
             {
-                var size = tile ? Prefs.RoomyTabs && Prefs.RoomySquares && !icons && !top ? 20 : 16 : 15;
+                var size = tile ? Prefs.RoomyTabs && Prefs.RoomySquares && !icons && !top ? 20 : 16 :
+                    top || icons || OpeningIcons ? 15 : (Prefs.RoomyTabs ? 17 : 15) + (ArcColumn ? 1 : 0);
                 badge.Width = badge.Height = Math.Max(16, size);
                 badge.Child = new Image { Source = icon, Width = size, Height = size };
                 return badge;
@@ -1007,7 +1051,7 @@ internal sealed partial class BrowserWindow
         while (pane is not null && pane.Tag is not Guid)
             pane = pane.Parent as FrameworkElement;
         var anchor = pane?.Tag is Guid id ? browser.Space.Tabs.Find(tab => tab.Id == id) : Active;
-        if (anchor is not null && DraggedTab(args) is { } dragged && browser.Split(anchor, dragged))
+        if (anchor is not null && DraggedTab(args) is { } dragged && browser.PairTabs(anchor, dragged))
         {
             args.Handled = true;
             Draw();

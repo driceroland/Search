@@ -47,6 +47,8 @@ internal sealed partial class TabPage : IDisposable
     internal CoreWebView2? Core => disposed ? null : control.CoreWebView2;
     internal bool Loading { get; private set; }
     internal ImageSource? Favicon { get; private set; }
+    private bool siteIconsEnabled;
+    private int iconRevision;
     internal Uri? Source => Uri.TryCreate(Core?.Source, UriKind.Absolute, out var url) ? url : null;
 
     internal TabPage(BrowserWindow owner, App app, Tab tab, string profile, bool isPeek = false, bool popup = false,
@@ -140,6 +142,8 @@ internal sealed partial class TabPage : IDisposable
                 RefreshDeveloperMode();
                 if (args.IsNewDocument)
                 {
+                    iconRevision++;
+                    Favicon = null;
                     InvalidatePullRequestDocument();
                     if (!IsPeek) ForgetPlayer();
                     Gesture.Clear();
@@ -223,6 +227,13 @@ internal sealed partial class TabPage : IDisposable
         RefreshPullRequestStatus();
         RefreshDeveloperMode();
         var prefs = app.Prefs;
+        if (siteIconsEnabled != prefs.SiteIcons)
+        {
+            siteIconsEnabled = prefs.SiteIcons;
+            iconRevision++;
+            if (!siteIconsEnabled) Favicon = null;
+            else if (!Loading && Source is { Scheme: "https" or "http" }) _ = UpdateIcon();
+        }
         control.DefaultBackgroundColor = Design.IsDark(prefs.Look)
             ? System.Drawing.Color.FromArgb(28, 28, 28) : System.Drawing.Color.White;
         core.Profile.PreferredColorScheme = prefs.Look switch
@@ -406,6 +417,8 @@ internal sealed partial class TabPage : IDisposable
         {
             owner.LittleNavigationCommitted(this);
             SyncAddress();
+            if (Favicon == null && args.NavigationId == currentNavigationId && Core?.FaviconUri is { Length: > 0 })
+                _ = UpdateIcon();
             CompletePullRequestNavigation(args.NavigationId, true);
             pinMode = null;
             UpdatePinMode();
@@ -780,15 +793,19 @@ internal sealed partial class TabPage : IDisposable
     private async Task UpdateIcon()
     {
         if (!app.Prefs.SiteIcons || Core is not { } core) return;
+        var revision = ++iconRevision;
+        var generation = app.TileIcons.Generation(Profile);
         try
         {
             using var stream = await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);
-            if (disposed || stream.Length == 0) return;
+            if (disposed || revision != iconRevision || !app.Prefs.SiteIcons || stream == null || stream.Length == 0) return;
             Favicon = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-            if (!Tab.Private && !IsPeek) owner.CacheHomeIcon(this);
+            if (!Tab.Private && !IsPeek && generation == app.TileIcons.Generation(Profile))
+                owner.CacheHomeIcon(this);
             owner.PageChanged(this);
         }
-        catch (Exception error) when (error is IOException or ArgumentException or InvalidOperationException or COMException) { }
+        catch (Exception error) when (error is IOException or ArgumentException or InvalidOperationException or
+            NotSupportedException or FormatException or COMException) { }
     }
 
     private void Fail(string message)

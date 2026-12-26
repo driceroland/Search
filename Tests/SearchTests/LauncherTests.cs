@@ -55,9 +55,10 @@ internal static partial class SmokeTest
         var page = origin + "/launcher-history";
         window.Library.Record(new Tab { Title = "Citron exercise", Url = page });
         prefs.ReturnTakesTop = true;
+        window.Library.Bookmarks.Add(new Bookmark("Launcher completion", "https://www.launcherfinish.example/"));
         field = await Open();
-        field.Type("tubefin");
-        Check(field.Completed == "tubefinish.example" && field.FinishedPlace == "https://www.tubefinish.example/",
+        field.Type("launcherfin");
+        Check(field.Completed == "launcherfinish.example" && field.FinishedPlace == "https://www.launcherfinish.example/",
             "The launcher keeps the original www destination behind the suggested suffix.");
         field.Type("citron exercise");
         Check(field.Picked == 0 && field.Completed == "citron exercise", "The launcher can pick a matching top place.");
@@ -95,6 +96,10 @@ internal static partial class SmokeTest
 
         async Task<Launcher> Open()
         {
+            // Previous commands can activate a different web view. Deliver the
+            // pending focus events before simulating the next global hotkey.
+            window.Activate();
+            await Idle(window, token);
             app.ToggleLauncher();
             await Idle(window, token);
             return app.GlobalField ?? throw new InvalidOperationException("The global launcher was not visible.");

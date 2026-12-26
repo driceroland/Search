@@ -26,7 +26,7 @@ internal sealed partial class BrowserWindow
             {
                 if (closed || app.IsExiting || Prefs.CloseAfterHours <= 0) return;
                 var before = together.Select(tab => (Tab: tab, Page: web.GetValueOrDefault(tab.Id),
-                    Navigation: web.GetValueOrDefault(tab.Id)?.SleepDocument, tab.LastLook, tab.Url)).ToArray();
+                    Navigation: web.GetValueOrDefault(tab.Id)?.SleepState, tab.LastLook, tab.Url)).ToArray();
                 var allowed = true;
                 foreach (var (_, page, _, _, _) in before)
                 {
@@ -39,7 +39,7 @@ internal sealed partial class BrowserWindow
                     !CloseRules.StillTogether(space, together) ||
                     !before.All(snapshot => snapshot.Tab.LastLook == snapshot.LastLook && snapshot.Tab.Url == snapshot.Url &&
                         web.GetValueOrDefault(snapshot.Tab.Id) == snapshot.Page &&
-                        snapshot.Page?.SleepDocument == snapshot.Navigation && Available(snapshot.Tab) &&
+                        snapshot.Page?.SleepState == snapshot.Navigation && Available(snapshot.Tab) &&
                         CloseRules.Due(snapshot.Tab, Prefs, now))) continue;
                 var library = app.Library(space.Profile);
                 foreach (var tab in together) library.ArchiveTab(tab, now);

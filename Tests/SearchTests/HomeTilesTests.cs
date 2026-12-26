@@ -55,6 +55,30 @@ public sealed class HomeTilesTests
         Assert.Equal(60, new StringInfo(TileName.Clean(repeated)).LengthInTextElements);
     }
 
+    [Theory]
+    [InlineData("… lower", "L")]
+    [InlineData("- e\u0301cole", "E\u0301")]
+    [InlineData("𐐷 site", "𐐏")]
+    [InlineData("² site", "²")]
+    [InlineData("…", "·")]
+    public void FallbackMarkUsesTheFirstLetterOrNumber(string label, string mark) =>
+        Assert.Equal(mark, HomeTiles.Letter(label));
+
+    [Fact]
+    public void TilePrefersThePinnedHomeOverItsCurrentPage()
+    {
+        const string address = "https://example.com/page";
+        var loose = new Tab { Url = address };
+        var current = new Tab { Pinned = true, Url = address };
+        var home = new Tab { Pinned = true, PinHome = address + "/", Url = "https://else.example/" };
+        var hidden = new Tab { Pinned = true, PutDown = true, PinHome = address };
+        var privatePin = new Tab { Pinned = true, Private = true, PinHome = address };
+        var destination = new Uri(address);
+        Assert.Same(home, HomeTiles.MatchingPin(destination, [loose, hidden, privatePin, current, home]));
+        Assert.Same(current, HomeTiles.MatchingPin(destination, [loose, hidden, privatePin, current]));
+        Assert.Null(HomeTiles.MatchingPin(destination, [loose, hidden, privatePin]));
+    }
+
     [Fact]
     public void HomeBelongsToTheCurrentProfileAndSurvivesSaving()
     {

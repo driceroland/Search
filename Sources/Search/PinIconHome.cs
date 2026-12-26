@@ -19,21 +19,52 @@ public sealed partial class Browser
 {
     public HashSet<Guid> Selection { get; } = [];
 
-    public void ExtendSelection(Tab tab, bool range)
+    private Guid? selectionAnchor;
+
+    private List<Tab> SelectionOrder()
+    {
+        // A pinned split has one tile, but every member is a selectable page.
+        var order = new List<Tab>();
+        var seen = new HashSet<Guid>();
+        foreach (var row in TabKeyOrder())
+        {
+            if (seen.Contains(row.Id)) continue;
+            if (Space.Splits.Find(split => split.Contains(row.Id)) is not { } members)
+            {
+                order.Add(row);
+                seen.Add(row.Id);
+                continue;
+            }
+            foreach (var id in members)
+                if (seen.Add(id) && Space.Tabs.Find(item => item.Id == id) is { } tab && !Hides(tab))
+                    order.Add(tab);
+        }
+        return order;
+    }
+
+    public void ExtendSelection(Tab tab, bool range, bool additive = false)
     {
         if (Active is not { } active || tab.Private != active.Private || !Space.Tabs.Contains(tab)) return;
-        Selection.Add(active.Id);
+        var order = SelectionOrder();
+        var last = order.IndexOf(tab);
+        if (last < 0) return;
         if (range)
         {
-            var order = TabKeyOrder().ToList();
-            var first = order.IndexOf(PinUnit(active)[0]);
-            var last = order.IndexOf(PinUnit(tab)[0]);
-            Selection.Clear();
+            var anchor = Selection.Count == 0 ? active.Id : selectionAnchor ?? active.Id;
+            var first = order.FindIndex(item => item.Id == anchor);
+            if (first < 0) first = last;
+            selectionAnchor = order[first].Id;
+            if (!additive) Selection.Clear();
             foreach (var item in order.Skip(Math.Min(first, last)).Take(Math.Abs(last - first) + 1))
                 if (item.Private == active.Private) Selection.Add(item.Id);
         }
-        else if (active != tab && !Selection.Add(tab.Id)) Selection.Remove(tab.Id);
-        if (Selection.Count < 2) Selection.Clear();
+        else
+        {
+            if (Selection.Count == 0 && order.Contains(active)) Selection.Add(active.Id);
+            if (!Selection.Add(tab.Id)) Selection.Remove(tab.Id);
+            selectionAnchor = tab.Id;
+        }
+        if (Selection.Count == 1 && Selection.Contains(active.Id)) Selection.Clear();
     }
 
     public bool CanClose(Tab tab, Func<Tab, bool>? suspended = null) =>
@@ -81,18 +112,24 @@ public sealed partial class Browser
         if (!tab.IsPin || tab.Private || !Space.Tabs.Contains(tab)) return null;
         var home = tab.SharedPinUrl ?? tab.PinHome ?? tab.Url;
         if (!PinIconHome.Away(tab)) return Open(home, select: false);
+        var active = tab == Active;
+        var replacement = LeavePinAtHome(tab, home);
+        if (active) Select(replacement);
+        return replacement;
+    }
+
+    private Tab LeavePinAtHome(Tab tab, string home)
+    {
         var replacement = new Tab
         {
             Url = home, Name = tab.Name, Title = tab.PinTitle, PinTitle = tab.PinTitle, PinLetter = tab.PinLetter,
             PinHome = tab.PinHome, SharedPinUrl = tab.SharedPinUrl, Pinned = tab.Pinned,
             PinnedAsRow = tab.PinnedAsRow, GroupId = tab.GroupId
         };
-        var active = tab == Active;
         Space.Tabs[Space.Tabs.IndexOf(tab)] = replacement;
         tab.SetPin(false);
         tab.Name = null;
         Space.Tabs.Insert(Space.Tabs.FindLastIndex(item => item.IsPin) + 1, tab);
-        if (active) Select(replacement);
         return replacement;
     }
 

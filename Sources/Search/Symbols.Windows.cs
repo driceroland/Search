@@ -11,6 +11,12 @@ internal static class Symbols
     // The paths share a 12 DIP drawing area. Each shape has its own optical margins.
     private static readonly IReadOnlyDictionary<string, Shape> Shapes = new Dictionary<string, Shape>(StringComparer.Ordinal)
     {
+        ["person.2"] = Outline("M1.1,10 C1.1,6 7.3,6 7.3,10 Z M4.2,2 A1.95,1.95 0 1 1 4.2,5.9 A1.95,1.95 0 1 1 4.2,2 M7.6,2.4 A1.85,1.85 0 0 1 7.6,6 M8,7.2 Q10.8,7.2 10.8,10 H9"),
+        ["square.and.arrow.down"] = Outline("M1.6,5.2 V9.7 Q1.6,10.6 2.5,10.6 H9.5 Q10.4,10.6 10.4,9.7 V5.2 M6,1 V7.5 M3.8,5.3 L6,7.5 L8.2,5.3"),
+        ["wand.and.stars"] = Outline("M3.3,4.35 L4.35,3.3 L10.6,9.55 L9.55,10.6 Z M5,6 L6,5 M8.7,1.2 V3.9 M7.35,2.55 H10.05 M2.3,7.25 V9.65 M1.1,8.45 H3.5"),
+        ["square.3.layers.3d"] = Outline("M1,3.85 L6,1.2 L11,3.85 L6,6.45 Z M1,6 L6,8.65 L11,6 M1,8.2 L6,10.85 L11,8.2"),
+        ["rectangle.3.group"] = Outline("M1.1,2.2 H10.9 V9.8 H1.1 Z M4.4,2.2 V9.8 M7.6,2.2 V9.8"),
+        ["circle.lefthalf.filled"] = Outline(Circle, "M6,1.2 A4.8,4.8 0 0 0 6,10.8 Z"),
         ["sidebar.left"] = Outline("""
             M2.3,2.25 H9.7 Q11,2.25 11,3.55 V8.45 Q11,9.75 9.7,9.75 H2.3 Q1,9.75 1,8.45 V3.55 Q1,2.25 2.3,2.25 Z
             M4.45,2.3 V9.7 M2.6,4.45 H2.85 M2.6,6 H2.85 M2.6,7.55 H2.85

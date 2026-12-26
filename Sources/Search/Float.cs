@@ -34,6 +34,72 @@ public readonly record struct FloatFrame(double X, double Y, double Width, doubl
         Y = Math.Max(area.Y, Math.Min(Y, area.Y + area.Height - Height))
     };
 
+    public FloatEdge? PointerHandle(double x, double y)
+    {
+        const double edge = 10, corner = 26, topClear = 14;
+        if (Width <= corner * 2 || Height <= corner * 2 || x < 0 || y < 0 || x >= Width || y >= Height)
+            return null;
+        var right = Width - x;
+        var bottom = Height - y;
+        if (x < corner && bottom < corner) return FloatEdge.BottomLeft;
+        if (right < corner && bottom < corner) return FloatEdge.BottomRight;
+        if (x < corner && y < topClear || x < topClear && y < corner) return FloatEdge.TopLeft;
+        if (right < corner && y < topClear || right < topClear && y < corner) return FloatEdge.TopRight;
+        if (x < edge) return FloatEdge.Left;
+        if (right < edge) return FloatEdge.Right;
+        if (y < edge) return FloatEdge.Top;
+        if (bottom < edge) return FloatEdge.Bottom;
+        return null;
+    }
+
+    public FloatFrame Docked(FloatFrame area, bool right) => this with
+    {
+        X = right ? area.X + area.Width - 10 : area.X - Width + 10
+    };
+
+    public bool CanDock(FloatFrame area, bool right, IEnumerable<FloatFrame> screens)
+    {
+        var beside = right ? area.X + area.Width : area.X - Width;
+        var top = Y;
+        var bottom = Y + Height;
+        var far = beside + Width;
+        return !screens.Any(screen =>
+            !(screen.X <= area.X && screen.Y <= area.Y && screen.X + screen.Width >= area.X + area.Width &&
+                screen.Y + screen.Height >= area.Y + area.Height) &&
+            screen.X < far && screen.X + screen.Width > beside &&
+            screen.Y < bottom && screen.Y + screen.Height > top);
+    }
+
+    public bool Crosses(FloatFrame kept, FloatFrame screen, IEnumerable<FloatFrame> screens)
+    {
+        var sideways = X < kept.X ? screen.X - 2 : screen.X + screen.Width;
+        var vertical = Y < kept.Y ? screen.Y - 2 : screen.Y + screen.Height;
+        var across = new FloatFrame(sideways, Y, 2, Height);
+        var down = new FloatFrame(X, vertical, Width, 2);
+        var movedSideways = X != kept.X;
+        var movedVertically = Y != kept.Y;
+        return screens.Any(other => other != screen &&
+            (movedSideways && Overlaps(across, other) || movedVertically && Overlaps(down, other)));
+
+        static bool Overlaps(FloatFrame a, FloatFrame b) => a.X < b.X + b.Width && a.X + a.Width > b.X &&
+            a.Y < b.Y + b.Height && a.Y + a.Height > b.Y;
+    }
+
+    public FloatFrame Stretched(FloatFrame area)
+    {
+        var kept = Kept(area);
+        return this with { X = kept.X + Give(X - kept.X), Y = kept.Y + Give(Y - kept.Y) };
+
+        static double Give(double over) => Math.CopySign(28 * (1 - Math.Exp(-.55 * Math.Abs(over) / 28)), over);
+    }
+
+    public FloatFrame Magnify(double factor, double anchorX, double anchorY, double maxWidth)
+    {
+        var width = Math.Clamp(Width * factor, 260, Math.Max(260, maxWidth));
+        var scale = width / Width;
+        return new FloatFrame(anchorX - (anchorX - X) * scale, anchorY - (anchorY - Y) * scale, width, Height * scale);
+    }
+
     public FloatFrame Corner(FloatFrame area, double dx, double dy, double margin = 12)
     {
         var right = Math.Abs(dx) >= .4 * Math.Abs(dy) ? dx > 0 : X + Width / 2 > area.X + area.Width / 2;

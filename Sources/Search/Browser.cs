@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Controls.Primitives;
-using System.Windows.Shell;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
@@ -13,6 +12,7 @@ internal sealed partial class BrowserWindow : Window
     private readonly App app;
     private readonly Browser browser;
     private readonly Grid root = new();
+    private readonly WindowCorners windowCorners;
     private readonly Grid startingPages = new() { Visibility = Visibility.Hidden, IsHitTestVisible = false };
     private readonly Grid chrome = new();
     private readonly DockPanel sidebar = new() { LastChildFill = true };
@@ -74,11 +74,7 @@ internal sealed partial class BrowserWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         RestoreOneWindowPlacement(session);
         if (session.Maximized) WindowState = WindowState.Maximized;
-        WindowChrome.SetWindowChrome(this, new WindowChrome
-        {
-            CaptionHeight = 0, ResizeBorderThickness = new Thickness(6),
-            GlassFrameThickness = new Thickness(0), UseAeroCaptionButtons = false, CornerRadius = new CornerRadius(10)
-        });
+        windowCorners = new WindowCorners(this, root, 6, 10, Design.IsDark(Prefs.Look));
         FontFamily = new FontFamily("Segoe UI");
         Content = root;
         Design.Use(root, Panel.BackgroundProperty, "Frame");
@@ -118,6 +114,10 @@ internal sealed partial class BrowserWindow : Window
         PreviewMouseDown += (_, args) => { if (!OnTileControl(args.OriginalSource)) HideHoverCards(); };
         LocationChanged += (_, _) => HideHoverCards();
         stageSurface.Children.Add(stage);
+        stage.SizeChanged += (_, args) =>
+        {
+            if (args.WidthChanged && !CancelSplitResize()) RefreshSplitStage();
+        };
         cardBody.Children.Add(stageSurface);
         stageCard.Child = cardBody;
         EnableMarkdownDrop();
@@ -360,7 +360,7 @@ internal sealed partial class BrowserWindow : Window
 
     private void PairWithLink(Tab source, Tab other)
     {
-        if (browser.Split(source, other))
+        if (browser.PairTabs(source, other, beside: true))
         {
             DismissOverlay();
             ReleaseFind();
@@ -494,6 +494,7 @@ internal sealed partial class BrowserWindow : Window
         ActivePage?.ReleasePointer();
         ActivePage?.CancelPermission();
         browser.Select(tab);
+        if (soloSplitPane != null) RefreshSplitStage();
         SyncFloatingVideo();
         UpdatePaneOutlines();
         FollowPeeks();
@@ -647,20 +648,14 @@ internal sealed partial class BrowserWindow : Window
             if (web.TryGetValue(tab.Id, out var loading)) FinishStartup(loading.View);
             if (index > 0)
             {
-                stage.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(5) });
-                var divider = new GridSplitter
-                {
-                    Width = 5, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
-                    ResizeDirection = GridResizeDirection.Columns, ResizeBehavior = GridResizeBehavior.PreviousAndNext,
-                    Background = Brushes.Transparent
-                };
-                SetupSplitDivider(divider);
+                stage.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SplitLayout.Gutter) });
+                var divider = MakeSplitDivider(index - 1);
                 Grid.SetColumn(divider, stage.ColumnDefinitions.Count - 1);
                 stage.Children.Add(divider);
             }
             stage.ColumnDefinitions.Add(new ColumnDefinition
             {
-                MinWidth = 62, Width = new GridLength(browser.Space.PaneShare(tab.Id), GridUnitType.Star)
+                Width = new GridLength(browser.Space.PaneShare(tab.Id), GridUnitType.Star)
             });
             var border = new Border { BorderThickness = new Thickness(panes.Length > 1 ? 1 : 0), Tag = tab.Id };
             if (!TryShowAwayTwin(tab, border))
@@ -677,8 +672,7 @@ internal sealed partial class BrowserWindow : Window
             stage.Children.Add(host);
             paneBorders.Add(border);
         }
-        foreach (var (id, target) in web)
-            target.SetVisible(browser.Space.Panes.Contains(id));
+        RefreshSplitStage(syncPages: true);
         if (peek is { } preview) ShowPeekPanel(preview);
         UpdatePaneOutlines();
         stage.AllowDrop = true;

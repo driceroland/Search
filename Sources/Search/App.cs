@@ -207,6 +207,7 @@ internal sealed partial class App : Application
         profile = ProfileName(profile);
         var library = Library(profile);
         library.ForgetHistorySince(null);
+        TileIcons.Forget(profile);
         Prefs.LinkChoices = LinkChooser.Cleared(Prefs.LinkChoices,
             LinkSpaces().Where(space => space.Profile == profile).Select(space => space.Id));
         ForgetClosedPages(profile, DateTimeOffset.MinValue);
@@ -278,7 +279,7 @@ internal sealed partial class App : Application
         if (MailDraft.IsMailto(target)) { OpenExternalMail(target); return; }
         if (Uri.TryCreate(target, UriKind.Absolute, out var url) && url.Scheme is "http" or "https")
         {
-            if (RouteLink(url)) return;
+            if (RouteLink(url, includeFallback: false)) return;
             if (Prefs.LinksFindTabs && GoToExistingPage(target, includeSmall: Prefs.OpenLinksInLittle)) return;
             if (AskSpaceForLink(url)) return;
             if (Prefs.OpenLinksInLittle)

@@ -31,7 +31,9 @@ internal sealed partial class App
         if (!CanJoinProfiles(from)) return from.SpaceRows;
         var candidates = ProfileWindows.SelectMany(window => window.SpaceRows).ToArray();
         var profiles = Prefs.OneWindowProfileOrder.Concat(candidates.Select(space => ProfileName(space.Profile)))
-            .Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(profile => profile == "Default").ToList();
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (!Prefs.OneWindowProfileOrder.Contains("Default") && profiles.Remove("Default"))
+            profiles.Insert(0, "Default");
         if (!profiles.SequenceEqual(Prefs.OneWindowProfileOrder))
             Prefs.OneWindowProfileOrder = profiles;
         var preferred = new[] { from }.Concat(ProfileSiblings(from)).SelectMany(window => window.SpaceRows)

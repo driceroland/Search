@@ -22,7 +22,7 @@
     ],
     "Sources/Search/WindowCorners.swift": [
       "Partial",
-      "Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain."
+      "WindowCorners.cs draws a theme-aware device-pixel outline and keeps the desktop compositor shadow. Windows 11 switches between round and square when the sidebar folds. The Swift radius animation remains."
     ],
     "Sources/Search/WindowTitle.swift": [
       "Partial",
@@ -38,7 +38,7 @@
     ],
     "Sources/Search/Side.swift": [
       "Partial",
-      "SideBar.WindowsTests.cs and RestingLights.WindowsTests.cs verify light spacing, fold and navigation placement, gradients and icon states. Top layout gestures and mixed monitors need further work."
+      "SideBar.WindowsTests.cs checks 28 and 36 point rows, Arc and Bold fills, the translucent frame and regular palettes, caption positioning and folded controls. Mixed displays and some drag states remain."
     ],
     "Sources/Search/SideIcons.swift": [
       "Partial",
@@ -54,7 +54,7 @@
     ],
     "Sources/Search/Design.swift": [
       "Partial",
-      "Native palette, vector drawings, active and inactive traffic lights, rounded surfaces and animated switches have desktop checks. Complete screen comparisons remain."
+      "Design.cs uses release foreground and background strengths, segmented choices, switches and spring motion. Tests cover reduced motion, layout and representative colors. Full visual equivalence is unverified."
     ],
     "Sources/Search/Address.swift": [
       "Partial",
@@ -114,7 +114,7 @@
     ],
     "Sources/Search/PinFolderViews.swift": [
       "Partial",
-      "`PinFolderViews.cs` provides creation, nesting, colors, moving, deletion and refresh. Native pointer gesture coverage remains."
+      "PinFolderViews.cs adds inline rename, animated disclosure, focus controls, nested headings and menu actions. FolderHeading.WindowsTests.cs covers compact and full layouts. Cross-window pointer behavior still needs work."
     ],
     "Sources/Search/Pins.swift": [
       "Partial",
@@ -138,7 +138,7 @@
     ],
     "Sources/Search/SpaceRoutes.swift": [
       "Partial",
-      "`SpaceRoutes.cs` and `SpaceRouteSettings.cs` resolve websites, subdomains and external fallbacks across profiles and windows. Dedicated small-window selection and routing still need comparison."
+      "RoutingVisuals.WindowsTests.cs and WindowsRoutingSmoke.cs check inline rules, stale choices and external fallback. The OS sender identity and physical multi-monitor chooser need review."
     ],
     "Sources/Search/SpaceGradient.swift": [
       "Partial",
@@ -146,7 +146,7 @@
     ],
     "Sources/Search/Profiles.swift": [
       "Partial",
-      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+      "Profiles.cs and RoutingVisuals.WindowsTests.cs support creating, opening, renaming and reordering open profiles. Complete lifecycle management, including deletion and offline profile discovery, remains."
     ],
     "Sources/Search/TabSwitcher.swift": [
       "Partial",
@@ -154,7 +154,7 @@
     ],
     "Sources/Search/Split.swift": [
       "Partial",
-      "Split.cs persists normalized pane widths and updates them across moves, drops and group changes. Stacked and grid layouts and resize undo remain."
+      "SplitUndoTests.cs and SplitResize.WindowsTests.cs cover grouping, adding and removing panes, retaining typed drafts, restoring pinned tabs, snapped sizing and undo. Stacked layouts and additional drag gestures remain."
     ],
     "Sources/Search/SplitView.swift": [
       "Partial",
@@ -162,7 +162,7 @@
     ],
     "Sources/Search/SplitControls.swift": [
       "Verified",
-      "SplitControls.cs supplies the release hover capsule. SplitControlsTests.cs exercises its visibility, move, remove and close controls over live panes."
+      "SplitControlsTests.cs and SplitResize.WindowsTests.cs cover pane actions, toolbars, individual close targets, snapping, undo, resizing menus and narrow-stage fallback."
     ],
     "Sources/Search/TabDrag.swift": [
       "Partial",
@@ -170,7 +170,7 @@
     ],
     "Sources/Search/Sleep.swift": [
       "Partial",
-      "Sleep.cs and Sleep.Windows.cs apply idle, memory pressure and Energy Saver rules with WebView2 suspension. Active media, notifications, downloads, edits and kept sites are guarded. Hard process discard and live call detection remain unverified."
+      "SleepFrontTests.cs and SleepActivity.WindowsTests.cs cover WebView2 suspension, state preservation, camera, microphone, shared screen and WebRTC activity in documents and frames. Physical devices, failed resume and hard discard need further validation."
     ],
     "Sources/Search/TabMemory.swift": [
       "Partial",
@@ -182,11 +182,11 @@
     ],
     "Sources/Search/Settings.swift": [
       "Partial",
-      "Searchable categories with grouped rows, compact navigation, Advanced disclosure and supporting text. Tested using real WPF controls. Remaining differences are tracked by setting."
+      "The native rail, searchable categories, illustrated appearance controls, Arc setup with undo and routing controls have Windows fixtures. Some advanced groups and descriptions remain."
     ],
     "Sources/Search/SettingsIndex.swift": [
       "Partial",
-      "Searchable categories with grouped rows, compact navigation, Advanced disclosure and supporting text. Tested using real WPF controls. Remaining differences are tracked by setting."
+      "The native rail, searchable categories, illustrated appearance controls, Arc setup with undo and routing controls have Windows fixtures. Some advanced groups and descriptions remain."
     ],
     "Sources/Search/Prefs.swift": [
       "Partial",
@@ -226,7 +226,7 @@
     ],
     "Sources/Search/History.swift": [
       "Partial",
-      "Visit aggregation, route normalization, score decay, typed prefixes, recent pages and profile history migration run in History.cs. The archive loader and typed navigation lifecycle differ."
+      "HistoryVisuals.WindowsTests.cs and HistoryRefresh.WindowsTests.cs exercise grouped lists, selection, time filters, clearing and live refresh across windows of one profile. Standalone navigation remains."
     ],
     "Sources/Search/HistoryPick.swift": [
       "Verified",
@@ -310,7 +310,7 @@
     ],
     "Sources/Search/Float.swift": [
       "Partial",
-      "Live WebView2 floating windows support tab and space changes, resizing, minimizing, corner gestures and return to source. Display transitions and call handling remain partially tested."
+      "Floating playback has vector controls, a progress line, animated docking, resize and screen-edge resistance. Local playback and surface checks pass. Frame handoff, mixed-DPI input and virtual desktops remain."
     ],
     "Sources/Search/Player.swift": [
       "Partial",
@@ -402,7 +402,7 @@
     ],
     "Sources/Search/ThemesPage.swift": [
       "Verified",
-      "HomeTheme.cs, HomeTheme.Windows.cs and ThemesPage.cs implement presets, gradients, image import, field tuning and backgrounds behind either tab layout. HomeFieldTuningTests.cs and HomeTiles.WindowsTests.cs verify editing, failure recovery, restoration and removal."
+      "ThemesPage.WindowsTests.cs checks preview measurements, responsive controls, gradients, field size and transparency, keyboard slider changes, saved image replacement and removal."
     ],
     "Sources/Search/Glass.swift": [
       "macOS only",
@@ -1222,7 +1222,7 @@
     ],
     "Sources/Search/LinkChooserPanel.swift": [
       "Verified",
-      "LinkChooserPanel.cs and LinkChooserPanelTests.cs exercise the Windows panel, key choices, cancellation, stale destinations, private exclusions and promotion into a chosen space. Windows uses the generic title without a sender identity."
+      "The native panel respects saved profile order, keyboard navigation, stale destinations, safe URL display, cancellation and Little. RoutingVisuals.WindowsTests.cs and LinkChooserPanelTests.cs cover the flow."
     ],
     "Tests/SearchTests/LinkChooserTests.swift": [
       "Verified",
@@ -1338,7 +1338,7 @@
     ],
     "Tests/SearchTests/SplitLayoutTests.swift": [
       "Partial",
-      "SplitLayoutTests.cs and SplitControlsTests.cs exercise up to four pages, width retention and resizing, tab order, grouping, menus and removal. Additional layout and drag variants remain."
+      "SplitLayoutTests.cs and SplitResize.WindowsTests.cs exercise minimum widths, multiple panes, equal sizes, snapping and hidden panes. Vertical stacks and 2-by-2 remain."
     ],
     "Tests/SearchTests/SplitManyTests.swift": [
       "Partial",
@@ -1346,7 +1346,7 @@
     ],
     "Sources/Search/Archive.swift": [
       "Partial",
-      "Archive.cs and Archive.Windows.cs implement a 500-entry profile archive with 30-day expiry, reopening and history clearing. The complete release UI suite remains."
+      "HistoryVisuals.WindowsTests.cs and HistoryRefresh.WindowsTests.cs exercise grouped lists, selection, time filters, clearing and live refresh across windows of one profile. Standalone navigation remains."
     ],
     "Sources/Search/PageDrafts.swift": [
       "Partial",
@@ -1450,11 +1450,11 @@
     ],
     "Tests/SearchTests/FloatResizeTests.swift": [
       "Partial",
-      "FloatResizeTests.cs covers aspect-preserving edges, diagonal resizing, work areas and saved frame visibility. Multiple physical displays and cursor movement remain."
+      "FloatControls.WindowsTests.cs and the resize fixtures exercise native player geometry, docking and edge constraints. Physical devices and desktop transitions need validation."
     ],
     "Tests/SearchTests/FloatDisplaysTests.swift": [
       "Partial",
-      "FloatResizeTests.cs covers aspect-preserving edges, diagonal resizing, work areas and saved frame visibility. Multiple physical displays and cursor movement remain."
+      "FloatControls.WindowsTests.cs and the resize fixtures exercise native player geometry, docking and edge constraints. Physical devices and desktop transitions need validation."
     ],
     "Tests/SearchTests/FloatUnseenTests.swift": [
       "Partial",
@@ -1751,6 +1751,30 @@
     "Tests/SearchTests/RestingLightsTests.swift": [
       "Verified",
       "RestingLights.WindowsTests.cs checks group tracking over gaps, exit, reset, disabled minimize, inactive fills and hover signs in both orientations at 100%, 150% and 200%."
+    ],
+    "Tests/SearchTests/LikeArcTests.swift": [
+      "Verified",
+      "LikeArcTests.cs exercises the complete list of changes, preserving non-default choices, repeat setup and undo. SettingsScrollKeptTests.cs verifies searches using arc, auto archive and peek."
+    ],
+    "Tests/SearchTests/ProfilesTests.swift": [
+      "Partial",
+      "The desktop routing fixture moves a profile down and back, verifies chooser order and keeps the current profile. Deletion, legacy files and home-space migration still need equivalence."
+    ],
+    "Tests/SearchTests/SplitKeyTests.swift": [
+      "Verified",
+      "SplitResize.WindowsTests.cs drives Ctrl+Alt+N for a new pane and for separation. SplitKeyTests.cs exercises pairing selected pages alongside an existing pair, focus, page order, pins and eligibility checks."
+    ],
+    "Sources/Search/Icons.swift": [
+      "Partial",
+      "Icons.cs stores decoded images by profile, clears them with history, rejects late and oversized downloads, and restores saved Home icons. Private image caching and per-path variants remain."
+    ],
+    "Tests/SearchTests/FaviconMemoryTests.swift": [
+      "Partial",
+      "FaviconMemory.WindowsTests.cs checks a live icon change, clearing one profile while keeping open pages, late responses and size limits with or without a declared length. Private redraw after eviction remains."
+    ],
+    "Tests/SearchTests/WindowCornersTests.swift": [
+      "Partial",
+      "WindowCorners.WindowsTests.cs and FoldIconsEdgeTests.cs cover folding, restoration, native rendering, themes, maximization and full screen. Intermediate animation frames remain."
     ]
   },
   "settings": {
@@ -1868,27 +1892,27 @@
     ],
     "home.theme": [
       "Verified",
-      "ThemesPage.cs and HomeTiles.WindowsTests.cs exercise gradient presets, local image storage, intensity, field tuning, extending the background and returning to web pages."
+      "ThemesPage.WindowsTests.cs checks responsive background families, presets, preview, side and top layout, image management, intensity and field adjustments."
     ],
     "look": [
-      "Partial",
-      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+      "Verified",
+      "Light, Dark and Auto use the release-sized pictures. SettingsScrollKeptTests.cs selects each and checks the effective preference and selection ring after a redraw."
     ],
     "pages.dusk": [
       "Partial",
       "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
     ],
     "glyph": [
-      "Partial",
-      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+      "Verified",
+      "SettingsScrollKeptTests.cs and FaviconMemory.WindowsTests.cs check the Site icons default, both choices and switching a loaded page from letters to its live WebView2 icon without reloading."
     ],
     "layout.cards": [
-      "Partial",
-      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+      "Verified",
+      "The native picker switches between a page card and edge-to-edge. SettingsScrollKeptTests.cs and the full-screen fixtures verify persisted choice and presentation."
     ],
     "tabs.layout": [
-      "Partial",
-      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+      "Verified",
+      "SettingsScrollKeptTests.cs selects Top, Left, Right and Icons only. The desktop tab-placement fixture exercises the live layouts, folding and address controls."
     ],
     "sidebar.hides": [
       "Partial",
@@ -1912,15 +1936,15 @@
     ],
     "address.place": [
       "Verified",
-      "FloatingAddressCommandTests.cs and AddressLineLaunchTests.cs cover the column, above-page row and top layout with the sidebar expanded, hidden or icons-only."
+      "SettingsScrollKeptTests.cs selects Sidebar and Above the page. FloatingAddressCommandTests.cs and AddressLineLaunchTests.cs exercise the column, above-page row and top layout with the sidebar expanded, hidden or icons-only."
     ],
     "sidebar.roomy": [
       "Partial",
-      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+      "SideBar.WindowsTests.cs checks compact and roomy row heights, new-tab controls and folder headings. The horizontal strip needs further checks."
     ],
     "sidebar.arc": [
       "Partial",
-      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+      "Arc pin fills, tab corner radii, selection and shadows are implemented. SideBar.WindowsTests.cs covers the selected tab and resting pin. Some hover and drag visuals remain."
     ],
     "tabs.highContrast": [
       "Partial",
@@ -2087,8 +2111,8 @@
       "SiteStylesTests.cs and SiteStyles.WindowsTests.cs verify the setting, command, persistence and live CSS application and removal."
     ],
     "arc.setup": [
-      "Partial",
-      "Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present."
+      "Verified",
+      "LikeArcTests.cs and SettingsScrollKeptTests.cs cover all nine choices, preserving enabled alternatives, the searchable setup card and undo."
     ],
     "arc.import": [
       "Partial",
@@ -2100,7 +2124,7 @@
     ],
     "profiles": [
       "Partial",
-      "Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present."
+      "Profiles can be created, opened, renamed and reordered. The routing fixture checks reordering and profile isolation. Deleting a profile with all its local data remains open."
     ],
     "profiles.extensions": [
       "Partial",
@@ -2108,7 +2132,7 @@
     ],
     "spaces.links": [
       "Verified",
-      "`SpaceRoutesTests.cs` and `WindowsRoutingSmoke.cs` exercise saved per-site destinations, both switches, exclusions, cross-profile clicks and the outside-app fallback."
+      "Site rules precede other choices. WindowsRoutingSmoke.cs and RoutingVisuals.WindowsTests.cs verify inline entry, removal, missing destinations, subdomains and external fallback."
     ],
     "pins.list": [
       "Partial",
@@ -2600,7 +2624,7 @@
     ],
     "links.ask": [
       "Verified",
-      "LinkChooserPanelTests.cs checks the prompt, ordering, cancelled selections, remembering a site and promoting a small preview into its chosen space."
+      "The native chooser supports saved ordering, keyboard navigation, remembered choices, stale spaces and cancellation. The desktop suite checks interactions with page reuse and small windows."
     ],
     "sites.keep": [
       "Verified",
@@ -2724,7 +2748,7 @@
     ],
     "address.width": [
       "Verified",
-      "ArcToolbar.WindowsTests.cs exercises full and site-only addresses, real page color sampling after attachment and both widths."
+      "SettingsScrollKeptTests.cs switches between Small and Medium and ArcToolbar.WindowsTests.cs checks the rendered addresses in both widths."
     ],
     "pins.colours": [
       "Partial",
@@ -2930,11 +2954,11 @@
     ],
     "Search settings and shortcut editing": [
       "Partial",
-      "`Settings.cs` supports searchable controls and individual commands. The settings audit lists each upstream row."
+      "The settings rail, picture controls, per-section scroll, Arc setup and undo, search and shortcut editing are exercised. Several advanced groups and descriptions still differ."
     ],
     "Visual layout and layout preferences": [
       "Partial",
-      "The Windows shell uses Search’s sidebar and top metrics, themed cards, vector icons and thin scrollbars. Some screens, transitions and display states need further work."
+      "WindowCorners.cs restores native shadows and a theme-aware outline. The shell has Golden Gate lights, animated switches, a native Themes preview and illustrated layout choices. Some surfaces, transitions and display states need work."
     ],
     "Tab switching, naming, and moving": [
       "Partial",
@@ -2942,19 +2966,19 @@
     ],
     "Pins, folders, and tab groups": [
       "Partial",
-      "Pins can keep their site or resume the last page. Nested folders, previews, feeds, group actions and undo are available. Some cross-window gestures remain."
+      "Pins can retain their site or resume the last page. Folder headings support double-click and F2 rename, disclosure, compact editing and nesting. Cross-window gestures need further checks."
     ],
     "Split View with up to four pages": [
       "Partial",
-      "Split View supports persisted widths, per-page toolbars, shared tab rows, drop targets and hover controls. Stacked layouts, drag-out pairing and resize undo remain."
+      "Selection, pane movement, adding and separating pages, resize and undo are tested. Editing a new pane keeps it safe from undo. Stacked layouts and drag-out pairing remain."
     ],
     "Tab suspension and inactive-tab closure": [
       "Partial",
-      "Windows uses WebView2 suspension, memory and Energy Saver rules, scroll retention, form and transfer guards, and an expiring archive. Discard, active calls and failed resumes need further work."
+      "WebView2 preserves the tab while suspended. Synthetic frame tests cover camera, microphone, screen sharing and silent WebRTC calls. Hard discard and physical devices still need verification."
     ],
     "Spaces, profiles and routing": [
       "Partial",
-      "Spaces support gradients, pins, routing and an overview. Profiles can share a window while keeping separate live WebView2 sessions. More gesture, transition and desktop behavior remains."
+      "Profiles can share a window, be reordered and renamed, and receive site rules and external links. Deletion, gestures and some device behavior remain."
     ],
     "Arc sidebar and Zen current session imports": [
       "Partial",
@@ -2966,7 +2990,7 @@
     ],
     "History and recently closed": [
       "Partial",
-      "Ranked history, JSON transfer, SQLite and WebKit imports, range clearing, multi-select, grouped close actions and 25 recent windows are implemented. The full visit archive and per-space deletion remain."
+      "Regular windows in a profile share live History and Archive changes, retain their filters and scroll positions, and support clearing by time. Standalone History navigation and back handling remain."
     ],
     "Search engines, suggestions and site keywords": [
       "Partial",
@@ -2998,7 +3022,7 @@
     ],
     "Picture-in-picture and video controls": [
       "Partial",
-      "Search can float a live video, resize it, bring it back across spaces and use per-site exceptions. Native system presentation, live Meet and playback on external services remain unverified."
+      "The floating player has native playback controls, docking, resize and return across spaces. System presentation, captured-frame transition and physical trackpad behavior remain."
     ],
     "Element hiding and site styles": [
       "Partial",

@@ -64,7 +64,13 @@ internal sealed partial class BrowserWindow
             resting.Width = sites.Width = field.Width;
             resting.Height = field.Height;
             resting.Margin = new Thickness(0, field.Top, 0, 0);
-            var y = field.Bottom + (Prefs.HomeTiles ? 14 : 10);
+            // WPF snaps the top and the height independently. Anchor the chips
+            // to the same edge even when a themed field is 62.5 DIPs tall.
+            var scale = VisualTreeHelper.GetDpi(home).DpiScaleY;
+            var bottom = home.UseLayoutRounding
+                ? (Math.Round(field.Top * scale) + Math.Round(field.Height * scale)) / scale
+                : field.Bottom;
+            var y = bottom + (Prefs.HomeTiles ? 14 : 10);
             sites.Margin = new Thickness(0, y, 0, 0);
             sites.MaxHeight = Math.Max(0, home.ActualHeight - y - 16);
         };
@@ -75,7 +81,7 @@ internal sealed partial class BrowserWindow
     {
         if (switchMode || !addressFloating || Active is not { } tab ||
             tab.Url != Address.Blank && !(launching && Prefs.HomeTiles)) return;
-        var sites = new SitesPanel(tab, box) { Margin = new Thickness(0, 7, 0, 0) };
+        var sites = new SitesPanel(tab, box) { Margin = new Thickness(0, 12, 0, 0) };
         AutomationProperties.SetName(sites, "Sites");
         stack.Children.Add(sites);
         PopulateHomeSites(sites);
