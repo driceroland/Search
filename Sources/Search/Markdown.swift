@@ -99,16 +99,13 @@ enum Markdown {
         lines.removeAll { line in
             if local && (Task.isCancelled || line.utf8.count > LocalRendering.maxInlineBytes || line.hasPrefix("    ")) { return false }
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if local {
-                // A README can quote a fenced example inside a longer fence.
-                if let opening = fence {
-                    if Parser.closesFence(trimmed, opening) { fence = nil }
-                    return false
-                }
-                fence = Parser.fence(trimmed)?.0
-            } else if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
-                fence = fence == nil ? "```" : nil
+            // A README or a twin can quote a fenced example inside a longer
+            // fence: only the fence that opened the block closes it.
+            if let opening = fence {
+                if Parser.closesFence(trimmed, opening) { fence = nil }
+                return false
             }
+            fence = Parser.fence(trimmed)?.0
             guard fence == nil, trimmed.hasPrefix("["), let close = trimmed.range(of: "]:") else { return false }
             let name = trimmed[trimmed.index(after: trimmed.startIndex)..<close.lowerBound]
             guard !name.isEmpty, !name.contains("]") else { return false }
