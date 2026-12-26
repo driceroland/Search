@@ -39,7 +39,9 @@ $output = Join-Path $tools ([Guid]::NewGuid().ToString('N'))
 & $python scripts/swift_transpile.py --output $output --compile
 ```
 
-Pass Swift paths or patterns to select a batch. For dependent candidates, use `--compile-together` and add any required assemblies with `--reference`. The report records conversion gaps, Apple framework dependencies, and Roslyn diagnostics. After validating the behavior, place the reviewed C# beside the Swift source and include it in the appropriate Windows project. Update the Swift parity audit with the Windows test evidence.
+Pass Swift paths or patterns to select a batch. For dependent candidates, use `--compile-together` and add any required assemblies with `--reference`. The report records conversion gaps, Apple framework dependencies, and Roslyn diagnostics.
+
+The checked-in `*.candidate.cs` files sit beside their Swift originals and are outside the app and test builds. Use `--place-candidates` to add new drafts beside the originals. After validating the behavior, promote the reviewed code to a normal `.cs` implementation, include it in the appropriate Windows project, and record the Windows test evidence in the parity audit.
 
 ## Port coverage
 

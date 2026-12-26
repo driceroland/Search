@@ -1,9 +1,12 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from tree_sitter import Language, Parser
 import tree_sitter_swift
 
 from swift_to_csharp import Converter
+from swift_transpile import place_candidates
 
 
 class SwiftTranspileTests(unittest.TestCase):
@@ -96,6 +99,23 @@ final class Scales: XCTestCase {
         self.assertIn("global::Xunit.Assert.Equal(__swiftExpected1, __swiftActual1, 0.0001)", output)
         self.assertIn('global::Xunit.Assert.True((other()) is null, "optional")', output)
         self.assertEqual([], diagnostics)
+
+    def test_candidate_placement_preserves_native_and_reviewed_code(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            generated = (root / "out" / "csharp")
+            generated.mkdir(parents=True)
+            (root / "Example.swift").write_bytes(b"enum Example {}")
+            (root / "Example.cs").write_bytes(b"native implementation")
+            (generated / "Example.cs").write_bytes(b"draft\n")
+            results = [{"swift": "Example.swift", "candidate": "csharp/Example.cs"}]
+            self.assertEqual(1, place_candidates(root / "out", results, root=root))
+            self.assertEqual(0, place_candidates(root / "out", results, root=root))
+            (root / "Example.candidate.cs").write_bytes(b"reviewed")
+            with self.assertRaisesRegex(ValueError, "Candidate differs"):
+                place_candidates(root / "out", results, root=root)
+            self.assertEqual(b"reviewed", (root / "Example.candidate.cs").read_bytes())
+            self.assertEqual(b"native implementation", (root / "Example.cs").read_bytes())
 
 
 if __name__ == "__main__":

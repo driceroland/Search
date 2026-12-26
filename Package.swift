@@ -1,5 +1,6 @@
 // swift-tools-version: 6.0
 import PackageDescription
+import Foundation
 
 // Keep the Windows sources beside their Swift counterparts without adding
 // the WPF projects and assets to the Swift package's macOS target.
@@ -13,6 +14,14 @@ let windowsSourceFiles = [
     "Screenshots.cs", "Shield.cs", "Shield.json", "Shortcuts.cs", "Side.cs", "Store.cs", "Tab.cs", "WheelZoom.cs",
     "app.manifest",
 ]
+
+func windowsCandidates(in folder: String) -> [String] {
+    let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(folder).path
+    guard let files = FileManager.default.enumerator(atPath: path) else { return [] }
+    return files.compactMap { $0 as? String }.filter { $0.hasSuffix(".candidate.cs") }.sorted()
+}
+
+let sharedCandidates = windowsCandidates(in: "Sources/DevToolsShared").map { "Shared/" + $0 }
 
 let package = Package(
     name: "Search",
@@ -29,6 +38,7 @@ let package = Package(
         .target(
             name: "SearchPluginAPI",
             path: "Sources/SearchPluginAPI",
+            exclude: windowsCandidates(in: "Sources/SearchPluginAPI"),
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .target(
@@ -36,7 +46,7 @@ let package = Package(
             dependencies: ["SearchPluginAPI"],
             path: "Sources/DevToolsLite",
             // What build.sh puts in the feed for it, not code.
-            exclude: ["package.json"],
+            exclude: ["package.json"] + sharedCandidates + windowsCandidates(in: "Sources/DevToolsLite"),
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         // Developer Tools Full: the Chrome-style panels. Its Lighthouse,
@@ -46,14 +56,14 @@ let package = Package(
             name: "DevToolsFull",
             dependencies: ["SearchPluginAPI"],
             path: "Sources/DevToolsFull",
-            exclude: ["package.json"],
+            exclude: ["package.json"] + sharedCandidates + windowsCandidates(in: "Sources/DevToolsFull"),
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .executableTarget(
             name: "Search",
             dependencies: ["SearchPluginAPI"],
             path: "Sources/Search",
-            exclude: windowsSourceFiles,
+            exclude: windowsSourceFiles + windowsCandidates(in: "Sources/Search"),
             // Same reasoning as the canvas app next door: the whole interface is
             // main-thread by nature, and Swift 6's strict isolation buys nothing
             // here but ceremony.
@@ -63,6 +73,7 @@ let package = Package(
         .target(
             name: "NoWindows",
             path: "Tests/NoWindows",
+            exclude: windowsCandidates(in: "Tests/NoWindows"),
             linkerSettings: [.linkedFramework("AppKit")]
         ),
         // The developer tools package's own logic, tested without loading
@@ -71,6 +82,7 @@ let package = Package(
             name: "DevToolsFullUnitTests",
             dependencies: ["DevToolsFull"],
             path: "Tests/DevToolsFullUnitTests",
+            exclude: windowsCandidates(in: "Tests/DevToolsFullUnitTests"),
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .testTarget(
@@ -79,7 +91,8 @@ let package = Package(
             path: "Tests/SearchTests",
             exclude: ["AddressCommandTests.cs", "DownloadFoldersTests.cs", "DownloadTwiceTests.cs",
                       "ExtensionPackageTests.cs", "ImportSidebarTests.cs",
-                      "LocalMarkdownPreviewTests.cs", "SessionTests.cs", "SettingsTransferTests.cs", "WheelZoomTests.cs"],
+                      "LocalMarkdownPreviewTests.cs", "SessionTests.cs", "SettingsTransferTests.cs", "WheelZoomTests.cs"]
+                + windowsCandidates(in: "Tests/SearchTests"),
             swiftSettings: [.swiftLanguageMode(.v5)]
         )
     ]

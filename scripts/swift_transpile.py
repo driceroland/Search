@@ -95,6 +95,31 @@ def create_candidate(parser, out, path, source, namespace_override):
     return result
 
 
+def place_candidates(out, results, root=ROOT):
+    root = root.resolve()
+    if sys.platform == "win32" and root.drive.upper() == "C:":
+        raise ValueError(f"Place candidates in a checkout off C: ({root}).")
+    pending = []
+    for result in results:
+        if not result["candidate"]:
+            continue
+        swift = root / result["swift"]
+        destination = swift.with_suffix(".candidate.cs")
+        # Refuse redirected paths and preserve any draft reviewed by hand.
+        if swift.resolve() != swift or destination.resolve() != destination or not swift.is_file():
+            raise ValueError(f"The original Swift path is missing or redirected: {swift}")
+        source = (out / result["candidate"]).read_bytes()
+        if destination.exists():
+            if destination.read_bytes().replace(b"\r\n", b"\n") != source:
+                raise ValueError(f"Candidate differs from the generated draft: {destination}")
+        else:
+            pending.append((destination, source))
+    for destination, source in pending:
+        with destination.open("xb") as file:
+            file.write(source)
+    return len(pending)
+
+
 class CSharpCompiler:
     def __init__(self, executable, out, references):
         self.out = out
@@ -179,6 +204,7 @@ def main():
     command.add_argument("--namespace", help="Override the C# namespace. Pass an empty string for none.")
     command.add_argument("--compile", action="store_true", help="Ask Roslyn to compile each candidate in isolation.")
     command.add_argument("--compile-together", action="store_true", help="Compile all selected candidates into one assembly.")
+    command.add_argument("--place-candidates", action="store_true", help="Write new .candidate.cs drafts beside their Swift originals.")
     command.add_argument("--dotnet", default="dotnet", help="dotnet executable for compilation.")
     command.add_argument("--reference", type=Path, action="append", default=[], help="Extra assembly for compilation. Repeatable.")
     args = command.parse_args()
@@ -221,6 +247,8 @@ def main():
         (out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(json.dumps(summary))
         print(out / "report.json")
+        if args.place_candidates:
+            print(f"Placed {place_candidates(out, results)} new candidates beside their Swift files.")
         if setup_error:
             command.exit(1, setup_error + "\n")
     except (OSError, ValueError, subprocess.SubprocessError) as error:

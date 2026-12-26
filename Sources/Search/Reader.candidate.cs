@@ -1,0 +1,21 @@
+// Generated from Sources/Search/Reader.swift. Review behavior and platform APIs before adopting.
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace Search.Translated.Search;
+
+internal static class Reader
+{
+    public static readonly string present = "function present(wrap, title, from, sheet) {\n  // Light unless reading mode follows the window (`readerLook`, when given).\n  var chosen = typeof readerLook === 'string' ? readerLook : 'light';\n  if (chosen === 'system') document.documentElement.removeAttribute('data-office-look');\n  else document.documentElement.setAttribute('data-office-look', chosen);\n  var theirs = document.querySelectorAll('style, link[rel~=\"stylesheet\" i]');\n  for (var i = 0; i < theirs.length; i++) {\n    if ((theirs[i].id || '').indexOf('office-') !== 0) theirs[i].remove();\n  }\n  document.documentElement.removeAttribute('style');\n  document.body.removeAttribute('style');\n  var style = document.createElement('style');\n  style.id = 'office-reader-sheet';\n  style.textContent = sheet;\n  var top = document.createElement('h1');\n  top.textContent = title;\n  var line = document.createElement('p');\n  line.className = 'office-from';\n  line.textContent = from;\n  wrap.id = 'office-reader';\n  document.body.innerHTML = '';\n  (document.head || document.documentElement).appendChild(style);\n  wrap.insertBefore(line, wrap.firstChild);\n  wrap.insertBefore(top, wrap.firstChild);\n  document.body.appendChild(wrap);\n  window.scrollTo(0, 0);\n}";
+
+    public static readonly string twin = "var markdown = ['text/markdown', 'text/x-markdown'];\nfunction kind(type) { return (type || '').toLowerCase().split(';')[0].trim(); }\nvar heading = document.querySelector('h1');\nvar about = {\n  title: (heading && heading.innerText.trim()) || document.title,\n  from: location.host.replace(/^www\\./, '')\n};\n\nvar own = kind(document.contentType);\nif (markdown.indexOf(own) >= 0 ||\n    (own === 'text/plain' && /\\.(md|markdown)$/i.test(location.pathname))) {\n  return { url: location.href, text: document.body ? document.body.textContent : '',\n           title: about.title, from: about.from };\n}\nif (!/^https?:$/.test(location.protocol)) return null;\n\n// `named`: the page asked for this one by name, and a site that says so\n// may serve its markdown as plain text.\nfunction home(address) {\n  try { return new URL(address, location.href).origin === location.origin; } catch (e) { return false; }\n}\nasync function read(address, patience, named) {\n  if (!home(address)) return null;\n  var stop = new AbortController();\n  var timer = setTimeout(function () { stop.abort(); }, patience);\n  try {\n    var answer = await fetch(address, {\n      headers: { Accept: 'text/markdown, text/plain;q=0.5' },\n      cache: 'no-store', credentials: 'same-origin', signal: stop.signal\n    });\n    var type = kind(answer.headers.get('content-type'));\n    var fits = markdown.indexOf(type) >= 0 || (named && type === 'text/plain');\n    if (!answer.ok || !fits || (answer.url && !home(answer.url))) {\n      if (answer.body) answer.body.cancel();\n      return null;\n    }\n    var text = await answer.text();\n    if (text.length > 4000000 || /^\\s*<(!doctype|html)/i.test(text)) return null;\n    return { url: answer.url || address, text: text, title: about.title, from: about.from };\n  } catch (e) {\n    return null;\n  } finally {\n    clearTimeout(timer);\n  }\n}\n\nvar links = document.querySelectorAll('link[rel~=\"alternate\" i][type]');\nfor (var i = 0; i < links.length; i++) {\n  if (markdown.indexOf(kind(links[i].type)) < 0 || !/^https?:/.test(links[i].href) || !home(links[i].href)) continue;\n  var named = await read(links[i].href, 5000, true);\n  if (named) return named;\n  break;\n}\n\n// Most sites have no twin, so this one is kept short: the reader\n// shouldn't wait on an address that was only ever a guess.\nvar guess = new URL(location.href);\nguess.hash = '';\nif (/\\.(md|markdown)$/i.test(guess.pathname)) return null;\nguess.pathname += /\\/$/.test(guess.pathname) ? 'index.html.md' : '.md';\nreturn await read(guess.href, 1500, false);";
+}
+
+internal record struct ReaderLook(Tab tab) : View
+{
+    public Tab tab { get; init; } = tab;
+    private bool hovering = false;
+}
