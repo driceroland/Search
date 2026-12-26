@@ -543,12 +543,62 @@ def case_slice6(t):
     t.ok("even out: the pages move to even halves", moving and all(abs(x["to"][2] - (full - 7) / 2) < 1 for x in moving[0]), s[:2])
     time.sleep(0.8)
     sp("close", id=b); s = sample(8); moving = [m for m in s if m]
-    t.ok("leave: the other grows to full width", moving and any(abs(x["to"][2] - full) < 1 for x in moving[0]), s[:2])
+    t.ok("leave: the departure clips away to reveal the live survivor", moving and any(x["to"][2] == 0 for x in moving[0]), s[:2])
     time.sleep(0.8)
     c = page("c"); sp("select", id=a)
     s = sample(4)
     t.ok("a tab switch is a cut", all(m == [] for m in s), s)
 
+
+
+def case_leave_motion(t):
+    """closing or removing either pane has the same short transition"""
+    setup(splitView=True); launch()
+    for side in ["right", "bottom"]:
+        for first in [True, False]:
+            for action in ["close", "leave"]:
+                a = page("a"); b = page("b"); sp("select", id=a)
+                sp("pair", id=b, **{"with": a}, side=side); time.sleep(0.8)
+                gone, kept = (a, b) if first else (b, a)
+                sp("focus", id=kept)
+                full = sp("motion")["stage"]
+                sp(action, id=gone)
+                started = None; duration = None; firstPicture = []; visible = []
+                until = time.monotonic() + 2
+                while time.monotonic() < until:
+                    pictures = sp("motion")["motion"]
+                    now = time.monotonic()
+                    if pictures:
+                        visible.extend(pictures)
+                        if started is None:
+                            started, firstPicture = now, pictures
+                    elif started is not None:
+                        duration = now - started
+                        break
+                    time.sleep(0.016)
+                name = f"{side} {'first' if first else 'last'} {action}"
+                # The departing clip retracts; the surviving web page never
+                # travels as a picture. The far edge remains fixed and the
+                # same clip-size change happens whichever pane was removed.
+                axis = 0 if side == "right" else 1
+                span = axis + 2
+                t.ok(name + ": only the departure retracts to its outside edge",
+                     len(firstPicture) == 1 and firstPicture[0]["to"][span] == 0
+                     and abs(firstPicture[0]["to"][axis] - (0 if first else full[axis])) < 1,
+                     firstPicture)
+                if firstPicture:
+                    w = firstPicture[0]["from"][span]
+                    t.ok(name + ": clip traverses the intermediate sizes",
+                         sum(0.10 * w < p["now"][span] < 0.90 * w for p in visible) >= 3, visible)
+                    t.ok(name + ": far edge does not slide",
+                         all(abs(p["now"][axis] + (0 if first else p["now"][span]) -
+                                 (0 if first else full[axis])) < 2 for p in visible), visible)
+                t.ok(name + ": pictures settle within the short transition",
+                     duration is not None and 0.10 <= duration < 0.37, duration)
+                t.ok(name + ": survivor fills the stage",
+                     len(sp("motion")["pages"]) == 1)
+                for id in (a, b):
+                    if id in order(sp("state")): sp("close", id=id)
 
 
 def case_peek(t):
@@ -571,7 +621,7 @@ def case_peek(t):
 
 def main():
     t = T()
-    for case in [case_slice1, case_slice1b, case_slice2, case_slice3, case_slice4, case_slice5a, case_slice5b, case_slice6, case_peek]:
+    for case in [case_slice1, case_slice1b, case_slice2, case_slice3, case_slice4, case_slice5a, case_slice5b, case_slice6, case_leave_motion, case_peek]:
         print(f"— {case.__doc__}")
         try:
             case(t)

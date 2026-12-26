@@ -1241,6 +1241,97 @@ extension PaneStage {
         return image
     }
 
+    /// Contract the departing cell and gutter to their outside edge.
+    struct PairReveal: Equatable {
+        let from: CGRect
+        let to: CGRect
+
+        init?(gone: CGRect, kept: CGRect) {
+            guard !gone.isEmpty, !kept.isEmpty else { return nil }
+            let sharesHeight = max(gone.minY, kept.minY) < min(gone.maxY, kept.maxY)
+            let sharesWidth = max(gone.minX, kept.minX) < min(gone.maxX, kept.maxX)
+            if sharesHeight, gone.maxX <= kept.minX {
+                from = CGRect(x: gone.minX, y: gone.minY, width: kept.minX - gone.minX, height: gone.height)
+                to = CGRect(x: from.minX, y: from.minY, width: 0, height: from.height)
+            } else if sharesHeight, kept.maxX <= gone.minX {
+                from = CGRect(x: kept.maxX, y: gone.minY, width: gone.maxX - kept.maxX, height: gone.height)
+                to = CGRect(x: from.maxX, y: from.minY, width: 0, height: from.height)
+            } else if sharesWidth, gone.maxY <= kept.minY {
+                from = CGRect(x: gone.minX, y: gone.minY, width: gone.width, height: kept.minY - gone.minY)
+                to = CGRect(x: from.minX, y: from.minY, width: from.width, height: 0)
+            } else if sharesWidth, kept.maxY <= gone.minY {
+                from = CGRect(x: gone.minX, y: kept.maxY, width: gone.width, height: gone.maxY - kept.maxY)
+                to = CGRect(x: from.minX, y: from.maxY, width: from.width, height: 0)
+            } else { return nil }
+        }
+    }
+
+    /// Reveal the live survivor by retracting the stationary departing picture's
+    /// mask. The survivor's old picture covers its initial WebKit layout only.
+    private func revealPair(_ reveal: PairReveal, gone: CGRect, kept: CGRect,
+                            departing: NSImage?, surviving: NSImage?) {
+        func picture(frame: CGRect, page: CGRect, image: NSImage?) -> MovingPicture {
+            let view = MovingPicture(frame: frame, image: image,
+                                     pictureOrigin: CGPoint(x: page.minX - frame.minX, y: page.minY - frame.minY))
+            view.layer?.cornerRadius = corner
+            view.layer?.cornerCurve = .continuous
+            if paneHead > 0 || (squareTop && page.minY < 0.5) {
+                view.layer?.maskedCorners = [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+            }
+            return view
+        }
+        let top = subviews.last { $0 is PaneDivider } ?? divider
+        let cover = picture(frame: reveal.from, page: gone, image: departing)
+        cover.layer?.backgroundColor = Palette.NS.ground.cgColor
+        let mask = CALayer()
+        mask.backgroundColor = NSColor.black.cgColor
+        mask.frame = cover.bounds
+        cover.layer?.mask = mask
+        addSubview(cover, positioned: .above, relativeTo: top)
+        pictures.append(cover)
+
+        let still = surviving.map { image in
+            let view = picture(frame: kept, page: kept, image: image)
+            addSubview(view, positioned: .above, relativeTo: cover)
+            pictures.append(view)
+            return view
+        }
+        motionLog = [(cover, reveal.from, reveal.to)]
+        let ticket = generation
+        drawn(within: 0.04) { [weak self] in
+            guard let self, ticket == self.generation, cover.superview === self else { return }
+            let startBounds = mask.bounds, startPosition = mask.position
+            let local = reveal.to.offsetBy(dx: -reveal.from.minX, dy: -reveal.from.minY)
+            // Never leave an obsolete second copy of the live survivor.
+            still?.removeFromSuperview()
+            self.pictures.removeAll { $0 === still }
+            CATransaction.begin()
+            CATransaction.setCompletionBlock { MainActor.assumeIsolated {
+                cover.removeFromSuperview()
+                self.pictures.removeAll { $0 === cover }
+            } }
+            CATransaction.setDisableActions(true)
+            mask.frame = local
+            let duration = Motion.seconds(0.20)
+            func travel(_ key: String, _ from: Any, _ to: Any) -> CABasicAnimation {
+                let a = CABasicAnimation(keyPath: key)
+                a.fromValue = from
+                a.toValue = to
+                a.duration = duration
+                return a
+            }
+            // One clock keeps both mask properties and cleanup in sync.
+            let group = CAAnimationGroup()
+            group.animations = [travel("bounds", NSValue(rect: startBounds), NSValue(rect: mask.bounds)),
+                                travel("position", NSValue(point: startPosition), NSValue(point: mask.position))]
+            group.duration = duration
+            group.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            group.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+            mask.add(group, forKey: "pairReveal")
+            CATransaction.commit()
+        }
+    }
+
     /// The pictures moved from where the pages were to where they are now,
     /// over pages already laid out at their new size — laid out once, never
     /// frame by frame — and faded to the live pages as they settle. Cropped,
@@ -1252,6 +1343,12 @@ extension PaneStage {
     fileprivate func animate(_ move: Move, from before: [Tab.ID: CGRect], pictures: [Tab.ID: NSImage]) {
         let after = placed()
         let reduced = Motion.reduced
+        if !reduced, case .leave(let id) = move, before.count == 2, after.count == 1,
+           let gone = before[id], let keptID = after.keys.first, let kept = before[keptID],
+           let reveal = PairReveal(gone: gone, kept: kept) {
+            revealPair(reveal, gone: gone, kept: kept, departing: pictures[id], surviving: pictures[keptID])
+            return
+        }
         // Over the dividers, so a divider is uncovered with its page.
         let top = subviews.last { $0 is PaneDivider } ?? divider
         // The page going lowest, those moving over it.
@@ -1328,11 +1425,12 @@ extension PaneStage {
             return
         }
         arriving?.alphaValue = 1
-        // Motion.glide, or its ease-out when short of power. The pictures
-        // fade to the live pages near the end of it, not after.
-        let light = Motion.light
-        let fadeFrom: CFTimeInterval = light ? 0.1 : 0.2
-        let fadeFor: CFTimeInterval = light ? 0.08 : 0.15
+        // Larger splits also close on the short easing, fading while moving.
+        let leaving: Bool
+        if case .leave = move { leaving = true } else { leaving = false }
+        let light = Motion.light || leaving
+        let fadeFrom: CFTimeInterval = leaving ? 0.03 : (light ? 0.1 : 0.2)
+        let fadeFor: CFTimeInterval = leaving ? 0.13 : (light ? 0.08 : 0.15)
         func travel(_ path: String, _ from: Any, _ to: Any) -> CAAnimation {
             let animation: CABasicAnimation
             if light {
@@ -1373,7 +1471,7 @@ extension PaneStage {
         CATransaction.commit()
         // The fade waits for WebKit to draw the pages at their new size.
         // Uncovered sooner, a page that grew showed its tiles coming in.
-        drawn {
+        drawn(within: leaving ? 0.05 : 0.33) {
             CATransaction.begin()
             CATransaction.setCompletionBlock { MainActor.assumeIsolated { finish() } }
             let start = max(CACurrentMediaTime(), began + fadeFrom)
@@ -1389,15 +1487,18 @@ extension PaneStage {
                 layer?.add(fade, forKey: "settle")
             }
             // The cover goes as the fade starts, on the same clock.
-            fade(cover?.layer, from: 0)
+            // The closed WebView has already gone; fade its opaque cover
+            // too, rather than snapping it transparent at the first frame.
+            fade(cover?.layer, from: leaving ? 1 : 0)
             for (view, _) in moving { fade(view.layer, from: 1) }
             CATransaction.commit()
         }
     }
 
     /// Calls back once WebKit has drawn each page on screen at its size, or
-    /// after a third of a second, whichever comes first.
-    private func drawn(_ then: @escaping () -> Void) {
+    /// after the given deadline, whichever comes first. Closing a pane uses
+    /// a shorter wait so a late snapshot cannot extend the quick travel.
+    private func drawn(within wait: TimeInterval, _ then: @escaping () -> Void) {
         let pages = tabs.indices.compactMap { index -> WKWebView? in
             guard shown(index), let web = page(tabs[index]) as? WKWebView, web.window === window else { return nil }
             return web
@@ -1421,7 +1522,7 @@ extension PaneStage {
                 }
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.33) { call() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { call() }
     }
 
     fileprivate func clearPictures() {
@@ -1461,7 +1562,14 @@ extension PaneStage {
     var motionNow: [[String: [Double]]] {
         motionLog.compactMap { view, start, end in
             guard view.superview != nil else { return nil }
-            let now = view.layer?.presentation()?.frame ?? view.frame
+            let now: CGRect
+            if let mask = view.layer?.mask {
+                // The pair's page is stationary; the observable motion is
+                // the departing clip, in the stage's coordinates.
+                now = (mask.presentation()?.frame ?? mask.frame).offsetBy(dx: view.frame.minX, dy: view.frame.minY)
+            } else {
+                now = view.layer?.presentation()?.frame ?? view.frame
+            }
             func box(_ r: CGRect) -> [Double] { [r.minX, r.minY, r.width, r.height].map { Double($0) } }
             return ["from": box(start), "to": box(end), "now": box(now)]
         }
@@ -1471,12 +1579,13 @@ extension PaneStage {
 /// A page's picture while it moves: a clip with the picture pinned to its
 /// top-left. Only the clip moves, nothing in it is redrawn.
 private final class MovingPicture: NSView {
-    init(frame: NSRect, image: NSImage) {
+    init(frame: NSRect, image: NSImage?, pictureOrigin: CGPoint = .zero) {
         super.init(frame: frame)
         wantsLayer = true
         layerContentsRedrawPolicy = .never
         layer?.masksToBounds = true
-        let picture = NSImageView(frame: CGRect(origin: .zero, size: image.size))
+        guard let image else { return }
+        let picture = NSImageView(frame: CGRect(origin: pictureOrigin, size: image.size))
         picture.image = image
         picture.imageScaling = .scaleNone
         picture.imageAlignment = .alignTopLeft
