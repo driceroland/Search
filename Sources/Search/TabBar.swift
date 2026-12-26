@@ -1781,7 +1781,7 @@ struct Carried: ViewModifier {
                         // pair that was picked up.
                         lift(at: value.location)
                         if guided {
-                            placement?.preview(crossed || lifted || (splitting && TabMerge.shared.shown != nil) ? nil : value.location)
+                            placement?.preview(crossed || lifted || (splitting && (TabMerge.shared.shown != nil || TabDrag.shared.centre != nil)) ? nil : value.location)
                             return
                         }
                         // Over another tab's middle, the split it would make
@@ -1794,7 +1794,7 @@ struct Carried: ViewModifier {
                         // middle left most of a drag with no preview at all.
                         // A split actually shown (over a tab, or over the
                         // page from the top row) still takes the drag.
-                        if splitting, TabMerge.shared.shown != nil || TabDrag.shared.preview != nil {
+                        if splitting, TabMerge.shared.shown != nil || TabDrag.shared.preview != nil || TabDrag.shared.centre != nil {
                             if let showPlace { showPlace(index) }
                             return
                         }
@@ -1842,7 +1842,7 @@ struct Carried: ViewModifier {
                             // row shows (showPlace) is called off for it.
                             let splits: Bool
                             switch finished.drop {
-                            case .onto, .stage: splits = true
+                            case .onto, .stage, .centre: splits = true
                             default: splits = false
                             }
                             if splits { _ = land?(nil) }
@@ -1856,6 +1856,8 @@ struct Carried: ViewModifier {
                                         browser.pair(source, with: target, on: edge,
                                                      whole: browser.dropsOnWholeSplit(source, onto: target))
                                     }
+                                case .centre:
+                                    browser.select(source)
                                 case .onto(let target, let onLeft):
                                     // The pair stands where the tab it was
                                     // let go on is (Browser.pair).

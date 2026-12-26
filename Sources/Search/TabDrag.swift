@@ -103,6 +103,8 @@ final class TabDrag: ObservableObject {
 
     enum Drop {
         case stage(Tab, edge: TabSplit.Edge)
+        /// Activate the carried tab here instead of tearing it into a window.
+        case centre
         case strip(Tab?)
         /// Onto another tab in the column: the two side by side.
         case onto(Tab, onLeft: Bool)
@@ -111,11 +113,12 @@ final class TabDrag: ObservableObject {
     }
 
     @Published private(set) var preview: Preview?
+    @Published private(set) var centre: ObjectIdentifier?
     @Published private(set) var cancelledID: Tab.ID?
     /// The page a carried tab is over, anywhere on it, when that page could
     /// be split with it: its edges are shown as the places that split it
     /// (see SplitDropHint), before the hand has reached one or stopped.
-    /// Over the middle nothing splits, and nothing used to say where would.
+    /// Over the middle the whole workspace is marked instead.
     @Published private(set) var over: Over?
 
     struct Over: Equatable {
@@ -182,7 +185,7 @@ final class TabDrag: ObservableObject {
     /// Arc's do: under a fifth of its height, no less than `downBand`, never
     /// more than half. Much narrower than the sides', which split it side
     /// by side, the way most pages are split: a tab carried in from the
-    /// column at a row's height, or to the middle for a window of its own,
+    /// column at a row's height, or to the middle to pick the carried tab,
     /// passes over the top of the page and shouldn't stack it there.
     nonisolated static let downBand: CGFloat = 64
     nonisolated static let downShare: CGFloat = 0.18
@@ -277,6 +280,7 @@ final class TabDrag: ObservableObject {
     private func look(browser: Browser, at point: NSPoint) -> Bool {
         guard let sourceTab else { return false }
         if inColumn, let onto = ontoRow(browser: browser, source: sourceTab, at: point) {
+            if centre != nil { centre = nil }
             if over != nil { over = nil }
             if preview != nil { preview = nil }
             if separation != nil { showSeparation(nil) }
@@ -315,6 +319,9 @@ final class TabDrag: ObservableObject {
         if over != now { over = now }
         let matched = match(browser: browser, source: sourceTab, at: point)
         target = matched
+        let middle: ObjectIdentifier?
+        if case .centre = matched { middle = ObjectIdentifier(browser) } else { middle = nil }
+        if centre != middle { centre = middle }
         if case .strip(let place) = matched {
             if preview != nil { preview = nil }
             separate(sourceTab, before: place, browser: browser, at: point)
@@ -324,7 +331,7 @@ final class TabDrag: ObservableObject {
         guard case .stage(let page, let edge) = matched else {
             recheck?.cancel()
             if preview != nil { preview = nil }
-            return false
+            return centre != nil
         }
         let wanted = Preview(browserID: ObjectIdentifier(browser), targetID: page.id, side: edge, sourceID: sourceTab.id)
         if preview == wanted { return true }
@@ -403,7 +410,7 @@ final class TabDrag: ObservableObject {
             // A split only where one was shown.
             if case .stage(let page, let edge) = result,
                preview != Preview(browserID: ObjectIdentifier(browser), targetID: page.id, side: edge, sourceID: sourceTab?.id) {
-                result = .outside
+                result = centralDrop(browser: browser, at: point)
             }
             // A pair apart only where that was shown.
             if case .strip(let place) = result,
@@ -482,6 +489,7 @@ final class TabDrag: ObservableObject {
         removeMonitor()
         guard let gestureTab else { return }
         cancelledID = gestureTab.id
+        centre = nil
         preview = nil
         over = nil
         TabMerge.shared.shown = nil
@@ -511,6 +519,7 @@ final class TabDrag: ObservableObject {
         recheck?.cancel()
         recheck = nil
         trail = []
+        centre = nil
         preview = nil
         over = nil
         if TabMerge.shared.shown != nil { TabMerge.shared.shown = nil }
@@ -590,6 +599,12 @@ final class TabDrag: ObservableObject {
                 return .stage(page, edge: edge)
             }
         }
+        // A drop anywhere on the stage that isn't a shown split picks
+        // the carried page here. The gap between split panes is stage too.
+        if !overTabs, candidates.contains(where: { $0.kind == .stage })
+            || browser.activeSplit.flatMap({ wholeFrame(of: $0, browser: browser, window: window) })?.contains(point) == true {
+            return centralDrop(browser: browser, at: point)
+        }
         // Not `pair`: a local of that name, even declared down here, hides
         // pair(of:browser:) from the closures above for Swift 6.3 (#2245).
         guard let carried = browser.split(for: source) else { return .outside }
@@ -603,6 +618,14 @@ final class TabDrag: ObservableObject {
         }) { return .outside }
         if candidates.contains(where: { $0.kind == .strip && $0.tab == nil }) { return .strip(nil) }
         return .outside
+    }
+
+    /// An overlapping browser in front is still a destination for a
+    /// window-to-window drag. Inside this stage no new window is made.
+    private func centralDrop(browser: Browser, at point: NSPoint) -> Drop {
+        let windows = Browsers.all.filter { $0.isOpen && $0.window?.frame.contains(point) == true }
+        if let front = Browser.front(at: point, among: windows), front !== browser { return .outside }
+        return .centre
     }
 
     /// Whether the carried tab, or the split it is in, can go beside `page`.

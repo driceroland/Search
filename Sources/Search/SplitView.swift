@@ -121,7 +121,7 @@ struct SplitStage: View {
                 // Settings › Keyboard & Mouse › Controls over a page in Split
                 // View on. Not while a tab is carried over the pages, nor
                 // with a toolbar on each page, which has its own close.
-                if browser.prefs.splitControls, head == 0, split != nil, shown.count > 1, drag.preview == nil {
+                if browser.prefs.splitControls, head == 0, split != nil, shown.count > 1, drag.preview == nil, drag.centre == nil {
                     ZStack(alignment: .topLeading) {
                         ForEach(Array(shown.enumerated()), id: \.element.id) { index, tab in
                             if let frame = frames[tab.id], hovered == tab.id || onControls == tab.id {
@@ -139,12 +139,19 @@ struct SplitStage: View {
                 // Over a page it could split, before the hand is at an edge
                 // or has stopped: where letting go would split it. Gone once
                 // the split itself is shown.
-                if drag.preview == nil, let over = drag.over, over.browserID == ObjectIdentifier(browser),
+                if drag.preview == nil, drag.centre == nil, let over = drag.over, over.browserID == ObjectIdentifier(browser),
                    let frame = over.whole == nil ? frames[over.targetID]
                     : shown.compactMap({ frames[$0.id] }).reduce(nil, { ($0 ?? $1).union($1) }) {
                     SplitDropHint(width: frame.width, height: frame.height, sides: over.whole)
                         .frame(width: frame.width, height: frame.height)
                         .offset(x: frame.minX, y: frame.minY)
+                        .transition(.opacity)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                if drag.centre == ObjectIdentifier(browser) {
+                    SplitCentreMark()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .transition(.opacity)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
@@ -161,6 +168,7 @@ struct SplitStage: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .animation(Motion.quick, value: drag.preview)
+        .animation(Motion.quick, value: drag.centre)
         .animation(Motion.quick, value: drag.over)
     }
 
@@ -170,6 +178,17 @@ struct SplitStage: View {
     /// than leave the blank wall and the field undrawn for a frame.
     static func frame(for id: Tab.ID, in frames: [Tab.ID: CGRect], shown: Int) -> CGRect? {
         frames[id] ?? (shown == 1 && frames.count == 1 ? frames.values.first : nil)
+    }
+}
+
+/// The whole workspace, rather than a new window, takes the carried tab.
+struct SplitCentreMark: View {
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        shape.strokeBorder(Color.black.opacity(0.35), lineWidth: 4)
+            .overlay { shape.strokeBorder(Color.white.opacity(0.65), lineWidth: 3) }
+            .overlay { shape.strokeBorder(Color.gray, lineWidth: 2) }
+            .padding(6)
     }
 }
 

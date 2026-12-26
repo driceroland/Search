@@ -7,8 +7,8 @@ import XCTest
 /// it doing nothing): the press opens the tab, so the page under the hand
 /// was the tab itself. The page that was on screen before the press comes
 /// back once the hand is over the page, and the split is shown and made
-/// with it. Let go over the page with no split shown, the tab leaves for a
-/// window of its own, as from the row across the top (#734). Hosted as PairSeparateTests does, far off every screen, the
+/// with it. Let go over the page with no split shown, the carried tab is
+/// picked here; a new window still opens outside. Hosted as PairSeparateTests does, far off every screen, the
 /// column beside a stand-in for the page that carries the stage's marker.
 @MainActor
 final class SidebarSplitDragTests: XCTestCase {
@@ -86,17 +86,35 @@ final class SidebarSplitDragTests: XCTestCase {
         XCTAssertEqual(browser.splits.count, 1)
     }
 
-    func testCarriedOntoTheMiddleGetsAWindow() async throws {
+    func testCarriedOntoTheMiddleSelectsWithoutAWindow() async throws {
         let (browser, t, window) = try await setUp()
         try await carry(row: 2, toPage: 0.5, in: window)
         try await rest()
         XCTAssertNil(TabDrag.shared.preview, "no split shown over the middle")
+        XCTAssertEqual(TabDrag.shared.centre, ObjectIdentifier(browser), "whole workspace rim")
         try await send(.leftMouseUp, at: pagePoint(0.5, in: window), in: window)
         try await settle()
         XCTAssertTrue(browser.splits.isEmpty, "no pair")
-        XCTAssertEqual(browser.activeID, t[0].id, "the page from before stays, as when tabs opened on letting go")
-        XCTAssertEqual(browser.tabs.map(\.id), [t[0], t[1], t[3]].map(\.id), "gone from the column")
-        XCTAssertEqual(made().map { $0.tabs.map(\.id) }, [[t[2].id]], "in a window of its own")
+        XCTAssertEqual(browser.activeID, t[2].id, "the carried page takes focus")
+        XCTAssertEqual(browser.tabs.map(\.id), t.map(\.id), "all pages remain in the column")
+        XCTAssertTrue(made().isEmpty, "no extra window")
+        XCTAssertNil(TabDrag.shared.centre, "rim goes away")
+    }
+
+    func testSplitCarriedToCentreKeepsItsPagesTogether() async throws {
+        let (browser, t, window) = try await setUp()
+        browser.pair(t[3], with: t[2], on: .right)
+        browser.select(t[0])
+        try await settle()
+        try await carry(row: 2, toPage: 0.5, in: window)
+        try await rest()
+        XCTAssertEqual(TabDrag.shared.centre, ObjectIdentifier(browser))
+        try await send(.leftMouseUp, at: pagePoint(0.5, in: window), in: window)
+        try await settle()
+        XCTAssertEqual(browser.split(for: t[2])?.tabs, [t[2].id, t[3].id])
+        XCTAssertEqual(browser.activeSplit?.tabs, [t[2].id, t[3].id])
+        XCTAssertEqual(Set(browser.tabs.map(\.id)), Set(t.map(\.id)))
+        XCTAssertTrue(made().isEmpty)
     }
 
     func testCarriedAlongTheColumnStillOpensAndReorders() async throws {
@@ -118,11 +136,33 @@ final class SidebarSplitDragTests: XCTestCase {
         XCTAssertEqual(browser.tabs.last?.id, t[2].id, "moved down the column")
     }
 
-    func testCarriedOverThePageLeavesTheColumn() async throws {
+    func testCarriedDownThePageStillSelectsHere() async throws {
         let (browser, t, window) = try await setUp()
         try await carry(row: 2, toPage: 0.5, in: window)
         var hand = pagePoint(0.5, in: window)
         for _ in 0..<20 { hand.y -= 6; try await send(.leftMouseDragged, at: hand, in: window) }
+        // This is still well inside the 400pt window, not a tear-out.
+        XCTAssertTrue(NSRect(origin: .zero, size: window.frame.size).contains(hand))
+        XCTAssertEqual(TabDrag.shared.centre, ObjectIdentifier(browser))
+        try await send(.leftMouseUp, at: hand, in: window)
+        try await settle()
+        XCTAssertEqual(browser.tabs.map(\.id), t.map(\.id))
+        XCTAssertEqual(browser.activeID, t[2].id)
+        XCTAssertTrue(made().isEmpty)
+    }
+
+    func testCarriedOutsideTheWindowLeavesTheColumn() async throws {
+        let (browser, t, window) = try await setUp()
+        try await carry(row: 2, toPage: 0.5, in: window)
+        var hand = pagePoint(0.5, in: window)
+        while hand.y > -40 {
+            hand.y -= 6
+            try await send(.leftMouseDragged, at: hand, in: window)
+        }
+        // Explicitly pass beyond the window bottom; no stage destination.
+        XCTAssertFalse(NSRect(origin: .zero, size: window.frame.size).contains(hand))
+        XCTAssertNil(TabDrag.shared.centre)
+        XCTAssertNil(TabDrag.shared.preview)
         try await send(.leftMouseUp, at: hand, in: window)
         try await settle()
         XCTAssertEqual(browser.tabs.map(\.id), [t[0], t[1], t[3]].map(\.id), "the others where they were")
@@ -137,7 +177,9 @@ final class SidebarSplitDragTests: XCTestCase {
         try await send(.leftMouseUp, at: pagePoint(0.95, in: window), in: window)
         try await settle()
         XCTAssertTrue(browser.splits.isEmpty)
-        XCTAssertEqual(made().map { $0.tabs.map(\.id) }, [[t[0].id]], "nothing to split with: a window of its own")
+        XCTAssertTrue(made().isEmpty, "nothing to split with: no new window")
+        XCTAssertEqual(browser.tabs.map(\.id), t.map(\.id))
+        XCTAssertEqual(browser.activeID, t[0].id)
     }
 
     /// The windows made since the test began.

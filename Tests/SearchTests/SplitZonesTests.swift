@@ -6,7 +6,7 @@ import XCTest
 /// A tab carried over a page shows where letting go would split it, before
 /// the hand reaches an edge or stops: TabDrag says which page it is over
 /// (`over`), and the stage draws that page's two edge bands. Over the middle
-/// nothing splits, and nothing used to say where would. The hand is told to
+/// the whole workspace receives the tab. The hand is told to
 /// TabDrag as the drag gesture would tell it, through `testPointer`.
 @MainActor
 final class SplitZonesTests: XCTestCase {
@@ -39,8 +39,79 @@ final class SplitZonesTests: XCTestCase {
         XCTAssertEqual(TabDrag.shared.over?.targetID, t[0].id, "over the page on screen")
         XCTAssertNil(TabDrag.shared.preview, "no split shown over the middle")
         let finished = TabDrag.shared.finish(browser: browser, tab: t[2])
-        if case .stage = finished.drop { XCTFail("nothing splits over the middle") }
+        XCTAssertNil(TabDrag.shared.centre, "rim is cleared on drop")
+        guard case .centre = finished.drop else { return XCTFail("the dragged tab is picked in this window") }
         XCTAssertNil(TabDrag.shared.over, "gone once let go")
+    }
+
+    func testCentreToEdgeThenEscapeClearsBothPreviews() async throws {
+        let (browser, t, window) = try await setUp()
+        try await carry(t[2], to: 0.5, in: window, browser: browser)
+        XCTAssertEqual(TabDrag.shared.centre, ObjectIdentifier(browser))
+        try await update(t[2], at: 0.95, in: window, browser: browser)
+        try await Task.sleep(for: .milliseconds(200))
+        try await update(t[2], at: 0.95, in: window, browser: browser)
+        XCTAssertNil(TabDrag.shared.centre)
+        XCTAssertEqual(TabDrag.shared.preview?.side, .right)
+        TabDrag.shared.cancel()
+        XCTAssertNil(TabDrag.shared.centre)
+        XCTAssertNil(TabDrag.shared.preview)
+        let finished = TabDrag.shared.finish(browser: browser, tab: t[2])
+        guard case .cancelled = finished.drop else { return XCTFail("Escape cancels the drop") }
+    }
+
+    func testFastReleaseAtTheEdgeSelectsRatherThanTearingOut() async throws {
+        let (browser, t, window) = try await setUp()
+        // A fast move across the page, with no rest in the edge band.
+        TabDrag.testPointer = window.convertToScreen(NSRect(x: 40, y: 200, width: 0, height: 0)).origin
+        _ = TabDrag.shared.update(browser: browser, tab: t[2], translation: .zero)
+        TabDrag.testPointer = window.convertToScreen(NSRect(x: 770, y: 200, width: 0, height: 0)).origin
+        _ = TabDrag.shared.update(browser: browser, tab: t[2], translation: CGSize(width: 730, height: 0))
+        XCTAssertNil(TabDrag.shared.preview, "the hand has not rested")
+        guard case .centre = TabDrag.shared.finish(browser: browser, tab: t[2]).drop else {
+            return XCTFail("a stage release without a shown split picks the tab here")
+        }
+    }
+
+    func testTheGutterBetweenTwoVisiblePagesAlsoReceivesTheTab() async throws {
+        let (browser, t, window) = try await setUp()
+        browser.pair(t[1], with: t[0], on: .right)
+        browser.select(t[0])
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertEqual(browser.activeSplit?.tabs, [t[0].id, t[1].id])
+        try await carry(t[2], to: 0.5, in: window, browser: browser)
+        XCTAssertNil(TabDrag.shared.over, "the pointer is in the gutter, not over a page")
+        XCTAssertEqual(TabDrag.shared.centre, ObjectIdentifier(browser))
+        guard case .centre = TabDrag.shared.finish(browser: browser, tab: t[2]).drop else {
+            return XCTFail("a stage gutter is not a tear-out")
+        }
+    }
+
+    func testAnotherBrowserInFrontStillReceivesAnOverlappingWindowDrop() async throws {
+        let (browser, t, window) = try await setUp()
+        let other = Browser(record: WindowRecord())
+        browsers.append(other)
+        let cover = NSWindow(contentRect: window.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        cover.isReleasedWhenClosed = false
+        windows.append(cover)
+        other.window = cover
+        Browsers.register(browser)
+        Browsers.register(other)
+        defer {
+            for registered in [other, browser] where Browsers.all.contains(where: { $0 === registered }) {
+                Browsers.discard(registered)
+            }
+        }
+        cover.orderFrontRegardless()
+        try await Task.sleep(for: .milliseconds(100))
+        let point = window.convertToScreen(NSRect(x: 500, y: 200, width: 0, height: 0)).origin
+        XCTAssertTrue(other.isOpen)
+        XCTAssertTrue(Browser.front(at: point, among: [browser, other]) === other)
+        try await carry(t[2], to: 0.5, in: window, browser: browser)
+        XCTAssertNil(TabDrag.shared.centre)
+        guard case .outside = TabDrag.shared.finish(browser: browser, tab: t[2]).drop else {
+            return XCTFail("a window in front keeps the normal window-to-window drop")
+        }
     }
 
     func testAtAnEdgeTheSplitTakesOver() async throws {
@@ -109,6 +180,7 @@ final class SplitZonesTests: XCTestCase {
         TabDrag.testPointer = window.convertToScreen(NSRect(x: 40, y: 200, width: 0, height: 0)).origin
         _ = TabDrag.shared.update(browser: browser, tab: t[2], translation: .zero)
         XCTAssertNil(TabDrag.shared.over, "gone off the page")
+        XCTAssertNil(TabDrag.shared.centre, "rim gone off the page")
         _ = TabDrag.shared.finish(browser: browser, tab: t[2])
     }
 
@@ -116,6 +188,7 @@ final class SplitZonesTests: XCTestCase {
         let (browser, t, window) = try await setUp()
         try await carry(t[0], to: 0.5, in: window, browser: browser)
         XCTAssertNil(TabDrag.shared.over, "a page can't be split with itself")
+        XCTAssertEqual(TabDrag.shared.centre, ObjectIdentifier(browser))
         _ = TabDrag.shared.finish(browser: browser, tab: t[0])
     }
 
@@ -178,9 +251,19 @@ private struct ZonesPage: View {
     var body: some View {
         HStack(spacing: 0) {
             Color.gray.frame(width: 200)
-            Color.white
-                .background { SplitDropZone(browser: browser, tab: browser.active, kind: .stage) }
+            if let split = browser.activeSplit {
+                HStack(spacing: 7) {
+                    ForEach(split.tabs, id: \.self) { id in
+                        Color.white
+                            .background { SplitDropZone(browser: browser, tab: browser.tabs.first { $0.id == id }, kind: .stage) }
+                    }
+                }
                 .frame(width: 600)
+            } else {
+                Color.white
+                    .background { SplitDropZone(browser: browser, tab: browser.active, kind: .stage) }
+                    .frame(width: 600)
+            }
         }
     }
 }
