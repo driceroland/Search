@@ -499,6 +499,34 @@ private func testTitleChurnWaitsForTheNextWrite() {
     Checks.expect(quit.contains("(3) Inbox"), "quitting should write the latest title")
 }
 
+@MainActor
+private func testTraceAtAnAddressAndForgettingABatch() {
+    Store.use("trace-at")
+    let history = History()
+    history.record(url("https://docs.example.test/q3#notes"), title: "Report")
+    let stored = history.everything().first { $0.title == "Report" }?.url.absoluteString ?? ""
+    Checks.expect(history.trace(at: stored)?.title == "Report", "the address as kept should find its page")
+    Checks.expect(history.trace(at: "https://DOCS.example.test/q3") == nil, "another spelling of it should not, as before")
+    Checks.expect(history.trace(at: "https://docs.example.test/") == nil, "a front door with no title is not listed, so not found")
+    Checks.expect(history.trace(at: "https://other.example.test/") == nil, "a page never visited is not found")
+
+    func filled(_ name: String) -> History {
+        Store.use(name)
+        let made = History()
+        made.record(url("https://site.example.test/a"), title: "A")
+        made.record(url("https://site.example.test/b"), title: "B")
+        made.record(url("https://kept.example.test/c"), title: "C")
+        return made
+    }
+    let doomed: Set<String> = ["https://site.example.test/a", "https://site.example.test/b"]
+    let oneByOne = filled("forget-one-by-one"), batch = filled("forget-batch")
+    for key in doomed { oneByOne.forget(key) }
+    batch.forget(keys: doomed)
+    let left = { (h: History) in h.suggestions(for: "site", limit: 5).map(\.key) + h.everything().map(\.key) }
+    Checks.expect(left(oneByOne) == left(batch), "a batch should leave what one by one leaves, got \(left(batch)) and \(left(oneByOne))")
+    Checks.expect(batch.suggestions(for: "site", limit: 5).isEmpty, "the front door those pages credited should go with them")
+}
+
 @main
 private struct HistoryRegression {
     @MainActor
