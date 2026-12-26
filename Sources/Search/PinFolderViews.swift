@@ -14,6 +14,7 @@ struct PinFolderHeading: View {
     let folder: PinFolder
     let depth: Int
     var compact = false
+    var horizontal = false
     /// Not to be pressed: another space's rows passing in a swipe.
     var interactive = true
     /// A pin carried over it would go in.
@@ -44,7 +45,7 @@ struct PinFolderHeading: View {
             if compact { short } else { long }
         }
         .background(RoundedRectangle(cornerRadius: compact ? 6 : (prefs.usesArcSidebar ? 10 : 9), style: .continuous)
-            .fill(target ? greys.wash : (hovering ? greys.hover : (compact ? greys.tile : .clear))))
+            .fill(target ? greys.wash : (hovering ? greys.hover : (compact && !horizontal ? greys.tile : .clear))))
         .contentShape(RoundedRectangle(cornerRadius: compact ? 6 : (prefs.usesArcSidebar ? 10 : 9), style: .continuous))
         .onTapGesture { if interactive && !editing { browser.togglePinFolder(folder.id) } }
         .onHover { on in
@@ -69,16 +70,27 @@ struct PinFolderHeading: View {
     }
 
     private var short: some View {
-        HStack(spacing: 2) {
-            Text(folder.name.first.map { String($0).uppercased() } ?? "•")
-                .font(.system(size: 9.5, weight: .semibold))
+        HStack(spacing: horizontal ? 6 : 2) {
+            if horizontal {
+                Image(systemName: glyph)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(folder.paletteIndex.map { Spaces.colours[$0] } ?? titleColour(hovering: hovering))
+                Text(folder.name)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            } else {
+                Text(folder.name.first.map { String($0).uppercased() } ?? "•")
+                    .font(.system(size: 9.5, weight: .semibold))
+            }
             Image(systemName: "chevron.down")
-                .font(.system(size: 6.5, weight: .bold))
+                .font(.system(size: horizontal ? 8 : 6.5, weight: .bold))
                 .rotationEffect(.degrees(folder.collapsed ? -90 : 0))
         }
         .foregroundStyle(titleColour(hovering: hovering))
+        .padding(.horizontal, horizontal ? 8 : 0)
         .frame(maxWidth: .infinity)
-        .frame(height: GroupHeading.compactHeight)
+        .frame(height: horizontal ? GroupBand.height : GroupHeading.compactHeight)
         // The peek says its name, and more.
         .help(peeks ? "" : folder.collapsed ? "\(folder.name) — folded" : (tip.isEmpty ? folder.name : "\(folder.name) — \(tip)"))
         .popover(isPresented: Binding(get: { editing }, set: { if !$0 { browser.editingPinFolder = nil } }),
@@ -286,14 +298,14 @@ struct PinFolderBand: Equatable {
     /// Walk the visible rows once. A nested folder with a color of its
     /// own replaces its parent's tint until the next sibling. Use depth
     /// rather than parent IDs: a folded branch can still show its active pin.
-    static func pieces(_ lines: [PinRowLine]) -> [UUID: Self] {
+    static func pieces(_ lines: [PinRowLine], horizontal: Bool = false) -> [UUID: Self] {
         var stack: [(depth: Int, folder: UUID, color: Int)] = []
         var pieces: [UUID: Self] = [:]
         var previous: UUID?
         for line in lines {
             while let top = stack.last, top.depth >= line.depth { stack.removeLast() }
-            if case .folder(let folder, let depth) = line, let color = folder.paletteIndex {
-                stack.append((depth, folder.id, color))
+            if case .folder(let folder, let depth) = line, horizontal || folder.paletteIndex != nil {
+                stack.append((depth, folder.id, folder.paletteIndex ?? stack.last?.color ?? 0))
             }
             guard let top = stack.last else { previous = nil; continue }
             let joins = previous.flatMap { pieces[$0]?.folder } == top.folder
@@ -392,4 +404,31 @@ enum PinFolderMenu {
 /// among them goes. Kept outside SwiftUI's state: measuring redraws nothing.
 final class PinLineFrames {
     var rects: [UUID: CGRect] = [:]
+}
+
+extension PinRowLine {
+    /// Use the same measured title width for the header, drag steps and overflow.
+    @MainActor var stripWidth: CGFloat {
+        guard case .folder(let folder, _) = self else { return Metrics.pinWidth }
+        return min(166, max(66, GroupHeading.width(for: folder.name) + 34))
+    }
+}
+
+struct StripFolderBand: View {
+    @Environment(\.greys) private var greys
+    @Environment(\.colorScheme) private var scheme
+    let piece: PinFolderBand
+    let gap: CGFloat
+
+    var body: some View {
+        let left = piece.first ? GroupBand.radius : 0
+        let right = piece.last ? GroupBand.radius : 0
+        let tint = Spaces.wash(piece.color, dark: scheme == .dark).map { Spaces.colours[piece.color].opacity($0) }
+        UnevenRoundedRectangle(topLeadingRadius: left, bottomLeadingRadius: left,
+                               bottomTrailingRadius: right, topTrailingRadius: right, style: .continuous)
+            .fill(tint ?? greys.tile)
+            .frame(height: GroupBand.height)
+            .padding(.trailing, piece.last ? 0 : -gap)
+            .allowsHitTesting(false)
+    }
 }

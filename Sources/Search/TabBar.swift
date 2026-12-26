@@ -520,17 +520,26 @@ struct TabBar: View {
 
     @ViewBuilder
     private func folderRun(_ lines: [PinRowLine], strip: CGFloat, each: CGFloat) -> some View {
-        let steps = Array(repeating: Metrics.pinWidth + Metrics.tabGap, count: lines.count)
+        let steps = lines.map { $0.stripWidth + runGap }
+        let bands = PinFolderBand.pieces(lines, horizontal: true)
         ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
-            switch line {
-            case .pin(let tab, _):
-                topTab(tab, index: index, steps: steps, group: nil, strip: strip, each: each)
-            case .folder(let folder, let depth):
-                PinFolderHeading(browser: browser, prefs: browser.prefs, folder: folder, depth: depth, compact: true)
-                    .frame(width: Metrics.pinWidth)
-            case .item(let item, _, let depth):
-                FeedItemRow(browser: browser, prefs: browser.prefs, item: item, depth: depth, compact: true)
-                    .frame(width: Metrics.pinWidth)
+            let band = bands[line.id]
+            Group {
+                switch line {
+                case .pin(let tab, _):
+                    topTab(tab, index: index, steps: steps, group: nil, strip: strip, each: each)
+                        .environment(\.insidePinFolder, band != nil)
+                case .folder(let folder, let depth):
+                    PinFolderHeading(browser: browser, prefs: browser.prefs, folder: folder,
+                                     depth: depth, compact: true, horizontal: true)
+                        .frame(width: line.stripWidth)
+                case .item(let item, _, let depth):
+                    FeedItemRow(browser: browser, prefs: browser.prefs, item: item, depth: depth, compact: true)
+                        .frame(width: Metrics.pinWidth)
+                }
+            }
+            .background {
+                if let band { StripFolderBand(piece: band, gap: runGap) }
             }
         }
     }
@@ -713,8 +722,9 @@ struct TabBar: View {
         let pins = lines?.count ?? browser.drawnTabs.filter { $0.pin != nil }.count
         let line = pins > 0 && (browser.drawnTabs.contains { $0.pin == nil } ||
             (browser.prefs.usesTabGroups && !browser.tabGroups.isEmpty))
-        let each = min(width(in: strip, pins: pins, pinLine: line), held ?? .infinity)
-        let total = content(in: strip, each: each, pins: pins, pinLine: line)
+        let extra = lines?.reduce(CGFloat.zero) { $0 + ($1.stripWidth - Metrics.pinWidth) } ?? 0
+        let each = min(width(in: strip - extra, pins: pins, pinLine: line), held ?? .infinity)
+        let total = content(in: strip, each: each, pins: pins, pinLine: line) + extra
         return Measures(pinLines: lines, line: line, each: each, room: room(in: strip), content: total + unaccounted)
     }
 
@@ -1193,6 +1203,7 @@ struct StripKey: Equatable {
 
 /// It doesn't watch the Browser, as a row in the column doesn't (SideRow).
 private struct TabPill: View, Equatable {
+    @Environment(\.insidePinFolder) private var insidePinFolder
     @Environment(\.tabShortcutNumbers) private var shortcutNumbers
     /// Black or white with alpha, so on a space's colour the pills take its
     /// tint rather than sit on it as grey patches (see Greys).
@@ -1639,7 +1650,7 @@ private struct TabPill: View, Equatable {
             // darker than: it takes the step above it (Greys.tileHover).
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(pinned ? greys.tileHover : greys.hover)
-        } else if pinned || compact || rowCarrying {
+        } else if (pinned && !insidePinFolder) || compact || rowCarrying {
             // A letter with nothing behind it reads as debris. A pinned tab
             // keeps a faint ground of its own so the block of them reads as
             // one thing, and a tab down to its mark stands in the same place:
@@ -3295,4 +3306,8 @@ struct PinField: NSViewRepresentable {
             DispatchQueue.main.async { browser.endPinEdit() }
         }
     }
+}
+
+private extension EnvironmentValues {
+    @Entry var insidePinFolder = false
 }

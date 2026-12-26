@@ -52,6 +52,32 @@ final class PinFolderColumnTests: XCTestCase {
         try await super.tearDown()
     }
 
+    func testHorizontalFolderHeaderWidthAndBandFollowVisiblePins() throws {
+        let browser = makeBrowser()
+        let (one, two, three, _) = try pinned(browser)
+        let folder = try XCTUnwrap(browser.newPinFolder(named: "Travel", holding: one, rename: false))
+        browser.movePin(two, into: folder)
+        browser.select(three)
+        browser.prefs.sidebar = false
+        browser.prefs.folderKeepsOpen = false
+        let lines = try XCTUnwrap(browser.topPinLines)
+        let header = try XCTUnwrap(lines.first { $0.id == folder })
+        XCTAssertGreaterThan(header.stripWidth, Metrics.pinWidth)
+        XCTAssertEqual(lines.first { $0.id == one.id }?.stripWidth, Metrics.pinWidth)
+        let pieces = PinFolderBand.pieces(lines, horizontal: true)
+        XCTAssertEqual(pieces[folder]?.first, true)
+        XCTAssertEqual(pieces[folder]?.last, false)
+        XCTAssertEqual(pieces[one.id]?.first, false)
+        XCTAssertEqual(pieces[two.id]?.last, true)
+        XCTAssertNil(pieces[three.id])
+        browser.togglePinFolder(folder)
+        let folded = try XCTUnwrap(browser.topPinLines)
+        XCTAssertEqual(folded.first { $0.id == folder }?.stripWidth, header.stripWidth)
+        XCTAssertEqual(PinFolderBand.pieces(folded, horizontal: true)[folder]?.last, true)
+        browser.renamePinFolder(folder, to: String(repeating: "Wide", count: 40))
+        XCTAssertEqual(browser.topPinLines?.first { $0.id == folder }?.stripWidth, 166)
+    }
+
     func testStripFoldersUseTheSameTreeAndKeepTheActivePin() throws {
         let browser = makeBrowser()
         let (one, two, three, four) = try pinned(browser)
