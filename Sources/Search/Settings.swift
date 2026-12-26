@@ -1055,7 +1055,12 @@ struct SettingsPanel: View {
             Pictures(options: TabsLayout.allCases.map { ($0, $0.title, AnyView(LayoutPicture(layout: $0))) },
                      selection: Binding(
                         get: { prefs.tabsLayout },
-                        set: { layout in withAnimation(Motion.glide) { prefs.tabsLayout = layout } }
+                        set: { layout in
+                            if layout == prefs.tabsLayout {
+                                Browser.showTabs(sideHides: prefs.sideHides, sidebar: prefs.sidebar)
+                            }
+                            withAnimation(Motion.glide) { prefs.tabsLayout = layout }
+                        }
                      ))
         case "sidebar.hides": Switch(on: $prefs.sideHides)
         case "sidebar.slides": Switch(on: $prefs.slidesColumn)

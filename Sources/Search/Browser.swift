@@ -3850,7 +3850,7 @@ final class Browser: NSObject, ObservableObject {
     /// a short fade, which moves nothing.
     static var lineMotion: Animation { Motion.settle ?? .easeOut(duration: 0.2) }
 
-    func announce(_ text: String, file: URL? = nil, tab: Tab.ID? = nil, symbol: String? = nil) {
+    func announce(_ text: String, file: URL? = nil, tab: Tab.ID? = nil, symbol: String? = nil, seconds: Double? = nil) {
         // Its coming and going animated here, where it is put up and taken
         // away: an animation on the line itself began only once it was
         // there, so it came in half-animated, juddering, and went with none.
@@ -3872,7 +3872,7 @@ final class Browser: NSObject, ObservableObject {
         }
         hush = work
         // Long enough to reach for, with something to click.
-        let seconds = file != nil ? (symbol != nil ? 6 : 4) : (tab != nil || symbol != nil ? 3 : 1.7)
+        let seconds = seconds ?? (file != nil ? (symbol != nil ? 6 : 4) : (tab != nil || symbol != nil ? 3 : 1.7))
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
