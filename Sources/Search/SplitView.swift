@@ -173,8 +173,25 @@ struct SplitStage: View {
     }
 }
 
+/// The rim of a possible or proposed split pane is the same shape, and
+/// inset the same distance from its cell. In particular a stationary
+/// pane's tint must not extend past the rim that describes it.
+enum SplitDropSurface {
+    static let inset: CGFloat = 6
+    static let radius: CGFloat = 10
+    static var shape: RoundedRectangle { RoundedRectangle(cornerRadius: radius, style: .continuous) }
+
+    /// One neutral outline for every destination; the fill and label, not
+    /// a different-width frame, distinguish possible and chosen panes.
+    static var rim: some View {
+        shape.strokeBorder(Color.black.opacity(0.35), lineWidth: 4)
+            .overlay { shape.strokeBorder(Color.white.opacity(0.65), lineWidth: 3) }
+            .overlay { shape.strokeBorder(Color.gray, lineWidth: 2) }
+    }
+}
+
 /// A page's two sides while a tab is carried over it: the bands that split
-/// it, as wide as TabDrag reads them, tinted with the accent colour and
+/// it, as wide as TabDrag reads them, faintly tinted and
 /// outlined so they show on any page, white or dark, and the page shows
 /// through. Over the middle, letting go splits nothing; this says so before
 /// it happens. They were white at a third, which a white page swallowed.
@@ -210,7 +227,7 @@ struct SplitDropHint: View {
             Image(systemName: "rectangle.split.2x1")
                 .font(.system(size: 15, weight: .medium))
         }
-        .padding(6)
+        .padding(SplitDropSurface.inset)
         .frame(width: TabDrag.band(for: width))
     }
 
@@ -219,28 +236,25 @@ struct SplitDropHint: View {
             Image(systemName: "rectangle.split.1x2")
                 .font(.system(size: 15, weight: .medium))
         }
-        .padding(6)
+        .padding(SplitDropSurface.inset)
         .frame(height: TabDrag.downBand(for: height))
     }
 }
 
-/// A place a carried tab would go, seen on any page: an accent tint, an
-/// accent outline, and a thin dark and light rim around it that one or the
-/// other of shows against whatever the page is. `emphasis`: where it will go,
-/// not only where it could.
+/// A place a carried tab would go, seen on any page. The outline stays
+/// the same; a slightly stronger wash shows where it will go, not only
+/// where it could.
 struct SplitDropMark<Label: View>: View {
     let emphasis: Bool
     @ViewBuilder let label: () -> Label
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = SplitDropSurface.shape
         ZStack {
-            shape.fill(Color.accentColor.opacity(emphasis ? 0.22 : 0.14))
-            shape.strokeBorder(Color.black.opacity(0.28), lineWidth: emphasis ? 4.5 : 3.5)
-            shape.strokeBorder(Color.white.opacity(0.7), lineWidth: emphasis ? 3.5 : 2.5)
-            shape.strokeBorder(Color.accentColor.opacity(emphasis ? 1 : 0.85), lineWidth: emphasis ? 2.5 : 1.5)
+            shape.fill(Color.gray.opacity(emphasis ? 0.22 : 0.14))
+            SplitDropSurface.rim
             label()
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Palette.ink)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(Capsule(style: .continuous).fill(Palette.ground.opacity(0.85)))
@@ -424,7 +438,7 @@ struct SplitDropPreview: View {
         let made = self.made
         let label: (Tab.ID) -> String = { id in tabs.first { $0.id == id }?.label ?? "Page" }
         GeometryReader { geo in
-            let laid = made.geometry(in: geo.size, gutter: 2)
+            let laid = made.geometry(in: geo.size, gutter: PaneStage.gutter)
             ZStack(alignment: .topLeading) {
                 ForEach(Array(made.tabs.enumerated()), id: \.element) { index, id in
                     let frame = index < laid.pages.count ? laid.pages[index] : .zero
@@ -435,9 +449,17 @@ struct SplitDropPreview: View {
                 }
             }
         }
-        .padding(10)
+        // Inset the composition once, not every cell: adjacent rims now
+        // share the stage's usual seven-point gutter, in either axis.
+        .padding(SplitDropSurface.inset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Palette.ground.opacity(0.12))
+        // The bands and the chosen pane have the same outer inset: no
+        // additional margin when the hand comes to rest. Keep the wash
+        // inside that rounded work area too.
+        .background {
+            SplitDropSurface.shape.fill(Palette.ground.opacity(0.12))
+                .padding(SplitDropSurface.inset)
+        }
     }
 
     private func half(title: String, proposed: Bool) -> some View {
@@ -448,13 +470,11 @@ struct SplitDropPreview: View {
             if proposed {
                 // Where the carried tab goes: tinted and outlined, on any page.
                 SplitDropMark(emphasis: true) { name }
-                    .padding(6)
             } else {
                 // The page that stays: veiled, so the carried one stands out.
-                Rectangle().fill(Palette.ground.opacity(0.55))
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Palette.ink.opacity(0.14), lineWidth: 1)
-                    .padding(6)
+                let shape = SplitDropSurface.shape
+                shape.fill(Palette.ground.opacity(0.55))
+                SplitDropSurface.rim
                 name.foregroundStyle(Palette.ink.opacity(0.55))
                     .padding(.horizontal, 20)
             }
