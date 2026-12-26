@@ -38,7 +38,10 @@ public sealed class MutedTabRestoreTests
         browser.Close(muted);
         if (!group) browser.Close(unmuted);
         Assert.Single(browser.Space.Tabs);
-        var reopened = new[] { browser.Reopen()!, browser.Reopen()! };
+        Assert.NotNull(browser.Reopen());
+        if (!group) Assert.NotNull(browser.Reopen());
+        Assert.Null(browser.Reopen());
+        var reopened = browser.Space.Tabs;
         Assert.True(reopened.Single(tab => tab.Id == muted.Id).Muted);
         Assert.False(reopened.Single(tab => tab.Id == unmuted.Id).Muted);
     }

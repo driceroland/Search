@@ -112,9 +112,15 @@ public sealed partial class Browser
             .FirstOrDefault(candidate => candidate is { PutDown: false });
     }
 
-    public IReadOnlyList<Tab> TabKeyOrder() => Space.Tabs.Where(item => !item.Pinned || PinUnit(item)[0] == item)
-        .OrderByDescending(item => item.IsPin)
-        .ThenBy(item => prefs.ShowsPinRows && item.PinnedAsRow).ToArray();
+    public IReadOnlyList<Tab> TabKeyOrder()
+    {
+        var rows = Space.Tabs.Where(item => !item.Pinned || PinUnit(item)[0] == item).ToArray();
+        var pins = rows.Where(item => item.IsPin);
+        if (!prefs.ShowsPinRows) return pins.Concat(rows.Where(item => !item.IsPin)).ToArray();
+        var listed = pins.Where(item => item.PinnedAsRow);
+        if (prefs.PinFolders) listed = PinTree.Ordered(Space, listed);
+        return pins.Where(item => !item.PinnedAsRow).Concat(listed).Concat(rows.Where(item => !item.IsPin)).ToArray();
+    }
 
     public Tab? StepTab(int step)
     {

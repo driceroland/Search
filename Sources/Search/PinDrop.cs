@@ -99,6 +99,7 @@ public sealed partial class Browser
         if (zone == DropZone.None || !Space.Tabs.Contains(tab) || tab.SharedPinUrl is not null) return false;
         var pin = zone != DropZone.Loose;
         var split = Space.Splits.Find(ids => ids.Contains(tab.Id));
+        if (folder != null && (pin && split != null || Space.Groups.Exists(group => group.Id == folder && group.IsLive))) return false;
         var unit = split is not null && pin
             ? split.Select(id => Space.Tabs.Single(item => item.Id == id)).ToList()
             : PinUnit(tab).ToList();

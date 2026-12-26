@@ -102,7 +102,7 @@ public static class ImportSidebars
         foreach (var (folder, parent) in SpacesExport.FolderOrder(source))
         {
             var parentId = folders.GetValueOrDefault(parent)?.Id;
-            var matching = target.Groups.FirstOrDefault(group => existingFolders.Contains(group.Id) &&
+            var matching = target.Groups.FirstOrDefault(group => existingFolders.Contains(group.Id) && !group.IsLive &&
                 group.ParentId == parentId && group.Name.Equals(folder.Name, StringComparison.OrdinalIgnoreCase));
             if (matching is null)
             {
@@ -138,6 +138,7 @@ public static class ImportSidebars
             target.Tabs.Add(new Tab { Title = Label(page.Title, address), Url = address.AbsoluteUri, GroupId = group });
             tabs++;
         }
+        PinTree.Normalize(target);
         return (pins, tabs);
 
         void AddPin(SpacesExport.Pin item)

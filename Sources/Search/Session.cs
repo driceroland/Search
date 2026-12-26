@@ -65,6 +65,13 @@ public sealed class TabGroup
     public bool Collapsed { get; set; }
     public bool PinFolder { get; set; }
     public int? FolderColour { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FeedUrl { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull), JsonConverter(typeof(FeedItemsConverter))]
+    public List<FeedItem>? Items { get; set; }
+    [JsonIgnore] public bool IsLive => PinFolder && FeedUrl != null;
+    [JsonIgnore] public bool Fetching { get; set; }
+    [JsonIgnore] public bool FeedFailed { get; set; }
 }
 
 public sealed class Workspace
@@ -128,6 +135,7 @@ public sealed class Workspace
             splits.Add(members);
         }
         Splits = splits;
+        PinTree.Normalize(this);
     }
 }
 
@@ -179,7 +187,21 @@ public static class SpaceButtons
 
 public sealed partial class Browser(WindowSession session, Preferences prefs)
 {
-    private readonly Stack<(Workspace Space, Tab Tab, int Index)> closed = new();
+    private sealed record ClosedTab(Workspace Space, Tab Tab, int Index);
+    private readonly Stack<List<ClosedTab>> closed = new();
+    private List<ClosedTab>? batch;
+
+    public void CloseTogether(Action close)
+    {
+        if (batch != null) { close(); return; }
+        batch = [];
+        try { close(); }
+        finally
+        {
+            if (batch.Count != 0) closed.Push(batch);
+            batch = null;
+        }
+    }
     public WindowSession Session { get; } = session;
     public Workspace Space => Session.Spaces.First(space => space.Id == Session.SpaceId);
     public Tab? Active => Space.Active;
@@ -234,8 +256,10 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
         var group = tab.GroupId;
         var tabs = prefs.CloseGroupedTabs && group is not null
             ? Space.Tabs.Where(candidate => candidate.GroupId == group).ToArray() : [tab];
-        foreach (var item in tabs.Reverse())
-            CloseOne(item);
+        CloseTogether(() =>
+        {
+            foreach (var item in tabs.Reverse()) CloseOne(item);
+        });
         if (Active is null && prefs.KeepWindowOpen)
             Open();
         return tabs;
@@ -254,7 +278,11 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
         space.Tabs.RemoveAt(index);
         Selection.Remove(tab.Id);
         if (remember && !tab.Private && !Address.IsInternal(tab.Url))
-            closed.Push((space, tab, index));
+        {
+            var entry = new ClosedTab(space, tab, index);
+            if (batch is null) closed.Push([entry]);
+            else batch.Add(entry);
+        }
         if (space.ActiveId == tab.Id)
         {
             var available = space.Tabs.Where(candidate => !candidate.IsPin || !candidate.PutDown && !candidate.Waiting).ToList();
@@ -267,14 +295,23 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
 
     public Tab? Reopen()
     {
-        while (closed.TryPop(out var entry))
+        while (closed.TryPop(out var entries))
         {
-            if (!Session.Spaces.Contains(entry.Space))
-                continue;
-            Session.SpaceId = entry.Space.Id;
-            entry.Space.Tabs.Insert(Math.Min(entry.Index, entry.Space.Tabs.Count), entry.Tab);
-            Select(entry.Tab);
-            return entry.Tab;
+            Tab? pick = null;
+            foreach (var entry in entries.AsEnumerable().Reverse())
+            {
+                if (!Session.Spaces.Contains(entry.Space) || entry.Space.Tabs.Contains(entry.Tab)) continue;
+                entry.Tab.Waiting = true;
+                if (entry.Tab.GroupId is Guid group && !entry.Space.Groups.Exists(item => item.Id == group))
+                    entry.Tab.GroupId = null;
+                entry.Space.Tabs.Insert(Math.Min(entry.Index, entry.Space.Tabs.Count), entry.Tab);
+                if (pick != null) continue;
+                Session.SpaceId = entry.Space.Id;
+                pick = entry.Tab;
+            }
+            if (pick is null) continue;
+            Select(pick);
+            return pick;
         }
         return null;
     }

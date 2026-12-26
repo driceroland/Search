@@ -132,10 +132,12 @@ internal static partial class SmokeTest
             await WaitFor(window.GetPage(window.Active!), "/alternate?q=settings%20%26%20example.test", timeout.Token);
             await ExerciseSpaces(window, app, baseUrl, timeout.Token);
             await ExercisePins(window, app, baseUrl, timeout.Token);
+            await ExerciseFeed(window, baseUrl, timeout.Token);
             File.WriteAllText(Path.Combine(app.DataPath, "smoke-test.txt"), "PASS space transfer, gradients, space buttons, shared pins and profiles.\n" +
                 "PASS pin shortcuts, live page retention, trusted link clicks and closing pinned pages.\n" +
                 "PASS folded folder choices, unread counts, private and sleeping WebView2 previews.\n" +
                 "PASS tab and pin speaker buttons in both layouts.\n" +
+                "PASS feed discovery, cookie isolation, folding, offline cache and opening posts.\n" +
                 "PASS tray Settings, native captions, WebView2 navigation, wheel zoom, manual scroll restoration, ad hiding, download presentation, duplicate protection, pause/resume, private transfers, screenshot watching, unpacked extensions, private cookies, session privacy, reading mode, Markdown, and address commands.");
         }
         finally
@@ -311,8 +313,10 @@ internal static partial class SmokeTest
                 var request = await reader.ReadLineAsync(token).ConfigureAwait(false);
                 if (request?.StartsWith("GET ", StringComparison.Ordinal) != true) return;
                 var offset = 0;
+                var hasCookie = false;
                 while (await reader.ReadLineAsync(token).ConfigureAwait(false) is { Length: > 0 } line)
-                    if (line.StartsWith("Range: bytes=", StringComparison.OrdinalIgnoreCase) &&
+                    if (line.StartsWith("Cookie:", StringComparison.OrdinalIgnoreCase)) hasCookie = true;
+                    else if (line.StartsWith("Range: bytes=", StringComparison.OrdinalIgnoreCase) &&
                         int.TryParse(line["Range: bytes=".Length..].Split('-', 2)[0], out var rangeOffset) &&
                         rangeOffset >= 0 && rangeOffset < SlowDownload.Length)
                         offset = rangeOffset;
@@ -332,11 +336,16 @@ internal static partial class SmokeTest
                 };
                 var downloading = downloadName is not null;
                 var markdown = request.StartsWith("GET /remote.md ", StringComparison.Ordinal);
-                var content = Encoding.UTF8.GetBytes(downloading ? "Search download fixture" :
+                var content = Encoding.UTF8.GetBytes(route == "/feed-site" ?
+                    "<link rel='alternate' type='application/rss+xml' href='/feed.xml'>" :
+                    route == "/feed.xml" && !hasCookie ?
+                    "<rss><channel><title>Local news</title><item><title>Feed article</title><link>/from-feed</link></item></channel></rss>" :
+                    downloading ? "Search download fixture" :
                     markdown ? "# Remote note\n\n**Emphasis**" : html);
                 var type = downloading ? $"application/octet-stream\r\nContent-Disposition: attachment; filename={downloadName}" :
                     markdown ? "text/plain; charset=utf-8" : "text/html; charset=utf-8";
-                var headers = Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: {type}\r\nContent-Length: {content.Length}\r\nConnection: close\r\n\r\n");
+                var cookie = route == "/feed-site" ? "Set-Cookie: feed-cookie=1; Path=/\r\n" : "";
+                var headers = Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\n{cookie}Content-Type: {type}\r\nContent-Length: {content.Length}\r\nConnection: close\r\n\r\n");
                 await stream.WriteAsync(headers, token).ConfigureAwait(false);
                 await stream.WriteAsync(content, token).ConfigureAwait(false);
             }

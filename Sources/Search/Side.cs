@@ -323,6 +323,8 @@ internal sealed partial class BrowserWindow
         var childrenByGroup = groups.Values.ToLookup(group => group.ParentId);
         var tabsByGroup = rows.ToLookup(tab => tab.GroupId);
         var showingPinned = pinned.Length != 0 || Library.SharedPins.Count != 0 || Prefs.ShowsPinRows;
+        if (Prefs.ShowsPinRows && Prefs.PinFolders)
+            foreach (var group in childrenByGroup[null].Where(item => item.PinFolder)) AddGroup(group, 0);
         foreach (var tab in rows)
         {
             if (!tab.Pinned && showingPinned && !horizontal && !icons)
@@ -358,6 +360,7 @@ internal sealed partial class BrowserWindow
         add.HorizontalContentAlignment = icons || horizontal ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         if (icons) add.Width = 33;
         AllowEndDrop(add);
+        add.ContextMenu = Design.Menu([("New Folder", () => CreatePinFolder()), ("New Live Folder…", () => AskForFeed())]);
         list.Children.Add(add);
         var grab = DragArea();
         AllowEndDrop(grab);
@@ -389,6 +392,12 @@ internal sealed partial class BrowserWindow
             target.AllowDrop = true;
             target.Drop += (_, args) =>
             {
+                if (group is null && DraggedFolder(args) is { } folder)
+                {
+                    if (PinTree.Move(browser.Space, folder.Id, null)) FolderChanged();
+                    args.Handled = true;
+                    return;
+                }
                 if (DraggedTab(args) is not { } moved) return;
                 var zone = group?.PinFolder == true ? DropZone.Listed : DropZone.Loose;
                 if (!browser.DropTab(moved, zone, int.MaxValue, group?.Id)) return;
@@ -412,7 +421,19 @@ internal sealed partial class BrowserWindow
                 groupRow.BorderThickness = new Thickness(3, 0, 0, 0);
             }
             groupRow.Margin = new Thickness(!horizontal && !icons ? Math.Min(depth, 4) * 9 : 0, 0, 0, 1);
-            groupRow.ContextMenu = Design.Menu([
+            if (group.PinFolder)
+            {
+                if (group.IsLive) groupRow.ToolTip = group.FeedFailed ?
+                    "Refresh failed. Showing the last saved posts." : group.FeedUrl;
+                FolderDrag(groupRow, group);
+                groupRow.ContextMenu = new ContextMenu();
+                groupRow.ContextMenuOpening += (_, args) =>
+                {
+                    args.Handled = true;
+                    Design.ShowMenu(groupRow, FolderMenu(group));
+                };
+            }
+            else groupRow.ContextMenu = Design.Menu([
                 ("Rename group", () =>
                 {
                     if (AskText("Rename group", group.Name) is not { Length: > 0 } name) return;
@@ -422,37 +443,44 @@ internal sealed partial class BrowserWindow
                 }),
                 ("Ungroup", () =>
                 {
-                    foreach (var item in tabsByGroup[group.Id]) item.GroupId = group.ParentId;
-                    foreach (var child in childrenByGroup[group.Id]) child.ParentId = group.ParentId;
-                    browser.Space.Groups.Remove(group);
+                    PinTree.Remove(browser.Space, group);
                     DrawChrome();
                     app.Dirty();
                 })
             ]);
             list.Children.Add(groupRow);
+            if (group.IsLive)
+            {
+                if (!group.Collapsed)
+                    foreach (var post in group.Items ?? [])
+                    {
+                        if (Feed.Address(post.Link) is not { } link) continue;
+                        var item = Design.Button(Design.Text(icons ? "•" : post.Title, "Ink", 12), post.Title,
+                            () => OpenTab(link.AbsoluteUri));
+                        item.Margin = new Thickness(icons ? 0 : (depth + 1) * 12, 0, 0, 1);
+                        item.HorizontalContentAlignment = icons ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+                        item.ToolTip = post.Title + "\n" + link.AbsoluteUri;
+                        list.Children.Add(item);
+                    }
+                return;
+            }
             if (group.Collapsed)
             {
                 if (group.PinFolder)
                 {
-                    var folded = new HashSet<Guid> { group.Id };
-                    var pending = new Stack<Guid>();
-                    pending.Push(group.Id);
-                    while (pending.TryPop(out var folder))
-                        foreach (var child in childrenByGroup[folder])
-                            if (folded.Add(child.Id)) pending.Push(child.Id);
-                    foreach (var member in rows.Where(row => row.Pinned && row.GroupId is Guid key && folded.Contains(key) &&
-                                 (row == Active || Prefs.PinFolderKeepsOpen && HasLivePage(row))))
+                    foreach (var member in rows.Where(row => browser.ShowInFoldedFolder(row, group, item =>
+                                 web.GetValueOrDefault(item.Id)?.Core is { IsSuspended: false })))
                         list.Children.Add(MakeTabRow(member, compact: icons, pinned: false, inGroup: true));
                 }
                 return;
             }
+            foreach (var child in childrenByGroup[group.Id]) AddGroup(child, depth + 1);
             foreach (var member in tabsByGroup[group.Id])
             {
                 var row = MakeTabRow(member, compact: icons, pinned: false, inGroup: true);
                 if (!horizontal && !icons) row.Margin = new Thickness(Math.Min(depth, 4) * 9, 0, 0, 1);
                 list.Children.Add(row);
             }
-            foreach (var child in childrenByGroup[group.Id]) AddGroup(child, depth + 1);
         }
     }
 
@@ -555,6 +583,12 @@ internal sealed partial class BrowserWindow
         button.AllowDrop = true;
         button.Drop += (_, args) =>
         {
+            if (tab.PinnedAsRow && DraggedFolder(args) is { } carry)
+            {
+                if (PinTree.Move(browser.Space, carry.Id, tab.GroupId)) FolderChanged();
+                args.Handled = true;
+                return;
+            }
             if (DraggedTab(args) is not { } moved || moved == tab) return;
             var zone = !tab.Pinned ? DropZone.Loose : tab.PinnedAsRow ? DropZone.Listed : DropZone.Squares;
             var candidates = browser.Space.Tabs.Where(item => item != moved && item.SharedPinUrl is null &&

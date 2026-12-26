@@ -4,6 +4,39 @@ namespace Search.Windows;
 
 internal static partial class SmokeTest
 {
+    private static async Task ExerciseFeed(BrowserWindow window, string origin, CancellationToken token)
+    {
+        var folder = await window.AddFeed(new Uri(origin + "/feed-site")).WaitAsync(token)
+            ?? throw new InvalidOperationException("The linked RSS feed was not loaded.");
+        await Idle(window, token);
+        var post = folder.Items!.Single();
+        Check(folder.Name == "Local news" && folder.FeedUrl == origin + "/feed.xml" &&
+            post.Link == origin + "/from-feed", "HTML discovery follows an anonymous request and resolves the post.");
+        Invoke(window, "Local news");
+        await Idle(window, token);
+        Check(folder.Collapsed && !VisualChildren(window).OfType<Button>().Any(button =>
+            AutomationProperties.GetName(button) == "Feed article"), "Collapsing a feed hides its posts.");
+        folder.Name = "Renamed";
+        await window.RefreshFeed(folder).WaitAsync(token);
+        Check(!folder.FeedFailed && folder.Name == "Renamed" && folder.Items!.Single() == post,
+            "Refreshing preserves the post's identity and the custom folder name.");
+        folder.FeedUrl = origin + "/not-a-feed";
+        window.Prefs.PinFolders = false;
+        await window.RefreshFeed(folder).WaitAsync(token);
+        Check(!folder.FeedFailed, "Disabling pin folders stops refresh.");
+        window.Prefs.PinFolders = true;
+        await window.RefreshFeed(folder).WaitAsync(token);
+        await Idle(window, token);
+        Check(folder.FeedFailed && folder.Items!.Single() == post, "An unsuccessful refresh keeps cached items.");
+        Invoke(window, "Renamed");
+        await Idle(window, token);
+        Invoke(window, "Feed article");
+        await Idle(window, token);
+        Check(window.Active is { IsPin: false, GroupId: null } tab && tab.Url == post.Link,
+            "A post opens in a loose foreground tab.");
+        await WaitFor(window.GetPage(window.Active!), "/from-feed", token);
+    }
+
     private static async Task ExercisePins(BrowserWindow window, App app, string origin, CancellationToken token)
     {
         var studio = window.SpaceRows.Single(row => row.Name == "Studio");

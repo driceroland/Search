@@ -123,6 +123,7 @@ internal sealed partial class BrowserWindow : Window
         {
             Draw();
             sleepTimer.Start();
+            StartFeedRefresh();
             if (!app.IsTest && Active?.Url == Address.Blank &&
                 browser.Space.Tabs.Count == 1 && !app.HasLaunchTarget)
                 _ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
@@ -186,6 +187,9 @@ internal sealed partial class BrowserWindow : Window
         addressLookup?.Cancel();
         SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
         sleepTimer.Stop();
+        feedTimer.Stop();
+        feedRequests.Cancel();
+        feedRequests.Dispose();
         statusTimer.Stop();
         downloadPulse.Stop();
         app.Fetches.Changed -= DownloadsChanged;

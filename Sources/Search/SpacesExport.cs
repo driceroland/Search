@@ -106,7 +106,9 @@ public static class SpacesExport
             Pins = pinned, Tabs = open,
             Folders = groups.Values.Where(group => usedFolders.Contains(group.Id)).Select(group =>
                 new Folder(group.Id.ToString(), group.Name,
-                    group.ParentId is Guid parent && usedFolders.Contains(parent) ? parent.ToString() : null, group.FolderColour)).ToArray(),
+                    group.ParentId is Guid parent && usedFolders.Contains(parent) ? parent.ToString() : null, group.FolderColour,
+                    SafeUrl(group.FeedUrl), group.IsLive ? (group.Items ?? []).Select(item =>
+                        SafeUrl(item.Link) is { } link ? new Link(item.Title, link) : null).OfType<Link>().ToArray() : null)).ToArray(),
             Groups = groups.Values.Where(group => usedGroups.Contains(group.Id))
                 .Select(group => new Group(group.Id.ToString(), group.Name)).ToArray(),
         };

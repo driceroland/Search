@@ -106,15 +106,15 @@
     ],
     "Sources/Search/BrowserPinFolders.swift": [
       "Partial",
-      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+      "`BrowserPinFolders.cs` covers nested folders, migration between spaces of one profile and visibility when folded. Mirrored-window editing remains."
     ],
     "Sources/Search/PinFolders.swift": [
       "Partial",
-      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+      "`PinFolders.cs` and `PinFoldersTests.cs` cover five-level normalization, cycles, movement and keyboard order. Older macOS folder store migration remains."
     ],
     "Sources/Search/PinFolderViews.swift": [
       "Partial",
-      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+      "`PinFolderViews.cs` provides creation, nesting, colors, moving, deletion and refresh. Native pointer gesture coverage remains."
     ],
     "Sources/Search/Pins.swift": [
       "Partial",
@@ -702,7 +702,23 @@
     ],
     "Tests/SearchTests/MutedTabRestoreTests.swift": [
       "Partial",
-      "`MutedTabRestoreTests.cs` verifies default and persisted mute, sleeping restoration, groups and individual reopen. Reopening an entire batch in one action remains."
+      "`MutedTabRestoreTests.cs` covers grouped and individual undo, sleeping pages, legacy default and session restore. Saving automatically after a mute toggle still needs a standalone check."
+    ],
+    "Sources/Search/LiveFolders.swift": [
+      "Partial",
+      "`LiveFolders.cs` reads and discovers RSS and Atom. `PinFolderViews.cs` handles timed updates and failures. `WindowsPinsSmoke.cs` checks discovery and retained posts. Timer and tray-only behavior remain to verify."
+    ],
+    "Tests/SearchTests/LiveFoldersTests.swift": [
+      "Verified",
+      "`LiveFoldersTests.cs` covers RSS, Atom, RDF, titles, limits, identity, persistence, invalid posts and folder restrictions. `WindowsPinsSmoke.cs` checks anonymous discovery, folding, retained posts and opening links."
+    ],
+    "Tests/SearchTests/PinFoldersTests.swift": [
+      "Partial",
+      "`PinFoldersTests.cs` covers ordering, malformed parent chains, repeated IDs, five-level limits, moving and folded visibility. Legacy folder files and complete placement tests remain."
+    ],
+    "Tests/SearchTests/NamedTabReopenTests.swift": [
+      "Verified",
+      "`NamedTabReopenTests.cs` checks named and unnamed pages in single and batch reopen operations, including tab order."
     ]
   },
   "settings": {
@@ -1067,8 +1083,8 @@
       "`Side.cs` and `Pins.cs` provide listed rows, a divider, Clear and a reset icon. More pointer and multi-selection cases remain."
     ],
     "pins.folders": [
-      "Partial",
-      "Nested pin folders, moving into folders and folded rows are implemented. Live folders and additional folder actions remain."
+      "Verified",
+      "Nested folders, drag targets, color and move commands, enabling and hiding are implemented. `PinFoldersTests.cs` and the desktop suite exercise the five-level hierarchy, filtering and folded presentation."
     ],
     "note.spaceGradient": [
       "Verified",
@@ -1255,8 +1271,8 @@
       "`PinLooksAwakeTests.cs` verifies waiting pin rules. A native suspension and restore check remains."
     ],
     "pins.folderKeepsOpen": [
-      "Partial",
-      "`Side.cs` retains open nested pins below collapsed folders. More live-page cases remain."
+      "Verified",
+      "`PinFoldersTests.cs` checks direct awake rows, nested rows and the active page. `Side.cs` consults WebView2 suspension when the option is enabled."
     ],
     "pins.keep": [
       "Partial",
@@ -1326,7 +1342,7 @@
     ],
     "Pins, folders, and tab groups": [
       "Partial",
-      "Local and shared pins, grid and row layouts, split pairs, nested folders, WebView2 retention, number shortcuts, hover cards and speakers are implemented. Live feeds and more gestures remain."
+      "Pin layouts, split pairs, nested folders, move and delete, RSS and Atom feeds, previews, speakers and grouped undo are implemented. Additional gesture and cross-window behavior remains."
     ],
     "Split View with up to four pages": [
       "Partial",

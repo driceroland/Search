@@ -486,15 +486,20 @@ internal sealed partial class BrowserWindow
     private void GroupTab(Tab tab, bool pinned = false)
     {
         if (tab.Private || Address.IsInternal(tab.Url)) return;
+        if (pinned && browser.Space.Splits.Any(split => split.Contains(tab.Id)))
+        {
+            Status("A pinned split stays at the top level.");
+            return;
+        }
         var name = AskText(pinned ? "Pin folder" : "Tab group", browser.Space.Groups.Find(group => group.Id == tab.GroupId)?.Name ?? "");
         if (name is null) return;
         if (name.Length == 0) tab.GroupId = null;
         else
         {
-            var group = browser.Space.Groups.Find(item => item.PinFolder == pinned && item.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            var group = browser.Space.Groups.Find(item => item.PinFolder == pinned && !item.IsLive && item.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
             if (group is null) browser.Space.Groups.Add(group = new TabGroup { Name = name, PinFolder = pinned });
             tab.SetPin(pinned, pinned, group.Id);
-            if (pinned) Prefs.ListPins = true;
+            if (pinned) Prefs.PinFolders = Prefs.ListPins = true;
         }
         Draw();
         app.Dirty();

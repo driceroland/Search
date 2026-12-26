@@ -79,7 +79,8 @@ public sealed class SessionTests
         Assert.Equal(2, browser.Close(second).Count);
         Assert.Equal(ordinary, browser.Active);
         Assert.Equal(first, browser.Reopen());
-        Assert.Equal(second, browser.Reopen());
+        Assert.Equal([ordinary, first, second], browser.Space.Tabs);
+        Assert.Null(browser.Reopen());
     }
 
     [Fact]

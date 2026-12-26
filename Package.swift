@@ -5,6 +5,7 @@ import Foundation
 // Keep the Windows sources beside their Swift counterparts without adding
 // the WPF projects and assets to the Swift package's macOS target.
 let windowsSourceFiles = [
+    "BrowserPinFolders.cs", "PinFolderViews.cs", "LiveFolders.cs",
     "PinFolders.cs", "UnreadBadge.cs", "FolderPeek.cs", "PinPreview.cs", "SideIcons.cs",
     "Peek.cs", "Registrable.cs", "public_suffix_list.dat",
     "ImportSidebars.cs", "PinDrop.cs", "PinIconHome.cs", "Pins.cs", "SpaceGradient.cs", "Spaces.cs", "SpacesExport.cs",
@@ -98,6 +99,8 @@ let package = Package(
                       "PinLinkWayTests.cs", "PinLookTests.cs", "ListedPinsTilesTests.cs", "PinLooksAwakeTests.cs",
                       "PinDragTests.cs", "PinDoubleTests.cs", "PinSlashTests.cs", "PinCommandClickTests.cs", "PinNumberBackTests.cs",
                       "GroupPeekTests.cs", "PinPreviewTests.cs", "UnreadTests.cs",
+                      "PinFoldersTests.cs", "NamedTabReopenTests.cs",
+                      "LiveFoldersTests.cs",
                       "PinSpeakerTests.cs", "PinSpeakerClickTests.cs", "TabSpeakerClickTests.cs", "MutedTabRestoreTests.cs",
                       "TabKeysPinsTests.cs", "PinRowCrossTests.cs",
                       "LocalMarkdownPreviewTests.cs", "SessionTests.cs", "SettingsTransferTests.cs", "WheelZoomTests.cs"]

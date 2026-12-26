@@ -299,6 +299,8 @@ internal sealed class WpfSettings : UserControl
                     "glance thumbnail peek tab previews", Prefs.PinPreviews && Prefs.Layout == TabLayout.Sidebar);
                 Toggle("Listed pins as tiles", Prefs.ListedPinTiles, value => Prefs.ListedPinTiles = value, "zen essentials bare tile", Prefs.ShowsPinRows);
                 Toggle("Folders in pinned rows", Prefs.PinFolders, value => Prefs.PinFolders = value, enabled: Prefs.ShowsPinRows);
+                Button("New folder in pinned rows", "New Folder", () => browser.CreatePinFolder());
+                Button("New live folder from an RSS or Atom feed", "New Live Folder", () => browser.AskForFeed());
                 Toggle("Open pins stay under a folded folder", Prefs.PinFolderKeepsOpen, value => Prefs.PinFolderKeepsOpen = value, enabled: Prefs.ShowsPinRows);
                 Toggle("A pinned row's cross deletes the pin", Prefs.PinCrossDeletes, value => Prefs.PinCrossDeletes = value);
                 Toggle("A slash on a pinned row away from its page", Prefs.PinSlash, value => Prefs.PinSlash = value, "arc pinned row", Prefs.ShowsPinRows);

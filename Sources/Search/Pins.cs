@@ -259,17 +259,23 @@ internal sealed partial class BrowserWindow
     {
         var selected = browser.Space.Tabs.Where(item => browser.Selection.Contains(item.Id)).ToArray();
         browser.Selection.Clear();
-        foreach (var tab in selected) CloseTab(tab, single: true);
+        browser.CloseTogether(() =>
+        {
+            foreach (var tab in selected) CloseTab(tab, single: true);
+        });
     }
 
     private void ClearLooseTabs()
     {
         var loose = browser.Space.Tabs.Where(tab => !tab.IsPin && !Address.IsInternal(tab.Url)).ToArray();
         var background = loose.Where(tab => !browser.Space.Panes.Contains(tab.Id) && !browser.Selection.Contains(tab.Id)).ToArray();
-        foreach (var tab in background.Length == 0 ? loose : background)
+        browser.CloseTogether(() =>
         {
-            if (closed) break;
-            CloseTab(tab, single: true);
-        }
+            foreach (var tab in background.Length == 0 ? loose : background)
+            {
+                if (closed) break;
+                CloseTab(tab, single: true);
+            }
+        });
     }
 }

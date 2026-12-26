@@ -52,6 +52,7 @@ public static class ImportArc
                 ReadItems(workspace, items, pinned, null, new HashSet<string>(StringComparer.Ordinal), 0, ref total);
             spaces.Add(workspace);
         }
+        foreach (var space in spaces) PinTree.Normalize(space);
         return spaces;
     }
 
