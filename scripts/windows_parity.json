@@ -54,7 +54,7 @@
     ],
     "Sources/Search/Design.swift": [
       "Partial",
-      "Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing."
+      "Design.cs and Lights.cs style the frame and Windows controls. Design.generated.cs translates OwnPageMetrics for Settings and Downloads directly from the release."
     ],
     "Sources/Search/Address.swift": [
       "Partial",
@@ -102,7 +102,7 @@
     ],
     "Sources/Search/Tab.swift": [
       "Partial",
-      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+      "Session.cs and Tab.cs manage WebView2 tabs, splits and renderer recovery. WindowsSmoke.cs verifies two reloads followed by a manual retry on repeated simulated renderer exits."
     ],
     "Sources/Search/BrowserPinFolders.swift": [
       "Partial",
@@ -362,15 +362,15 @@
     ],
     "Sources/Search/Passkeys.swift": [
       "Partial",
-      "WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified."
+      "Passkeys.cs implements the page-origin check. Windows and WebView2 provide the actual passkey prompts. Search-specific management remains."
     ],
     "Sources/Search/Forms.swift": [
       "Partial",
-      "WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified."
+      "FormRelay.SameOrigin in Forms.cs checks page messages against the committed origin. WebView2 handles form filling. Search-specific matching and management remain."
     ],
     "Sources/Search/HTTPAuthentication.swift": [
       "Partial",
-      "WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified."
+      "HTTPAuthentication.generated.cs checks page hosts for background challenges. WebView2 handles interactive HTTP sign-in. Search-specific storage and prompts remain."
     ],
     "Sources/Search/ClientCertificates.swift": [
       "Partial",
@@ -582,7 +582,7 @@
     ],
     "Tests/SearchTests/WheelZoomTests.swift": [
       "Verified",
-      "The sibling xUnit tests exercise all released cases, including zoom direction, additional modifiers, smooth deltas, gestures, and zero movement."
+      "WheelZoomTests.generated.cs translates every test in this release fixture and exercises the compiled Windows implementation in xUnit."
     ],
     "Sources/Search/SpacesExport.swift": [
       "Partial",
@@ -678,7 +678,7 @@
     ],
     "Tests/SearchTests/UnreadTests.swift": [
       "Verified",
-      "`UnreadTests.cs` exercises all leading count, cap, whitespace and invalid cases from the Swift suite."
+      "UnreadTests.generated.cs translates every test in this release fixture and exercises the compiled Windows implementation in xUnit."
     ],
     "Tests/SearchTests/PinPreviewTests.swift": [
       "Partial",
@@ -851,6 +851,46 @@
     "Tests/SearchTests/LauncherTests.swift": [
       "Verified",
       "LauncherTests.cs exercises the Windows equivalents of registration, shortcut persistence, reserved keys, foreground options, focus return policy, and Enter selection in a native launcher."
+    ],
+    "Sources/Search/SpaceWheel.swift": [
+      "Partial",
+      "SpaceWheel.generated.cs compiles the release WheelSteps struct. SpaceSwipe.cs connects it to WPF and WM_MOUSEHWHEEL. Physical tablet proximity and driver identification differ on Windows."
+    ],
+    "Sources/Search/SpaceSwipe.swift": [
+      "Partial",
+      "SpaceSwipe.cs handles thumb buttons, horizontal wheel input in the sidebar, top row movement and edge feedback. Touch gesture tracking, previews and the new-space card remain."
+    ],
+    "Tests/SearchTests/SpaceWheelTests.swift": [
+      "Partial",
+      "SpaceWheelTests.cs exercises notch pacing, rest, reversal, pen input, phase filtering and smoothing. The physical tablet and driver checks remain."
+    ],
+    "Tests/SearchTests/TabRunWheelTests.swift": [
+      "Verified",
+      "TabRunWheelTests.generated.cs binds the three calculation tests. TabRunWheelTests.cs sends wheel input to the WPF strip, checks overflow and clipping, and exercises space switching."
+    ],
+    "Tests/SearchTests/CrashCountTests.swift": [
+      "Verified",
+      "CrashCountTests.generated.cs translates every test in this release fixture and exercises the compiled Windows implementation in xUnit."
+    ],
+    "Tests/SearchTests/FormRelayOriginTests.swift": [
+      "Verified",
+      "FormRelayOriginTests.generated.cs translates every test in this release fixture and exercises the compiled Windows implementation in xUnit."
+    ],
+    "Tests/SearchTests/HTTPAuthPageHostTests.swift": [
+      "Verified",
+      "HTTPAuthPageHostTests.generated.cs translates every test in this release fixture and exercises the compiled Windows implementation in xUnit."
+    ],
+    "Tests/SearchTests/OwnPageMetricsTests.swift": [
+      "Verified",
+      "OwnPageMetricsTests.generated.cs translates every test in this release fixture and exercises the compiled Windows implementation in xUnit."
+    ],
+    "Tests/SearchTests/PasskeyPageOriginTests.swift": [
+      "Verified",
+      "PasskeyPageOriginTests.generated.cs translates every test in this release fixture and exercises the compiled Windows implementation in xUnit."
+    ],
+    "Tests/SearchTests/TopRowStillTests.swift": [
+      "Verified",
+      "TopRowStillTests.generated.cs translates every test in this release fixture and exercises the compiled Windows implementation in xUnit."
     ]
   },
   "settings": {
@@ -1339,8 +1379,8 @@
       "`WindowsSpacesSmoke.cs` checks the current space above sidebar rows alongside its footer button. `Side.cs` omits it in icons-only and top modes."
     ],
     "spaces.wrap": [
-      "Partial",
-      "`SpaceButtonsEveryProfileTests.cs` checks optional wrap at both ends. Gesture and mouse-button navigation remain."
+      "Verified",
+      "SpaceButtonsEveryProfileTests.cs checks both ends of the list. TabRunWheelTests.cs verifies back and forward thumb-button events over a WPF tab strip with wrapping disabled and enabled."
     ],
     "spaces.commandNumbers": [
       "Verified",

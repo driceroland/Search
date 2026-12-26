@@ -58,8 +58,11 @@ internal sealed partial class WpfSettings : UserControl
         nav.Children.Add(searchBox);
         pages.Margin = new Thickness(8, 0, 8, 8);
         nav.Children.Add(new ScrollViewer { Content = pages, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        var main = new DockPanel { MaxWidth = 555 };
-        frame.Children.Add(main);
+        var pane = new Grid();
+        var main = new DockPanel { MaxWidth = OwnPageMetrics.settingsColumn };
+        pane.SizeChanged += (_, e) => main.MaxWidth = OwnPageMetrics.settingsWidth(e.NewSize.Width);
+        pane.Children.Add(main);
+        frame.Children.Add(pane);
         message.Margin = new Thickness(20, 6, 20, 10);
         message.TextWrapping = TextWrapping.Wrap;
         DockPanel.SetDock(message, Dock.Bottom);

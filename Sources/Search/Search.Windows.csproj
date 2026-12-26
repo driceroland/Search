@@ -17,11 +17,13 @@
     <Compile Include="../../Tests/WindowsSmoke.cs" Link="WindowsSmoke.cs" />
     <Compile Include="ShieldSettings.cs;Windows.cs;SpaceRouteSettings.cs" />
     <Compile Include="Little.cs;HotKey.cs" />
+    <Compile Include="SpaceSwipe.cs" />
     <Compile Include="../../Tests/WindowsRoutingSmoke.cs" Link="WindowsRoutingSmoke.cs" />
     <Compile Include="../../Tests/SearchTests/PrivateWindowTests.cs" Link="PrivateWindowTests.cs" />
     <Compile Include="../../Tests/SearchTests/FloatingAddressCommandTests.cs" Link="FloatingAddressCommandTests.cs" />
     <Compile Include="../../Tests/SearchTests/AddressLineLaunchTests.cs" Link="AddressLineLaunchTests.cs" />
     <Compile Include="../../Tests/SearchTests/ReturnTakesTopTests.cs" Link="ReturnTakesTopTests.cs" />
+    <Compile Include="../../Tests/SearchTests/TabRunWheelTests.cs" Link="TabRunWheelTests.cs" />
     <Compile Include="../../Tests/SearchTests/LauncherTests.cs" Link="LauncherTests.cs" />
     <Compile Include="../../Tests/SearchTests/LittleWindowFrameTests.cs" Link="LittleWindowFrameTests.cs" />
     <Compile Include="../../Tests/WindowsTabsSmoke.cs" Link="WindowsTabsSmoke.cs" />

@@ -70,14 +70,21 @@ internal sealed partial class BrowserWindow
         return tab;
     }
 
-    private DownloadsPanel DownloadsTabView()
+    private Grid? downloadsTabPage;
+
+    private Grid DownloadsTabView()
     {
-        if (downloadsTabPanel?.Profile != CurrentProfile)
-            downloadsTabPanel = new DownloadsPanel(app, this, CurrentProfile, () =>
-            {
-                if (Active is { Url: Address.Downloads } active) CloseTab(active, single: true);
-            });
-        return downloadsTabPanel;
+        if (downloadsTabPanel?.Profile == CurrentProfile && downloadsTabPage != null) return downloadsTabPage;
+        var column = new DownloadsPanel(app, this, CurrentProfile, () =>
+        {
+            if (Active is { Url: Address.Downloads } active) CloseTab(active, single: true);
+        }) { Margin = new Thickness(0, 35, 0, 0) };
+        var page = new Grid();
+        Design.Use(page, Panel.BackgroundProperty, "Ground");
+        page.Children.Add(column);
+        page.SizeChanged += (_, e) => column.MaxWidth = OwnPageMetrics.listWidth(560, e.NewSize.Width);
+        downloadsTabPanel = column;
+        return downloadsTabPage = page;
     }
 
     private void CloseDownloadSidePanel()

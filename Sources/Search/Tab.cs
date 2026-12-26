@@ -19,6 +19,7 @@ internal sealed class TabPage : IDisposable
     private readonly Grid container = new();
     private readonly WebView2CompositionControl control = new();
     private readonly TextBlock notice = Design.Text("");
+    private readonly CrashCount rendererFailures = new();
     private Task? initialization;
     private string? script;
     private string? currentScript;
@@ -121,13 +122,24 @@ internal sealed class TabPage : IDisposable
             core.FaviconChanged += async (_, _) => await UpdateIcon();
             core.NewWindowRequested += NewWindowRequested;
             core.PermissionRequested += PermissionRequested;
+            core.BasicAuthenticationRequested += (_, args) =>
+            {
+                // A background resource on another server cannot put a sign-in
+                // prompt over the foreground tab. WebView2 owns interactive auth.
+                if (!visible && (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var server) ||
+                    !HTTPAuthentication.forPage((navigationSite ?? Source)?.IdnHost, server.IdnHost)))
+                    args.Cancel = true;
+            };
             core.DownloadStarting += DownloadStarting;
             core.WebMessageReceived += Message;
             core.WindowCloseRequested += (_, _) => owner.PageAskedToClose(this);
             core.ContainsFullScreenElementChanged += (_, _) => owner.OnWebFullscreen(this, core.ContainsFullScreenElement);
             core.ProcessFailed += (_, args) =>
             {
-                if (args.ProcessFailedKind is CoreWebView2ProcessFailedKind.BrowserProcessExited or CoreWebView2ProcessFailedKind.RenderProcessExited)
+                if (disposed) return;
+                if (args.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited)
+                    RendererExited(DateTimeOffset.UtcNow);
+                else if (args.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
                     Fail("The page stopped responding. Reload it to try again.");
             };
             core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All,
@@ -472,7 +484,7 @@ internal sealed class TabPage : IDisposable
     private async void Message(object? sender, CoreWebView2WebMessageReceivedEventArgs args)
     {
         if (disposed || !visible || !Uri.TryCreate(args.Source, UriKind.Absolute, out var from) ||
-            from.Scheme is not ("http" or "https") || Source?.GetLeftPart(UriPartial.Authority) != from.GetLeftPart(UriPartial.Authority) ||
+            !FormRelay.SameOrigin(from, Source) ||
             args.WebMessageAsJson.Length > 8192) return;
         try
         {
@@ -623,6 +635,26 @@ internal sealed class TabPage : IDisposable
 
     internal void Back() { if (Core?.CanGoBack == true) Core.GoBack(); }
     internal void Forward() { if (Core?.CanGoForward == true) Core.GoForward(); }
+
+    internal void RendererExited(DateTimeOffset now)
+    {
+        if (disposed) return;
+        if (!rendererFailures.Another(now))
+        {
+            Fail("This page keeps stopping. Reload it to try again.");
+            return;
+        }
+        var navigation = currentNavigationId;
+        _ = owner.Dispatcher.BeginInvoke(() =>
+        {
+            if (disposed || rendererFailures.GaveUp || navigation != currentNavigationId) return;
+            try { Core?.Reload(); }
+            catch (Exception error) when (error is InvalidOperationException or COMException)
+            {
+                Fail("Search couldn't reload this page. Reload it to try again.");
+            }
+        });
+    }
 
     internal async void Reload()
     {

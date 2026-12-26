@@ -45,11 +45,13 @@ internal static partial class SmokeTest
             app.Prefs.Look = Look.System;
             window.RefreshPreferences();
             await ExerciseFold(window, app, timeout.Token);
+            await ExerciseTabWheel(app, timeout.Token);
 
             var normal = window.OpenTab(baseUrl + "/regular");
             var normalPage = window.GetPage(normal);
             await WaitFor(normalPage, "/regular", timeout.Token);
             Check(await normalPage.Execute("document.title") == "\"Search Windows test\"", "WebView2 returns the loaded page title.");
+            await ExerciseRendererRecovery(normalPage, timeout.Token);
             await normalPage.Execute("document.cookie='regular=1; Path=/'");
             Check((await normalPage.Execute("document.cookie"))?.Contains("regular=1") == true, "The regular profile stores its cookie.");
             Check(await normalPage.Execute("getComputedStyle(document.querySelector('.adsbygoogle')).display") == "\"none\"",
@@ -167,6 +169,25 @@ internal static partial class SmokeTest
             window.CloseRequested();
         }
         app.Shutdown();
+    }
+
+    private static async Task ExerciseRendererRecovery(TabPage page, CancellationToken token)
+    {
+        var start = DateTimeOffset.UtcNow;
+        for (var n = 0; n < 3; n++)
+        {
+            await page.Execute("window.recoverySentinel = 1");
+            page.RendererExited(start.AddSeconds(5 * n));
+            if (n == 2) break;
+            while (await page.Execute("window.recoverySentinel") == "1") await Task.Delay(20, token);
+            await WaitFor(page, "/regular", token);
+        }
+        Check(VisualChildren(page.View).OfType<TextBlock>().Any(label => label.IsVisible &&
+            label.Text.Contains("keeps stopping")) && await page.Execute("window.recoverySentinel") == "1",
+            "The third renderer failure waits for a manual reload.");
+        page.Reload();
+        while (await page.Execute("window.recoverySentinel") == "1") await Task.Delay(20, token);
+        await WaitFor(page, "/regular", token);
     }
 
     private static async Task WaitFor(TabPage page, string path, CancellationToken token)

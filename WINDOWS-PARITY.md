@@ -10,10 +10,10 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
-| Swift application, build, and plugin files | 11 | 114 | 351 | 11 | 26.3% | 2.3% |
-| Swift regression and test support files | 36 | 30 | 457 | 10 | 12.6% | 6.9% |
-| All v1.0.30 Swift files | 47 | 144 | 808 | 21 | 19.1% | 4.7% |
-| v1.0.30 Settings index | 60 | 93 | 124 | 14 | 55.2% | 21.7% |
+| Swift application, build, and plugin files | 11 | 116 | 349 | 11 | 26.7% | 2.3% |
+| Swift regression and test support files | 43 | 31 | 449 | 10 | 14.1% | 8.2% |
+| All v1.0.30 Swift files | 54 | 147 | 798 | 21 | 20.1% | 5.4% |
+| v1.0.30 Settings index | 61 | 92 | 124 | 14 | 55.2% | 22.0% |
 | User-facing features | 9 | 31 | 9 | 1 | 81.6% | 18.4% |
 
 ## Swift file coverage by target
@@ -27,7 +27,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Sources/DevToolsFull | 0 | 0 | 158 | 0 | 0.0% | 0.0% |
 | Sources/DevToolsLite | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Sources/DevToolsShared | 0 | 0 | 9 | 0 | 0.0% | 0.0% |
-| Sources/Search | 11 | 112 | 179 | 11 | 40.7% | 3.6% |
+| Sources/Search | 11 | 114 | 177 | 11 | 41.4% | 3.6% |
 | Sources/SearchPluginAPI | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests | 0 | 0 | 4 | 0 | 0.0% | 0.0% |
 | Tests/AddressRegression | 0 | 1 | 0 | 0 | 100.0% | 0.0% |
@@ -37,7 +37,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Tests/RegistrableRegression | 1 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Tests/RelaunchProbe | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests/ScrollPlain | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
-| Tests/SearchTests | 35 | 28 | 448 | 10 | 12.3% | 6.8% |
+| Tests/SearchTests | 42 | 29 | 440 | 10 | 13.9% | 8.2% |
 | scripts | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 
 ## User-facing features
@@ -107,7 +107,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | keyboard | 5 | 6 | 14 | 0 | 44.0% | 20.0% |
 | passwords | 0 | 6 | 3 | 3 | 66.7% | 0.0% |
 | privacy | 0 | 7 | 4 | 0 | 63.6% | 0.0% |
-| spaces | 18 | 20 | 7 | 0 | 84.4% | 40.0% |
+| spaces | 19 | 19 | 7 | 0 | 84.4% | 42.2% |
 | tabs | 9 | 17 | 24 | 0 | 52.0% | 18.0% |
 | themes | 0 | 1 | 0 | 0 | 100.0% | 0.0% |
 
@@ -299,7 +299,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Other spaces as dots | spaces | `spaces.dots` | Verified | 100% | `WindowsSpacesSmoke.cs` verifies an inactive space is a dot while the current space retains its icon. `SpaceButtonsDragTests.cs` checks dot spacing. |
 | A + after the last space | spaces | `spaces.plus` | Verified | 100% | `WindowsSpacesSmoke.cs` toggles the new-space control. `SpaceButtonsDragTests.cs` covers the footer slot count. |
 | Space name above the tabs | spaces | `spaces.heading` | Verified | 100% | `WindowsSpacesSmoke.cs` checks the current space above sidebar rows alongside its footer button. `Side.cs` omits it in icons-only and top modes. |
-| Wrap spaces at the ends | spaces | `spaces.wrap` | Partial | 0% | `SpaceButtonsEveryProfileTests.cs` checks optional wrap at both ends. Gesture and mouse-button navigation remain. |
+| Wrap spaces at the ends | spaces | `spaces.wrap` | Verified | 100% | SpaceButtonsEveryProfileTests.cs checks both ends of the list. TabRunWheelTests.cs verifies back and forward thumb-button events over a WPF tab strip with wrapping disabled and enabled. |
 | Every space side by side | spaces | `spaces.spread` | Open | 0% | — |
 | Search's own pages beside the spaces | spaces | `spaces.spreadPages` | Open | 0% | — |
 | Profiles | spaces | `profiles` | Partial | 0% | Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present. |
@@ -638,7 +638,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/DNSRetry.swift](Sources/Search/DNSRetry.swift) | Open | 0% | — |
 | [Sources/Search/DataPages.swift](Sources/Search/DataPages.swift) | Open | 0% | — |
 | [Sources/Search/DateOrder.swift](Sources/Search/DateOrder.swift) | Open | 0% | — |
-| [Sources/Search/Design.swift](Sources/Search/Design.swift) | Partial | 0% | Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing. |
+| [Sources/Search/Design.swift](Sources/Search/Design.swift) | Partial | 0% | Design.cs and Lights.cs style the frame and Windows controls. Design.generated.cs translates OwnPageMetrics for Settings and Downloads directly from the release. |
 | [Sources/Search/DevMode.swift](Sources/Search/DevMode.swift) | Open | 0% | — |
 | [Sources/Search/DevToolsPackages.swift](Sources/Search/DevToolsPackages.swift) | Open | 0% | — |
 | [Sources/Search/Dialogs.swift](Sources/Search/Dialogs.swift) | Open | 0% | — |
@@ -682,7 +682,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/Fold.swift](Sources/Search/Fold.swift) | Partial | 0% | `Fold.cs` and `Side.cs` implement drag-through edge detection, overshoot, screen-edge and manual folding behavior. Remaining timing, pointer and animation policies are pending. |
 | [Sources/Search/FoldFrames.swift](Sources/Search/FoldFrames.swift) | Open | 0% | — |
 | [Sources/Search/FolderPeek.swift](Sources/Search/FolderPeek.swift) | Partial | 0% | `FolderPeek.cs` provides delayed lists, grace on pointer exit, nested group filtering and selection with the folder still folded. Pointer exit and dismissal scenarios need desktop tests. |
-| [Sources/Search/Forms.swift](Sources/Search/Forms.swift) | Partial | 0% | WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified. |
+| [Sources/Search/Forms.swift](Sources/Search/Forms.swift) | Partial | 0% | FormRelay.SameOrigin in Forms.cs checks page messages against the committed origin. WebView2 handles form filling. Search-specific matching and management remain. |
 | [Sources/Search/FrameRate.swift](Sources/Search/FrameRate.swift) | Open | 0% | — |
 | [Sources/Search/FrameZoom.swift](Sources/Search/FrameZoom.swift) | Open | 0% | — |
 | [Sources/Search/FullScreenEscape.swift](Sources/Search/FullScreenEscape.swift) | Open | 0% | — |
@@ -694,7 +694,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/Fuzzy.swift](Sources/Search/Fuzzy.swift) | Verified | 100% | `Fuzzy.cs` implements exact and word-start search, abbreviations, Unicode text elements and banded edit distance with adjacent swaps. All seven released FuzzyTests run from `AddressCommandTests.generated.cs`. |
 | [Sources/Search/Glass.swift](Sources/Search/Glass.swift) | macOS only | — | Apple-specific appearance, account, device or Safari integration. |
 | [Sources/Search/GoToSelection.swift](Sources/Search/GoToSelection.swift) | Open | 0% | — |
-| [Sources/Search/HTTPAuthentication.swift](Sources/Search/HTTPAuthentication.swift) | Partial | 0% | WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified. |
+| [Sources/Search/HTTPAuthentication.swift](Sources/Search/HTTPAuthentication.swift) | Partial | 0% | HTTPAuthentication.generated.cs checks page hosts for background challenges. WebView2 handles interactive HTTP sign-in. Search-specific storage and prompts remain. |
 | [Sources/Search/Handoff.swift](Sources/Search/Handoff.swift) | macOS only | — | Apple-specific appearance, account, device or Safari integration. |
 | [Sources/Search/Hidden.swift](Sources/Search/Hidden.swift) | Partial | 0% | Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`. |
 | [Sources/Search/History.swift](Sources/Search/History.swift) | Partial | 0% | History.cs implements identity, recent visits, order, open-tab ranks and validated suffixes. Other history operations and full scoring remain. |
@@ -770,7 +770,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/PageOutline.swift](Sources/Search/PageOutline.swift) | Open | 0% | — |
 | [Sources/Search/PageQuestions.swift](Sources/Search/PageQuestions.swift) | Open | 0% | — |
 | [Sources/Search/PaneStage.swift](Sources/Search/PaneStage.swift) | Partial | 0% | Side-panel link previews and a small native window. Upstream peek policies, controls and gestures remain open. |
-| [Sources/Search/Passkeys.swift](Sources/Search/Passkeys.swift) | Partial | 0% | WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified. |
+| [Sources/Search/Passkeys.swift](Sources/Search/Passkeys.swift) | Partial | 0% | Passkeys.cs implements the page-origin check. Windows and WebView2 provide the actual passkey prompts. Search-specific management remains. |
 | [Sources/Search/Passwords.swift](Sources/Search/Passwords.swift) | Partial | 0% | WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified. |
 | [Sources/Search/Peek.swift](Sources/Search/Peek.swift) | Partial | 0% | `Peek.cs` and `PinLinkWayTests.cs` cover pin link routing, sign-in exceptions and same-site checks. Full peek controls and gestures remain. |
 | [Sources/Search/PeekBeyond.swift](Sources/Search/PeekBeyond.swift) | Partial | 0% | Side-panel link previews and a small native window. Upstream peek policies, controls and gestures remain open. |
@@ -835,8 +835,8 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/SpaceGradient.swift](Sources/Search/SpaceGradient.swift) | Partial | 0% | `SpaceGradient.cs` and `Spaces.cs` implement OKLab, 24 stops, 14 swatches, six presets, custom wells, strength, grain and Escape. Transition and full visual matching remain. |
 | [Sources/Search/SpaceRoutes.swift](Sources/Search/SpaceRoutes.swift) | Partial | 0% | `SpaceRoutes.cs` and `SpaceRouteSettings.cs` resolve websites, subdomains and external fallbacks across profiles and windows. Dedicated small-window selection and routing still need comparison. |
 | [Sources/Search/SpaceSettings.swift](Sources/Search/SpaceSettings.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
-| [Sources/Search/SpaceSwipe.swift](Sources/Search/SpaceSwipe.swift) | Open | 0% | — |
-| [Sources/Search/SpaceWheel.swift](Sources/Search/SpaceWheel.swift) | Open | 0% | — |
+| [Sources/Search/SpaceSwipe.swift](Sources/Search/SpaceSwipe.swift) | Partial | 0% | SpaceSwipe.cs handles thumb buttons, horizontal wheel input in the sidebar, top row movement and edge feedback. Touch gesture tracking, previews and the new-space card remain. |
+| [Sources/Search/SpaceWheel.swift](Sources/Search/SpaceWheel.swift) | Partial | 0% | SpaceWheel.generated.cs compiles the release WheelSteps struct. SpaceSwipe.cs connects it to WPF and WM_MOUSEHWHEEL. Physical tablet proximity and driver identification differ on Windows. |
 | [Sources/Search/Spaces.swift](Sources/Search/Spaces.swift) | Partial | 0% | `Spaces.cs`, `Side.cs` and `Session.cs` provide icon selection, space buttons, drag movement, profile boundaries and live shared pins. Swipe and multiwindow behavior remain. |
 | [Sources/Search/SpacesExport.swift](Sources/Search/SpacesExport.swift) | Partial | 0% | `SpacesExport.cs` and `ImportPanel.cs` write HTML and v1 JSON, combine live windows, and merge by profile. Live feed refresh and full parked-session behavior remain. |
 | [Sources/Search/SpacesSpread.swift](Sources/Search/SpacesSpread.swift) | Open | 0% | — |
@@ -856,7 +856,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/Sync.swift](Sources/Search/Sync.swift) | Open | 0% | — |
 | [Sources/Search/SyncDefault.swift](Sources/Search/SyncDefault.swift) | Open | 0% | — |
 | [Sources/Search/SyncMerge.swift](Sources/Search/SyncMerge.swift) | Open | 0% | — |
-| [Sources/Search/Tab.swift](Sources/Search/Tab.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
+| [Sources/Search/Tab.swift](Sources/Search/Tab.swift) | Partial | 0% | Session.cs and Tab.cs manage WebView2 tabs, splits and renderer recovery. WindowsSmoke.cs verifies two reloads followed by a manual retry on repeated simulated renderer exits. |
 | [Sources/Search/TabBar.swift](Sources/Search/TabBar.swift) | Partial | 0% | Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing. |
 | [Sources/Search/TabDrag.swift](Sources/Search/TabDrag.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
 | [Sources/Search/TabGroup.swift](Sources/Search/TabGroup.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
@@ -980,7 +980,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/CompositionReturnTests.swift](Tests/SearchTests/CompositionReturnTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/ContactFillTests.swift](Tests/SearchTests/ContactFillTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/CopyAddressTabTests.swift](Tests/SearchTests/CopyAddressTabTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/CrashCountTests.swift](Tests/SearchTests/CrashCountTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/CrashCountTests.swift](Tests/SearchTests/CrashCountTests.swift) | Verified | 100% | CrashCountTests.generated.cs translates every test in this release fixture and exercises the compiled Windows implementation in xUnit. |
 | [Tests/SearchTests/CrashLoopTests.swift](Tests/SearchTests/CrashLoopTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/CrxLengthTests.swift](Tests/SearchTests/CrxLengthTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/CustomFiltersTests.swift](Tests/SearchTests/CustomFiltersTests.swift) | Partial | 0% | `CustomFiltersTests.cs` covers URL validation, disabled and offline operation, stale refreshes, cancellation and atomic list changes. Compiled startup cache reuse remains. |
@@ -1084,7 +1084,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/FollowFileTests.swift](Tests/SearchTests/FollowFileTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/FormFieldCorpusTests.swift](Tests/SearchTests/FormFieldCorpusTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/FormFrameTests.swift](Tests/SearchTests/FormFrameTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/FormRelayOriginTests.swift](Tests/SearchTests/FormRelayOriginTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FormRelayOriginTests.swift](Tests/SearchTests/FormRelayOriginTests.swift) | Verified | 100% | FormRelayOriginTests.generated.cs translates every test in this release fixture and exercises the compiled Windows implementation in xUnit. |
 | [Tests/SearchTests/FrameZoomTests.swift](Tests/SearchTests/FrameZoomTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/FreshAgainTests.swift](Tests/SearchTests/FreshAgainTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/FullScreenLightsTests.swift](Tests/SearchTests/FullScreenLightsTests.swift) | Open | 0% | — |
@@ -1101,7 +1101,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/GroupHeadingDropTests.swift](Tests/SearchTests/GroupHeadingDropTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/GroupPeekTests.swift](Tests/SearchTests/GroupPeekTests.swift) | Partial | 0% | `GroupPeekTests.cs` checks enabled, collapsed, removed, nested, top layout, recency and ties. Renaming and foreground window scenarios remain. |
 | [Tests/SearchTests/GroupWindowTests.swift](Tests/SearchTests/GroupWindowTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/HTTPAuthPageHostTests.swift](Tests/SearchTests/HTTPAuthPageHostTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/HTTPAuthPageHostTests.swift](Tests/SearchTests/HTTPAuthPageHostTests.swift) | Verified | 100% | HTTPAuthPageHostTests.generated.cs translates every test in this release fixture and exercises the compiled Windows implementation in xUnit. |
 | [Tests/SearchTests/HTTPAuthenticationTests.swift](Tests/SearchTests/HTTPAuthenticationTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/HTTPSFirstLocalTests.swift](Tests/SearchTests/HTTPSFirstLocalTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/HTTPSGuessTests.swift](Tests/SearchTests/HTTPSGuessTests.swift) | Open | 0% | — |
@@ -1197,7 +1197,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/OptInTests.swift](Tests/SearchTests/OptInTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/OptionClickTests.swift](Tests/SearchTests/OptionClickTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/OtherBrowsersTests.swift](Tests/SearchTests/OtherBrowsersTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/OwnPageMetricsTests.swift](Tests/SearchTests/OwnPageMetricsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/OwnPageMetricsTests.swift](Tests/SearchTests/OwnPageMetricsTests.swift) | Verified | 100% | OwnPageMetricsTests.generated.cs translates every test in this release fixture and exercises the compiled Windows implementation in xUnit. |
 | [Tests/SearchTests/OwnPageMouseButtonsTests.swift](Tests/SearchTests/OwnPageMouseButtonsTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/OwnPageZoomTests.swift](Tests/SearchTests/OwnPageZoomTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/PDFBehindFitTests.swift](Tests/SearchTests/PDFBehindFitTests.swift) | Open | 0% | — |
@@ -1212,7 +1212,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/PasskeyAssertionTests.swift](Tests/SearchTests/PasskeyAssertionTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/PasskeyAttestationTests.swift](Tests/SearchTests/PasskeyAttestationTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/PasskeyDelegationTests.swift](Tests/SearchTests/PasskeyDelegationTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/PasskeyPageOriginTests.swift](Tests/SearchTests/PasskeyPageOriginTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PasskeyPageOriginTests.swift](Tests/SearchTests/PasskeyPageOriginTests.swift) | Verified | 100% | PasskeyPageOriginTests.generated.cs translates every test in this release fixture and exercises the compiled Windows implementation in xUnit. |
 | [Tests/SearchTests/PasskeysOfferedTests.swift](Tests/SearchTests/PasskeysOfferedTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/PasswordOfferShapesTests.swift](Tests/SearchTests/PasswordOfferShapesTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/PasteAndGoTests.swift](Tests/SearchTests/PasteAndGoTests.swift) | Open | 0% | — |
@@ -1346,7 +1346,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/SpaceRoutesTests.swift](Tests/SearchTests/SpaceRoutesTests.swift) | Verified | 100% | `SpaceRoutesTests.cs` covers normalization, precedence, stale rules, local sites, opt-in and persistence. `WindowsRoutingSmoke.cs` checks all search terms, trusted Ctrl-click, middle-click, target=_blank and profile storage. |
 | [Tests/SearchTests/SpaceShortcutHintTests.swift](Tests/SearchTests/SpaceShortcutHintTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/SpaceWashTests.swift](Tests/SearchTests/SpaceWashTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/SpaceWheelTests.swift](Tests/SearchTests/SpaceWheelTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SpaceWheelTests.swift](Tests/SearchTests/SpaceWheelTests.swift) | Partial | 0% | SpaceWheelTests.cs exercises notch pacing, rest, reversal, pen input, phase filtering and smoothing. The physical tablet and driver checks remain. |
 | [Tests/SearchTests/SpacesExportTests.swift](Tests/SearchTests/SpacesExportTests.swift) | Partial | 0% | `SpacesExportTests.cs` covers v1 JSON, HTML hierarchy, groups, malformed metadata, mirrored IDs, shared pins and multiple profiles. Separate popup and saved-window behavior still needs coverage. |
 | [Tests/SearchTests/SpacesWrapTests.swift](Tests/SearchTests/SpacesWrapTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/SpeechUsageSentenceTests.swift](Tests/SearchTests/SpeechUsageSentenceTests.swift) | Open | 0% | — |
@@ -1382,7 +1382,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/TabListeningTests.swift](Tests/SearchTests/TabListeningTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/TabNavigationTests.swift](Tests/SearchTests/TabNavigationTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/TabRenameTests.swift](Tests/SearchTests/TabRenameTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/TabRunWheelTests.swift](Tests/SearchTests/TabRunWheelTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabRunWheelTests.swift](Tests/SearchTests/TabRunWheelTests.swift) | Verified | 100% | TabRunWheelTests.generated.cs binds the three calculation tests. TabRunWheelTests.cs sends wheel input to the WPF strip, checks overflow and clipping, and exercises space switching. |
 | [Tests/SearchTests/TabSelectionTests.swift](Tests/SearchTests/TabSelectionTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/TabShareTests.swift](Tests/SearchTests/TabShareTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/TabShortcutHintTests.swift](Tests/SearchTests/TabShortcutHintTests.swift) | Open | 0% | — |
@@ -1396,14 +1396,14 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/TilePinTests.swift](Tests/SearchTests/TilePinTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/ToolbarTests.swift](Tests/SearchTests/ToolbarTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/TopEdgeTests.swift](Tests/SearchTests/TopEdgeTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/TopRowStillTests.swift](Tests/SearchTests/TopRowStillTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TopRowStillTests.swift](Tests/SearchTests/TopRowStillTests.swift) | Verified | 100% | TopRowStillTests.generated.cs translates every test in this release fixture and exercises the compiled Windows implementation in xUnit. |
 | [Tests/SearchTests/TranslateTests.swift](Tests/SearchTests/TranslateTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/TrustAnswersTests.swift](Tests/SearchTests/TrustAnswersTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/TwinsTests.swift](Tests/SearchTests/TwinsTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/TypedAddressHistoryTests.swift](Tests/SearchTests/TypedAddressHistoryTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/TypedPasswordTests.swift](Tests/SearchTests/TypedPasswordTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/UnpackedIDTests.swift](Tests/SearchTests/UnpackedIDTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/UnreadTests.swift](Tests/SearchTests/UnreadTests.swift) | Verified | 100% | `UnreadTests.cs` exercises all leading count, cap, whitespace and invalid cases from the Swift suite. |
+| [Tests/SearchTests/UnreadTests.swift](Tests/SearchTests/UnreadTests.swift) | Verified | 100% | UnreadTests.generated.cs translates every test in this release fixture and exercises the compiled Windows implementation in xUnit. |
 | [Tests/SearchTests/UpdateNoticeTests.swift](Tests/SearchTests/UpdateNoticeTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/UpdateQuitTabsTests.swift](Tests/SearchTests/UpdateQuitTabsTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/UpdaterPostQuantumTests.swift](Tests/SearchTests/UpdaterPostQuantumTests.swift) | Open | 0% | — |
@@ -1418,7 +1418,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/WebmailTests.swift](Tests/SearchTests/WebmailTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/WebsitePopupTests.swift](Tests/SearchTests/WebsitePopupTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/WhatsNewTests.swift](Tests/SearchTests/WhatsNewTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/WheelZoomTests.swift](Tests/SearchTests/WheelZoomTests.swift) | Verified | 100% | The sibling xUnit tests exercise all released cases, including zoom direction, additional modifiers, smooth deltas, gestures, and zero movement. |
+| [Tests/SearchTests/WheelZoomTests.swift](Tests/SearchTests/WheelZoomTests.swift) | Verified | 100% | WheelZoomTests.generated.cs translates every test in this release fixture and exercises the compiled Windows implementation in xUnit. |
 | [Tests/SearchTests/WindowCarryTests.swift](Tests/SearchTests/WindowCarryTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/WindowCornersTests.swift](Tests/SearchTests/WindowCornersTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/WindowFieldColumnTests.swift](Tests/SearchTests/WindowFieldColumnTests.swift) | Verified | 100% | `WindowFieldColumnTests.generated.cs` tests sizing and centering thresholds, and `WindowsTabsSmoke.cs` checks actual WPF placement on both sides. |

@@ -15,7 +15,10 @@ internal sealed partial class BrowserWindow
     {
         base.OnSourceInitialized(args);
         if (PresentationSource.FromVisual(this) is HwndSource source)
+        {
             source.AddHook(CaptionMessages);
+            source.AddHook(SpaceMessages);
+        }
     }
 
     private StackPanel MakeWindowControls(bool vertical)

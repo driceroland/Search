@@ -418,12 +418,8 @@ internal sealed partial class BrowserWindow
             if (horizontal) scroller.ScrollToHorizontalOffset(tabScroll);
             else scroller.ScrollToVerticalOffset(tabScroll);
         };
-        if (horizontal)
-            scroller.PreviewMouseWheel += (_, args) =>
-            {
-                scroller.ScrollToHorizontalOffset(scroller.HorizontalOffset - args.Delta);
-                args.Handled = true;
-            };
+        AttachTabGestures(scroller, horizontal);
+        System.Windows.Automation.AutomationProperties.SetName(scroller, "Tab list");
         tabScroller = scroller;
         return scroller;
 

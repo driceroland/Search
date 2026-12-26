@@ -7,7 +7,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
-namespace Search.Tests;
+namespace Search.Tests.Release;
 
 public sealed class WindowFieldColumnTests
 {

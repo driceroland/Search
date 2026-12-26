@@ -75,10 +75,13 @@ The checked-in `*.candidate.cs` files sit beside their Swift originals and are o
 
 The Windows builds also include reviewed `*.generated.cs` files. `scripts/windows_regressions.py` translates selected XCTest classes into executable xUnit cases against Search.Core. It checks every test method in each selected class and fails on unsupported syntax or an unexpected omission. Native desktop checks cover the explicitly excluded AppKit cases. `scripts/windows_tables.py` generates the Arc and Zen icon mappings, built-in site searches, engine names, search URLs and suggestion endpoints from the pinned Swift release.
 
+The application also compiles selected Swift methods through `scripts/windows_bindings.py`. These include wheel input, tab strip scrolling, settings and list widths, and the HTTP sign-in host check. Windows CI rebuilds these translations in memory and rejects any mismatch.
+
 Run the following checks after changing a translation. Omit `--check` to regenerate the approved outputs.
 
 ```powershell
 python scripts/windows_regressions.py --check
+python scripts/windows_bindings.py --check
 python scripts/windows_tables.py --check
 python -m unittest discover -s scripts -p test_swift_transpile.py
 ```
