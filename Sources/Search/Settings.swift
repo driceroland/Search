@@ -1281,6 +1281,7 @@ struct SettingsPanel: View {
         case "tabs.clickRenames": Switch(on: $prefs.tabClickRenames)
         case "tabs.doubleClickTitleBar": Switch(on: $prefs.tabRowDoubleClickLikeTitleBar)
         case "tabs.clearKeepsFront": Switch(on: $prefs.clearKeepsFront)
+        case "tabs.topics": TopicModePicker(prefs: prefs)
         case "tabs.tidy": Switch(on: $prefs.tidiesTitles)
         case "note.groups", "note.awake": Always()
         default: EmptyView()
@@ -2099,6 +2100,18 @@ struct SettingRow<Control: View>: View {
         .padding(.trailing, 14)
         .padding(.vertical, 10)
         .background(lit ? Palette.hover : .clear)
+    }
+}
+
+private struct TopicModePicker: View {
+    @ObservedObject var prefs: Preferences
+
+    var body: some View {
+        Picker("", selection: $prefs.topicMode) {
+            Text("Never").tag(TopicMode.never)
+            Text("Show Related Tabs").tag(TopicMode.suggest)
+            Text("Automatically Create Topics").tag(TopicMode.automatic)
+        }.labelsHidden().pickerStyle(.menu).fixedSize()
     }
 }
 

@@ -47,6 +47,7 @@ final class Browser: NSObject, ObservableObject {
             // What was worked out from the row goes with it (see grouped, active).
             groupedRow = nil
             activeHit = nil
+            topicSearch.schedule(self)
             arrangeGroupedTabs()
             if !selectedTabIDs.isEmpty {
                 let valid = selectedTabIDs.intersection(Set(tabs.map(\.id)))
@@ -62,7 +63,10 @@ final class Browser: NSObject, ObservableObject {
     private var selectionAnchor: Tab.ID?
     @Published private(set) var splits: [TabSplit] = [] {
         // A pair taken apart can leave a peek's tab off screen.
-        didSet { if peekTab != nil { followPeek() } }
+        didSet {
+            if peekTab != nil { followPeek() }
+            topicSearch.schedule(self)
+        }
     }
     /// Named tab sections in the current space, in display order.
     @Published var tabGroups: [TabGroup] = [] {
@@ -4770,6 +4774,14 @@ final class Browser: NSObject, ObservableObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] in self?.followPeek() }
             .store(in: &bag)
+        prefs.$topicMode.combineLatest(prefs.$usesTabGroups)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                topicSearch.stop()
+                topicSearch.schedule(self)
+            }
+            .store(in: &bag)
         prefs.$usesTabGroups
             .dropFirst()
             .sink { [weak self] on in
@@ -5818,6 +5830,7 @@ final class Browser: NSObject, ObservableObject {
         // Before it stops being one of the windows listing the same tabs.
         handOffLivePages()
         retired = true
+        topicSearch.stop()
         stopAwayWatch()
         dozing?.invalidate()
         dozing = nil
@@ -8720,6 +8733,30 @@ final class Browser: NSObject, ObservableObject {
         writeSession(now: true)
     }
 
+    let topicSearch = TopicSearch()
+
+    func collect(_ topics: [TabTopic]) {
+        guard showsTopicMenu, !topics.isEmpty else { return }
+        undoableMove { applyTopics(topics) }
+    }
+
+    private func applyTopics(_ topics: [TabTopic]) {
+        let eligible = topicPages
+        let byID = Dictionary(tabs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var added: [TabGroup] = []
+        for topic in topics {
+            guard topic.pages.count >= 2, topic.pages.allSatisfy({ eligible.contains($0) && byID[$0.id]?.groupID == nil }) else { continue }
+            let group = TabGroup(id: UUID(), name: topic.name, collapsed: false)
+            for page in topic.pages { byID[page.id]?.groupID = group.id }
+            added.append(group)
+        }
+        topicSearch.matches.removeAll { topics.contains($0) }
+        guard !added.isEmpty else { return }
+        tabGroups += added
+        arrangeGroupedTabs()
+        writeSession(now: true)
+    }
+
     /// A section can be made empty, then filled from a tab's menu.
     @discardableResult
     func addTabGroup(containing tab: Tab) -> UUID {
@@ -11110,7 +11147,10 @@ final class Browser: NSObject, ObservableObject {
         // Anywhere a tab lands is worth remembering for next launch.
         tab.$address
             .dropFirst()
-            .sink { [weak self] _ in self?.rememberSession() }
+            .sink { [weak self] _ in
+                self?.rememberSession()
+                if let self { topicSearch.schedule(self) }
+            }
             .store(in: &tab.subscriptions)
 
         // When the front tab leaves or returns to blank, the window's chrome
@@ -11138,8 +11178,10 @@ final class Browser: NSObject, ObservableObject {
             .store(in: &tab.subscriptions)
 
         tab.$title
+            .removeDuplicates()
             .dropFirst()
             .sink { [weak self, weak tab] title in
+                if let self, tab?.shy == false { topicSearch.schedule(self) }
                 // A translated title is the page's in your words, not its own:
                 // history keeps the page's (Translate.swift).
                 guard let tab, !tab.shy, tab.translator == nil, let url = tab.address else { return }

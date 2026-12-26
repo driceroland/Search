@@ -1304,6 +1304,9 @@ final class Preferences: ObservableObject {
     @Published var tabClickKeepsName: Bool {
         didSet { store.set(tabClickKeepsName, forKey: "tabs.clickKeepsName") }
     }
+    @Published var topicMode: TopicMode {
+        didSet { store.set(topicMode.rawValue, forKey: "tabs.topics") }
+    }
     @Published var tidiesTitles: Bool {
         didSet {
             store.set(tidiesTitles, forKey: "tabs.tidy")
@@ -2651,6 +2654,7 @@ final class Preferences: ObservableObject {
         showsAddress = store.object(forKey: "tabs.address") as? Bool ?? true
         tabClickAddressOnly = Retired.off("tabs.clickAddressOnly", store)
         tabClickKeepsName = store.bool(forKey: "tabs.clickKeepsName")
+        topicMode = TopicMode(rawValue: store.string(forKey: "tabs.topics") ?? "") ?? .never
         tidiesTitles = store.bool(forKey: "tabs.tidy")
         tabClickRenames = store.bool(forKey: "tabs.clickRenames")
         tabsOutPinless = store.bool(forKey: "tabs.outPinless")
