@@ -223,7 +223,7 @@ internal sealed partial class BrowserWindow
             var icon = Prefs.SiteIcons ? app.TileIcons.Cached(CurrentProfile, url, library) : null;
             var inline = new StackPanel { Orientation = Orientation.Horizontal };
             if (Prefs.SiteIcons && icon != null)
-                inline.Children.Add(new Image { Width = 14, Height = 14, Source = icon });
+                inline.Children.Add(new Image { Width = HomeTiles.IconSize, Height = HomeTiles.IconSize, Source = icon });
             else
             {
                 var letter = name.FirstOrDefault(char.IsLetterOrDigit);
@@ -234,8 +234,8 @@ internal sealed partial class BrowserWindow
                 Design.Use(badge, Border.BackgroundProperty, "Wash");
                 inline.Children.Add(badge);
             }
-            var label = Design.Text(name, "Ink", 12);
-            label.Margin = new Thickness(6, 0, 0, 0);
+            var label = Design.Text(name, "Ink", HomeTiles.FontSize);
+            label.Margin = new Thickness(HomeTiles.IconGap, 0, 0, 0);
             label.MaxWidth = HomeTiles.LabelWidth;
             inline.Children.Add(label);
             var frame = new Grid();
@@ -249,7 +249,7 @@ internal sealed partial class BrowserWindow
             AutomationProperties.SetHelpText(open, TileAddress.Shown(url));
             open.Tag = new CornerRadius(14);
             open.Height = HomeTiles.ChipHeight;
-            open.Padding = new Thickness(10, 0, 10, 0);
+            open.Padding = new Thickness(HomeTiles.Padding, 0, HomeTiles.Padding, 0);
             open.BorderThickness = new Thickness(1);
             Design.Use(open, Control.BorderBrushProperty, "Hairline");
             frame.Children.Add(open);
@@ -328,7 +328,7 @@ internal sealed partial class BrowserWindow
             var add = Design.Button(Design.Text("+  Add", "Muted", 12), "Add a site", () => EditHomeTile(sites, null, tiles.Count), "Tile");
             add.Tag = new CornerRadius(14);
             add.Height = HomeTiles.ChipHeight;
-            add.Padding = new Thickness(10, 0, 10, 0);
+            add.Padding = new Thickness(HomeTiles.Padding, 0, HomeTiles.Padding, 0);
             add.PreviewKeyDown += (_, e) => HomeTileKey(e, sites, null, tiles.Count);
             sites.Stops.Add(add);
             row.Children.Add(add);

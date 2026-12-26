@@ -25,6 +25,9 @@
     <Compile Include="PageFind.cs;PageFind.generated.cs;Webmail.cs;BrowserRegistration.cs" />
     <Compile Include="CaptureGeometry.cs" />
     <Compile Include="LinkChooser.cs" />
+    <Compile Include="FullScreenEscape.cs;Tab.Zoom.cs;TabJumps.cs" />
+    <Compile Include="TabSwitcher.cs" />
+    <Compile Include="EngineSuggest.constants.cs;History.constants.cs;HomeTheme.constants.cs;HomeTiles.constants.cs;LinkChooser.constants.cs;PageFind.constants.cs;Snap.constants.cs;TabJumps.constants.cs;TabSwitcher.constants.cs" />
     <Compile Include="Markdown.cs" />
     <Compile Include="Engine.cs;Engine.generated.cs;EngineSuggest.cs" />
     <Compile Include="Keyword.cs;SiteSearch.cs;SiteSearch.generated.cs" />

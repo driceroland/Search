@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Search.Core;
 
 /// <summary>What the external link chooser lists, remembers and waits for.</summary>
-public static class LinkChooser
+public static partial class LinkChooser
 {
     public sealed record Row(Guid Space, string Name, string Symbol, string? Tint, string Profile, string ProfileId, int? Digit);
     public sealed record Choice(
@@ -56,7 +56,7 @@ public static class LinkChooser
     }
 
     public static List<Choice> Remembered(IEnumerable<Choice> memory, string site, Guid space) =>
-        memory.Where(choice => choice.Site != site).Prepend(new Choice(site, space)).Take(200).ToList();
+        memory.Where(choice => choice.Site != site).Prepend(new Choice(site, space)).Take(MemorySize).ToList();
 
     public static List<Choice> Pruned(IEnumerable<Choice> memory, IEnumerable<Guid> known)
     {

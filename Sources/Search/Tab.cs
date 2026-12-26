@@ -106,6 +106,7 @@ internal sealed partial class TabPage : IDisposable
             if (!IsPeek) core.FrameCreated += MediaFrameCreated;
             core.IsMutedChanged += (_, _) => { if (!disposed) Tab.Muted = core.IsMuted; };
             RemoteMarkdown.Observe(this, core);
+            ObserveZoom(core);
             core.NavigationStarting += NavigationStarting;
             core.NavigationCompleted += NavigationCompleted;
             core.DOMContentLoaded += (_, _) =>
@@ -244,6 +245,7 @@ internal sealed partial class TabPage : IDisposable
 
     internal void SetVisible(bool show)
     {
+        if (owner.PageFillsScreen(this)) show = true;
         visible = show;
         if (!show) StopWheelGlide();
         if (show && !IsPeek) PutAwayPlayer();
@@ -425,6 +427,7 @@ internal sealed partial class TabPage : IDisposable
     {
         if (disposed || !Uri.TryCreate(args.Request.Uri, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
             return;
+        ObserveDownloadRequest(args);
         var firstParty = navigationSite ?? Source;
         if (app.Prefs.GlobalPrivacyControl)
             args.Request.Headers.SetHeader("Sec-GPC", "1");
@@ -677,21 +680,6 @@ internal sealed partial class TabPage : IDisposable
         if (!reader) owner.Status("Search couldn't find an article on this page.");
     }
 
-    internal void SetZoom(double? newValue = null)
-    {
-        if (Core is null) return;
-        if (newValue is not null) Tab.Zoom = Math.Clamp(newValue.Value, .25, 5);
-        var site = Source is { } uri ? owner.Site(this, uri) : null;
-        control.ZoomFactor = Math.Clamp(Tab.Zoom ?? site?.Zoom ?? app.Prefs.DefaultZoom, .25, 5);
-        if (newValue.HasValue)
-        {
-            owner.Status($"Zoom {control.ZoomFactor:P0}");
-            app.Dirty();
-        }
-    }
-
-    internal void ZoomBy(double factor) => SetZoom(control.ZoomFactor * factor);
-
     internal bool TryWheelZoom(int delta, ModifierKeys modifiers, bool phased)
     {
         if (Core is null || BrowserWindow.WheelFactor(delta, modifiers, phased, app.Prefs.WheelZoom) is not { } factor)
@@ -818,6 +806,7 @@ internal sealed partial class TabPage : IDisposable
     public void Dispose()
     {
         if (disposed) return;
+        owner.ForgetFullScreen(this);
         disposed = true;
         StopWheelGlide();
         if (!IsPeek)

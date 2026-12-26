@@ -18,7 +18,7 @@ internal static partial class SmokeTest
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(200));
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
         var baseUrl = $"http://127.0.0.1:{port}";
         var server = Serve(listener, timeout.Token);
@@ -49,6 +49,7 @@ internal static partial class SmokeTest
             await ExercisePlayerRows(app, baseUrl, timeout.Token);
             await ExerciseHistory(app, baseUrl, timeout.Token);
             await ExerciseTabCommands(app, baseUrl, timeout.Token);
+            await ExerciseShortcutHints(app, timeout.Token);
             await ExerciseBookmarkBar(app, baseUrl, timeout.Token);
             await ExerciseHomeTiles(app, baseUrl, timeout.Token);
             await ExerciseSettingsScroll(app, timeout.Token);
@@ -57,6 +58,7 @@ internal static partial class SmokeTest
             await ExerciseWebmail(app, window, timeout.Token);
             await ExerciseFind(window, baseUrl, timeout.Token);
             await ExercisePageCapture(app, baseUrl, timeout.Token);
+            await ExerciseFullScreen(app, baseUrl, timeout.Token);
             await ExerciseTabWheel(app, timeout.Token);
             await ExerciseWebsitePopups(app, baseUrl, timeout.Token);
             await ExercisePopupGestures(app, baseUrl, timeout.Token);
@@ -72,6 +74,7 @@ internal static partial class SmokeTest
             Check(await normalPage.Execute("getComputedStyle(document.querySelector('.adsbygoogle')).display") == "\"none\"",
                 "The shipped cosmetic blocker applies at document start.");
             await ExerciseWheelZoom(window, normalPage, app, timeout.Token);
+            await ExercisePageZoom(window, normalPage, app, baseUrl, timeout.Token);
             await CheckManualScrollRestoration(normalPage);
             await ExerciseTracking(app, window, baseUrl, timeout.Token);
             await ExercisePageInput(window, baseUrl, timeout.Token);
@@ -173,6 +176,7 @@ internal static partial class SmokeTest
                 "PASS keyboard navigation, wheel scrolling, link modifiers and live peek stacks.\n" +
                 "PASS page Find and mail routing with simulated delivery.\n" +
                 "PASS capture selection and PNG output, private tracking settings, clearing cookies and external link choices.\n" +
+                "PASS visited tabs, number hints, Ctrl+Tab, browser and video fullscreen, page and frame zoom.\n" +
                 "PASS WebView2 media controls, autoplay, keyboard seeking and simulated Spotify playback.\n" +
                 "PASS feed discovery, cookie isolation, folding, offline cache and opening posts.\n" +
                 "PASS grouped Ctrl-click, Ctrl+T draft retention, blank reuse and Escape loading behavior.\n" +

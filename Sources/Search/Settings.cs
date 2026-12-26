@@ -212,6 +212,10 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Show bookmarks button", !Prefs.HideBookmarksButton, value => Prefs.HideBookmarksButton = !value, "buttons under the column");
                 Toggle("Show profile button", !Prefs.HideProfileButton, value => Prefs.HideProfileButton = !value, "buttons under the column");
                 if (Found("The page as a rounded card edge to edge")) AddPageCards();
+                Toggle("Keep the page card in full screen", Prefs.CardsInFullScreen,
+                    value => Prefs.CardsInFullScreen = value, enabled: Prefs.PageCard);
+                Toggle("Show window controls in full screen", Prefs.LightsInFullScreen,
+                    value => Prefs.LightsInFullScreen = value);
                 Toggle("Loading line along the page's top", Prefs.ShowLoadingLine, value => Prefs.ShowLoadingLine = value);
                 Toggle("Roomier tabs", Prefs.RoomyTabs, value => Prefs.RoomyTabs = value);
                 Toggle("Show counts on pins", Prefs.ShowPinCounts, value => Prefs.ShowPinCounts = value,
@@ -286,8 +290,16 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Closing a tab goes back to the one before", Prefs.CloseToPreviousTab, value => Prefs.CloseToPreviousTab = value);
                 Toggle("Dim sleeping tabs", Prefs.DimSleepingTabs, value => Prefs.DimSleepingTabs = value);
                 Toggle("Dim pins not opened since launch", Prefs.DimWaitingPins, value => Prefs.DimWaitingPins = value);
+                if (query.Length == 0) Heading("The Ctrl+Tab switcher");
+                Toggle("Ctrl+Tab goes to a link opened behind", Prefs.SwitcherBehindFirst,
+                    value => Prefs.SwitcherBehindFirst = value, "tab switcher background most recent");
                 Toggle("The Ctrl+Tab switcher leaves out pinned tabs", Prefs.SwitcherLeavesOutPins, value => Prefs.SwitcherLeavesOutPins = value);
+                if (query.Length > 0 && Found("Keys in the tab switcher ctrl tab close reload mute keep"))
+                    Row("Keys in the tab switcher", Design.Text("Ctrl+W, Ctrl+R, Ctrl+M, Ctrl+O", "Muted"));
                 Choice("Pins counted by Next Tab, Previous Tab and number shortcuts", Prefs.TabKeyPins, value => Prefs.TabKeyPins = value);
+                Toggle(Prefs.UsesSpaces && Prefs.SpacesOnControl ? "Show tab numbers while Ctrl+Alt is held" :
+                    "Show tab numbers while Ctrl is held", Prefs.ShowsTabShortcuts, value => Prefs.ShowsTabShortcuts = value,
+                    "shortcut hints numbers space numbers control");
                 Toggle("Number shortcuts always stay on the tab", Prefs.TabNumberStays, value => Prefs.TabNumberStays = value,
                     "Ctrl 1 toggle pin number again goes back");
                 Toggle("Show the address on the tab you're on", Prefs.ShowAddressOnActiveTab, value => Prefs.ShowAddressOnActiveTab = value);
@@ -363,8 +375,13 @@ internal sealed partial class WpfSettings : UserControl
                     "find ctrl f center middle scroll animation");
                 Edit("Reading mode text size", Prefs.ReaderFontSize.ToString(CultureInfo.InvariantCulture),
                     value => SetNumber(value, 12, 32, number => Prefs.ReaderFontSize = number));
-                Edit("Default page zoom (%)", (Prefs.DefaultZoom * 100).ToString(CultureInfo.InvariantCulture),
-                    value => SetNumber(value, 25, 500, number => Prefs.DefaultZoom = number / 100));
+                if (Found("Page zoom default size scale")) PageZoomSetting();
+                Toggle("Full screen in this window", Prefs.FullScreenInWindow,
+                    value => { Prefs.FullScreenInWindow = value; Render(); }, "fullscreen video");
+                Toggle("Keep browsing in a separate window", Prefs.KeepsWindow,
+                    value => { Prefs.KeepsWindow = value; Render(); }, "fullscreen video");
+                Toggle("Press Esc twice to leave full screen", Prefs.EscapeTwice,
+                    value => Prefs.EscapeTwice = value, "escape fullscreen");
                 Toggle("Darken bright pages in dark mode", Prefs.DarkenPages, value => Prefs.DarkenPages = value);
                 break;
             case "Spaces & Pins":

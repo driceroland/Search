@@ -16,6 +16,9 @@ internal static class RemoteMarkdown
 
     private static readonly ConditionalWeakTable<TabPage, Response> Responses = new();
 
+    internal static string? ContentType(TabPage page, Uri address) =>
+        Responses.TryGetValue(page, out var response) && response.Address == address ? response.Mime : null;
+
     // Keep only the main navigation's metadata. The bytes are read from the document WebView2
     // already loaded, so a redirect or an authenticated export never needs a second request.
     internal static void Observe(TabPage page, CoreWebView2 core)

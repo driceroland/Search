@@ -5,9 +5,6 @@ namespace Search.Core;
 
 public static partial class History
 {
-    public const int MostVisits = 1_000_000_000;
-    public const int Cap = 2_000;
-    public const int Slack = 250;
 
     public static Uri? Kept(string url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var page) && page.Scheme is "http" or "https" &&

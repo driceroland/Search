@@ -4,18 +4,18 @@ using System.Text.Json;
 
 namespace Search.Core;
 
-public static class EngineSuggest
+public static partial class EngineSuggest
 {
     private static readonly HttpClient Client = new(new HttpClientHandler
     {
         UseCookies = false, AllowAutoRedirect = false, MaxConnectionsPerServer = 2,
         UseDefaultCredentials = false
-    }) { Timeout = TimeSpan.FromMilliseconds(800), MaxResponseContentBufferSize = 512 * 1024 };
+    }) { Timeout = TimeSpan.FromSeconds(Patience), MaxResponseContentBufferSize = 512 * 1024 };
 
     public static bool Sendable(string typed)
     {
         var text = typed.Trim();
-        if (text.Length == 0 || text.Length > 512 || new StringInfo(text).LengthInTextElements > 80 ||
+        if (text.Length == 0 || text.Length > 512 || new StringInfo(text).LengthInTextElements > Longest ||
             text.Any(IsNewline) || text.Contains('\\') || Address.TryNavigate(text, out _)) return false;
         var tokens = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         var first = tokens[0];
@@ -74,7 +74,7 @@ public static class EngineSuggest
                 if (clean.Length == 0 || clean.Any(IsNewline) || new StringInfo(clean).LengthInTextElements > 200 ||
                     !seen.Add(clean)) continue;
                 output.Add(clean);
-                if (output.Count == 6) break;
+                if (output.Count == Most) break;
             }
             return output;
         }

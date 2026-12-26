@@ -91,9 +91,8 @@ public readonly record struct HomeField(double Width, double Top, double Height,
     public double Bottom => Top + Height;
 }
 
-public static class HomeBackground
+public static partial class HomeBackground
 {
-    public const double ChromeTint = .55;
 
     public static HomeTheme Effective(Preferences prefs, bool imageReadable)
     {

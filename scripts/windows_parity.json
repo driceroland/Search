@@ -150,7 +150,7 @@
     ],
     "Sources/Search/TabSwitcher.swift": [
       "Partial",
-      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+      "TabSwitcher.cs and TabSwitcher.Windows.cs implement a delayed ten-card grid, last-visited and background-link order, small windows and card actions. Asynchronous preview scheduling and mixed window layouts remain."
     ],
     "Sources/Search/Split.swift": [
       "Partial",
@@ -234,11 +234,11 @@
     ],
     "Sources/Search/Loot.swift": [
       "Partial",
-      "Loot.cs and DownloadsPanel.cs cover profile lists, address cleanup, Explorer actions, and file drag-out. WindowsDownloadSmoke.cs exercises the profile list and clearing addresses. End-to-end drag and replacement handling remain."
+      "Loot.cs handles folder and name selection, duplicate reservations, address forgetting, safe retry eligibility and progress estimation. Full release file metadata and lifecycle coverage remains."
     ],
     "Sources/Search/DownloadsFloat.swift": [
       "Partial",
-      "DownloadsFloat.cs covers tab, side-panel, and floating presentation. The desktop smoke test exercises all three. Precise floating-card placement and tiny-window layout remain."
+      "DownloadsFloat.cs and WindowsDownloadSmoke.cs exercise the floating list, actions, byte progress and dismissal. Detailed upstream anchor and drag tests remain."
     ],
     "Sources/Search/DownloadFlight.swift": [
       "Open",
@@ -550,7 +550,7 @@
     ],
     "Sources/Search/Fetching.swift": [
       "Partial",
-      "Fetching.cs handles destination selection, active transfers, duplicate detection, and private isolation. WindowsDownloadSmoke.cs exercises real fixture downloads. Retry from the beginning, recovery across restarts, and the full Swift lifecycle suite remain."
+      "Fetching.cs covers process-local interruption, retry, pause and automatic WebView2 recovery, avoiding duplicate entries and preserving changed paths. Some profile deletion and shutdown cases still need coverage."
     ],
     "Tests/SearchTests/DownloadFoldersTests.swift": [
       "Partial",
@@ -562,7 +562,7 @@
     ],
     "Tests/SearchTests/DownloadLifecycleTests.swift": [
       "Partial",
-      "WindowsDownloadSmoke.cs checks browser-driven pause and resume, same-file payload, private writes, and address removal. Additional interruption, retry, volume, and deletion cases remain."
+      "DownloadLifecycleTests.cs, DownloadLifecycleRulesTests.cs and WindowsDownloadSmoke.cs exercise interruption, retry, duplicate suppression, private visibility, speed, address clearing and replacement paths. Full profile deletion coverage remains."
     ],
     "Tests/SearchTests/DownloadsOpeningTests.swift": [
       "Partial",
@@ -577,8 +577,8 @@
       "KeptScroll.cs uses the released document-start behavior in WebView2. WindowsSmoke.cs checks persisted manual restores, existing scroll positions, fresh loads, and automatic mode."
     ],
     "Sources/Search/WheelZoom.swift": [
-      "Partial",
-      "WheelZoom.cs ports the notch calculation. The WPF adapter and WindowsSmoke.cs exercise zoom on an initialized WebView2 control. Physical precision touchpad behavior still needs coverage."
+      "Verified",
+      "WheelZoomTests.generated.cs exercises release notch and modifier rules. WindowsSmoke.cs tests WebView2 wheel dispatch alongside default scale, keyboard aliases and resetting."
     ],
     "Tests/SearchTests/WheelZoomTests.swift": [
       "Verified",
@@ -1231,6 +1231,78 @@
     "Tests/SearchTests/SessionCookiesTests.swift": [
       "Partial",
       "SessionCookiesTests.cs checks isolated WebView2 profiles and a clean runtime restart. A persistent marker survived, while a session-only marker did not. The release cookie replay tests remain."
+    ],
+    "Sources/Search/TabJumps.swift": [
+      "Verified",
+      "TabJumps.cs implements a per-window trail limited to the last 100 distinct rows. TabJumpsTests.cs covers branch truncation, unavailable rows, closed tabs and split pairs. SpaceShortcutHintTests.cs invokes both window commands."
+    ],
+    "Sources/Search/TabShortcutHint.swift": [
+      "Verified",
+      "TabShortcutHint.cs draws numbered WPF adorners for the current modifiers and clears them on focus loss. TabShortcutHintTests.cs and SpaceShortcutHintTests.cs check the mapped keys, pinned rows, groups, splits and the last shortcut."
+    ],
+    "Sources/Search/FullScreenEscape.swift": [
+      "Verified",
+      "FullScreenEscape.cs and InWindowFullScreen.cs implement the release Escape interval, focus changes, held-key suppression, option defaults and restoration. FullScreenEscapeTests.cs and the desktop suite exercise both modes."
+    ],
+    "Sources/Search/FullScreenLights.swift": [
+      "Verified",
+      "FullScreenLights.cs and Lights.cs preserve window controls in either orientation under the fullscreen preference. InWindowFullScreenTests.cs verifies horizontal and narrow-sidebar placement."
+    ],
+    "Sources/Search/InWindowFullScreen.swift": [
+      "Verified",
+      "InWindowFullScreen.cs and InWindowFullScreenTests.cs exercise actual HTML fullscreen with the same WebView2, bounds, resizing and Escape after layout changes."
+    ],
+    "Sources/Search/FullScreenReturn.swift": [
+      "Partial",
+      "FullScreenReturn.cs detaches the existing WebView2 and returns it to its original window, including focus and tab activation. Physical monitor and virtual desktop transitions remain unverified."
+    ],
+    "Sources/Search/FrameZoom.swift": [
+      "Verified",
+      "FrameZoomTests.cs verifies same-site iframe rendering at 90 and 110 percent with CSS measurements and bitmap pixels. WebView2 scales the entire document tree natively."
+    ],
+    "Tests/SearchTests/TabJumpsTests.swift": [
+      "Verified",
+      "TabJumpsTests.cs covers the complete traversal and browser sequences, including repeated Back, branching, closed rows and the bounded trail. SpaceShortcutHintTests.cs exercises the menu commands on a live window."
+    ],
+    "Tests/SearchTests/TabShortcutHintTests.swift": [
+      "Partial",
+      "TabShortcutHintTests.cs and SpaceShortcutHintTests.cs cover persisted settings, numbering, modifier changes, selected destinations and folded groups. Physical key delivery and foreground changes need verification."
+    ],
+    "Tests/SearchTests/SpaceShortcutHintTests.swift": [
+      "Partial",
+      "SpaceShortcutHintTests.cs checks order and exchanging modifiers between spaces and tabs. The carried-name and all positioning assertions remain."
+    ],
+    "Tests/SearchTests/TabSwitcherTests.swift": [
+      "Partial",
+      "TabSwitcherTests.cs checks ordering, recent visits, closed rows, limits and navigation. SpaceShortcutHintTests.cs tests Ctrl release, revealing and cancelling the WPF grid and live card commands. More preview scheduling tests remain."
+    ],
+    "Tests/SearchTests/FullScreenLightsTests.swift": [
+      "Partial",
+      "InWindowFullScreenTests.cs exercises browser controls, a detached video and returning it to the original pane. Additional macOS window lifecycle and foreground cases need Windows coverage."
+    ],
+    "Tests/SearchTests/FullScreenReturnTests.swift": [
+      "Partial",
+      "InWindowFullScreenTests.cs exercises browser controls, a detached video and returning it to the original pane. Additional macOS window lifecycle and foreground cases need Windows coverage."
+    ],
+    "Tests/SearchTests/StageFullScreenTests.swift": [
+      "Partial",
+      "InWindowFullScreenTests.cs exercises browser controls, a detached video and returning it to the original pane. Additional macOS window lifecycle and foreground cases need Windows coverage."
+    ],
+    "Tests/SearchTests/FrameZoomTests.swift": [
+      "Verified",
+      "FrameZoomTests.cs verifies CSS metrics and real WebView2 screenshot pixel positions at 90 and 110 percent, including frames created while hidden."
+    ],
+    "Tests/SearchTests/OwnPageZoomTests.swift": [
+      "Partial",
+      "OwnPageZoomTests.cs and PageZoomTests.cs check site and default zoom controls, keyboard variants, Settings and other own pages, private isolation and live peeks. The space overview remains."
+    ],
+    "Tests/SearchTests/InWindowFullScreenTests.swift": [
+      "Verified",
+      "The fullscreen mode is available in WPF. FullScreenEscapeTests.cs and InWindowFullScreenTests.cs verify its preference, mutual exclusion and actual WebView2 entry and return."
+    ],
+    "Tests/SearchTests/CardFullScreenTests.swift": [
+      "Partial",
+      "FullScreenEscapeTests.cs and InWindowFullScreenTests.cs check the default and card eligibility. The high refresh rate backing surface case has no Windows test yet."
     ]
   },
   "settings": {
@@ -1451,8 +1523,8 @@
       "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
     ],
     "tabs.switcher": [
-      "Partial",
-      "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
+      "Verified",
+      "The Ctrl+Tab grid has both release settings, a 150 ms delay and ten-card limit. TabSwitcherTests.cs and SpaceShortcutHintTests.cs check order, wraparound, release and cancellation."
     ],
     "tabs.lazy": [
       "Partial",
@@ -1551,12 +1623,12 @@
       "Reading mode, Chromium picture-in-picture, and basic fullscreen work through the Windows page."
     ],
     "fullscreen.keepsWindow": [
-      "Partial",
-      "Reading mode, Chromium picture-in-picture, and basic fullscreen work through the Windows page."
+      "Verified",
+      "InWindowFullScreenTests.cs exercises real HTML fullscreen within the original window and in a separate Windows window, the double-Escape timer, tab return and F11. The separate window is the Windows equivalent of the macOS desktop."
     ],
     "pageZoom": [
-      "Partial",
-      "C# site styling and WebView2 zoom and screenshots. Shortcut and site-override variants remain."
+      "Verified",
+      "PageZoomTests.cs, OwnPageZoomTests.cs and FrameZoomTests.cs cover the default, hostname matching, reset, private isolation, legacy settings and keyboard variants."
     ],
     "pages.capture": [
       "Verified",
@@ -1691,8 +1763,8 @@
       "The same confirmation guards Ctrl+Q and the tray Exit action. Native dialog tests remain."
     ],
     "wheel.zoom": [
-      "Partial",
-      "WindowsSmoke.cs enables the setting through Keyboard & Mouse and verifies the WebView2 zoom factor and input filtering. Physical precision touchpad behavior still needs coverage."
+      "Verified",
+      "WheelZoomTests.generated.cs and WindowsSmoke.cs verify Ctrl-wheel notch scaling, disabled behavior and modifier exclusions on a live page."
     ],
     "general.exportSpaces": [
       "Verified",
@@ -1775,8 +1847,8 @@
       "Pin counting choices apply to numbered tabs and cycling. Legacy migration and cycling unloaded shared pins remain."
     ],
     "tabs.switcherLeavesOutPins": [
-      "Partial",
-      "`Omnibox.cs` filters the switcher. Full Ctrl+Tab switching behavior remains."
+      "Verified",
+      "TabSwitcherTests.cs checks sleeping and active pins, hidden split panes, private and grouped pages. The current row stays available."
     ],
     "tabs.sleep.dimWaitingPins": [
       "Partial",
@@ -2085,6 +2157,38 @@
     "sites.keep": [
       "Verified",
       "Tracking.Windows.cs requests Balanced protection by default, Strict when enabled and Strict for private tabs. SessionCookiesTests.cs verifies WebView2 profile levels and live changes."
+    ],
+    "tabs.shortcuts": [
+      "Verified",
+      "SpaceShortcutHintTests.cs checks the WPF numbers, Shift suppression, reversed Space and Tab modifiers and Ctrl+9. TabShortcutHintTests.cs verifies group, split and pin policy."
+    ],
+    "tabs.switcherBehindFirst": [
+      "Verified",
+      "TabSwitcherTests.cs exercises both orders against the most recent tab and the newest link opened in the background."
+    ],
+    "note.switcher": [
+      "Partial",
+      "Settings search lists the four card actions. The desktop suite checks closing and muting. Reload and moving a small window from the grid still need direct tests."
+    ],
+    "layout.cardsFullScreen": [
+      "Verified",
+      "FullScreenEscapeTests.cs and InWindowFullScreenTests.cs check page card eligibility and the native Windows buttons in both orientations."
+    ],
+    "window.lightsFullScreen": [
+      "Verified",
+      "FullScreenEscapeTests.cs and InWindowFullScreenTests.cs check page card eligibility and the native Windows buttons in both orientations."
+    ],
+    "fullscreen.inWindow": [
+      "Verified",
+      "InWindowFullScreenTests.cs exercises real HTML fullscreen within the original window and in a separate Windows window, the double-Escape timer, tab return and F11. The separate window is the Windows equivalent of the macOS desktop."
+    ],
+    "fullscreen.escapeTwice": [
+      "Verified",
+      "InWindowFullScreenTests.cs exercises real HTML fullscreen within the original window and in a separate Windows window, the double-Escape timer, tab return and F11. The separate window is the Windows equivalent of the macOS desktop."
+    ],
+    "fullscreen.extras": [
+      "Verified",
+      "Browsing exposes in-window fullscreen, separate video and double Escape, with persisted mutually exclusive preferences covered by FullScreenEscapeTests.cs."
     ]
   },
   "features": {
@@ -2122,7 +2226,7 @@
     ],
     "Tab switching, naming, and moving": [
       "Partial",
-      "Searchable switches, relative keyboard commands, reorder and move-to-window are available. Advanced selection and switcher modes remain."
+      "The ten-card Ctrl+Tab switcher, visited trail, number hints, inline naming and move-to-window actions work. Some multiple-window preview, selection and drag details remain."
     ],
     "Pins, folders, and tab groups": [
       "Partial",
@@ -2166,7 +2270,7 @@
     ],
     "Downloads and progress controls": [
       "Partial",
-      "WindowsDownloadSmoke.cs verifies downloads, pause and resume, private isolation, duplicate handling, per-space save folders, address clearing, and all three display modes. Restart recovery, retry and the full lifecycle suite remain."
+      "The suite covers retry, WebView2 recovery and pause, preserving changed files, duplicate checks, speed, private isolation, per-space folders and display modes. The remaining release lifecycle and drag cases need checking."
     ],
     "Local Markdown editing and preview": [
       "Partial",

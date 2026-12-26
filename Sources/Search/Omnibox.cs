@@ -102,24 +102,9 @@ internal sealed partial class BrowserWindow
         OpenAddressBox("Switch tab", carry ?? "");
     }
 
-    private void CycleRecent(int direction)
-    {
-        switchMode = true;
-        addressFloating = true;
-        OpenAddressBox("Switch tab", "", recent: true);
-        if (direction < 0 || !Prefs.SwitcherLeavesOutPins || Active?.IsPin != true) MoveOffer(direction);
-    }
-
-    private void AcceptSwitcher()
-    {
-        if (addressOffers?.SelectedItem is ListBoxItem { Tag: Offer item }) item.Choose();
-        else DismissOverlay();
-    }
-
-    private void OpenAddressBox(string title, string initial, bool recent = false, bool newTab = false)
+    private void OpenAddressBox(string title, string initial, bool newTab = false)
     {
         DismissOverlay();
-        cyclingRecent = recent;
         launching = newTab;
         var box = Design.Entry(title, initial);
         box.BorderThickness = new Thickness(0);
@@ -355,7 +340,6 @@ internal sealed partial class BrowserWindow
                 var terms = Fuzzy.Words(text.Trim());
                 var tabs = browser.Session.Spaces.SelectMany(space => space.Tabs.Select(tab => (Space: space, Tab: tab)))
                     .Where(entry => entry.Tab.Private == (Active?.Private == true) &&
-                        (!cyclingRecent || !Prefs.SwitcherLeavesOutPins || !entry.Tab.IsPin) &&
                         (Fuzzy.Rank(terms, entry.Tab.Label) >= 0 || entry.Tab.Url.Contains(text, StringComparison.OrdinalIgnoreCase)))
                     .OrderByDescending(entry => entry.Tab.LastUsed)
                     .Take(30)
@@ -607,6 +591,7 @@ internal sealed partial class BrowserWindow
 
     private void DismissOverlay()
     {
+        EndSwitcher();
         peekInField = null;
         bookmarkRead?.Cancel();
         bookmarkRead = null;

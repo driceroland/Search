@@ -82,6 +82,7 @@ internal sealed partial class BrowserWindow
             }
             else OpenSharedPin(pin);
         }, live is not null && live == Active ? "Wash" : "Tile");
+        shortcutRows[pin.Url] = button;
         AttachPreview(button, shown);
         button.Margin = new Thickness(1);
         button.Padding = new Thickness(4);
@@ -115,16 +116,22 @@ internal sealed partial class BrowserWindow
 
     private bool SelectNumberedTab(int index)
     {
-        var sharedCount = PrivateWindow || Prefs.TabKeyPins == TabKeyPins.None ? 0 : Library.SharedPins.Count;
-        var shared = index < sharedCount ? Library.SharedPins[index] : null;
-        var tab = shared is null
-            ? browser.TabKeyOrder().Where(item => item.SharedPinUrl is null && Prefs.CountsForTabKeys(item))
-                .ElementAtOrDefault(index - sharedCount)
-            : SharedPage(shared);
-        if (tab is not null && browser.PreviousForNumber(tab) is { } previous) Select(previous);
-        else if (shared is not null) OpenSharedPin(shared);
-        else if (tab is not null) Select(tab);
-        else return false;
+        var targets = TabTargets();
+        var sharedCount = CountSharedTargets;
+        var slot = Browser.NumberIndex(index + 1, sharedCount + targets.Count);
+        if (slot < 0) return false;
+        if (slot < sharedCount)
+        {
+            var pin = Library.SharedPins[slot];
+            if (SharedPage(pin) is { } live && browser.PreviousForNumber(live) is { } prior) Select(prior);
+            else OpenSharedPin(pin);
+        }
+        else
+        {
+            var target = targets[slot - sharedCount];
+            if (browser.PreviousForNumber(target.Page) is { } previous) Select(previous);
+            else Select(target.Page, keepFolded: target.Folded);
+        }
         return true;
     }
 

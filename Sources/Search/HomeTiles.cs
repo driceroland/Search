@@ -6,9 +6,8 @@ namespace Search.Core;
 
 public enum TileProblem { Empty, TooLong, Scheme, NotAddress, Credentials, Full, Already }
 
-public static class TileAddress
+public static partial class TileAddress
 {
-    public const int Most = 2048;
 
     public static string Describe(TileProblem problem) => problem switch
     {
@@ -62,9 +61,8 @@ public static class TileAddress
     }
 }
 
-public static class TileName
+public static partial class TileName
 {
-    public const int Most = 60;
 
     public static string Clean(string text)
     {
@@ -85,12 +83,8 @@ public static class TileName
     }
 }
 
-public static class HomeTiles
+public static partial class HomeTiles
 {
-    public const int Most = 12;
-    public const double ChipHeight = 28;
-    public const double Gap = 6;
-    public const double LabelWidth = 140;
 
     public static bool Showing(bool enabled, bool blank, bool launching, bool inline, string typed) =>
         enabled && !inline && typed.Length == 0 && (blank || launching);

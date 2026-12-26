@@ -222,7 +222,11 @@ internal sealed partial class App : Application
             var tab = new Tab { Private = true };
             session = new WindowSession { Spaces = [new Workspace { Tabs = [tab], ActiveId = tab.Id }] };
         }
-        if (session != null) SpaceRoutes.Migrate(Prefs, session.Spaces);
+        if (session != null)
+        {
+            SpaceRoutes.Migrate(Prefs, session.Spaces);
+            PageZoom.Migrate(session, Prefs, Library);
+        }
         var window = new BrowserWindow(this, session ?? new WindowSession());
         windows.Add(window);
         window.Activated += (_, _) => front = window;

@@ -22,7 +22,7 @@ internal sealed partial class BrowserWindow
 
     private async void TrackFoldPointer(Point location)
     {
-        if (closed || !IsActive || top || !barHidden || !WatchFoldEdge || little || fullScreen || Mouse.LeftButton == MouseButtonState.Pressed)
+        if (closed || !IsActive || top || !barHidden || !WatchFoldEdge || little || Mouse.LeftButton == MouseButtonState.Pressed)
         {
             lastFoldPoint = null;
             return;
@@ -50,6 +50,7 @@ internal sealed partial class BrowserWindow
     {
         if (closed) return;
         if (tabScroller is not null) tabScroll = top ? tabScroller.HorizontalOffset : tabScroller.VerticalOffset;
+        ResetShortcutRows();
         chrome.Children.Clear();
         chrome.RowDefinitions.Clear();
         chrome.ColumnDefinitions.Clear();
@@ -60,10 +61,10 @@ internal sealed partial class BrowserWindow
         maximizeButton = null;
         top = Prefs.Layout == TabLayout.AcrossTop;
         icons = !top && (draggingWidth == null ? Prefs.IconColumn : DraggedStrip);
-        barHidden = fullScreen || little ||
+        barHidden = little ||
             (Prefs.Sidebar == SidebarState.Hidden || !top && Prefs.HideSidebarUntilHover) && !hiddenRevealed;
         renderTopBar = top && !barHidden;
-        var ground = !Prefs.PageCard || top || barHidden ? "Ground" : "Frame";
+        var ground = Prefs.DrawPageCard(top, barHidden, fullScreen) ? "Frame" : "Ground";
         Design.Use(chrome, Panel.BackgroundProperty, ground);
         sidebar.Background = Brushes.Transparent;
         AddSpaceWash();
@@ -140,7 +141,7 @@ internal sealed partial class BrowserWindow
             Grid.SetColumn(page, 0);
         }
         scene.Children.Add(page);
-        if (barHidden && WatchFoldEdge && !little && !fullScreen)
+        if (barHidden && WatchFoldEdge && !little)
         {
             var reveal = new Border { Background = Brushes.Transparent, ToolTip = "Show tabs" };
             if (top) { reveal.Height = 5; reveal.VerticalAlignment = VerticalAlignment.Top; }
@@ -157,14 +158,14 @@ internal sealed partial class BrowserWindow
             scene.Children.Add(reveal);
         }
 
-        if (!fullScreen && !little && Prefs.AlwaysShowAddress && Prefs.AddressAbovePage)
+        if (!little && Prefs.AlwaysShowAddress && Prefs.AddressAbovePage)
         {
             var field = MakeRestingAddress();
             field.Margin = new Thickness(5, 5, 7, 4);
             DockPanel.SetDock(field, Dock.Top);
             page.Children.Add(field);
         }
-        if (!fullScreen && !little && Prefs.BookmarksBarForTab(barHidden, Active?.Url is null or Address.Blank) &&
+        if (!little && Prefs.BookmarksBarForTab(barHidden, Active?.Url is null or Address.Blank) &&
             (Library.Bookmarks.Count > 0 || Library.BookmarkFolders.Count > 0))
         {
             var bar = MakeBookmarksBar();
@@ -173,7 +174,7 @@ internal sealed partial class BrowserWindow
         }
         DockPanel.SetDock(accessory, Dock.Right);
         page.Children.Add(accessory);
-        var card = !top && !barHidden && Prefs.PageCard;
+        var card = Prefs.DrawPageCard(top, barHidden, fullScreen);
         stageCard.Margin = card ? new Thickness(0, Design.CardGap, Design.CardGap, Design.CardGap) : new Thickness(0);
         if (card && Prefs.SidebarOnRight)
             stageCard.Margin = new Thickness(Design.CardGap, Design.CardGap, 0, Design.CardGap);
@@ -196,6 +197,7 @@ internal sealed partial class BrowserWindow
             chrome.Children.Add(littleHeader);
         }
         PaintHomeChrome();
+        RestoreHints();
     }
 
     private void ClipStage(object sender, SizeChangedEventArgs args) => ApplyStageClip();
@@ -380,7 +382,7 @@ internal sealed partial class BrowserWindow
             }
             else if (args.LeftButton == MouseButtonState.Pressed)
             {
-                try { DragMove(); }
+                try { if (!fullScreen) DragMove(); }
                 catch (InvalidOperationException) { }
             }
         };
@@ -544,6 +546,7 @@ internal sealed partial class BrowserWindow
             var groupRow = Design.Button(Design.Text(icons ? "▸" : (group.Collapsed ? "▸  " : "▾  ") + group.Name, "Muted"),
                 group.Name, () => { group.Collapsed = !group.Collapsed; DrawChrome(); app.Dirty(); });
             groupRow.HorizontalContentAlignment = HorizontalAlignment.Left;
+            shortcutRows[group.Id] = groupRow;
             AllowEndDrop(groupRow, group);
             AttachFolderPeek(groupRow, group);
             if (group.FolderColour is int color && ParseColor(SpacePalette.Colour(color)) is { } swatch)
@@ -724,6 +727,7 @@ internal sealed partial class BrowserWindow
             row.Children.Add(label);
         }
         var button = Design.Button(row, tab.Label, () => PickTab(tab), selected ? "Wash" : pinned && !listedTile ? "Tile" : null);
+        shortcutRows[tab.Id] = button;
         if (pinned && !selected && PinLooksAsleep(tab)) button.Opacity = .55;
         button.HorizontalContentAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         button.Padding = compact ? new Thickness(4) : new Thickness(inGroup ? 13 : 7, 1, 2, 1);

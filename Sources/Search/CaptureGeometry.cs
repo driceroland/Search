@@ -37,10 +37,8 @@ public readonly record struct CapturePlan(CaptureRect View, CaptureRect Document
     public double OutputHeight => View.Height * OutputWidth / View.Width;
 }
 
-public static class CaptureGeometry
+public static partial class CaptureGeometry
 {
-    public const double Tallest = 30_000;
-    public const long PixelBudget = 64_000_000;
 
     public static CapturePlan? Plan(CaptureKind kind, CaptureRect rect, CaptureMetrics metrics,
         double zoom, double backing, double tallest = Tallest, long budget = PixelBudget)

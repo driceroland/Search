@@ -5,6 +5,78 @@ namespace Search.Core;
 
 public sealed record Download(string Name, string Url, string Path, string Status, DateTimeOffset At = default);
 
+// Request data lives with the live transfer only. Never store request bodies, credentials
+// or headers in Downloads, or replay a form submission as a second purchase.
+public sealed record DownloadRequest(Uri Address, string Method)
+{
+    public static DownloadRequest? ForRetry(string? source, string? method, bool hasBody)
+    {
+        var verb = method?.ToUpperInvariant();
+        return !hasBody && verb is "GET" or "HEAD" &&
+            Uri.TryCreate(source, UriKind.Absolute, out var address) &&
+            address.Scheme is "http" or "https" && address.UserInfo.Length == 0 ? new(address, verb) : null;
+    }
+}
+
+public sealed class DownloadMeter
+{
+    private double lastProgress;
+    private double sampleTime;
+    private long sampleBytes;
+    private long bytes;
+    public double? BytesPerSecond { get; private set; }
+
+    public void Reset(long received, double now)
+    {
+        lastProgress = sampleTime = now;
+        bytes = sampleBytes = received;
+        BytesPerSecond = null;
+    }
+
+    public void Update(long received, double now)
+    {
+        if (received < bytes || now < sampleTime) { Reset(received, now); return; }
+        if (received == bytes) return;
+        if (Stalled(now)) { Reset(received, now); return; }
+        lastProgress = now;
+        bytes = received;
+        var span = now - sampleTime;
+        if (span < .5) return;
+        BytesPerSecond = (received - sampleBytes) / span;
+        sampleTime = now;
+        sampleBytes = received;
+    }
+
+    public bool Stalled(double now) => now - lastProgress >= 10;
+
+    public string? Speed(double now)
+    {
+        if (Stalled(now) || BytesPerSecond is not { } rate) return null;
+        var megabytes = rate >= 1_000_000;
+        rate /= megabytes ? 1_000_000 : 1_000;
+        return (rate < .1 ? "<" : "") + Math.Max(.1, rate).ToString("0.#", CultureInfo.CurrentCulture)
+            + (megabytes ? " MB/s" : " KB/s");
+    }
+
+    public static double? Fraction(IEnumerable<(long Received, long? Total)> files)
+    {
+        double completed = 0, expected = 0;
+        foreach (var (received, total) in files)
+        {
+            if (total is not > 0) return null;
+            completed += Math.Clamp(received, 0, total.Value);
+            expected += total.Value;
+        }
+        return expected > 0 ? Math.Round(completed / expected, 2, MidpointRounding.AwayFromZero) : null;
+    }
+
+    public static (double Peak, double Up, double Down) Pulse(bool reduced, bool light)
+    {
+        var duration = light ? .16 : .3;
+        return (reduced ? 1 : 1.35, duration * .4, duration * .6);
+    }
+}
+
 public static partial class Loot
 {
     private const int ListLimit = 50;
@@ -33,7 +105,8 @@ public static partial class Loot
         var address = AddressOf(source);
         if (address.Length == 0) return null;
         exists ??= File.Exists;
-        return active.FirstOrDefault(item => AddressOf(item.Url) == address) ??
+        return active.FirstOrDefault(item => item.Status is not ("Failed" or "Interrupted" or "Canceled") &&
+            AddressOf(item.Url) == address) ??
             completed.FirstOrDefault(item => item.Status == "Completed" && AddressOf(item.Url) == address && exists(item.Path));
     }
 

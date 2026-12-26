@@ -29,6 +29,8 @@
     <Compile Include="PageFind.Windows.cs;Find.cs;FindIndicator.cs;Webmail.Views.cs" />
     <Compile Include="CapturePage.cs;CaptureSelection.cs" />
     <Compile Include="LinkChooserPanel.cs;Tracking.Windows.cs" />
+    <Compile Include="InWindowFullScreen.cs;FullScreenReturn.cs;FullScreenLights.cs;Tab.Zoom.Windows.cs;TabShortcutHint.cs" />
+    <Compile Include="TabSwitcher.Windows.cs" />
     <Compile Include="HomeGrid.Windows.cs;HomeTheme.Windows.cs;HomeTiles.Windows.cs" />
     <Compile Include="ThemesPage.cs;ScrollKept.cs" />
     <Compile Include="Peek.Windows.cs;PeekMission.cs" />
@@ -40,6 +42,11 @@
     <Compile Include="../../Tests/SearchTests/FloatingAddressCommandTests.cs" Link="FloatingAddressCommandTests.cs" />
     <Compile Include="../../Tests/SearchTests/AddressLineLaunchTests.cs" Link="AddressLineLaunchTests.cs" />
     <Compile Include="../../Tests/SearchTests/ReturnTakesTopTests.cs" Link="ReturnTakesTopTests.cs" />
+    <Compile Include="../../Tests/SearchTests/SpaceShortcutHintTests.cs" Link="SpaceShortcutHintTests.cs" />
+    <Compile Include="../../Tests/SearchTests/DownloadLifecycleTests.cs" Link="DownloadLifecycleTests.cs" />
+    <Compile Include="../../Tests/SearchTests/FrameZoomTests.cs" Link="FrameZoomTests.cs" />
+    <Compile Include="../../Tests/SearchTests/OwnPageZoomTests.cs" Link="OwnPageZoomTests.cs" />
+    <Compile Include="../../Tests/SearchTests/InWindowFullScreenTests.cs" Link="InWindowFullScreenTests.cs" />
     <Compile Include="../../Tests/SearchTests/SessionCookiesTests.cs" Link="SessionCookiesTests.cs" />
     <Compile Include="../../Tests/SearchTests/LinkChooserPanelTests.cs" Link="LinkChooserPanelTests.cs" />
     <Compile Include="../../Tests/SearchTests/CapturePageTests.cs" Link="CapturePageTests.cs" />

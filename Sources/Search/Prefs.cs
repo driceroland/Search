@@ -14,8 +14,9 @@ public enum PinCorner { Sharp, Boxy, Rounded, Round }
 public enum PinSize { Compact, Large }
 public enum TabKeyPins { All, Squares, None }
 
-public sealed class Preferences
+public sealed partial class Preferences
 {
+    public Dictionary<string, double> PageZoomByHost { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Look Look { get; set; }
     public TabLayout Layout { get; set; }
     public SidebarState Sidebar { get; set; }
@@ -93,7 +94,9 @@ public sealed class Preferences
     public bool PinCrossDeletes { get; set; }
     public bool DimWaitingPins { get; set; }
     public bool SwitcherLeavesOutPins { get; set; }
+    [System.Text.Json.Serialization.JsonPropertyName("tabs.switcherBehindFirst")] public bool SwitcherBehindFirst { get; set; }
     public bool TabNumberStays { get; set; }
+    [System.Text.Json.Serialization.JsonPropertyName("tabs.shortcuts")] public bool ShowsTabShortcuts { get; set; }
     public TabKeyPins TabKeyPins { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public bool ShowsPinSquares => Layout == TabLayout.Sidebar && !IconColumn;
     [System.Text.Json.Serialization.JsonIgnore] public bool ShowsPinRows => ListPins && Layout == TabLayout.Sidebar;

@@ -1,4 +1,5 @@
 using System.Windows.Controls.Primitives;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace Search.Windows;
@@ -9,7 +10,6 @@ internal sealed partial class BrowserWindow
     private DownloadsPanel? downloadsTabPanel;
     private Button? downloadDoor;
     private ProgressBar? downloadMeter;
-    private DateTimeOffset showDownloadUntil;
     private readonly DispatcherTimer downloadPulse = new() { Interval = TimeSpan.FromMilliseconds(250) };
 
     internal string CurrentProfile => App.ProfileName(browser.Space.Profile);
@@ -160,7 +160,6 @@ internal sealed partial class BrowserWindow
     private void DownloadsChanged(string profile)
     {
         if (closed || profile != CurrentProfile) return;
-        showDownloadUntil = DateTimeOffset.UtcNow.AddSeconds(1.1);
         UpdateDownloadDoor();
     }
 
@@ -168,15 +167,66 @@ internal sealed partial class BrowserWindow
     {
         if (downloadDoor is null || downloadMeter is null || closed) return;
         var active = app.Fetches.Running(CurrentProfile).ToList();
-        var flash = active.Count == 0 && DateTimeOffset.UtcNow < showDownloadUntil;
-        downloadDoor.Visibility = Prefs.AlwaysShowDownloads || active.Count > 0 || flash
+        var flash = active.Count == 0 && app.Fetches.JustCompleted(CurrentProfile);
+        downloadDoor.Visibility = Prefs.AlwaysShowDownloads || active.Count > 0 || flash || HasFloatingDownloads ||
+            app.Fetches.Listed(CurrentProfile).Any()
             ? Visibility.Visible : Visibility.Collapsed;
         downloadMeter.Visibility = active.Count > 0 ? Visibility.Visible : Visibility.Hidden;
-        var fractions = active.Select(item => item.Fraction).ToList();
-        downloadMeter.IsIndeterminate = fractions.Contains(null);
-        downloadMeter.Value = fractions.Count == 0 ? 0 : fractions.Average(value => value ?? 0);
+        var fraction = DownloadMeter.Fraction(active.Select(item => (item.Received, item.Total)));
+        downloadMeter.IsIndeterminate = active.Count > 0 && fraction == null;
+        downloadMeter.Value = fraction ?? 0;
         if (active.Count > 0 || flash) downloadPulse.Start();
         else downloadPulse.Stop();
+    }
+
+    internal void PulseDownload()
+    {
+        if (downloadDoor?.IsVisible != true) return;
+        var pulse = DownloadMeter.Pulse(!SystemParameters.ClientAreaAnimation, light: false);
+        if (pulse.Peak == 1) return;
+        var animation = new DoubleAnimationUsingKeyFrames();
+        animation.KeyFrames.Add(new SplineDoubleKeyFrame(pulse.Peak, TimeSpan.FromSeconds(pulse.Up), new KeySpline(0, 0, .58, 1)));
+        animation.KeyFrames.Add(new SplineDoubleKeyFrame(1, TimeSpan.FromSeconds(pulse.Up + pulse.Down), new KeySpline(.42, 0, .58, 1)));
+        var scale = new ScaleTransform();
+        downloadDoor.RenderTransformOrigin = new Point(.5, .5);
+        downloadDoor.RenderTransform = scale;
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, animation);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, animation);
+    }
+
+    internal DownloadRepeat AskDownloadAgain(Download file)
+    {
+        var content = new StackPanel { Margin = new Thickness(18) };
+        var prompt = Design.Text($"Download “{file.Name}” again?", "Ink", 16);
+        prompt.TextWrapping = TextWrapping.Wrap;
+        content.Children.Add(prompt);
+        var folder = Path.GetFileName(Path.GetDirectoryName(file.Path));
+        var location = Design.Text($"A copy is already in {folder}.", "Muted");
+        location.Margin = new Thickness(0, 7, 0, 15);
+        content.Children.Add(location);
+        var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+        content.Children.Add(actions);
+        var dialog = new Window
+        {
+            Owner = this, ShowInTaskbar = false, Content = content, Title = "Search",
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, SizeToContent = SizeToContent.Height,
+            ResizeMode = ResizeMode.NoResize, Width = 450, FontFamily = FontFamily
+        };
+        Design.Apply(dialog, Prefs.Look);
+        Design.Use(dialog, BackgroundProperty, "Ground");
+        var answer = DownloadRepeat.Cancel;
+        void Offer(string label, DownloadRepeat choice)
+        {
+            var button = Design.Button(label, label, () => { answer = choice; dialog.Close(); }, "Tile");
+            button.Margin = new Thickness(5, 0, 0, 0);
+            button.IsCancel = choice == DownloadRepeat.Cancel;
+            actions.Children.Add(button);
+        }
+        Offer("Download Again", DownloadRepeat.Again);
+        Offer("Show in File Explorer", DownloadRepeat.Reveal);
+        Offer("Cancel", DownloadRepeat.Cancel);
+        dialog.ShowDialog();
+        return answer;
     }
 
     internal void CopyDownloadAddress(string address) => CopyAddress(address);

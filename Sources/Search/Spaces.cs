@@ -80,6 +80,7 @@ internal sealed partial class BrowserWindow
             });
             button.Padding = new Thickness(2);
             button.Content = SpaceSymbol(space, dot);
+            shortcutSpaces[space.Id] = button;
             button.Margin = new Thickness(1);
             button.MinHeight = 0;
             button.Width = vertical ? 26 : dot ? 14 : size;

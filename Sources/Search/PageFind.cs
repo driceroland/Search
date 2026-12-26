@@ -4,7 +4,6 @@ namespace Search.Core;
 
 public static partial class PageFind
 {
-    public const int Limit = 1000;
 
     public sealed record Spec(string Query, bool MatchCase = false, bool WholeWords = false);
     public sealed record Request(Spec Search, long Generation, int Steps);

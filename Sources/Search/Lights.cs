@@ -23,6 +23,7 @@ internal sealed partial class BrowserWindow
 
     private StackPanel MakeWindowControls(bool vertical)
     {
+        if (fullScreen) return MakeFullScreenControls(vertical);
         var controls = new StackPanel
         {
             Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal,
@@ -48,6 +49,7 @@ internal sealed partial class BrowserWindow
 
     private void ToggleMaximize()
     {
+        if (fullScreen) { ToggleFullScreen(); return; }
         if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
         else SystemCommands.MaximizeWindow(this);
     }

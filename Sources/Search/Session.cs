@@ -24,7 +24,11 @@ public sealed class Tab
     public string? SharedPinUrl { get; set; }
     public Guid? GroupId { get; set; }
     public bool Awake { get; set; }
-    public double? Zoom { get; set; }
+    [JsonIgnore] public double? Zoom { get; set; }
+    // Older Windows sessions stored the current zoom on the tab. Consume it
+    // before navigation and leave the runtime read-out out of future saves.
+    [JsonPropertyName("Zoom"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? LegacyZoom { get; set; }
     public double ScrollX { get; set; }
     public double ScrollY { get; set; }
     public DateTimeOffset LastUsed { get; set; } = DateTimeOffset.UtcNow;
@@ -206,6 +210,7 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
             space.Validate(resetPins);
         if (Active is null)
             Open();
+        VisitActiveRow();
     }
 
     public Tab Open(string url = Address.Blank, bool isPrivate = false, bool select = true)
@@ -221,6 +226,7 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
             tabs.Insert(tabs.IndexOf(active) + 1, tab);
         if (select)
             Select(tab);
+        else Switcher.OpenedBehind(tab.Id);
         return tab;
     }
 
@@ -290,6 +296,7 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
         }
         tabs.Insert(index, opened);
         if (foreground) Select(opened);
+        else Switcher.OpenedBehind(opened.Id);
         return opened;
     }
 
@@ -302,6 +309,7 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
             foreach (var item in Space.Tabs) item.OpenedFrom = null;
         if (tab != Active) RememberLeaving(Active);
         Space.ActiveId = tab.Id;
+        VisitActiveRow();
         foreach (var member in PinUnit(tab)) member.PutDown = false;
         tab.LastUsed = DateTimeOffset.UtcNow;
         tab.Looked = true;
@@ -339,6 +347,7 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
         if (split?.Count < 2)
             space.Splits.Remove(split);
         space.Tabs.RemoveAt(index);
+        Switcher.Forget(tab.Id);
         Selection.Remove(tab.Id);
         if (space.ActiveId == tab.Id)
         {
@@ -347,6 +356,7 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
                 ? sibling : prefs.CloseToPreviousTab
                     ? available.MaxBy(candidate => candidate.LastUsed)?.Id
                     : available.ElementAtOrDefault(Math.Min(index, available.Count - 1))?.Id;
+            VisitActiveRow();
         }
     }
 

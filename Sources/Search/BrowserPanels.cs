@@ -241,6 +241,7 @@ internal sealed partial class BrowserWindow
         panel.Children.Add(url);
         panel.Children.Add(Design.Text(uri.Scheme == "https" ? "HTTPS connection" : "Connection is not encrypted", "Muted", 12));
         panel.Children.Add(Design.Line());
+        AddZoomControls(panel, target);
         var ownShield = new CheckBox { Content = "Block ads and trackers", IsChecked = site?.BlockAds ?? Prefs.Shield };
         if (Shield.Paused(Prefs.PausedShieldSites, uri.IdnHost))
         {

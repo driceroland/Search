@@ -25,12 +25,19 @@ internal static partial class SmokeTest
         app.Fetches.ConfirmRepeatForTest = record =>
         {
             prompt.TrySetResult(record.Path == first.Path);
-            return false;
+            return DownloadRepeat.Cancel;
         };
         StartDownload(page, origin, "/fixture-download");
         Check(await prompt.Task.WaitAsync(token), "The repeat download found the existing file.");
         Check(window.Library.Downloads.Count == 1, "Declining the repeat left the original file alone.");
-        app.Fetches.ConfirmRepeatForTest = _ => true;
+        var revealed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        app.Fetches.ConfirmRepeatForTest = _ => DownloadRepeat.Reveal;
+        app.Fetches.RevealForTest = path => revealed.TrySetResult(path);
+        StartDownload(page, origin, "/fixture-download");
+        Check(await revealed.Task.WaitAsync(token) == first.Path && window.Library.Downloads.Count == 1,
+            "Show in File Explorer reveals the first copy without starting another transfer.");
+        app.Fetches.RevealForTest = null;
+        app.Fetches.ConfirmRepeatForTest = _ => DownloadRepeat.Again;
         StartDownload(page, origin, "/fixture-download");
         var second = await Poll(() => window.Library.Downloads.FirstOrDefault(item => item.Url == first.Url && item.Path != first.Path),
             token, "The approved repeat was not saved.");
@@ -70,6 +77,7 @@ internal static partial class SmokeTest
             "Trying to repeat the transfer already underway did not show Downloads.");
         Check(app.Fetches.Listed(window.CurrentProfile).Count(item => item.Record.Name.StartsWith("slow")) == 1,
             "A duplicate in flight keeps the existing transfer.");
+        Check(transfer.Spotlit, "An in-progress duplicate highlights its existing row.");
         await Idle(window, token);
         Check(window.Active?.Url == Address.Downloads, "Downloads can open in its own tab.");
         Check(window.Capture().Spaces.SelectMany(space => space.Tabs).All(tab => tab.Url != Address.Downloads),
@@ -139,6 +147,7 @@ internal static partial class SmokeTest
         Check(window.Library.Downloads.All(item => item.Path != existing), "The screenshot watcher ignores images already in the folder.");
         app.Prefs.ScreenshotsInDownloads = false;
         app.PreferencesChanged();
+        await ExerciseDownloadLifecycle(app, token);
     }
 
     private static async Task CheckPrivateDownload(BrowserWindow window, TabPage page, App app, string origin, CancellationToken token)

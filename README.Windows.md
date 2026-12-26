@@ -35,6 +35,14 @@ The C# files are beside the corresponding Swift files in `Sources/Search`. The a
 
 ## Tabs and filtering
 
+Tap **Ctrl+Tab** to return to the last tab. Hold **Ctrl** to see up to ten cards in the current space, plus any small preview windows for that profile. Use the arrow keys to move around, **Ctrl+W** to close, **Ctrl+R** to reload, **Ctrl+M** to mute and **Ctrl+O** to keep a small window. Release **Ctrl** to select or press **Escape** to cancel. In **Tabs**, you can prefer the newest link opened in the background or omit pinned tabs.
+
+The main menu has **Previous Visited Tab** and **Next Visited Tab**. Assign keys in **Keyboard & Mouse** to walk through your tab history without a panel. Enable **Show tab numbers while Ctrl is held** in **Tabs** to see shortcut numbers over tabs and spaces. **Ctrl+9** selects the last tab. A split or a folded group with open pages counts once.
+
+Use **Ctrl++**, **Ctrl+-** or **Ctrl+0** to change a site's zoom or return to the default under **Browsing**. The keypad works too. Search remembers regular zoom choices by exact hostname. A private page can change zoom for the current document.
+
+**F11** toggles the browser window's full-screen mode. **Appearance** controls the page card and window buttons in full screen. Under **Browsing**, choose whether a full-screen video should fill the window or move into a separate window so you can keep browsing. **Press Esc twice to leave full screen** adds a confirmation step.
+
 With spaces enabled, turn on **Ask which space for links from other apps** under **Spaces & Pins** to choose where an incoming link opens. Site rules and matching open tabs take priority. Use the arrow keys or a number to choose a space. **Always** makes a site rule. Clearing a profile’s history clears its remembered choices.
 
 Under **Privacy**, **Stop trackers following you between sites** requests Strict tracking prevention from WebView2. Regular profiles use Balanced protection by default and private profiles always request Strict. **Clear cookies** signs out the selected profile without clearing its local storage. Restoring tabs after a full exit may require signing in again.
@@ -129,6 +137,8 @@ python scripts/windows_bindings.py --check
 python scripts/windows_tables.py --check
 python -m unittest discover -s scripts -p test_swift_transpile.py
 ```
+
+The build also compiles values from the original Swift declarations in `*.constants.cs`. The generator checks the owner type, field name and literal before emitting a constant. These files supply the limits for history, Find, Home tiles, the tab switcher, link choices, engine suggestions and page captures.
 
 ## Port coverage
 

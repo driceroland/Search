@@ -44,8 +44,6 @@ internal sealed partial class BrowserWindow : Window
     private bool fullScreen;
     private bool little;
     private bool forceClose;
-    private WindowState previousWindowState;
-    private WindowStyle previousWindowStyle;
     private bool hiddenRevealed;
     private TextBox? address;
     private bool addressFloating;
@@ -100,7 +98,14 @@ internal sealed partial class BrowserWindow : Window
         statusTimer.Tick += (_, _) => { statusTimer.Stop(); status.Visibility = Visibility.Collapsed; };
         downloadPulse.Tick += (_, _) => UpdateDownloadDoor();
         app.Fetches.Changed += DownloadsChanged;
-        Deactivated += (_, _) => { ActivePage?.ReleasePointer(); CloseDownloadsPopup(); HideHoverCards(); };
+        Deactivated += (_, _) =>
+        {
+            if (cyclingRecent) DismissOverlay();
+            ClearHints();
+            ActivePage?.ReleasePointer();
+            CloseDownloadsPopup();
+            HideHoverCards();
+        };
         PreviewMouseDown += (_, args) => { if (!OnTileControl(args.OriginalSource)) HideHoverCards(); };
         LocationChanged += (_, _) => HideHoverCards();
         stageSurface.Children.Add(stage);
@@ -154,13 +159,17 @@ internal sealed partial class BrowserWindow : Window
         SizeChanged += (_, _) => app.Dirty();
         PreviewKeyDown += (_, args) =>
         {
+            UpdateHints(Keyboard.Modifiers);
             HideHoverCards();
+            if (args.IsRepeat && KeepFullScreenRepeat(args.Key)) { args.Handled = true; return; }
             if (args.IsRepeat && args.Key is not (Key.Tab or Key.F3)) return;
             var key = args.Key == Key.System ? args.SystemKey : args.Key;
             if (RunShortcut(key, Keyboard.Modifiers)) args.Handled = true;
         };
         PreviewKeyUp += (_, args) =>
         {
+            UpdateHints(Keyboard.Modifiers);
+            if (KeepFullScreenKeyUp(args.Key)) { args.Handled = true; return; }
             if (args.Key is Key.LeftCtrl or Key.RightCtrl && cyclingRecent &&
                 !Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
                 AcceptSwitcher();
@@ -169,6 +178,7 @@ internal sealed partial class BrowserWindow : Window
         Closed += OnClosed;
         SystemEvents.UserPreferenceChanged += OnSystemPreferenceChanged;
         Design.Apply(this, Prefs.Look);
+        InitFullScreen();
     }
 
     private void OnSystemPreferenceChanged(object sender, UserPreferenceChangedEventArgs args)
@@ -181,6 +191,7 @@ internal sealed partial class BrowserWindow : Window
         if (bounds.Width > 0) session.Width = bounds.Width;
         if (bounds.Height > 0) session.Height = bounds.Height;
         session.Maximized = WindowState == WindowState.Maximized && !fullScreen;
+        CaptureFullScreen(session);
         return session;
     }
 
@@ -191,6 +202,7 @@ internal sealed partial class BrowserWindow : Window
         if (!PrivateWindow && !Transient && !AllowExit && Prefs.CloseButton == WindowAction.MinimizeToTray)
         {
             args.Cancel = true;
+            EndFullScreen();
             Hide();
             return;
         }
@@ -204,6 +216,9 @@ internal sealed partial class BrowserWindow : Window
     private void OnClosed(object? sender, EventArgs args)
     {
         closed = true;
+        EndSwitcher();
+        ResetShortcutRows();
+        CloseFullScreen();
         if (findTerm != null) CloseFind();
         bookmarkRead?.Cancel();
         CloseExtensionPanel();
@@ -373,6 +388,7 @@ internal sealed partial class BrowserWindow : Window
 
     internal void Select(Tab tab, bool focus = true, bool keepFolded = false)
     {
+        if (FrontFullScreenPage(tab)) return;
         if (tab == Active)
         {
             if (browser.Selection.Count > 0) { browser.Selection.Clear(); DrawChrome(); }
@@ -510,6 +526,8 @@ internal sealed partial class BrowserWindow : Window
     private void Draw()
     {
         if (closed) return;
+        SyncPageFullScreen();
+        browser.VisitActiveRow();
         FollowPeeks();
         if (extensionPanel is { StillEnabled: false }) CloseExtensionPanel();
         if (extensionPopup is { StillEnabled: false }) DismissOverlay();
@@ -557,6 +575,7 @@ internal sealed partial class BrowserWindow : Window
                 Address.Blank when !web.ContainsKey(tab.Id) => MakeHome(tab),
                 _ => MarkdownSurface(tab) ?? GetPage(tab).View
             };
+            InstallOwnPageZoom(tab, border);
             Grid.SetColumn(border, stage.ColumnDefinitions.Count - 1);
             stage.Children.Add(border);
             paneBorders.Add(border);

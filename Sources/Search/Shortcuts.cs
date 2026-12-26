@@ -35,6 +35,8 @@ internal sealed partial class BrowserWindow
         new("tabs.closeBelow", "Close tabs below", Key.None, ModifierKeys.None, ""),
         new("tabs.closeOthers", "Close other tabs", Key.None, ModifierKeys.None, ""),
         new("tabs.rename", "Rename tab", Key.None, ModifierKeys.None, ""),
+        new("tabs.visitedBack", "Previous Visited Tab", Key.None, ModifierKeys.None, ""),
+        new("tabs.visitedForward", "Next Visited Tab", Key.None, ModifierKeys.None, ""),
         new("bookmarks.bar", "Show bookmarks bar", Key.None, ModifierKeys.None, ""),
         new("bookmarks.all", "Bookmark all tabs", Key.None, ModifierKeys.None, ""),
         new("reopen", "Reopen closed tab", Key.T, Ctrl | Shift, "Ctrl+Shift+T"),
@@ -112,6 +114,8 @@ internal sealed partial class BrowserWindow
 
     internal bool RunShortcut(Key key, ModifierKeys mods)
     {
+        if (SwitcherKey(key, mods)) return true;
+        if (HandlePageFullScreenKey(key, mods)) return true;
         if (key == Key.Escape && CancelPageCapture()) return true;
         if (nameEditor?.IsKeyboardFocusWithin == true && key is Key.Escape or Key.Enter) return false;
         if (key == Key.Escape && EscapeHomeSite()) return true;
@@ -136,11 +140,11 @@ internal sealed partial class BrowserWindow
             else if (findTerm is not null) CloseFind();
             else if (peek is not null) DismissPeek();
             else if (extensionPanel != null) CloseExtensionPanel();
-            else if (fullScreen) ToggleFullScreen();
             else if (LittlePreview) CloseRequested();
             else if (hiddenRevealed) { hiddenRevealed = false; DrawChrome(); }
             else if (browser.Selection.Count > 0) { browser.Selection.Clear(); DrawChrome(); }
             else if (Prefs.EscapeStopsLoading && (ActivePage?.Loading == true || MarkdownOpening)) StopLoading();
+            else if (fullScreen && Prefs.EscapeTwice) return EscapeWindowFullScreen();
             else return false;
             return true;
         }
@@ -165,11 +169,7 @@ internal sealed partial class BrowserWindow
             _ = StepPage(key == Key.Left, peek ?? ActivePage);
             return true;
         }
-        if (mods == Ctrl && key is Key.Add or Key.Subtract)
-        {
-            ExecuteCommand(key == Key.Add ? "zoomIn" : "zoomOut");
-            return true;
-        }
+        if (RunZoomVariant(key, mods)) return true;
         foreach (var shortcut in Shortcuts)
         {
             var desiredKey = shortcut.Key;
@@ -181,6 +181,12 @@ internal sealed partial class BrowserWindow
                     (desiredKey, desiredMods) = (alternateKey, alternateMods);
             }
             if (desiredKey == Key.None || key != desiredKey || mods != desiredMods) continue;
+            if (shortcut.Id is "nextTab" or "previousTab")
+            {
+                CycleRecent(shortcut.Id == "nextTab" ? 1 : -1);
+                if (!mods.HasFlag(Ctrl)) AcceptSwitcher();
+                return true;
+            }
             if (shortcut.Id.StartsWith("spaces.", StringComparison.Ordinal) &&
                 int.TryParse(shortcut.Id.AsSpan(7), out var number))
             {
@@ -243,6 +249,9 @@ internal sealed partial class BrowserWindow
             case "tabs.closeBelow": CloseSet(TabCloseAction.Below, Active); break;
             case "tabs.closeOthers": CloseSet(TabCloseAction.Others, Active); break;
             case "tabs.rename": if (Active != null) RenameFromMenu(Active); break;
+            case "tabs.visitedBack": case "tabs.visitedForward":
+                if (browser.VisitedTab(id == "tabs.visitedBack") is { } visited) Select(visited);
+                break;
             case "bookmarks.bar": Prefs.ShowBookmarksBar = !Prefs.ShowBookmarksBar; app.PreferencesChanged(); break;
             case "reopen": ReopenPages(); break;
             case "nextTab": CycleRecent(1); break;
@@ -286,18 +295,7 @@ internal sealed partial class BrowserWindow
             case "extensions": ShowExtensions(null); break;
             case "openFile": if (LittlePreview) KeepLittlePage(); else OpenFile(); break;
             case "print": (target?.Core ?? CurrentMarkdown?.PreviewCore)?.ShowPrintUI(CoreWebView2PrintDialogKind.System); break;
-            case "zoomIn":
-                if (CurrentMarkdown is { } preview) preview.ZoomBy(WheelZoom.Step);
-                else target?.ZoomBy(WheelZoom.Step);
-                break;
-            case "zoomOut":
-                if (CurrentMarkdown is { } previewOut) previewOut.ZoomBy(1 / WheelZoom.Step);
-                else target?.ZoomBy(1 / WheelZoom.Step);
-                break;
-            case "zoomReset":
-                if (CurrentMarkdown is { } previewReset) previewReset.ResetZoom();
-                else target?.SetZoom(1);
-                break;
+            case "zoomIn": case "zoomOut": case "zoomReset": ZoomCommand(id); break;
         }
     }
 
@@ -370,35 +368,10 @@ internal sealed partial class BrowserWindow
         if (browser.Space.Tabs.Find(item => item.Id == ids[index]) is { } pane) Select(pane);
     }
 
-    private void ToggleFullScreen()
-    {
-        if (fullScreen)
-        {
-            fullScreen = false;
-            WindowStyle = previousWindowStyle;
-            WindowState = previousWindowState;
-        }
-        else
-        {
-            previousWindowState = WindowState;
-            previousWindowStyle = WindowStyle;
-            fullScreen = true;
-            WindowStyle = WindowStyle.None;
-            WindowState = WindowState.Maximized;
-        }
-        DrawChrome();
-    }
-
-    internal void OnWebFullscreen(TabPage target, bool value)
-    {
-        if (target.Tab == Active && value != fullScreen)
-            ToggleFullScreen();
-    }
-
     private void ToggleLittle()
     {
         if (LittlePreview) { KeepLittlePage(); return; }
-        if (fullScreen) ToggleFullScreen();
+        EndFullScreen();
         little = !little;
         var desired = little ? (520, 400) : (1080, 750);
         WindowState = WindowState.Normal;
@@ -553,6 +526,8 @@ internal sealed partial class BrowserWindow
                 (ClosedWindowEntries.FirstOrDefault()?.At ?? DateTimeOffset.MinValue) < group.At
                 ? "Reopen " + group.Title : "Reopen closed tab", () => ExecuteCommand("reopen")),
             ("Switch tab…", OpenSwitcher),
+            ("Previous Visited Tab", () => ExecuteCommand("tabs.visitedBack")),
+            ("Next Visited Tab", () => ExecuteCommand("tabs.visitedForward")),
             ("Spaces and profiles", () => ShowSpaces(anchor)),
             ("", null),
             ("Site card", ShowSiteCard),
@@ -682,10 +657,18 @@ internal sealed partial class BrowserWindow
 
     private async void SavePdf()
     {
-        if (((peek ?? ActivePage)?.Core ?? CurrentMarkdown?.PreviewCore) is not { } core) return;
+        var target = peek ?? ActivePage;
+        if ((target?.Core ?? CurrentMarkdown?.PreviewCore) is not { } core) return;
+        var profile = target?.Profile ?? CurrentProfile;
+        var isPrivate = target?.Tab.Private ?? Active?.Private == true;
+        var address = target?.Source?.AbsoluteUri;
         var dialog = new SaveFileDialog { FileName = "Search.pdf", Filter = "PDF document|*.pdf", DefaultExt = ".pdf" };
         if (dialog.ShowDialog(this) != true) return;
-        try { if (!await core.PrintToPdfAsync(dialog.FileName)) Status("The page couldn't be saved as PDF."); }
+        try
+        {
+            if (await core.PrintToPdfAsync(dialog.FileName)) app.Fetches.Saved(this, profile, isPrivate, dialog.FileName, address);
+            else Status("The page couldn't be saved as PDF.");
+        }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or COMException) { Status(error.Message); }
     }
 }
