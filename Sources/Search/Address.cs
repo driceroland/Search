@@ -21,6 +21,9 @@ public sealed record SearchEngine(string Name, string Template, string? Suggesti
 
     public static Uri? Expand(string? template, string input) =>
         template?.Contains("%s", StringComparison.Ordinal) == true &&
+        Uri.TryCreate(template.Replace("%s", "a", StringComparison.Ordinal), UriKind.Absolute, out var first) &&
+        Uri.TryCreate(template.Replace("%s", "b", StringComparison.Ordinal), UriKind.Absolute, out var second) &&
+        first.Host == second.Host && first.Host.Length > 0 &&
         Uri.TryCreate(template.Replace("%s", Uri.EscapeDataString(input), StringComparison.Ordinal), UriKind.Absolute, out var url) &&
         url.Scheme is "http" or "https" && url.UserInfo.Length == 0 ? url : null;
 }
@@ -44,6 +47,16 @@ public static partial class Address
 
     public static Uri WithoutCredentials(Uri url) =>
         url.UserInfo.Length == 0 ? url : new UriBuilder(url) { UserName = "", Password = "" }.Uri;
+
+    public static Uri Reachable(Uri url)
+    {
+        if (url.Scheme is not ("http" or "https")) return url;
+        if (url.Host == "0.0.0.0") return new UriBuilder(url) { Host = "localhost" }.Uri;
+        if (url.Host == "youtube.com" && url.IsDefaultPort &&
+            !url.OriginalString.Split(new[] { "://" }, 2, StringSplitOptions.None)[^1].Split('/', '?', '#')[0].Contains(':'))
+            return new UriBuilder(url) { Scheme = "https", Host = "www.youtube.com", Port = -1 }.Uri;
+        return url;
+    }
 
     public static bool IsInternal(string? address) => address is Settings or Downloads;
 
@@ -139,6 +152,13 @@ public static partial class Address
             ? shorter : shown;
     }
 
+    public static string Pretty(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var link) || link.Scheme is not ("http" or "https")) return Clean(url);
+        var host = Displayed(link, siteOnly: true);
+        return link.AbsolutePath == "/" ? host : host + Clean(link.AbsolutePath);
+    }
+
     public static string? Copied(string text, int start, int length, Uri? page, bool fullField = false)
     {
         if (page is not { Scheme: "https" or "http" } || start != 0 || length != text.Length ||
@@ -158,7 +178,7 @@ public static partial class Address
             return bytes.Length == 4 && (bytes[0] == 10 || bytes[0] == 192 && bytes[1] == 168 ||
                 bytes[0] == 172 && bytes[1] is >= 16 and <= 31 || bytes[0] == 169 && bytes[1] == 254);
         }
-        return host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+        return host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase) ||
             new[] { ".local", ".lan", ".home", ".home.arpa", ".localdomain", ".internal" }
                 .Any(suffix => host.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
     }

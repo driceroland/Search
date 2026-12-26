@@ -77,8 +77,8 @@
       "Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`."
     ],
     "Sources/Search/Keyword.swift": [
-      "Partial",
-      "Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`."
+      "Verified",
+      "Keyword.cs and KeywordAddressTests.cs cover scheme completion, single placeholders outside the authority, duplicate words and case-insensitive matching. ReturnTakesTopTests.cs opens a keyword destination in WebView2."
     ],
     "Sources/Search/Omnibox.swift": [
       "Partial",
@@ -226,7 +226,7 @@
     ],
     "Sources/Search/History.swift": [
       "Partial",
-      "Profile libraries, bookmark HTML, history and the bookmarks bar. See `Library.cs` and `BrowserPanels.cs`."
+      "History.cs implements identity, recent visits, order, open-tab ranks and validated suffixes. Other history operations and full scoring remain."
     ],
     "Sources/Search/HistoryPick.swift": [
       "Partial",
@@ -801,12 +801,40 @@
       "FloatingAddressCommandTests.cs checks Ctrl+L and click independently in three layouts, settings search, enablement, defaults and persistence in the Windows desktop suite."
     ],
     "Tests/SearchTests/AddressLineLaunchTests.swift": [
-      "Partial",
-      "AddressLineLaunchTests.cs checks Ctrl+T, Ctrl+K, Ctrl+Enter, Ctrl+L in folded, top and sidebar layouts, drafts, and whole and partial copy of an international URL. A competing selected tab suggestion still needs testing."
+      "Verified",
+      "AddressLineLaunchTests.cs covers command and click behavior, hidden and folded layouts, float and draft transitions and Unicode copy. ReturnTakesTopTests.cs checks that Ctrl+Enter bypasses an open tab suggestion."
     ],
     "Tests/SearchTests/AddressTests.swift": [
       "Partial",
       "AddressTests.cs covers Unicode, escaped queries, selection-aware copying, credentials, local schemes and lookalikes. Local file resolution and handing links to installed apps still need coverage."
+    ],
+    "Sources/Search/SiteSearch.swift": [
+      "Partial",
+      "SiteSearch.cs and the generated Swift table supply 16 sites, local shortcuts, alias and visit ranking, and search history decoding. Automatic OpenSearch discovery remains."
+    ],
+    "Tests/SearchTests/BookmarksAfterHistoryTests.swift": [
+      "Verified",
+      "BookmarksAfterHistoryTests.cs checks order, reservation and deduplication. ReturnTakesTopTests.cs checks the searchable control and saved preference."
+    ],
+    "Tests/SearchTests/FieldFinishTests.swift": [
+      "Partial",
+      "FieldFinishTests.cs checks completion destinations and host rewrites. ReturnTakesTopTests.cs checks Tab. The standalone launcher still needs these behaviors."
+    ],
+    "Tests/SearchTests/ReturnTakesTopTests.swift": [
+      "Verified",
+      "ReturnTakesTopTests.cs checks all six cases against the WPF list and a local WebView2 test server, including Up and Down, literal addresses and searches."
+    ],
+    "Tests/SearchTests/SiteSearchTests.swift": [
+      "Verified",
+      "SiteSearchTests.cs covers the keyword alias and the three encoded and nested path tests."
+    ],
+    "Tests/SearchTests/SiteSearchVisitTests.swift": [
+      "Verified",
+      "SiteSearchVisitTests.cs verifies shared hosts count visits once and an exact site name avoids a history read."
+    ],
+    "Tests/SearchTests/KeywordAddressTests.swift": [
+      "Verified",
+      "KeywordAddressTests.cs checks implicit HTTPS, existing schemes, empty input and invalid templates."
     ]
   },
   "settings": {
@@ -1079,8 +1107,8 @@
       "The Windows address field has engines, search suggestions, site keywords, and explicit command mode."
     ],
     "search.keywords": [
-      "Partial",
-      "The Windows address field has engines, search suggestions, site keywords, and explicit command mode."
+      "Verified",
+      "KeywordAddressTests.cs and SiteSearchTests.cs cover validation and ranking. Settings.cs supports adding, editing and removing shortcuts. ReturnTakesTopTests.cs exercises both direct and Tab-accepted keywords."
     ],
     "note.sitesearch": [
       "Partial",
@@ -1441,6 +1469,26 @@
     "newtab.high": [
       "Verified",
       "AddressLineLaunchTests.cs checks the blank field at 24% of page height and the normal centered position after Escape."
+    ],
+    "field.top": [
+      "Verified",
+      "ReturnTakesTopTests.cs checks selection and navigation with the preference on and off, explicit addresses, search-only results and arrow keys."
+    ],
+    "newtab.recent": [
+      "Verified",
+      "LibraryTests.cs and ReturnTakesTopTests.cs check the three-place limit, blank command, duplicate and private exclusions, recent selection and hiding the list."
+    ],
+    "field.bookmarksAfter": [
+      "Verified",
+      "BookmarksAfterHistoryTests.cs and ReturnTakesTopTests.cs verify order, duplicate URLs and Settings search and persistence."
+    ],
+    "newtab.arc": [
+      "Verified",
+      "LibraryTests.cs and ReturnTakesTopTests.cs check prefix and word matching, separate tab and pin limits, switching in place, private isolation and Ctrl+Enter override."
+    ],
+    "field.extras": [
+      "Partial",
+      "Spaces & Pins groups window centering, height, history order and open tabs. The Swift advanced group uses a separate detail view."
     ]
   },
   "features": {

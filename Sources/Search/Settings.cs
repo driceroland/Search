@@ -292,7 +292,11 @@ internal sealed partial class WpfSettings : UserControl
                     return true;
                 });
                 Toggle("Suggestions from your search engine", Prefs.SearchSuggestions, value => Prefs.SearchSuggestions = value);
-                Button("Site searches", "Add keyword", EditSiteSearch);
+                Toggle("Enter takes the top suggestion", Prefs.ReturnTakesTop, value => Prefs.ReturnTakesTop = value,
+                    "return first row address history search");
+                Button("Site shortcuts", "Add keyword", () => EditSiteSearch());
+                foreach (var key in browser.Library.SiteSearches.Keys.ToList())
+                    Button($"Site shortcut · {key}", "Edit " + key, () => EditSiteSearch(key));
                 Toggle("Peek at links", Prefs.PeekLinks, value => Prefs.PeekLinks = value);
                 Choice("Peek at link modifier", Prefs.PeekModifier, value => Prefs.PeekModifier = value);
                 Toggle("Keep peeks open when focusing the address", Prefs.KeepPeeksOpen, value => Prefs.KeepPeeksOpen = value);
@@ -334,12 +338,19 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Ctrl-click on a pin opens a new tab", Prefs.PinControlNewTab, value => Prefs.PinControlNewTab = value);
                 Toggle("Links from pinned tabs open in a new tab", Prefs.PinLinksOpenTabs, value => Prefs.PinLinksOpenTabs = value);
                 Button("Pins in every space", "Manage shared pins", browser.ShowSharedPins);
-                Toggle("New tab in a floating field", Prefs.FloatingNewTab, value => Prefs.FloatingNewTab = value,
+                Toggle("New tab in a floating field", Prefs.FloatingNewTab, value => { Prefs.FloatingNewTab = value; Render(); },
                     "Ctrl+T float the address field in new tabs Arc");
+                if (query.Length == 0) Heading("The Ctrl+T field");
                 Toggle("The field in the middle of the window", Prefs.FieldOnWindow, value => Prefs.FieldOnWindow = value,
                     "floating address center centre split pane");
                 Toggle("A new tab's field higher up", Prefs.NewTabFieldHigh, value => Prefs.NewTabFieldHigh = value,
                     "empty tab field position higher top theme background picture");
+                Toggle("Recent places in the new tab", Prefs.RecentInNewTab, value => Prefs.RecentInNewTab = value,
+                    "history last visited Ctrl+T", Prefs.FloatingNewTab);
+                Toggle("Bookmarks after places you've been", Prefs.BookmarksAfterHistory, value => Prefs.BookmarksAfterHistory = value,
+                    "history order suggestions Ctrl+T Ctrl+L");
+                Toggle("Ctrl+T finds your open tabs", Prefs.FindOpenTabsOnLaunch, value => Prefs.FindOpenTabsOnLaunch = value,
+                    "Arc switch tab pins tab search", Prefs.FloatingNewTab);
                 Toggle("Address bar commands", Prefs.AddressBarCommands, value => Prefs.AddressBarCommands = value);
                 Button("Set up like Arc", "Use Arc layout", () =>
                 {
@@ -701,14 +712,25 @@ internal sealed partial class WpfSettings : UserControl
         Render();
     }
 
-    private void EditSiteSearch()
+    private void EditSiteSearch(string? existing = null)
     {
-        if (browser.AskText("Site search keyword", "") is not { Length: > 0 } keyword || keyword.Any(char.IsWhiteSpace)) return;
-        if (browser.AskText("Search URL with %s", browser.Library.SiteSearches.GetValueOrDefault(keyword, "")) is not { } template) return;
-        if (template.Length == 0) browser.Library.SiteSearches.Remove(keyword);
-        else if (SearchEngine.Expand(template, "search") is not null) browser.Library.SiteSearches[keyword] = template;
-        else { message.Text = "Use an HTTP or HTTPS URL containing %s."; return; }
+        var saved = browser.Library.SiteSearches;
+        if (browser.AskText("Site shortcut keyword", existing ?? "")?.Trim() is not { } keyword) return;
+        var title = existing == null ? "Search URL with %s" : "Search URL with %s (clear to remove)";
+        if (browser.AskText(title, existing == null ? "" : saved[existing])?.Trim() is not { } template) return;
+        if (template.Length == 0 && existing != null) saved.Remove(existing);
+        else
+        {
+            if (Keyword.Problem(keyword, template, saved.Where(item => item.Key != existing)) is { } problem)
+            {
+                message.Text = problem;
+                return;
+            }
+            if (existing != null) saved.Remove(existing);
+            saved[keyword] = Keyword.Address(template);
+        }
         Changed();
+        Render();
     }
 
     private void EditShortcut(BrowserWindow.Shortcut shortcut)

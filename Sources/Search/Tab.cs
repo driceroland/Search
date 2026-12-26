@@ -242,8 +242,8 @@ internal sealed class TabPage : IDisposable
     {
         if (Core is not { } core) return;
         notice.Visibility = Visibility.Collapsed;
-        pending = url;
-        core.Navigate(url.AbsoluteUri);
+        pending = Address.Reachable(url);
+        core.Navigate(pending.AbsoluteUri);
     }
 
     private void NavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs args)

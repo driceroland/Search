@@ -140,6 +140,7 @@ internal static partial class SmokeTest
             await ExerciseSpaceRoutes(window, app, baseUrl, timeout.Token);
             await ExerciseFloatingAddress(window, app, timeout.Token);
             await ExerciseAddressLineLaunch(window, app, baseUrl, timeout.Token);
+            await ExerciseSuggestedPlaces(window, app, baseUrl, timeout.Token);
             File.WriteAllText(Path.Combine(app.DataPath, "smoke-test.txt"), "PASS space transfer, gradients, space buttons, shared pins and profiles.\n" +
                 "PASS pin shortcuts, live page retention, trusted link clicks and closing pinned pages.\n" +
                 "PASS folded folder choices, unread counts, private and sleeping WebView2 previews.\n" +
@@ -151,6 +152,7 @@ internal static partial class SmokeTest
                   "PASS Ctrl+S manual folding and floating address field placement beside both sidebar positions.\n" +
                   "PASS space routing across profiles, external defaults, private exclusions and real link clicks.\n" +
                   "PASS independent floating Ctrl+L and click settings, Ctrl+T draft recovery and separate tab submission.\n" +
+                  "PASS Unicode address copying, recent places, bookmark order, open tabs, completions and Enter selection.\n" +
                 "PASS tray Settings, native captions, WebView2 navigation, wheel zoom, manual scroll restoration, ad hiding, download presentation, duplicate protection, pause/resume, private transfers, screenshot watching, unpacked extensions, private cookies, session privacy, reading mode, Markdown, and address commands.");
         }
         finally

@@ -2,6 +2,7 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Windows.Automation;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Threading;
 
 namespace Search.Windows;
@@ -18,6 +19,40 @@ internal sealed partial class BrowserWindow
     private bool cyclingRecent;
     private bool launching;
     private string launchDraft = "";
+    private History.Ending? completion;
+    private SearchSite? siteOffer, siteChip;
+    private Button? siteButton;
+    private CompletionText? hint;
+
+    // Keep the suggested suffix outside TextBox.Text so selecting and copying never include it.
+    private sealed class CompletionText(TextBox field) : Adorner(field)
+    {
+        internal string Suffix { get; set; } = "";
+
+        protected override void OnRender(DrawingContext drawing)
+        {
+            if (Suffix.Length == 0 || !field.IsKeyboardFocused || field.SelectionLength != 0 ||
+                field.CaretIndex != field.Text.Length) return;
+            var caret = field.GetRectFromCharacterIndex(field.CaretIndex);
+            if (caret.IsEmpty || caret.X >= field.ActualWidth) return;
+            var text = new FormattedText(Suffix, System.Globalization.CultureInfo.CurrentUICulture,
+                FlowDirection.LeftToRight, new Typeface(field.FontFamily, field.FontStyle, field.FontWeight, field.FontStretch),
+                field.FontSize, field.Foreground, VisualTreeHelper.GetDpi(field).PixelsPerDip);
+            drawing.PushClip(new RectangleGeometry(new Rect(0, 0, field.ActualWidth, field.ActualHeight)));
+            drawing.PushOpacity(.48);
+            drawing.DrawText(text, new Point(caret.X, caret.Y + (caret.Height - text.Height) / 2));
+            drawing.Pop();
+            drawing.Pop();
+        }
+    }
+
+    private void SetCompletion(History.Ending? value)
+    {
+        completion = value;
+        if (hint == null) return;
+        hint.Suffix = value?.Suffix ?? "";
+        hint.InvalidateVisual();
+    }
     internal bool FloatingAddressVisible => address != null && addressFloating;
     internal bool Launching => launching;
     private record Offer(string Label, string Detail, Action Choose);
@@ -97,6 +132,14 @@ internal sealed partial class BrowserWindow
         box.Padding = addressFloating ? new Thickness(10, 7, 10, 7) : new Thickness(6, 3, 6, 3);
         address = box;
         UpdateHomeField();
+        box.Loaded += (_, _) =>
+        {
+            if (address != box || AdornerLayer.GetAdornerLayer(box) is not { } layer) return;
+            hint = new CompletionText(box) { IsHitTestVisible = false, Suffix = completion?.Suffix ?? "" };
+            layer.Add(hint);
+        };
+        box.SelectionChanged += (_, _) => hint?.InvalidateVisual();
+        box.IsKeyboardFocusedChanged += (_, _) => hint?.InvalidateVisual();
         DataObject.AddCopyingHandler(box, (_, args) =>
         {
             if (switchMode || launching || args.IsDragDrop || !Uri.TryCreate(Active?.Url, UriKind.Absolute, out var link)) return;
@@ -107,6 +150,14 @@ internal sealed partial class BrowserWindow
             }
         });
         var stack = new StackPanel();
+        siteButton = Design.Button(Design.Text(""), "Search a site", () =>
+        {
+            if (siteChip != null) ClearSiteSearch();
+            else TakeSiteOffer();
+        }, "Tile");
+        siteButton.HorizontalAlignment = HorizontalAlignment.Left;
+        siteButton.Visibility = Visibility.Collapsed;
+        stack.Children.Add(siteButton);
         stack.Children.Add(box);
         var offers = new ListBox
         {
@@ -124,37 +175,7 @@ internal sealed partial class BrowserWindow
             if (editing != null && editing == Active && editing.Url == Address.Blank) editing.Draft = box.Text;
             await LoadOffers(box.Text);
         };
-        box.PreviewKeyDown += (_, args) =>
-        {
-            if (args.Key is Key.Down or Key.Up || switchMode && args.Key == Key.Tab)
-            {
-                MoveOffer(args.Key == Key.Up || args.Key == Key.Tab && Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1);
-                args.Handled = true;
-            }
-            else if (args.Key == Key.Enter)
-            {
-                if (!switchMode && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
-                {
-                    SubmitAddress(box.Text, forceSearch: false, aside: true);
-                    args.Handled = true;
-                    return;
-                }
-                var shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
-                if (!switchMode && shift && SubmitAlternateSearch(box.Text))
-                {
-                    args.Handled = true;
-                    return;
-                }
-                if (offers.SelectedItem is ListBoxItem { Tag: Offer item }) item.Choose();
-                else if (!switchMode) SubmitAddress(box.Text, forceSearch: false);
-                args.Handled = true;
-            }
-            else if (args.Key == Key.Tab && offers.Items.Count > 0 && !switchMode)
-            {
-                MoveOffer(1);
-                args.Handled = true;
-            }
-        };
+        box.PreviewKeyDown += (_, args) => args.Handled = AddressKey(args.Key, Keyboard.Modifiers);
         offers.PreviewMouseLeftButtonUp += (_, args) =>
         {
             if (ItemsControl.ContainerFromElement(offers, args.OriginalSource as DependencyObject) is ListBoxItem { Tag: Offer item })
@@ -172,8 +193,66 @@ internal sealed partial class BrowserWindow
         });
     }
 
+    private void TakeSiteOffer()
+    {
+        if (siteOffer == null || address == null) return;
+        siteChip = siteOffer;
+        address.Clear();
+        address.Focus();
+    }
+
+    private void ClearSiteSearch()
+    {
+        siteChip = null;
+        if (address == null) return;
+        _ = LoadOffers(address.Text);
+        address.Focus();
+    }
+
+    internal bool AddressKey(Key key, ModifierKeys modifiers = ModifierKeys.None)
+    {
+        if (address is not { } box || addressOffers is not { } offers) return false;
+        if (key == Key.Tab && modifiers == ModifierKeys.None && siteOffer != null) { TakeSiteOffer(); return true; }
+        if (key == Key.Back && box.CaretIndex == 0 && box.SelectionLength == 0 && siteChip != null)
+        {
+            ClearSiteSearch();
+            return true;
+        }
+        if (completion is { } ending && box.SelectionLength == 0 && box.CaretIndex == box.Text.Length)
+        {
+            if (key is Key.Tab or Key.Right && modifiers == ModifierKeys.None)
+            {
+                box.Text += ending.Suffix;
+                box.CaretIndex = box.Text.Length;
+                return true;
+            }
+            if (key == Key.Delete) { SetCompletion(null); return true; }
+        }
+        if (key is Key.Down or Key.Up || key == Key.Tab && (switchMode || offers.Items.Count > 0))
+        {
+            MoveOffer(key == Key.Up || key == Key.Tab && modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1);
+            return true;
+        }
+        if (key != Key.Enter) return false;
+        if (!switchMode && modifiers.HasFlag(ModifierKeys.Control))
+            SubmitAddress(box.Text, forceSearch: false, aside: true);
+        else if (!switchMode && modifiers.HasFlag(ModifierKeys.Shift) && SubmitAlternateSearch(box.Text))
+            return true;
+        else if (offers.SelectedItem is ListBoxItem { Tag: Offer item }) item.Choose();
+        else if (completion != null && box.SelectionLength == 0 && box.CaretIndex == box.Text.Length)
+            CommitAddress(completion.Url);
+        else if (!switchMode) SubmitAddress(box.Text, forceSearch: false);
+        return true;
+    }
+
     internal void SubmitAddress(string value, bool forceSearch, bool aside = false)
     {
+        if (aside && launching && string.IsNullOrWhiteSpace(value)) return;
+        if (siteChip != null)
+        {
+            if (siteChip.Url(value) is { } destination) CommitAddress(destination.AbsoluteUri, aside);
+            return;
+        }
         if (!aside && !forceSearch && Prefs.AddressBarCommands && AddressCommands.Exact(value) is { } command)
         {
             launching = false;
@@ -181,9 +260,8 @@ internal sealed partial class BrowserWindow
             ExecuteCommand(command.Id);
             return;
         }
-        var index = value.IndexOf(' ');
-        if (!forceSearch && index > 0 && Library.SiteSearches.TryGetValue(value[..index].Trim(), out var template) &&
-            SearchEngine.Expand(template, value[(index + 1)..].Trim()) is { } site)
+        if (!forceSearch && Keyword.Match(value, Library.SiteSearches) is { } keyword &&
+            SearchEngine.Expand(keyword.Template, keyword.Words) is { } site)
             CommitAddress(site.AbsoluteUri, aside);
         else
             CommitAddress(Address.Resolve(value, Prefs.Engine, forceSearch).AbsoluteUri, aside);
@@ -213,12 +291,33 @@ internal sealed partial class BrowserWindow
 
     private async Task LoadOffers(string text)
     {
+        SetCompletion(null);
         addressLookup?.Cancel();
         var cancellation = new CancellationTokenSource();
         addressLookup = cancellation;
         var token = cancellation.Token;
         try
         {
+            siteOffer = switchMode || siteChip != null ? null : SiteSearch.Match(text, Library.SiteSearches,
+                Active?.Private == true ? null : Library.History);
+            if (siteButton != null)
+            {
+                siteButton.Visibility = siteChip != null || siteOffer != null ? Visibility.Visible : Visibility.Collapsed;
+                siteButton.Content = Design.Text(siteChip != null ? siteChip.Name + "   ×" : $"Search {siteOffer?.Name}   Tab");
+            }
+            if (siteChip is { } chip)
+            {
+                var offers = new List<Offer>();
+                if (chip.Url(text) is { } query)
+                    offers.Add(new Offer(text.Trim(), chip.Name, () => CommitAddress(query.AbsoluteUri)));
+                if (Active?.Private != true)
+                    foreach (var past in SiteSearch.Past(chip, Library.History).Where(word =>
+                        word.StartsWith(text.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                        !word.Equals(text.Trim(), StringComparison.OrdinalIgnoreCase)).Take(text.Trim().Length == 0 ? 5 : 3))
+                        if (chip.Url(past) is { } url) offers.Add(new Offer(past, chip.Name, () => CommitAddress(url.AbsoluteUri)));
+                SetOffers(offers);
+                return;
+            }
             if (!switchMode && text.TrimStart().StartsWith('>'))
             {
                 var terms = Fuzzy.Words(text.TrimStart()[1..].Trim());
@@ -252,12 +351,69 @@ internal sealed partial class BrowserWindow
                 return;
             }
 
-            var matches = Active?.Private == true ? [] : Library.Offers(text)
-                .Select(match => new Offer(match.Label, Address.Display(match.Url), () => CommitAddress(match.Url))).ToList();
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                var start = new List<Offer>();
+                if (launching)
+                {
+                    start.Add(new Offer("Open blank tab", "", () => ExecuteCommand("blankTab")));
+                    if (Prefs.RecentInNewTab && Active?.Private != true)
+                    {
+                        foreach (var visit in History.Recent(Library.History, browser.Space.Tabs, isPrivate: false))
+                            start.Add(new Offer(Address.Pretty(visit.Url), visit.Title, () => CommitAddress(visit.Url)));
+                    }
+                }
+                SetOffers(start, selectFirst: launching);
+                return;
+            }
+
+            var matches = new List<Offer>();
+            var candidates = new List<(string Url, bool Bookmark)>();
             var exact = Prefs.AddressBarCommands ? AddressCommands.Exact(text) : null;
+            var shown = new HashSet<string>(StringComparer.Ordinal);
+            if (launching && Prefs.FindOpenTabsOnLaunch)
+            {
+                foreach (var tab in History.TabOffers(text, browser.Space.Tabs, Active))
+                {
+                    shown.Add(History.Identity(tab.Url));
+                    var pretty = Address.Pretty(tab.Url);
+                    if (matches.Count == 0 && exact == null && text.Length < pretty.Length &&
+                        pretty.StartsWith(text, StringComparison.OrdinalIgnoreCase))
+                        SetCompletion(new(pretty[text.Length..], tab.Url));
+                    matches.Add(new Offer(tab.Label, (tab.IsPin ? "Pin · " : "Switch · ") + Address.Pretty(tab.Url), () =>
+                    {
+                        if (!browser.Space.Tabs.Contains(tab)) return;
+                        launching = false;
+                        launchDraft = "";
+                        Select(tab);
+                    }));
+                }
+            }
+            var hasTab = matches.Count > 0;
+            var searches = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (Active?.Private != true)
+                foreach (var place in Library.Offers(text, Prefs.BookmarksAfterHistory))
+                    if (shown.Add(History.Identity(place.Url)))
+                    {
+                        var bookmark = Library.Bookmarks.Any(item => item.Url == place.Url);
+                        if (!bookmark && PriorSearch(place.Url) is { } past)
+                        {
+                            if (past.Template == Prefs.Engine.Template && past.Words.Equals(text.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                                !searches.Add(past.Template + " " + past.Words)) continue;
+                            matches.Add(new Offer(past.Words, past.Name, () => CommitAddress(place.Url)));
+                            continue;
+                        }
+                        candidates.Add((place.Url, bookmark));
+                        matches.Add(new Offer(place.Label, Address.Pretty(place.Url), () => CommitAddress(place.Url)));
+                    }
+            if (!hasTab && exact == null) SetCompletion(History.Completion(text, candidates));
+            var isAddress = Address.TryNavigate(text.Trim(), out _);
+            var pick = hasTab || Prefs.ReturnTakesTop && matches.Count > 0 && !isAddress && completion == null;
+            if (!isAddress)
+                matches.Add(new Offer(Address.Clean(text), Prefs.Engine.Name, () => SubmitAddress(text, false)));
             if (Prefs.AddressBarCommands)
                 AddCommandOffers(matches, text, exact);
-            SetOffers(matches);
+            SetOffers(matches, selectFirst: exact == null && pick);
             if (exact is not null || !Prefs.SearchSuggestions || Active?.Private == true || !Address.CanSuggest(text) ||
                 SearchEngine.Expand(Prefs.Engine.Suggestions, text.Trim()) is not { } target ||
                 target.Scheme != "https")
@@ -278,7 +434,13 @@ internal sealed partial class BrowserWindow
                 if (phrase.Length > 250) continue;
                 matches.Add(new Offer(Address.Clean(phrase), Prefs.Engine.Name, () => SubmitAddress(phrase, true)));
             }
-            if (!token.IsCancellationRequested) SetOffers(matches);
+            if (!token.IsCancellationRequested && addressOffers is { } current)
+            {
+                // A late response must preserve a selection the user has moved or cleared.
+                var selected = current.SelectedIndex;
+                SetOffers(matches);
+                current.SelectedIndex = selected;
+            }
         }
         catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException) { }
         finally
@@ -286,6 +448,15 @@ internal sealed partial class BrowserWindow
             if (addressLookup == cancellation) addressLookup = null;
             cancellation.Dispose();
         }
+    }
+
+    private (string Words, string Name, string Template)? PriorSearch(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var link)) return null;
+        if (SiteSearch.Words(link, Prefs.Engine.Template) is { } query) return (query, Prefs.Engine.Name, Prefs.Engine.Template);
+        foreach (var site in SiteSearch.Shortcuts(Library.SiteSearches).Concat(SiteSearch.BuiltIn))
+            if (SiteSearch.Words(link, site.Template) is { } words) return (words, site.Name, site.Template);
+        return null;
     }
 
     private void AddCommandOffers(List<Offer> items, string text, AddressCommands.Alias? exact)
@@ -315,6 +486,7 @@ internal sealed partial class BrowserWindow
 
         void Run(string id)
         {
+            launching = false;
             DismissOverlay();
             ExecuteCommand(id);
         }
@@ -344,9 +516,12 @@ internal sealed partial class BrowserWindow
     {
         if (addressOffers is not { } list || list.Items.Count == 0)
             return;
-        var current = list.SelectedIndex < 0 && direction < 0 ? 0 : list.SelectedIndex;
-        list.SelectedIndex = (current + direction + list.Items.Count) % list.Items.Count;
-        list.ScrollIntoView(list.SelectedItem);
+        SetCompletion(null);
+        var current = list.SelectedIndex < 0 && direction < 0 ? list.Items.Count : list.SelectedIndex;
+        var next = current + direction;
+        list.SelectedIndex = cyclingRecent || switchMode ? (next + list.Items.Count) % list.Items.Count :
+            next < 0 || next >= list.Items.Count ? -1 : next;
+        if (list.SelectedItem != null) list.ScrollIntoView(list.SelectedItem);
     }
 
     private void ShowCard(FrameworkElement content, FrameworkElement? anchor = null, double width = 400, bool dim = false,
@@ -419,6 +594,11 @@ internal sealed partial class BrowserWindow
         cancelSpaceLook = null;
         addressLookup?.Cancel();
         cyclingRecent = false;
+        if (address != null && hint != null) AdornerLayer.GetAdornerLayer(address)?.Remove(hint);
+        hint = null;
+        siteChip = siteOffer = null;
+        siteButton = null;
+        completion = null;
         address = null;
         UpdateHomeField();
         addressOffers = null;

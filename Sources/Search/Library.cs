@@ -45,26 +45,8 @@ public sealed partial class Library
         return site;
     }
 
-    public IEnumerable<(string Label, string Url)> Offers(string typed)
-    {
-        var query = typed.Trim();
-        if (query.Length == 0)
-            return [];
-        var terms = Fuzzy.Words(query);
-        var candidates = Bookmarks.Select(item => (Label: item.Title, item.Url))
-            .Concat(History.Select(item => (Label: item.Title, item.Url)))
-            .Where(item => item.Label.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                item.Url.Contains(query, StringComparison.OrdinalIgnoreCase))
-            .DistinctBy(item => item.Url)
-            .OrderByDescending(item => Address.Display(item.Url).StartsWith(query, StringComparison.OrdinalIgnoreCase))
-            .Take(7).ToList();
-        if (candidates.Count >= 7 || query.Length > 80) return candidates;
-        var remaining = candidates.Select(item => item.Url).ToHashSet(StringComparer.Ordinal);
-        candidates.AddRange(Bookmarks.Select(item => (Label: item.Title, item.Url))
-            .Concat(History.Take(3000).Select(item => (Label: item.Title, item.Url)))
-            .Where(item => Fuzzy.Rank(terms, item.Label + " " + item.Url) >= 0 && remaining.Add(item.Url)).Take(7 - candidates.Count));
-        return candidates;
-    }
+    public IEnumerable<(string Label, string Url)> Offers(string typed, bool afterHistory = false) =>
+        global::Search.Core.History.Places(this, typed, afterHistory);
 
     public static IEnumerable<Bookmark> ImportBookmarks(string html)
     {

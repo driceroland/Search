@@ -77,6 +77,10 @@ public sealed class Preferences
     public bool FloatingAddressOnClick { get; set; }
     public bool FieldOnWindow { get; set; }
     public bool NewTabFieldHigh { get; set; }
+    public bool RecentInNewTab { get; set; } = true;
+    public bool BookmarksAfterHistory { get; set; }
+    public bool FindOpenTabsOnLaunch { get; set; }
+    public bool ReturnTakesTop { get; set; }
     public bool AddressAbovePage { get; set; }
     public bool ShowFullAddress { get; set; } = true;
     public bool ShowAddressOnActiveTab { get; set; }

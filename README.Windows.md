@@ -35,6 +35,10 @@ In **Spaces & Pins**, **New tab in a floating field** lets you type over a page 
 
 Under **Appearance**, turn on **Always show the address bar** to choose how Ctrl+L and a click open it. Search uses Windows ICU to display international domains that pass the script and lookalike checks. Copying an entire unedited address preserves the original ASCII hostname, port and path. Copying part of the address keeps the selected text.
 
+The floating Ctrl+T field starts with **Open blank tab** and up to three recent places. Turn on **Ctrl+T finds your open tabs** to switch to matching pages and pins. Up clears a selection at the top. **Bookmarks after places you've been** changes the order of local results. **Enter takes the top suggestion** selects a matching place as you type.
+
+Type the start of a site name or shortcut, then press Tab to search that site. Escape removes the site and keeps your words. In **Browsing**, add a **Site shortcut** such as `yt` with `www.youtube.com/results?search_query=%s`. You can also type the shortcut followed by a space and a query.
+
 Use **Ctrl+Shift+N** for a private tab. Under **Tabs**, turn on **New tabs are private** to make that the default, or **Open private tabs in a separate window** to keep one private window per profile. Its last tab closes the window. Search excludes private windows from saved sessions and opens Settings in a regular window.
 
 In **Privacy**, use **Sites it's off for** to pause Shield for a domain and its subdomains. Turn on **Use my own filters** to enter one rule per line or subscribe to an HTTPS list. Search supports a subset of Adblock Plus and uBlock Origin syntax, including network and element rules, exceptions, and fixed local responses for same-origin requests. Unsupported rules are counted as skipped. Custom exceptions apply only to your filters.
