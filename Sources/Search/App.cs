@@ -64,7 +64,12 @@ internal sealed partial class App : Application
         string? target = null;
         var test = false;
         var explicitData = false;
-        for (var index = 0; index < args.Length; index++)
+        if (args.FirstOrDefault() == BrowserRegistration.LaunchSwitch)
+        {
+            target = BrowserRegistration.LaunchTarget(args);
+            if (target == null) return 2;
+        }
+        else for (var index = 0; index < args.Length; index++)
         {
             if (args[index] == "--data-dir" && index + 1 < args.Length)
             {
@@ -73,6 +78,8 @@ internal sealed partial class App : Application
             }
             else if (args[index] == "--smoke-test")
                 test = true;
+            else if (MailDraft.IsMailto(args[index]))
+                target = args[index];
             else if (Address.LocalFile(args[index]) is { } file)
                 target = file.AbsoluteUri;
             else if (Address.TryNavigate(args[index], out var url))
@@ -129,7 +136,8 @@ internal sealed partial class App : Application
             ConfigureScreenshots();
             var restored = Prefs.RestoreSession ? store.Read("session", () => new List<WindowSession>()) : [];
             var showWindows = initialUrl == null ? !Prefs.LaunchInTray :
-                !(Prefs.OpenLinksInLittle && Address.IsBookmark(initialUrl));
+                !(Prefs.OpenLinksInLittle && (Address.IsBookmark(initialUrl) ||
+                    Prefs.EmailLinks != Webmail.WindowsDefault && MailDraft.IsMailto(initialUrl)));
             if (restored.Count == 0) OpenWindow(show: showWindows);
             foreach (var session in restored)
                 OpenWindow(session, show: showWindows);
@@ -237,6 +245,7 @@ internal sealed partial class App : Application
 
     internal void OpenExternal(string target)
     {
+        if (MailDraft.IsMailto(target)) { OpenExternalMail(target); return; }
         if (Uri.TryCreate(target, UriKind.Absolute, out var url) && url.Scheme is "http" or "https")
         {
             if (RouteLink(url)) return;
@@ -434,6 +443,7 @@ internal sealed partial class App : Application
                 {
                     if (environment is null || IsTest) return;
                     if (text.Length == 0) ShowFront();
+                    else if (MailDraft.IsMailto(text)) OpenExternal(text);
                     else if (Address.TryNavigate(text, out var url)) OpenExternal(url.AbsoluteUri);
                 });
             }

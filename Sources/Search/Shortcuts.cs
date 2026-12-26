@@ -51,6 +51,9 @@ internal sealed partial class BrowserWindow
         new("hide", "Hide an element", Key.H, Ctrl | Shift, "Ctrl+Shift+H"),
         new("hidden", "Show hidden elements", Key.U, Ctrl | Shift, "Ctrl+Shift+U"),
         new("find", "Find on page", Key.F, Ctrl, "Ctrl+F"),
+        new("view.capture", "Capture…", Key.None, ModifierKeys.None, ""),
+        new("edit.findNext", "Find next", Key.G, Ctrl, "Ctrl+G"),
+        new("edit.findPrevious", "Find previous", Key.G, Ctrl | Shift, "Ctrl+Shift+G"),
         new("duplicate", "Duplicate tab", Key.D, Ctrl, "Ctrl+D"),
         new("copy", "Copy address", Key.C, Ctrl | Shift, "Ctrl+Shift+C"),
         new("edit.copyCleanLink", "Copy clean link", Key.C, Ctrl | Shift | Alt, "Ctrl+Alt+Shift+C"),
@@ -80,7 +83,8 @@ internal sealed partial class BrowserWindow
     {
         get
         {
-            foreach (var command in Commands) yield return command;
+            foreach (var command in Commands)
+                if (command.Id != "view.capture" || Prefs.CapturesPages) yield return command;
             for (var n = 1; n <= 9; n++)
             {
                 var key = Key.D0 + n;
@@ -108,7 +112,9 @@ internal sealed partial class BrowserWindow
 
     internal bool RunShortcut(Key key, ModifierKeys mods)
     {
+        if (key == Key.Escape && CancelPageCapture()) return true;
         if (nameEditor?.IsKeyboardFocusWithin == true && key is Key.Escape or Key.Enter) return false;
+        if (key == Key.Escape && EscapeHomeSite()) return true;
         if (key == Key.S && mods == (Ctrl | Shift) && CurrentMarkdown is { } preview)
         {
             preview.SaveAs();
@@ -121,14 +127,14 @@ internal sealed partial class BrowserWindow
         }
         if (key == Key.Escape)
         {
-            if (ActivePage?.ReleasePointer() == true) return true;
+            if ((peek ?? ActivePage)?.ReleasePointer() == true) return true;
             if ((peek ?? ActivePage)?.CancelPermission() == true) return true;
             if (siteChip != null) { ClearSiteSearch(); return true; }
             if (HasFloatingDownloads) { CloseDownloadsPopup(); return true; }
             if (overlay.Visibility == Visibility.Visible) { cancelSpaceLook?.Invoke(); DismissOverlay(); }
             else if ((peek ?? ActivePage)?.CancelPicker() == true) { }
             else if (findTerm is not null) CloseFind();
-            else if (peek is not null) ClosePeek();
+            else if (peek is not null) DismissPeek();
             else if (extensionPanel != null) CloseExtensionPanel();
             else if (fullScreen) ToggleFullScreen();
             else if (LittlePreview) CloseRequested();
@@ -156,7 +162,7 @@ internal sealed partial class BrowserWindow
         }
         if (mods == Alt && key is Key.Left or Key.Right)
         {
-            _ = StepPage(key == Key.Left, ActivePage);
+            _ = StepPage(key == Key.Left, peek ?? ActivePage);
             return true;
         }
         if (mods == Ctrl && key is Key.Add or Key.Subtract)
@@ -255,9 +261,12 @@ internal sealed partial class BrowserWindow
             case "toggleDownloadsPanel": ShowDownloadsSidePanel(toggle: true); break;
             case "reader": if (target is not null) _ = target.ToggleReader(); break;
             case "pip": if (target is not null) _ = target.PictureInPicture(); break;
-            case "hide": if (target is not null) _ = target.PickElement(); break;
+            case "hide": CancelPageCapture(); if (target is not null) _ = target.PickElement(); break;
             case "hidden": ShowHidden(); break;
             case "find": if (Active?.Url == Address.Settings) settings?.FocusSearch(); else OpenFind(); break;
+            case "edit.findNext": if (findTerm != null) FindAgain(false); break;
+            case "edit.findPrevious": if (findTerm != null) FindAgain(true); break;
+            case "view.capture": if (Prefs.CapturesPages) CaptureScreenshot(); break;
             case "duplicate": if (Active is { } original) OpenTab(original.Url, original.Private); break;
             case "copy": CopyTabAddresses(); break;
             case "edit.copyCleanLink": CopyTabAddresses(target?.Tab, true); break;
@@ -457,6 +466,7 @@ internal sealed partial class BrowserWindow
             ("Close other tabs", () => CloseSet(TabCloseAction.Others, tab)),
             ("Close tab", () => CloseTab(tab))
         ]);
+        AddHomeTileMenu(menu, tab);
         if (Prefs.BookmarksFromMenu && Address.IsBookmark(tab.Url))
         {
             var bookmark = new MenuItem { Header = BookmarkCommand(tab) };
@@ -551,7 +561,7 @@ internal sealed partial class BrowserWindow
             ("Float video", () => ExecuteCommand("pip")),
             ("Hide an element", () => ExecuteCommand("hide")),
             ("Show hidden elements", ShowHidden),
-            ("Screenshot…", CaptureScreenshot),
+            .. (Prefs.CapturesPages ? new (string, Action?)[] { ("Capture…", CaptureScreenshot) } : []),
             ("Save as PDF…", SavePdf),
             ("", null),
             ("Split View", ToggleSplit),
@@ -626,7 +636,7 @@ internal sealed partial class BrowserWindow
         if (AskText(separateProfile ? "New profile space" : "New space", "") is not { Length: > 0 } name) return;
         Prefs.UsesSpaces = true;
         browser.NewSpace(name, separateProfile);
-        ClosePeek();
+        CloseAllPeeks();
         Draw();
         app.Dirty();
     }
@@ -634,7 +644,7 @@ internal sealed partial class BrowserWindow
     internal void ChangeSpace(Workspace space)
     {
         DismissOverlay();
-        ClosePeek();
+        CloseAllPeeks();
         ReleaseFind();
         browser.SwitchSpace(space);
         Draw();
@@ -670,15 +680,6 @@ internal sealed partial class BrowserWindow
         ChangeSpace(browser.Session.Spaces[0]);
     }
 
-    private async void CaptureScreenshot()
-    {
-        if ((peek ?? ActivePage) is not { Core: not null } target) return;
-        var dialog = new SaveFileDialog { FileName = "Search.png", Filter = "PNG image|*.png", DefaultExt = ".png" };
-        if (dialog.ShowDialog(this) != true) return;
-        try { await target.Screenshot(dialog.FileName); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or COMException) { Status(error.Message); }
-    }
-
     private async void SavePdf()
     {
         if (((peek ?? ActivePage)?.Core ?? CurrentMarkdown?.PreviewCore) is not { } core) return;
@@ -686,107 +687,5 @@ internal sealed partial class BrowserWindow
         if (dialog.ShowDialog(this) != true) return;
         try { if (!await core.PrintToPdfAsync(dialog.FileName)) Status("The page couldn't be saved as PDF."); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or COMException) { Status(error.Message); }
-    }
-
-    private void OpenFind()
-    {
-        if (((peek ?? ActivePage)?.Core ?? CurrentMarkdown?.PreviewCore) is null) return;
-        DismissOverlay();
-        findTerm ??= "";
-        DrawChrome();
-        _ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { findBox?.Focus(); findBox?.SelectAll(); });
-    }
-
-    private TextBox? findBox;
-    private TextBlock? findMatches;
-    private CoreWebView2Find? activeFind;
-
-    private FrameworkElement MakeFind()
-    {
-        var line = new StackPanel
-        {
-            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Thickness(5, 3, 5, 3)
-        };
-        findBox = Design.Entry("Find on page", findTerm ?? "");
-        findBox.Width = 178;
-        line.Children.Add(findBox);
-        findMatches = Design.Text("", "Muted", 11.5);
-        findMatches.Margin = new Thickness(6, 0, 6, 0);
-        line.Children.Add(findMatches);
-        line.Children.Add(Design.Button("↑", "Previous match", () => FindAgain(true)));
-        line.Children.Add(Design.Button("↓", "Next match", () => FindAgain(false)));
-        matchCase = new CheckBox { Content = "Match case", Margin = new Thickness(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
-        Design.Use(matchCase, Control.ForegroundProperty, "Muted");
-        line.Children.Add(matchCase);
-        line.Children.Add(Design.Button("×", "Close find", CloseFind));
-        findBox.TextChanged += async (_, _) => { findTerm = findBox.Text; await FindText(); };
-        findBox.PreviewKeyDown += (_, args) =>
-        {
-            if (args.Key == Key.Enter) { FindAgain(Keyboard.Modifiers.HasFlag(Shift)); args.Handled = true; }
-        };
-        matchCase.Checked += async (_, _) => await FindText();
-        matchCase.Unchecked += async (_, _) => await FindText();
-        UpdateFindCount();
-        return line;
-    }
-
-    private async Task FindText()
-    {
-        var next = ((peek ?? ActivePage)?.Core ?? CurrentMarkdown?.PreviewCore)?.Find;
-        if (activeFind != next)
-        {
-            ReleaseFind();
-            activeFind = next;
-            if (activeFind is not null)
-            {
-                activeFind.MatchCountChanged += FindChanged;
-                activeFind.ActiveMatchIndexChanged += FindChanged;
-            }
-        }
-        if (next is null) return;
-        if (string.IsNullOrEmpty(findTerm)) { next.Stop(); UpdateFindCount(); return; }
-        try
-        {
-            var options = app.Runtime.CreateFindOptions();
-            options.FindTerm = findTerm;
-            options.IsCaseSensitive = matchCase?.IsChecked == true;
-            options.ShouldHighlightAllMatches = true;
-            options.SuppressDefaultFindDialog = true;
-            await next.StartAsync(options);
-        }
-        catch (Exception error) when (error is COMException or InvalidOperationException) { }
-    }
-
-    private void FindAgain(bool previous)
-    {
-        if (activeFind is null) { _ = FindText(); return; }
-        if (previous) activeFind.FindPrevious(); else activeFind.FindNext();
-    }
-
-    private void FindChanged(object? sender, object args) => UpdateFindCount();
-
-    private void UpdateFindCount()
-    {
-        if (findMatches is not null)
-            findMatches.Text = activeFind is null || string.IsNullOrEmpty(findTerm) ? "" :
-                $"{Math.Max(0, activeFind.ActiveMatchIndex)} of {activeFind.MatchCount}";
-    }
-
-    private void ReleaseFind()
-    {
-        if (activeFind is null) return;
-        activeFind.MatchCountChanged -= FindChanged;
-        activeFind.ActiveMatchIndexChanged -= FindChanged;
-        activeFind.Stop();
-        activeFind = null;
-    }
-
-    private void CloseFind()
-    {
-        ReleaseFind();
-        findTerm = null;
-        DrawChrome();
-        (peek ?? ActivePage)?.FocusPage();
     }
 }

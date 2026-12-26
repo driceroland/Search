@@ -295,9 +295,7 @@ internal sealed partial class BrowserWindow
     {
         if (Active is not { } anchor || Address.IsInternal(anchor.Url)) return;
         var other = browser.Open(site.Url, anchor.Private, select: false);
-        if (browser.Split(anchor, other)) Select(other);
-        else DrawChrome();
-        app.Dirty();
+        PairWithLink(anchor, other);
     }
 
     internal void AddBookmarkMenu(TabPage page, CoreWebView2 core)

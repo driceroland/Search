@@ -34,15 +34,16 @@ internal sealed partial class BrowserWindow
     {
         if (PrivateWindow) { app.RegularWindow(CurrentProfile).ImportHistory(); return; }
         var library = Library;
-        var dialog = new OpenFileDialog { Title = "Import History", Filter = "Search or Safari history|*.json" };
+        var dialog = new OpenFileDialog { Title = "Import History", Filter = Search.Core.ImportHistory.FileFilter, Multiselect = true };
         if (dialog.ShowDialog(this) != true) return;
         try
         {
-            var path = dialog.FileName;
-            var visits = await Task.Run(() => HistoryExport.Read(path));
+            var paths = dialog.FileNames;
+            var visits = await Task.Run(() => Search.Core.ImportHistory.ReadMany(paths));
             if (closed || Library != library) return;
             var count = library.ImportHistory(visits);
             app.Dirty();
+            if (libraryPanel == LibraryPage.History) ShowLibrary(LibraryPage.History);
             Status(count == 1 ? "1 page imported." : $"{count:N0} pages imported.");
         }
         catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException or InvalidDataException

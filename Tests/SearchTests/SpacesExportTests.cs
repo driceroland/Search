@@ -78,6 +78,74 @@ public sealed class SpacesExportTests
     }
 
     [Fact]
+    public void PrivateWindowsAndIncompleteMirrorsCannotReplaceASpacesSavedTabs()
+    {
+        var saved = new Tab { Url = "https://example.org/saved", Title = "Saved" };
+        var ordinary = new Workspace { Name = "Work", Tabs = [saved] };
+        var pending = new Workspace { Id = ordinary.Id, Name = "Work", Tabs = [new() { Id = saved.Id }] };
+        var secret = new Workspace { Id = ordinary.Id, Name = "Private", Profile = "Hidden",
+            Tabs = [new() { Id = saved.Id, Url = "https://secret.test/" }] };
+        var file = Export.Gather([
+            new() { PrivateWindow = true, Spaces = [secret] }, new() { Spaces = [pending] }, new() { Spaces = [ordinary] }
+        ], profile =>
+        {
+            Assert.Equal("Default", profile);
+            return new Library();
+        });
+        var space = Assert.Single(Assert.Single(file.Profiles).Spaces);
+        Assert.Equal("Work", space.Name);
+        Assert.Equal("Saved", Assert.Single(space.Tabs).Title);
+        Assert.DoesNotContain("secret", Encoding.UTF8.GetString(Export.Json(file)));
+    }
+
+    [Fact]
+    public void SharedPinNavigationNeverAppearsAsAnOpenTabWhenHomesDiffer()
+    {
+        var profile = new Library { SharedPins = [new("Mail", "https://mail.example/")] };
+        var space = new Workspace { Tabs = [
+            new() { SharedPinUrl = "https://mail.example", Url = "https://secret.test/message" },
+            new() { SharedPinUrl = "https://old.example/", Url = "https://secret.test/draft" },
+            new() { Url = "https://mail.example/", Title = "A separate tab" }
+        ] };
+        var saved = Export.Gather([new() { Spaces = [space] }], _ => profile);
+        Assert.Equal("Mail", Assert.Single(saved.Profiles[0].EverySpace).Title);
+        Assert.Equal("A separate tab", Assert.Single(saved.Profiles[0].Spaces[0].Tabs).Title);
+        Assert.DoesNotContain("secret", Export.Html(saved));
+        Assert.DoesNotContain("secret", Encoding.UTF8.GetString(Export.Json(saved)));
+    }
+
+    [Fact]
+    public void PinAliasesAreTrimmedAndBlankNamesUseTheSavedPinTitle()
+    {
+        var space = new Workspace { Tabs = [
+            new() { Pinned = true, PinHome = "https://mail.example/", PinTitle = "Mail",
+                Name = " \n", Title = "A message", Url = "https://mail.example/message" },
+            new() { Pinned = true, PinHome = "https://docs.example/", PinTitle = "Docs",
+                Name = "  Notes  ", Url = "https://docs.example/notes" }
+        ] };
+        var saved = Export.Gather([new() { Spaces = [space] }], _ => new Library());
+        var pins = Assert.Single(Assert.Single(saved.Profiles).Spaces).Pins;
+        Assert.Equal(["Mail", "Notes"], pins.Select(pin => pin.Title));
+        Assert.Equal(["https://mail.example/", "https://docs.example/"], pins.Select(pin => pin.Url));
+    }
+
+    [Fact]
+    public void BookmarksPageHasAFolderPerSpaceAndNamedSharedFoldersFirst()
+    {
+        var club = new Export.Profile("Club", [new("Chat", "https://chat.example.com/")], [new("Games")]);
+        var roots = Library.ParseBookmarksHtml(Export.Html(new([Sample().Profiles[0], club])));
+        Assert.Equal(["Every Space (Personal)", "Every Space (Club)", "Work & <Play>", "Home", "Games"],
+            roots.Select(node => node.Label));
+        Assert.Equal("Calendar", Assert.Single(roots[0].Children).Label);
+        Assert.Equal("Chat", Assert.Single(roots[1].Children).Label);
+        Assert.Empty(roots[^1].Children);
+        var work = roots[2].Children;
+        Assert.Equal(["Mail", "Projects", "Loose row", "Open Tabs"], work.Select(node => node.Label));
+        Assert.Equal(["Inner", "Top row \"quoted\""], work[1].Children.Select(node => node.Label));
+        Assert.Equal(["Research", "Open one"], work[3].Children.Select(node => node.Label));
+    }
+
+    [Fact]
     public void HtmlHasSharedPinsThenSquaresNestedFoldersListedPinsAndGroupedTabs()
     {
         var html = Export.Html(Sample());
@@ -120,6 +188,9 @@ public sealed class SpacesExportTests
         var bytes = Export.Json(Sample());
         var bundle = Export.Read(bytes);
         Assert.Equal(bytes, Export.Json(bundle));
+        using var document = System.Text.Json.JsonDocument.Parse(bytes);
+        Assert.Equal(["exported", "format", "profiles", "version"],
+            document.RootElement.EnumerateObject().Select(field => field.Name));
         var json = Encoding.UTF8.GetString(bytes);
         Assert.Contains("\"format\": \"search-spaces\"", json);
         Assert.Contains("\"listed\": false", json);

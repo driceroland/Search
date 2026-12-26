@@ -16,10 +16,14 @@
     <Compile Include="Browser.TabActions.cs;ClosedWindows.cs" />
     <Compile Include="HistoryExport.cs;HistoryPick.cs;History.generated.cs" />
     <Compile Include="Player.cs;Player.generated.cs;Spotify.cs" />
-    <Compile Include="ImportFile.cs;ImportGeckoTabs.cs" />
+    <Compile Include="ImportFile.cs;ImportGeckoTabs.cs;ImportHistory.cs" />
     <Compile Include="Autoplay.cs;VideoKeys.generated.cs" />
     <Compile Include="BookmarksBar.generated.cs;Bookmarks.cs;BookmarksExport.cs" />
     <Compile Include="MediaKeys.cs" />
+    <Compile Include="HomeGrid.cs;HomeTiles.cs;HomeTheme.cs" />
+    <Compile Include="AutoScroll.generated.cs;ModernKeys.generated.cs;ModernKeys.cs;WheelGlide.cs" />
+    <Compile Include="PageFind.cs;PageFind.generated.cs;Webmail.cs;BrowserRegistration.cs" />
+    <Compile Include="CaptureGeometry.cs" />
     <Compile Include="Markdown.cs" />
     <Compile Include="Engine.cs;Engine.generated.cs;EngineSuggest.cs" />
     <Compile Include="Keyword.cs;SiteSearch.cs;SiteSearch.generated.cs" />

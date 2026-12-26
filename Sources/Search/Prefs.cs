@@ -9,7 +9,7 @@ public enum WindowAction { Close, MinimizeToTray }
 public enum DownloadsOpening { Tab, Floating, SidePanel }
 public enum NewTabPlacement { End, BesideCurrent, Top }
 public enum LinkPeekKey { Alt, Shift, Control }
-public enum Webmail { WindowsDefault, Gmail, Outlook }
+public enum Webmail { WindowsDefault, Gmail, Outlook, Fastmail, Proton }
 public enum PinCorner { Sharp, Boxy, Rounded, Round }
 public enum PinSize { Compact, Large }
 public enum TabKeyPins { All, Squares, None }
@@ -33,6 +33,11 @@ public sealed class Preferences
         set { WaitsForPlay = value == AutoplayChoice.Never; PlaysSound = value == AutoplayChoice.All; }
     }
     public bool VideoKeys { get; set; } = true;
+    public bool SingleKeyNavigation { get; set; }
+    public bool TabHighlightsLinks { get; set; }
+    public bool AutoScroll { get; set; }
+    public bool WheelGlides { get; set; }
+    public bool AltClickSplits { get; set; }
     public bool KeepsMediaKeys { get; set; }
     public SpotifyRowStyle SpotifyRowStyle { get; set; }
     public bool EvenNavigation { get; set; }
@@ -187,7 +192,11 @@ public sealed class Preferences
     public string HomePage { get; set; } = "";
     public string HomeColor { get; set; } = "";
     public string HomeImage { get; set; } = "";
-    public bool HomeBookmarks { get; set; }
+    public bool HomeBookmarks { get; set; } = true;
+    public bool HomeTiles { get; set; }
+    public HomeTheme? HomeTheme { get; set; }
+    public HomeTuning HomeTuning { get; set; } = new();
+    public bool HomeThemeBehindSidebar { get; set; }
     public SearchEngine Engine { get; set; } = SearchEngine.BuiltIn[0];
     public SearchEngine? AlternateSearchEngine { get; set; }
     public bool SearchSuggestions { get; set; }
@@ -209,9 +218,13 @@ public sealed class Preferences
     public bool NativeAutofill { get; set; }
     public bool DarkenPages { get; set; }
     public bool PeekLinks { get; set; } = true;
-    public LinkPeekKey PeekModifier { get; set; }
+    public LinkPeekKey PeekModifier { get; set; } = LinkPeekKey.Shift;
     public bool KeepPeeksOpen { get; set; }
+    public bool PeekOverview { get; set; }
     public Webmail EmailLinks { get; set; }
+    public bool FindCenters { get; set; }
+    public bool CapturesPages { get; set; } = true;
+    public bool CopiesCapturesOnly { get; set; }
     public bool SleepTabs { get; set; } = true;
     public int SleepAfterMinutes { get; set; } = 30;
     public double DefaultZoom { get; set; } = 1;

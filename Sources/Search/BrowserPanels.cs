@@ -24,64 +24,10 @@ internal sealed partial class BrowserWindow
         return target;
     }
 
-    internal void OpenPeekPopup(Uri link, bool isPrivate)
-    {
-        ClosePeek();
-        OpenTab(link.AbsoluteUri, isPrivate);
-    }
-
     internal void PageAskedToClose(TabPage target)
     {
-        if (target.IsPeek) ClosePeek();
+        if (target.IsPeek) { RemovePeek(target); DrawChrome(); }
         else if (browser.Space.Tabs.Contains(target.Tab)) CloseTab(target.Tab, true);
-    }
-
-    internal void PeekLink(TabPage source, Uri target)
-    {
-        if (source.Tab != Active) return;
-        ClosePeek();
-        CloseDownloadsPopup();
-        DismissOverlay();
-        libraryPanel = null;
-        peek = new TabPage(this, app, new Tab { Url = target.AbsoluteUri, Private = source.Tab.Private },
-            source.Profile, isPeek: true);
-        ShowPeekPanel(peek);
-    }
-
-    private void ShowPeekPanel(TabPage target)
-    {
-        var panel = SidePanel();
-        var header = new DockPanel { Margin = new Thickness(5, 2, 5, 2) };
-        var close = Design.Button("×", "Close peek", ClosePeek);
-        var keep = Design.Button("↗", "Open peek as tab", () =>
-        {
-            var url = target.Tab.Url;
-            var isPrivate = target.Tab.Private;
-            ClosePeek();
-            OpenTab(url, isPrivate);
-        });
-        DockPanel.SetDock(close, Dock.Right);
-        DockPanel.SetDock(keep, Dock.Right);
-        header.Children.Add(close);
-        header.Children.Add(keep);
-        header.Children.Add(Design.Text(Address.Display(target.Tab.Url), "Muted"));
-        DockPanel.SetDock(header, Dock.Top);
-        panel.Children.Add(header);
-        if (target.View.Parent is Panel old)
-            old.Children.Remove(target.View);
-        panel.Children.Add(target.View);
-        ShowAccessory(panel, Math.Min(460, Math.Max(280, ActualWidth * .42)));
-    }
-
-    private void ClosePeek()
-    {
-        if (peek is null) return;
-        if (findTerm is not null) CloseFind();
-        privateSites.Remove(peek.Tab.Id);
-        peek.Dispose();
-        peek = null;
-        accessory.Children.Clear();
-        accessory.Width = 0;
     }
 
     private DockPanel SidePanel()
@@ -330,33 +276,6 @@ internal sealed partial class BrowserWindow
         }));
         if (target.Tab.Popups.Requests.Count > 0) PopupChoices(panel, target);
         ShowCard(panel, addressAnchor, 320);
-    }
-
-    internal void FollowEmailLink(Uri url, bool isPrivate)
-    {
-        if (Prefs.EmailLinks == Webmail.WindowsDefault)
-        {
-            if (MessageBox.Show(this, "Open the default mail app for this link?", "Search",
-                    MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
-                try { App.OpenSystem(url.AbsoluteUri); }
-                catch (System.ComponentModel.Win32Exception error) { Status(error.Message); }
-            return;
-        }
-        var fields = url.OriginalString["mailto:".Length..].Split('?', 2);
-        var recipient = Uri.UnescapeDataString(fields[0]);
-        var keys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (fields.Length > 1)
-            foreach (var field in fields[1].Split('&'))
-            {
-                var parts = field.Split('=', 2);
-                if (parts.Length == 2 && parts[0] is "subject" or "body" or "cc" or "bcc")
-                    keys[parts[0]] = Uri.UnescapeDataString(parts[1]);
-            }
-        var gmail = Prefs.EmailLinks == Webmail.Gmail;
-        var address = gmail ? "https://mail.google.com/mail/?view=cm&fs=1&" : "https://outlook.live.com/mail/0/deeplink/compose?";
-        keys["to"] = recipient;
-        OpenTab(address + string.Join('&', keys.Select(field => (gmail && field.Key == "subject" ? "su" : field.Key) +
-            "=" + Uri.EscapeDataString(field.Value))), isPrivate);
     }
 
     private void ShowHidden()

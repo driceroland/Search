@@ -98,6 +98,7 @@ internal sealed partial class BrowserWindow
 
     private void ReleasePage(Tab item)
     {
+        CloseStack(item.Id);
         RemoveDocument(item);
         if (web.Remove(item.Id, out var target)) target.Dispose();
         privateSites.Remove(item.Id);
@@ -127,7 +128,7 @@ internal sealed partial class BrowserWindow
             DismissOverlay();
             if (keep) return;
         }
-        if (peek != null) { ClosePeek(); return; }
+        if (peek != null) { DismissPeek(); return; }
         if (extensionPanel != null) { CloseExtensionPanel(); return; }
         if (Active is not { } tab) return;
         if (browser.Selection.Count > 1)

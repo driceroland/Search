@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Search.Core;
 
@@ -17,6 +19,16 @@ public static class SpacesExport
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver
+        {
+            Modifiers = { static info =>
+            {
+                var index = 0;
+                foreach (var field in info.Properties.OrderBy(field => field.Name, StringComparer.Ordinal))
+                    field.Order = index++;
+            } }
+        },
         WriteIndented = true,
     };
 
@@ -50,7 +62,8 @@ public static class SpacesExport
 
     public static Bundle Gather(IEnumerable<WindowSession> windows, Func<string, Library> library)
     {
-        var profiles = windows.SelectMany(window => window.Spaces).GroupBy(space => space.Profile).ToArray();
+        var profiles = windows.Where(window => !window.PrivateWindow).SelectMany(window => window.Spaces)
+            .GroupBy(space => space.Profile).ToArray();
         var output = new List<Profile>(profiles.Length);
         foreach (var profile in profiles)
         {
@@ -58,34 +71,37 @@ public static class SpacesExport
             var shared = data.SharedPins.Select(pin => SafeUrl(pin.Url) is { } url ? pin with { Url = url } : null)
                 .OfType<Pin>().ToArray();
             var name = data.ProfileLabel ?? (profile.Key == "Default" ? "Personal" : profile.First().Name);
-            var sharedUrls = shared.Select(pin => pin.Url).ToHashSet(StringComparer.Ordinal);
             var spaces = profile.GroupBy(space => space.Id)
-                .Select(rows => GatherSpace(rows.First(), rows, sharedUrls))
+                .Select(rows => GatherSpace(rows.First(), rows))
                 .ToArray();
             output.Add(new Profile(name, shared, spaces));
         }
         return new Bundle(output);
     }
 
-    private static Space GatherSpace(Workspace workspace, IEnumerable<Workspace> rows, HashSet<string> shared)
+    private static Space GatherSpace(Workspace workspace, IEnumerable<Workspace> rows)
     {
-        var tabRows = rows.SelectMany(row => row.Tabs).Where(tab => !tab.Private && !Address.IsInternal(tab.Url))
-            .DistinctBy(tab => tab.Id).ToArray();
+        // A shared pin's definition is already in Every Space. Its live tab may be several
+        // pages away from home, including while its definition is changing in another window.
+        var tabRows = rows.SelectMany(row => row.Tabs)
+            .Where(tab => !tab.Private && tab.SharedPinUrl == null).ToArray();
         var groups = rows.SelectMany(row => row.Groups).DistinctBy(group => group.Id).ToDictionary(group => group.Id);
         var usedFolders = GroupAncestors(groups, tabRows.Where(tab => tab.Pinned).Select(tab => tab.GroupId)
             .Concat(groups.Values.Where(group => group.PinFolder).Select(group => (Guid?)group.Id)));
         var pinned = new List<Pin>();
         var open = new List<Tab>();
         var usedGroups = new HashSet<Guid>();
+        var seen = new HashSet<Guid>();
         foreach (var tab in tabRows)
         {
-            if (tab.SharedPinUrl is { } home && shared.Contains(home) ||
-                SafeUrl(tab.Pinned ? tab.PinHome ?? tab.Url : tab.Url, allowFile: true) is not { } address)
+            if (SafeUrl(tab.Pinned ? tab.PinHome ?? tab.Url : tab.Url, allowFile: true) is not { } address ||
+                !seen.Add(tab.Id))
                 continue;
             if (tab.Pinned)
             {
                 var folder = tab.GroupId is Guid id && usedFolders.Contains(id) ? id.ToString() : null;
-                pinned.Add(new Pin(tab.Name ?? tab.PinTitle ?? tab.Label, address, tab.PinnedAsRow || folder is not null, folder));
+                var name = string.IsNullOrWhiteSpace(tab.Name) ? tab.PinTitle ?? tab.Title ?? Address.Display(address) : tab.Name.Trim();
+                pinned.Add(new Pin(name, address, tab.PinnedAsRow || folder is not null, folder));
             }
             else
             {

@@ -8,6 +8,7 @@ internal sealed partial class BrowserWindow
     {
         app.Dirty();
         DrawChrome();
+        RefreshHomeSites();
         if (libraryPanel == LibraryPage.Bookmarks) ShowLibrary(LibraryPage.Bookmarks);
     }
 

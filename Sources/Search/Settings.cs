@@ -16,6 +16,7 @@ internal sealed partial class WpfSettings : UserControl
     private readonly StackPanel pages = new();
     private readonly StackPanel rows = new();
     private readonly ScrollViewer scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    private readonly ScrollKept position;
     private readonly TextBlock message = Design.Text("", "Muted", 12);
     private string current = "General";
     private bool installingExtension;
@@ -69,6 +70,8 @@ internal sealed partial class WpfSettings : UserControl
         main.Children.Add(message);
         rows.Margin = new Thickness(23, 24, 23, 26);
         scroll.Content = rows;
+        System.Windows.Automation.AutomationProperties.SetName(scroll, "Settings section");
+        position = new ScrollKept(scroll, () => Prefs.WheelGlides);
         main.Children.Add(scroll);
         Content = frame;
         search.TextChanged += (_, _) => Render();
@@ -99,16 +102,16 @@ internal sealed partial class WpfSettings : UserControl
     internal void SwitchTo(string page)
     {
         current = page;
-        search.Clear();
-        Render();
-        scroll.ScrollToTop();
+        if (search.Text.Length == 0) Render();
+        else search.Clear();
     }
 
     private void Render()
     {
+        var query = search.Text.Trim();
+        position.Show(query.Length == 0 ? current : null);
         pages.Children.Clear();
         rows.Children.Clear();
-        var query = search.Text.Trim();
         foreach (var category in Categories)
         {
             var name = category.Name;
@@ -148,12 +151,18 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Start Search in the notification area", Prefs.LaunchInTray, value => Prefs.LaunchInTray = value);
                 Toggle("Confirm before exiting Search", Prefs.ConfirmQuit, value => Prefs.ConfirmQuit = value);
                 Choice("When the window closes", Prefs.CloseButton, value => Prefs.CloseButton = value);
-                Button("Make Search your default browser", "Open default apps", OpenDefaultApps);
+                Button("Open links from other apps", DefaultBrowser.IsBrowserDefault
+                    ? "Search is the default browser" : "Make Search the default browser", () => OpenDefaultApps(false));
                 Button("Bring Search settings over", "Import settings", ImportSettings);
                 Button("Export Search settings", "Export settings", ExportSettings);
                 Button("Bring Search spaces, pins, folders and tabs over", "Import spaces", browser.ImportSearchSpaces);
                 Button("Export spaces", "Export spaces", browser.ExportSpaces);
-                Choice("Open email links in", Prefs.EmailLinks, value => Prefs.EmailLinks = value);
+                Choice("Email links open in", Prefs.EmailLinks, value => Prefs.EmailLinks = value,
+                    "mailto webmail default mail app Gmail Outlook Fastmail Proton Mail");
+                if (Prefs.EmailLinks != Webmail.WindowsDefault)
+                    Button("Make Search open email links", DefaultBrowser.IsMailDefault
+                        ? "Search is the default" : DefaultBrowser.MailHandlerName ?? "Open default apps",
+                        () => OpenDefaultApps(true));
                 Button("Download folder", Prefs.DownloadFolder.Length == 0 ? "Choose folder" : Prefs.DownloadFolder, ChooseDownloads);
                 Toggle("Ask where to save each download", Prefs.AskToSaveDownloads, value => Prefs.AskToSaveDownloads = value);
                 if (Prefs.AskToSaveDownloads || query.Length != 0)
@@ -236,19 +245,13 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Show the reload button", Prefs.ShowReload, value => Prefs.ShowReload = value);
                 break;
             case "Themes":
-                Toggle("Show bookmarks on the blank tab", Prefs.HomeBookmarks, value => Prefs.HomeBookmarks = value);
-                Edit("Blank tab background color or gradient", Prefs.HomeColor, value =>
-                {
-                    if (value.Length > 0 && BrowserWindow.Paint(value) is null)
-                    { message.Text = "Enter one color or two colors separated by a comma."; return false; }
-                    Prefs.HomeColor = value;
-                    return true;
-                });
-                Button("Blank tab background image", "Choose image", ChooseHomeImage);
-                if (Prefs.HomeImage.Length > 0)
-                    Button("Background image", "Remove image", () => { Prefs.HomeImage = ""; Changed(); Render(); });
+                HomeThemeSettings();
                 break;
             case "Tabs":
+                Toggle("Show the Home bookmarks on a new tab", Prefs.HomeBookmarks, value => Prefs.HomeBookmarks = value,
+                    "bookmarks grid blank tab", !Prefs.HomeTiles);
+                Toggle("Your sites on a new tab", Prefs.HomeTiles, value => { Prefs.HomeTiles = value; Render(); },
+                    "tiles favorite sites blank page");
                 Toggle("Open sized pop-ups in small windows", Prefs.PopupWindows, value => Prefs.PopupWindows = value, "popup window");
                 Edit("Open this address in new tabs", Prefs.HomePage, value =>
                 {
@@ -350,7 +353,14 @@ internal sealed partial class WpfSettings : UserControl
                     "switch to tab already open duplicate existing tab");
                 Toggle("Peek at links", Prefs.PeekLinks, value => Prefs.PeekLinks = value);
                 Choice("Peek at link modifier", Prefs.PeekModifier, value => Prefs.PeekModifier = value);
-                Toggle("Keep peeks open when focusing the address", Prefs.KeepPeeksOpen, value => Prefs.KeepPeeksOpen = value);
+                Toggle("Peek stays with its tab", Prefs.KeepPeeksOpen, value => Prefs.KeepPeeksOpen = value, "stack return parked");
+                Toggle("Mission Control for peeks", Prefs.PeekOverview, value => Prefs.PeekOverview = value, "all previews cards overview");
+                Toggle("Capture pages", Prefs.CapturesPages, value => { Prefs.CapturesPages = value; Render(); },
+                    "screen shot capture selection image");
+                Toggle("Copy captures only", Prefs.CopiesCapturesOnly, value => Prefs.CopiesCapturesOnly = value,
+                    "screen shot clipboard", enabled: Prefs.CapturesPages);
+                Toggle("Center matches when finding", Prefs.FindCenters, value => Prefs.FindCenters = value,
+                    "find ctrl f center middle scroll animation");
                 Edit("Reading mode text size", Prefs.ReaderFontSize.ToString(CultureInfo.InvariantCulture),
                     value => SetNumber(value, 12, 32, number => Prefs.ReaderFontSize = number));
                 Edit("Default page zoom (%)", (Prefs.DefaultZoom * 100).ToString(CultureInfo.InvariantCulture),
@@ -470,6 +480,19 @@ internal sealed partial class WpfSettings : UserControl
                 Button("Reset all site permissions", "Reset permissions", () => _ = ResetPermissions());
                 break;
             case "Keyboard & Mouse":
+                Toggle("Single-key navigation", Prefs.SingleKeyNavigation, value => { Prefs.SingleKeyNavigation = value; Render(); },
+                    "single key keyboard shortcuts J K D V Space or / when a page doesn't use the key");
+                foreach (var binding in ModernKeys.Bindings(Prefs.SingleKeyNavigation))
+                    if (Found("Single-key navigation " + binding.Title + " " + string.Join(" ", binding.Keys)))
+                        Row(binding.Title, Design.Text(string.Join(" or ", binding.Keys), "Muted"));
+                Toggle("Tab highlights each item on a page", Prefs.TabHighlightsLinks, value => Prefs.TabHighlightsLinks = value,
+                    "mouse and key habits tab key keyboard navigation highlight each item accessibility links focus");
+                Toggle("Scroll with the middle button", Prefs.AutoScroll, value => Prefs.AutoScroll = value,
+                    "mouse and key habits autoscroll middle click wheel");
+                Toggle("Smooth scrolling with a mouse wheel", Prefs.WheelGlides, value => Prefs.WheelGlides = value,
+                    "mouse and key habits wheel smooth notch logitech jumpy choppy");
+                Toggle("Alt-click a link opens it in Split View", Prefs.AltClickSplits, value => Prefs.AltClickSplits = value,
+                    "option click split side by side");
                 Toggle("Zoom with Ctrl and the mouse wheel", Prefs.WheelZoom, value => Prefs.WheelZoom = value);
                 Toggle("Go back with the Backspace key", Prefs.BackspaceGoesBack, value => Prefs.BackspaceGoesBack = value);
                 Toggle("Escape stops a page that is loading", Prefs.EscapeStopsLoading, value => Prefs.EscapeStopsLoading = value);
@@ -734,7 +757,7 @@ internal sealed partial class WpfSettings : UserControl
         NewTabPlacement.Top => "At the top",
         DownloadsOpening.Tab => "In a tab", DownloadsOpening.Floating => "Floating by the button",
         DownloadsOpening.SidePanel => "In the side panel",
-        Webmail.WindowsDefault => "Windows default",
+        Webmail provider => provider.Title(),
         TabKeyPins.All => "All pinned tabs", TabKeyPins.Squares => "Pinned squares only", TabKeyPins.None => "No pinned tabs",
         _ => value?.ToString() ?? ""
     };
@@ -761,9 +784,13 @@ internal sealed partial class WpfSettings : UserControl
         Render();
     }
 
-    private void OpenDefaultApps()
+    private void OpenDefaultApps(bool mail)
     {
-        try { DefaultBrowser.OpenPicker(); }
+        try
+        {
+            if (mail) DefaultBrowser.OpenMailPicker();
+            else DefaultBrowser.OpenPicker();
+        }
         catch (Exception error) when (error is UnauthorizedAccessException or IOException or
                                       InvalidOperationException or System.ComponentModel.Win32Exception)
         {
@@ -811,16 +838,6 @@ internal sealed partial class WpfSettings : UserControl
         {
             message.Text = error.Message;
         }
-    }
-
-    private void ChooseHomeImage()
-    {
-        var picker = new OpenFileDialog { Filter = "Images|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.webp" };
-        if (picker.ShowDialog(browser) != true) return;
-        if (Design.ImageFile(picker.FileName) is null) { message.Text = "Search couldn't open this image."; return; }
-        Prefs.HomeImage = picker.FileName;
-        Changed();
-        Render();
     }
 
     private void EditSiteSearch(string? existing = null)

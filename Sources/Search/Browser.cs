@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using System.Windows.Controls.Primitives;
 using System.Windows.Shell;
 using System.Windows.Threading;
@@ -35,7 +36,9 @@ internal sealed partial class BrowserWindow : Window
     private readonly DispatcherTimer sleepTimer = new() { Interval = TimeSpan.FromMinutes(1) };
     private readonly DispatcherTimer statusTimer = new() { Interval = TimeSpan.FromSeconds(4) };
     private readonly List<Border> paneBorders = [];
-    private WpfSettings? settings;
+    private readonly ConditionalWeakTable<Tab, WpfSettings> settingsViews = new();
+    private WpfSettings? settings => Active is { Url: Address.Settings } tab && settingsViews.TryGetValue(tab, out var view)
+        ? view : null;
     private TabPage? peek;
     private bool closed;
     private bool fullScreen;
@@ -46,7 +49,6 @@ internal sealed partial class BrowserWindow : Window
     private bool hiddenRevealed;
     private TextBox? address;
     private bool addressFloating;
-    private CheckBox? matchCase;
     private string? findTerm;
 
     internal Preferences Prefs => app.Prefs;
@@ -110,6 +112,13 @@ internal sealed partial class BrowserWindow : Window
         loadingLine.BorderThickness = new Thickness(0);
         Design.Use(loadingLine, Control.ForegroundProperty, "Muted");
         stageSurface.Children.Add(loadingLine);
+        stageSurface.Children.Add(peekLayer);
+        peekLayer.MouseLeftButtonDown += (_, args) =>
+        {
+            if (args.OriginalSource != peekLayer) return;
+            args.Handled = true;
+            DismissPeek();
+        };
         PreviewMouseMove += (_, args) => TrackFoldPointer(args.GetPosition(this));
         MouseLeave += (_, args) =>
         {
@@ -195,6 +204,7 @@ internal sealed partial class BrowserWindow : Window
     private void OnClosed(object? sender, EventArgs args)
     {
         closed = true;
+        if (findTerm != null) CloseFind();
         bookmarkRead?.Cancel();
         CloseExtensionPanel();
         CloseExtensionPopup();
@@ -209,7 +219,7 @@ internal sealed partial class BrowserWindow : Window
         downloadPulse.Stop();
         app.Fetches.Changed -= DownloadsChanged;
         CloseDownloadsPopup();
-        peek?.Dispose();
+        CloseAllPeeks();
         foreach (var document in documents.Values) document.Dispose();
         documents.Clear();
         foreach (var controller in settingsProfiles.Values)
@@ -230,7 +240,8 @@ internal sealed partial class BrowserWindow : Window
         Design.Apply(this, Prefs.Look);
         foreach (var target in web.Values) target.ApplyPreferences();
         foreach (var document in documents.Values) document.UpdateAppearance();
-        peek?.ApplyPreferences();
+        foreach (var target in peekStacks.Values.SelectMany(stack => stack)) target.ApplyPreferences();
+        if (peek != null) DetachPeek();
         Draw();
     }
 
@@ -263,6 +274,31 @@ internal sealed partial class BrowserWindow : Window
         if (focus)
             Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { if (!closed && tab == Active) FocusAddress(tab.Url == Address.Blank || Prefs.FloatingNewTab); });
         return tab;
+    }
+
+    internal void FollowAltLink(Tab source, Uri address)
+    {
+        if (!browser.Space.Tabs.Contains(source) || closed) return;
+        if (!Prefs.AltClickSplits || peek != null || WebsitePopup || little)
+        {
+            if (source == Active) Navigate(address.AbsoluteUri);
+            return;
+        }
+        var other = browser.OpenLink(source, address, controlClick: false, foreground: false);
+        PairWithLink(source, other);
+    }
+
+    private void PairWithLink(Tab source, Tab other)
+    {
+        if (browser.Split(source, other))
+        {
+            DismissOverlay();
+            ReleaseFind();
+            Draw();
+            ActivePage?.FocusPage();
+        }
+        else DrawChrome();
+        app.Dirty();
     }
 
     internal void FollowControlLink(Tab source, Uri address, bool foreground)
@@ -342,13 +378,14 @@ internal sealed partial class BrowserWindow : Window
             if (browser.Selection.Count > 0) { browser.Selection.Clear(); DrawChrome(); }
             return;
         }
+        CancelPageCapture();
         DismissOverlay();
         ReleaseFind();
         browser.Select(tab, keepFolded);
         Draw();
         if (findTerm is not null) _ = FindText();
         app.Dirty();
-        if (focus && ActivePage is { } target) target.FocusPage();
+        if (focus && (peek ?? ActivePage) is { } target) target.FocusPage();
         else if (focus && CurrentMarkdown is { IsEditing: true } document) document.FocusEditor();
         else if (focus && tab.Url == Address.Blank) FocusAddress(true);
     }
@@ -361,10 +398,12 @@ internal sealed partial class BrowserWindow : Window
     private void FocusPane(Tab tab)
     {
         if (Active == tab || !browser.Space.Panes.Contains(tab.Id)) return;
+        CancelPageCapture();
         ActivePage?.ReleasePointer();
         ActivePage?.CancelPermission();
         browser.Select(tab);
         UpdatePaneOutlines();
+        FollowPeeks();
         DrawChrome();
         UpdateTitle();
         app.Dirty();
@@ -389,7 +428,17 @@ internal sealed partial class BrowserWindow : Window
 
     internal void PageChanged(TabPage target)
     {
-        if (closed || target.IsPeek) return;
+        if (closed) return;
+        if (target.IsPeek)
+        {
+            if (target == peek)
+            {
+                if (peekTitle != null) peekTitle.Text = Address.Display(target.Tab.Url);
+                if (address?.IsKeyboardFocusWithin != true && findBox?.IsKeyboardFocusWithin != true &&
+                    overlay.Visibility != Visibility.Visible) DrawChrome();
+            }
+            return;
+        }
         if (!browser.Space.Tabs.Contains(target.Tab)) return;
         if (Prefs.SaveHistory && !target.Tab.Private && target.Tab.Title is { Length: > 0 } title && !target.Loading)
             app.Library(target.Profile).Retitle(target.Tab.Url, title);
@@ -461,6 +510,7 @@ internal sealed partial class BrowserWindow : Window
     private void Draw()
     {
         if (closed) return;
+        FollowPeeks();
         if (extensionPanel is { StillEnabled: false }) CloseExtensionPanel();
         if (extensionPopup is { StillEnabled: false }) DismissOverlay();
         foreach (var pane in paneBorders)
@@ -502,7 +552,7 @@ internal sealed partial class BrowserWindow : Window
             var border = new Border { BorderThickness = new Thickness(panes.Length > 1 ? 1 : 0), Tag = tab.Id };
             border.Child = tab.Url switch
             {
-                Address.Settings => SettingsView(),
+                Address.Settings => SettingsView(tab),
                 Address.Downloads => DownloadsTabView(),
                 Address.Blank when !web.ContainsKey(tab.Id) => MakeHome(tab),
                 _ => MarkdownSurface(tab) ?? GetPage(tab).View
@@ -522,48 +572,6 @@ internal sealed partial class BrowserWindow : Window
     {
         foreach (var border in paneBorders)
             Design.Use(border, Border.BorderBrushProperty, Equals(border.Tag, Active?.Id) ? "Muted" : "Hairline");
-    }
-
-    private FrameworkElement MakeHome(Tab tab)
-    {
-        var home = new Grid();
-        Design.Use(home, Panel.BackgroundProperty, "Ground");
-        if (!tab.Private)
-        {
-            if (Paint(Prefs.HomeColor) is { } color) home.Background = color;
-            if (Design.ImageFile(Prefs.HomeImage) is { } image)
-                home.Children.Add(new Image { Source = image, Stretch = Stretch.UniformToFill });
-        }
-        var resting = Design.Button(Design.Text(tab.Draft.Length > 0 ? tab.Draft : "Search or enter an address", "Muted", 17),
-            "New tab field", () => { Select(tab, focus: false); FocusAddress(true); }, "Tile");
-        resting.Height = Omnibox.FieldHeight;
-        resting.HorizontalAlignment = HorizontalAlignment.Center;
-        resting.HorizontalContentAlignment = HorizontalAlignment.Left;
-        resting.VerticalAlignment = VerticalAlignment.Top;
-        resting.Padding = new Thickness(18, 0, 12, 0);
-        home.Tag = resting;
-        if (tab == Active && FloatingAddressVisible) resting.Visibility = Visibility.Hidden;
-        home.Children.Add(resting);
-        WrapPanel? tiles = null;
-        home.SizeChanged += (_, _) =>
-        {
-            var y = Omnibox.FieldTop(home.ActualHeight, Prefs.NewTabFieldHigh);
-            resting.Width = Omnibox.Width(home.ActualWidth);
-            resting.Margin = new Thickness(0, y, 0, 0);
-            if (tiles != null) tiles.Margin = new Thickness(0, y + Omnibox.FieldHeight + 12, 0, 0);
-        };
-        if (tab.Private || Prefs.HomeBookmarks && Library.HomeBookmarks(1).Count != 0)
-        {
-            tiles = new WrapPanel { MaxWidth = 440, VerticalAlignment = VerticalAlignment.Top,
-                HorizontalAlignment = HorizontalAlignment.Center };
-            if (tab.Private)
-                tiles.Children.Add(Design.Text("Private tab", "Muted", 18));
-            else
-                foreach (var item in Library.HomeBookmarks())
-                    tiles.Children.Add(Design.Button(Design.Text(item.Label), item.Label, () => PickBookmark(item), "Tile"));
-            home.Children.Add(tiles);
-        }
-        return home;
     }
 
     internal static Color? ParseColor(string source)
@@ -599,18 +607,18 @@ internal sealed partial class BrowserWindow : Window
 
     internal void OpenSettings() => OpenSettingsTab();
 
-    private WpfSettings SettingsView()
+    private WpfSettings SettingsView(Tab tab)
     {
-        settings ??= new WpfSettings(this, app);
-        settings.Refresh();
-        return settings;
+        var view = settingsViews.GetValue(tab, _ => new WpfSettings(this, app));
+        view.Refresh();
+        return view;
     }
 
     private Tab OpenSettingsTab()
     {
         if (PrivateWindow || WebsitePopup) return app.RegularWindow(CurrentProfile).OpenSettingsTab();
         DismissOverlay();
-        ClosePeek();
+        if (!Prefs.KeepPeeksOpen) ClosePeek();
         if (findTerm is not null) CloseFind();
         var tab = browser.Space.Tabs.Find(item => item.Url == Address.Settings) ?? browser.Open(Address.Settings);
         tab.Title = "Settings";

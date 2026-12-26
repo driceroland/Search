@@ -111,6 +111,7 @@ internal sealed class LocalMarkdownView : DockPanel, IDisposable
     }
 
     internal CoreWebView2? PreviewCore => disposed ? null : preview.CoreWebView2;
+    internal WebView2CompositionControl FindView => preview;
     internal bool IsEditing => editor.Visibility == Visibility.Visible;
     private bool PreviewVisible => preview.Visibility == Visibility.Visible;
     internal bool HasChanges => LocalText.Normalize(editor.Text) != file.Text;

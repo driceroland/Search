@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -12,30 +13,41 @@ public sealed class SettingsTransfer
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        // These are standalone UTF-8 files. Escaping every non-ASCII rule as \uXXXX would
+        // make some valid Search exports exceed the one-megabyte limit on Windows.
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         WriteIndented = true
     };
 
-    public string? Format { get; init; }
-    public int Version { get; init; }
-    public string? Look { get; init; }
-    public bool? Sidebar { get; init; }
-    public string? SidebarPosition { get; init; }
-    public bool? SidebarHides { get; init; }
-    public bool? RoomyTabs { get; init; }
-    public bool? ShowsGroupColourBelowTabs { get; init; }
-    public bool? CompactTabStrip { get; init; }
-    public bool? NavigationOnLeft { get; init; }
-    public bool? ShowsBookmarksBar { get; init; }
-    public string? NewTabPosition { get; init; }
-    public bool? NewTabAfterCurrent { get; init; }
-    public bool? GroupsCommandLinks { get; init; }
-    public bool? SleepsTabs { get; init; }
+    public SettingsTransfer() : this(FileFormat, VersionNumber) { }
+
+    // Absent header fields in input have to stay absent, even though a newly created
+    // transfer is a valid v1 file without the caller having to set format and version.
+    [JsonConstructor]
+    public SettingsTransfer(string? format, int version) => (Format, Version) = (format, version);
+
+    // Search writes keys in alphabetical order.
     public bool? BlocksAdsAndTrackers { get; init; }
-    public bool? RemovesClickIDs { get; init; }
-    public bool? SendsPrivacySignal { get; init; }
-    public bool? UsesCustomFilters { get; init; }
+    public bool? CompactTabStrip { get; init; }
     public string? CustomFilters { get; init; }
     public string[]? FilterSubscriptions { get; init; }
+    public string? Format { get; init; }
+    public bool? GroupsCommandLinks { get; init; }
+    public string? Look { get; init; }
+    public bool? NavigationOnLeft { get; init; }
+    public bool? NewTabAfterCurrent { get; init; }
+    public string? NewTabPosition { get; init; }
+    public bool? RemovesClickIDs { get; init; }
+    public bool? RoomyTabs { get; init; }
+    public bool? SendsPrivacySignal { get; init; }
+    public bool? ShowsBookmarksBar { get; init; }
+    public bool? ShowsGroupColourBelowTabs { get; init; }
+    public bool? Sidebar { get; init; }
+    public bool? SidebarHides { get; init; }
+    public string? SidebarPosition { get; init; }
+    public bool? SleepsTabs { get; init; }
+    public bool? UsesCustomFilters { get; init; }
+    public int Version { get; init; }
 
     public static SettingsTransfer Capture(Preferences preferences) => new()
     {
@@ -72,14 +84,9 @@ public sealed class SettingsTransfer
 
     public static SettingsTransfer ReadFile(string path)
     {
-        if (!string.Equals(Path.GetExtension(path), ".json", StringComparison.OrdinalIgnoreCase) ||
-            (File.GetAttributes(path) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+        if (!string.Equals(Path.GetExtension(path), ".json", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Choose a regular Search settings JSON file.");
-        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (file.Length > Limit) throw new InvalidDataException("This settings file is larger than 1 MiB.");
-        var data = new byte[file.Length];
-        file.ReadExactly(data);
-        return Read(data);
+        return Read(ImportFile.Read(path, Limit));
     }
 
     public void WriteFile(string path)
@@ -106,11 +113,14 @@ public sealed class SettingsTransfer
         var settings = JsonSerializer.Deserialize<SettingsTransfer>(bytes, Options);
         if (settings?.Format != FileFormat) throw new InvalidDataException("This file is not a Search settings export.");
         if (settings.Version != VersionNumber) throw new InvalidDataException("This settings file needs a supported Search version.");
+        if (settings.FilterSubscriptions?.Any(address => address == null) == true)
+            throw new InvalidDataException("Each filter subscription must be a URL string.");
         return settings;
     }
 
     public byte[] Encode()
     {
+        if (CustomFilters?.Length > Limit) throw new InvalidDataException("This settings file is larger than 1 MiB.");
         var data = JsonSerializer.SerializeToUtf8Bytes(this, Options);
         if (data.Length > Limit) throw new InvalidDataException("This settings file is larger than 1 MiB.");
         return data;

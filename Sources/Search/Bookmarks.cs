@@ -218,8 +218,7 @@ public sealed partial class Library
     }
 
     public IReadOnlyList<Bookmark> HomeBookmarks(int limit = 16) =>
-        BookmarkTree().FirstOrDefault(n => n.IsFolder && n.Label == "Home")?.Children
-            .Select(child => child.Site).OfType<Bookmark>().Take(limit).ToArray() ?? [];
+        HomeGrid.Sites(this, limit);
 
     private static BookmarkNode? FindFolder(BookmarkNode root, string path) =>
         path.Length == 0 ? root : root.Descendants().FirstOrDefault(n => n.IsFolder && n.Path == path);

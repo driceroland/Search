@@ -171,13 +171,6 @@ internal sealed partial class BrowserWindow
             DockPanel.SetDock(bar, Dock.Top);
             page.Children.Add(bar);
         }
-        if (findTerm is not null)
-        {
-            var find = MakeFind();
-            DockPanel.SetDock(find, Dock.Top);
-            page.Children.Add(find);
-        }
-
         DockPanel.SetDock(accessory, Dock.Right);
         page.Children.Add(accessory);
         var card = !top && !barHidden && Prefs.PageCard;
@@ -202,6 +195,7 @@ internal sealed partial class BrowserWindow
             var littleHeader = MakeTopStrip();
             chrome.Children.Add(littleHeader);
         }
+        PaintHomeChrome();
     }
 
     private void ClipStage(object sender, SizeChangedEventArgs args) => ApplyStageClip();
@@ -397,11 +391,11 @@ internal sealed partial class BrowserWindow
     private StackPanel MakeNav(bool compact)
     {
         var nav = new StackPanel { Orientation = compact ? Orientation.Vertical : Orientation.Horizontal };
-        var back = Design.Button(Design.Icon("\uE72B"), "Back (Ctrl+[)", () => _ = StepPage(true, ActivePage));
-        var forward = Design.Button(Design.Icon("\uE72A"), "Forward (Ctrl+])", () => _ = StepPage(false, ActivePage));
+        var back = Design.Button(Design.Icon("\uE72B"), "Back (Ctrl+[)", () => _ = StepPage(true, peek ?? ActivePage));
+        var forward = Design.Button(Design.Icon("\uE72A"), "Forward (Ctrl+])", () => _ = StepPage(false, peek ?? ActivePage));
         back.IsEnabled = CanStep(true);
         forward.IsEnabled = CanStep(false);
-        var busy = ActivePage?.Loading == true || MarkdownOpening;
+        var busy = peek?.Loading ?? (ActivePage?.Loading == true || MarkdownOpening);
         var reload = Design.Button(Design.Icon(busy ? "\uE711" : "\uE72C"), busy ? "Stop loading" : "Reload (Ctrl+R)",
             () => { if (busy) StopLoading(); else ExecuteCommand("reload"); });
         reload.ContextMenu = Design.Menu([("Reload from origin", () => ExecuteCommand("reloadOrigin"))]);
@@ -694,6 +688,17 @@ internal sealed partial class BrowserWindow
             close.Opacity = 0;
             DockPanel.SetDock(close, Dock.Right);
             row.Children.Add(close);
+            if (PeeksFor(tab).Count > 0)
+            {
+                var peekBadge = Design.Button(Design.Icon("\uE890", "Muted", 11), "Peek on " + tab.Label, () =>
+                {
+                    if (peekFrom == tab.Id && Prefs.PeekOverview) ShowPeekOverview();
+                    else if (PeeksFor(tab).LastOrDefault() is { } page) BringPeekToFront(tab, page);
+                });
+                peekBadge.Padding = new Thickness(3, 0, 3, 0);
+                DockPanel.SetDock(peekBadge, Dock.Right);
+                row.Children.Add(peekBadge);
+            }
             if (tab.Popups.Requests.Count > 0)
             {
                 var sign = PopupSign(tab);

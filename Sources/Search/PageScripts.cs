@@ -6,7 +6,7 @@ namespace Search.Windows;
 internal static class PageScripts
 {
     internal static string DocumentStart(Preferences prefs, Library library, string privateHost,
-        SitePreferences? privateSite, string channel)
+        SitePreferences? privateSite, string channel, bool peekWindow = false)
     {
         var siteMap = privateSite is null && privateHost.Length == 0 ? library.Sites :
             privateSite is null ? new Dictionary<string, SitePreferences>() :
@@ -19,11 +19,17 @@ internal static class PageScripts
             }),
             shield = prefs.Shield, paused = prefs.PausedShieldSites, slots = Shield.Cosmetics,
             dark = prefs.DarkenPages && Design.IsDark(prefs.Look),
-            peek = prefs.PeekLinks, modifier = prefs.PeekModifier.ToString().ToLowerInvariant() + "Key",
-            globalPrivacyControl = prefs.GlobalPrivacyControl, backspace = prefs.BackspaceGoesBack
+            peek = prefs.PeekLinks, modifier = LinkModifier(prefs.PeekModifier), peekWindow,
+            split = !peekWindow && prefs.AltClickSplits,
+            globalPrivacyControl = prefs.GlobalPrivacyControl
         });
         return StartWithScroll.Replace("__SEARCH_OPTIONS__", options, StringComparison.Ordinal);
     }
+
+    internal static string LinkModifier(LinkPeekKey modifier) => modifier switch
+    {
+        LinkPeekKey.Alt => "altKey", LinkPeekKey.Control => "ctrlKey", _ => "shiftKey"
+    };
 
     private static readonly string StartWithScroll = Start.Replace("__SEARCH_KEPT_SCROLL__", KeptScroll.Script, StringComparison.Ordinal)
         .Replace("__SEARCH_POPUP_GESTURE__", PopupGestureRelay.Script, StringComparison.Ordinal);
@@ -84,16 +90,39 @@ internal static class PageScripts
           const pointer = () => send({channel:config.channel, kind:'pointer', value: document.pointerLockElement ? 'held' : 'released'});
           document.addEventListener('pointerlockchange', pointer, true);
           addEventListener('click', event => {
-            if (!event.isTrusted || event.defaultPrevented || event.button !== 0 || !event.ctrlKey ||
-                event.metaKey || event.altKey) return;
+            if (!event.isTrusted || event.defaultPrevented || event.button !== 0 || config.peekWindow ||
+                event.metaKey || !(event.ctrlKey || event.altKey && !event.shiftKey)) return;
             const link = event.composedPath().find(part => part instanceof HTMLAnchorElement);
             if (!link || link.hasAttribute('download') || !/^https?:/.test(link.href) || link.username || link.password) return;
             event.preventDefault();
-            send({ channel: config.channel, kind: event.shiftKey ? 'frontLink' : 'controlLink', value: link.href });
+            const kind = event.ctrlKey ? (event.shiftKey ? 'frontLink' : 'controlLink') : config.split ? 'splitLink' : 'followLink';
+            send({ channel: config.channel, kind, value: link.href });
           });
           let pinMode = 'off';
+          const heldMedia = new Set();
+          let holding = false;
+          function holdMedia(media) {
+            if (!(media instanceof HTMLMediaElement) || media.paused) return;
+            heldMedia.add(media);
+            media.pause();
+          }
+          document.addEventListener('play', event => { if (holding) holdMedia(event.target); }, true);
           chrome.webview.addEventListener('message', event => {
-            if (event.data?.type === 'searchPinMode') pinMode = event.data.mode;
+            if (event.data?.type === 'holdPeek') {
+              holding = event.data.hold;
+              if (holding) document.querySelectorAll('audio,video').forEach(holdMedia);
+              else {
+                for (const media of heldMedia) if (media.isConnected) media.play().catch(() => {});
+                heldMedia.clear();
+              }
+            }
+            if (event.data?.type === 'searchPinMode') {
+              pinMode = event.data.mode;
+              config.peekWindow = event.data.peekWindow;
+              config.peek = event.data.peek;
+              config.modifier = event.data.modifier;
+              config.split = event.data.split;
+            }
             if (event.data?.type === 'releasePointer' && document.pointerLockElement) releasePointer?.();
           });
           addEventListener('click', event => {
@@ -107,19 +136,15 @@ internal static class PageScripts
             event.preventDefault();
             send({ channel: config.channel, kind: 'pinLink', value: link.href });
           });
-          if (config.peek) addEventListener('click', event => {
-            if (!event.isTrusted || event.defaultPrevented || event.button !== 0 || !event[config.modifier]) return;
+          addEventListener('click', event => {
+            if (!config.peek || !event.isTrusted || event.defaultPrevented || event.button !== 0 ||
+                !event[config.modifier] || event.metaKey || event.ctrlKey && config.modifier !== 'ctrlKey' ||
+                config.split && event.altKey && !event.shiftKey && !event.ctrlKey) return;
             const link = event.composedPath().find(part => part instanceof HTMLAnchorElement);
-            if (!link || link.hasAttribute('download') || !/^https?:/.test(link.href)) return;
+            if (!link || link.hasAttribute('download') || !/^https?:/.test(link.href) || link.username || link.password) return;
             event.preventDefault();
             event.stopImmediatePropagation();
             send({ channel: config.channel, kind: 'peek', value: link.href });
-          }, true);
-          if (config.backspace) addEventListener('keydown', event => {
-            if (!event.isTrusted || event.defaultPrevented || event.key !== 'Backspace' || event.altKey || event.ctrlKey ||
-                event.composedPath().some(el => el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName ?? ''))) return;
-            event.preventDefault();
-            history.back();
           }, true);
         })()
         """;

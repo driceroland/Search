@@ -271,7 +271,7 @@ public static class ImportFile
                             "theme_rotation" or "theme_texture" or "title" or "url" or "folder_parent_uuid" or
                             "is_group" or "is_essential" or "is_folder_collapsed" or "workspace_uuid" or
                             "id" or "type" or "parent" or "guid" or "kind" or "entity_id" or "parent_id" or
-                            "space_id" or "custom" or "theme")) continue;
+                            "space_id" or "custom" or "theme" or "visit_count" or "last_visit_time")) continue;
                         var raw = sqlite3_column_text(statement, i);
                         if (raw == 0) continue;
                         var bytes = sqlite3_column_bytes(statement, i);

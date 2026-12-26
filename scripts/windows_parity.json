@@ -265,12 +265,12 @@
       "Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`."
     ],
     "Sources/Search/Find.swift": [
-      "Partial",
-      "Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`."
+      "Verified",
+      "Find.cs implements case and whole-word switches, Enter, Shift+Enter, Ctrl+G, F3, counters, close and split pane anchoring. FindReturnTests.cs and FindStageTests.cs exercise the Windows implementation."
     ],
     "Sources/Search/PageFind.swift": [
       "Partial",
-      "Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`."
+      "PageFind.generated.cs reuses the full release script in an isolated WebView2 world. PageFindTests.cs and FindStageTests.cs check coalescing, Unicode, mutation, forms, frames, shadow roots and 1,000-match paging. Sealed frames and PDF fallback remain unverified."
     ],
     "Sources/Search/Shield.swift": [
       "Partial",
@@ -290,7 +290,7 @@
     ],
     "Sources/Search/Peek.swift": [
       "Partial",
-      "`Peek.cs` and `PinLinkWayTests.cs` cover pin link routing, sign-in exceptions and same-site checks. Full peek controls and gestures remain."
+      "Peek.Windows.cs retains live WebView2 stacks by opener, parks inactive pages, supports a separate address field and promotes a page in place. Cross-window handoff, edge previews and some suspension behavior remain."
     ],
     "Sources/Search/PeekBeyond.swift": [
       "Partial",
@@ -350,7 +350,7 @@
     ],
     "Sources/Search/ImportFile.swift": [
       "Partial",
-      "ImportFile.cs reads Chromium and Firefox bookmarks, including SQLite snapshots. BookmarksExport.cs recognizes HTML, folders and ZIP archives with cancellable parsing. Automatic profile discovery remains."
+      "ImportFile.cs reads Chromium and Firefox bookmarks, including SQLite snapshots. ImportHistory.cs merges selected history files and caps database imports at 3,000 visits. Automatic profile discovery remains."
     ],
     "Sources/Search/Vault.swift": [
       "Partial",
@@ -389,20 +389,20 @@
       "Optional darkening of bright pages. The Swift color and document behavior needs its own Windows regressions."
     ],
     "Sources/Search/HomeTheme.swift": [
-      "Partial",
-      "Blank-tab color, gradients, images and bookmark tiles. The preset library and full home settings remain."
+      "Verified",
+      "HomeTheme.cs, HomeTheme.Windows.cs and ThemesPage.cs implement presets, gradients, image import, field tuning and backgrounds behind either tab layout. HomeFieldTuningTests.cs and HomeTiles.WindowsTests.cs verify editing, failure recovery, restoration and removal."
     ],
     "Sources/Search/HomeGrid.swift": [
-      "Partial",
-      "Blank-tab color, gradients, images and bookmark tiles. The preset library and full home settings remain."
+      "Verified",
+      "HomeGrid.cs and HomeGrid.Windows.cs find the Home folder, select the first sixteen web bookmarks in order, and lay them out in four columns when the address is empty. HomeGridTests.cs and the desktop suite exercise the grid."
     ],
     "Sources/Search/HomeTiles.swift": [
-      "Partial",
-      "Blank-tab color, gradients, images and bookmark tiles. The preset library and full home settings remain."
+      "Verified",
+      "HomeTiles.cs and HomeTiles.Windows.cs support twelve editable shortcuts per profile, URL checks, keyboard focus, reordering and bounded icon storage. HomeTilesTests.cs and HomeTiles.WindowsTests.cs exercise these behaviors and private isolation."
     ],
     "Sources/Search/ThemesPage.swift": [
-      "Partial",
-      "Blank-tab color, gradients, images and bookmark tiles. The preset library and full home settings remain."
+      "Verified",
+      "HomeTheme.cs, HomeTheme.Windows.cs and ThemesPage.cs implement presets, gradients, image import, field tuning and backgrounds behind either tab layout. HomeFieldTuningTests.cs and HomeTiles.WindowsTests.cs verify editing, failure recovery, restoration and removal."
     ],
     "Sources/Search/Glass.swift": [
       "macOS only",
@@ -586,11 +586,11 @@
     ],
     "Sources/Search/SpacesExport.swift": [
       "Partial",
-      "`SpacesExport.cs` and `ImportPanel.cs` write HTML and v1 JSON, combine live windows, and merge by profile. Live feed refresh and full parked-session behavior remain."
+      "SpacesExport.cs and ImportPanel.cs write sorted v1 JSON and HTML across windows, skipping private windows and resolving saved titles, mirrored tabs and shared pins. Live feed refresh and full parked-session behavior remain."
     ],
     "Tests/SearchTests/SpacesExportTests.swift": [
-      "Partial",
-      "`SpacesExportTests.cs` covers v1 JSON, HTML hierarchy, groups, malformed metadata, mirrored IDs, shared pins and multiple profiles. Separate popup and saved-window behavior still needs coverage."
+      "Verified",
+      "SpacesExportTests.cs verifies sorted JSON, exact HTML hierarchy, aliases, sharing, private exclusions and saved-tab fallback. WindowsSpacesSmoke.cs exercises file transfer."
     ],
     "Tests/SearchTests/SharedPinsTests.swift": [
       "Partial",
@@ -1115,6 +1115,106 @@
     "Tests/SearchTests/BookmarkMenuEverywhereTests.swift": [
       "Partial",
       "BookmarkMenuEverywhereTests.cs checks top-level eligibility and cross-view moves. More WPF interaction checks remain."
+    ],
+    "Sources/Search/AutoScroll.swift": [
+      "Partial",
+      "AutoScroll.generated.cs carries the release script. TabLinksTests.cs exercises middle-button activation, movement and Escape in a live top-level WebView. Embedded documents need separate coverage."
+    ],
+    "Sources/Search/ModernKeys.swift": [
+      "Partial",
+      "ModernKeys.generated.cs, ModernKeys.cs and ModernKeys.Windows.cs implement the release shortcuts, live preference changes and editable-field guards. Desktop tests exercise the main frame. Nested frame and shadow link traversal remains."
+    ],
+    "Sources/Search/ScrollKept.swift": [
+      "Verified",
+      "ScrollKept.cs keeps each settings tab's scroll position and query by section, restores after layout and cancels pending work on unload. SettingsScrollKeptTests.cs verifies switching and reopening."
+    ],
+    "Sources/Search/WheelGlide.swift": [
+      "Partial",
+      "WheelGlide.cs and WheelGlide.Windows.cs translate the release spring and line settings. Unit tests and WebView2 wheel events verify movement, stopping and reduced motion. Physical precision devices remain unverified."
+    ],
+    "Sources/Search/ImportWebKit.swift": [
+      "Partial",
+      "ImportHistory.cs reads WebKit history snapshots, Apple timestamps and Safari history exports. BookmarksExport.cs handles bookmark HTML and ZIP. Native Safari and Orion profile discovery and favorites formats remain."
+    ],
+    "Sources/Search/PeekMission.swift": [
+      "Partial",
+      "PeekMission.cs lists pages by opener, restores a lower page without reload and closes individual pages or the whole overview. Full release grid geometry and transitions remain."
+    ],
+    "Sources/Search/Links.swift": [
+      "Partial",
+      "App.cs, RouteLink and Webmail.Views.cs dispatch external links to profiles, small windows, open tabs or mail handlers. Space prompting and the complete external launch matrix remain."
+    ],
+    "Sources/Search/Webmail.swift": [
+      "Verified",
+      "Webmail.cs and Webmail.Views.cs handle multiple recipients, encoded fields, URL limits, user confirmation and Gmail, Outlook.com, Fastmail and Proton Mail compose links. WebmailTests.cs and WebmailRoutingTests.cs use controlled delivery."
+    ],
+    "Sources/Search/FindIndicator.swift": [
+      "Partial",
+      "FindIndicator.cs uses an in-memory WPF visual for the current match, zoom, dismissal and reduced motion. Precise animation and control rendering remain unverified."
+    ],
+    "Sources/Search/Snap.swift": [
+      "Partial",
+      "CapturePage.cs, CaptureSelection.cs and CaptureGeometry.cs support whole, visible, element and dragged areas with PNG clipboard and file output. Built-in PDF drawing and extreme zoom handling need more checks."
+    ],
+    "Tests/SearchTests/HomeGridTests.swift": [
+      "Verified",
+      "The HomeGrid, HomeTiles, HomeBackgroundSidebar and HomeFieldTuning xUnit fixtures cover layout, data limits and isolation. HomeTiles.WindowsTests.cs exercises the live WPF controls and page transitions."
+    ],
+    "Tests/SearchTests/HomeTilesTests.swift": [
+      "Verified",
+      "The HomeGrid, HomeTiles, HomeBackgroundSidebar and HomeFieldTuning xUnit fixtures cover layout, data limits and isolation. HomeTiles.WindowsTests.cs exercises the live WPF controls and page transitions."
+    ],
+    "Tests/SearchTests/HomeBackgroundSidebarTests.swift": [
+      "Verified",
+      "The HomeGrid, HomeTiles, HomeBackgroundSidebar and HomeFieldTuning xUnit fixtures cover layout, data limits and isolation. HomeTiles.WindowsTests.cs exercises the live WPF controls and page transitions."
+    ],
+    "Tests/SearchTests/HomeFieldTuningTests.swift": [
+      "Verified",
+      "The HomeGrid, HomeTiles, HomeBackgroundSidebar and HomeFieldTuning xUnit fixtures cover layout, data limits and isolation. HomeTiles.WindowsTests.cs exercises the live WPF controls and page transitions."
+    ],
+    "Tests/SearchTests/SettingsScrollKeptTests.swift": [
+      "Verified",
+      "SettingsScrollKeptTests.cs exercises the Windows settings control after category changes, searches, leaving the tab and returning."
+    ],
+    "Tests/SearchTests/TabLinksTests.swift": [
+      "Verified",
+      "TabLinksTests.cs sends Tab and Shift+Tab through WebView2, checks link and field focus and switches the setting on a live document."
+    ],
+    "Tests/SearchTests/WebKitImportTests.swift": [
+      "Partial",
+      "WebKitImportTests.cs covers written dates, direct WebKit history snapshots and visit ordering. Orion favorites and browser discovery remain."
+    ],
+    "Tests/SearchTests/PeekAddressTests.swift": [
+      "Partial",
+      "PeekStackTests.cs checks Ctrl+L inline and floating, Ctrl+K, repeated focus, Return, Escape and field ownership on tab switches. More layout variants remain."
+    ],
+    "Tests/SearchTests/PeekReloadTests.swift": [
+      "Verified",
+      "PeekStackTests.cs uses live document markers to test reload and reload from origin against the top peek, then normal reload against the opener after closing."
+    ],
+    "Tests/SearchTests/PeekStackTests.swift": [
+      "Partial",
+      "PeekStackTests.cs exercises target-blank activation, background stacks, visibility, muting, order and live promotion. Cross-window handoff and covered-page permission cases remain."
+    ],
+    "Tests/SearchTests/PeekMissionTests.swift": [
+      "Partial",
+      "PeekStackTests.cs checks the overview list, foreground order, picking an underlying page and closing all stacks without affecting tabs. Large and narrow grid cases remain."
+    ],
+    "Tests/SearchTests/WebmailTests.swift": [
+      "Verified",
+      "WebmailTests.cs exercises the release mailto parser, recipient fields, provider compose URLs and length limits. WebmailRoutingTests.cs covers launch and confirmation policy with test handlers."
+    ],
+    "Tests/SearchTests/FindReturnTests.swift": [
+      "Verified",
+      "FindReturnTests.cs verifies Return, Shift+Return and the no-event default, plus field sizing for narrow panes."
+    ],
+    "Tests/SearchTests/FindStageTests.swift": [
+      "Verified",
+      "FindStageTests.cs exercises status changes, close-button hit testing, caret retention, focus movement between two WebView2 panes and preserving the query."
+    ],
+    "Tests/SearchTests/SnapGeometryTests.swift": [
+      "Partial",
+      "CaptureGeometryTests.cs and CapturePageTests.cs exercise geometry, zoom and size caps, timestamped PNG output, private clipboard handling and copy-only mode. The full PDF fixture remains."
     ]
   },
   "settings": {
@@ -1176,11 +1276,11 @@
     ],
     "general.default": [
       "Partial",
-      "Windows registry entry or in-tab import, export, and webmail controls. Upstream choices and platform flows vary."
+      "BrowserRegistrationTests.cs verifies HTTP, HTTPS and HTML capabilities and rejects invalid protocol arguments. The real Windows Default Apps flow remains unverified."
     ],
     "mail.webmail": [
-      "Partial",
-      "Windows registry entry or in-tab import, export, and webmail controls. Upstream choices and platform flows vary."
+      "Verified",
+      "Settings.cs offers the Windows handler and four webmail providers. WebmailTests.cs and WebmailRoutingTests.cs exercise recipient handling and routing without sending mail."
     ],
     "general.import": [
       "Partial",
@@ -1231,8 +1331,8 @@
       "WindowsDownloadSmoke.cs exercises tab, floating card, and side-panel modes, including the default show shortcut and a separate custom toggle."
     ],
     "home.theme": [
-      "Partial",
-      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+      "Verified",
+      "ThemesPage.cs and HomeTiles.WindowsTests.cs exercise gradient presets, local image storage, intensity, field tuning, extending the background and returning to web pages."
     ],
     "look": [
       "Partial",
@@ -1403,12 +1503,12 @@
       "AddressLineLaunchTests.cs checks draft recovery and separate tab creation with Ctrl+T, Escape, Enter and Ctrl+Enter. PrivateWindowTests.cs checks private new tabs."
     ],
     "links.peek": [
-      "Partial",
-      "The WebView2 host supports side peeks and drop-to-split. Selection and presentation variants remain."
+      "Verified",
+      "OptionClickSplitTests.cs checks Shift-click on a real WebView2 link. PeekStackTests.cs exercises focused navigation, returning and keeping the page."
     ],
     "links.peek.stays": [
-      "Partial",
-      "The WebView2 host supports side peeks and drop-to-split. Selection and presentation variants remain."
+      "Verified",
+      "PeekStackTests.cs verifies closing by default, parking a muted stack with the option enabled, restoring nested pages and preserving live state."
     ],
     "tabs.dropOnto": [
       "Partial",
@@ -1416,7 +1516,7 @@
     ],
     "peek.split": [
       "Partial",
-      "The WebView2 host supports side peeks and drop-to-split. Selection and presentation variants remain."
+      "Alt-click can create a split and the peek header can move its live page beside the opener. Additional gesture and presentation options remain."
     ],
     "note.panel": [
       "Partial",
@@ -1443,8 +1543,8 @@
       "C# site styling and WebView2 zoom and screenshots. Shortcut and site-override variants remain."
     ],
     "pages.capture": [
-      "Partial",
-      "C# site styling and WebView2 zoom and screenshots. Shortcut and site-override variants remain."
+      "Verified",
+      "CapturePageTests.cs invokes and cancels the command, checks the selected element, dragged region, visible and whole page output, and verifies that capture clicks do not navigate."
     ],
     "sites.styles": [
       "Partial",
@@ -1540,7 +1640,7 @@
     ],
     "keys.backspaceBack": [
       "Partial",
-      "Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work."
+      "TabLinksTests.cs exercises the Backspace and Shift+Backspace relay, editor exclusions and page cancellation. Foreground hardware key dispatch remains unverified."
     ],
     "keys.escapeStops": [
       "Verified",
@@ -1909,6 +2009,58 @@
     "bookmarks.fromMenu": [
       "Partial",
       "The page and tab context menus can open the bookmark editor. End-to-end WebView2 context menu automation remains."
+    ],
+    "home.grid": [
+      "Verified",
+      "HomeGridTests.cs verifies a four-column grid with up to 16 Home bookmarks on an empty field. The desktop suite checks visibility and tile precedence."
+    ],
+    "home.tiles": [
+      "Verified",
+      "HomeTilesTests.cs and HomeTiles.WindowsTests.cs verify editing, ordering, duplicates, profile ownership, keyboard focus and icon persistence."
+    ],
+    "keys.singleNavigation": [
+      "Verified",
+      "ModernKeysTests.cs and TabLinksTests.cs exercise J, K, D, V, slash and Space, modifiers, repeat suppression, editing and live enablement."
+    ],
+    "keys.tabLinks": [
+      "Verified",
+      "TabLinksTests.cs verifies forward and reverse Tab traversal on live links and controls, including switching the preference."
+    ],
+    "autoscroll": [
+      "Verified",
+      "AutoScroll.generated.cs uses the Swift release script. TabLinksTests.cs exercises disabled and enabled middle-click, pointer movement and cancellation."
+    ],
+    "wheel.smooth": [
+      "Verified",
+      "WheelGlideTests.cs checks line scaling, the spring response and reduced motion. TabLinksTests.cs checks WebView2 movement, stopping and disposal."
+    ],
+    "mouse.habits": [
+      "Partial",
+      "Live keyboard preferences, Tab focus, middle-button scrolling, wheel smoothing and thumb buttons are implemented. Physical multi-device and gesture coverage remains."
+    ],
+    "links.optionSplit": [
+      "Verified",
+      "OptionClickSplitTests.cs verifies native Alt-click into Split View and modifier precedence for regular, background and peek links."
+    ],
+    "links.peek.mission": [
+      "Partial",
+      "PeekMission.cs adds the optional overview, stack ordering, individual actions and close all. Further layout cases remain."
+    ],
+    "mail.default": [
+      "Partial",
+      "DefaultBrowser.cs registers per-user mailto capabilities on request. BrowserRegistrationTests.cs verifies the handler commands and WebmailRoutingTests.cs checks the picker fallback. Actual Default Apps selection is untested."
+    ],
+    "find.center": [
+      "Verified",
+      "FindStageTests.cs checks centering and horizontal scrolling in an isolated live document with case, word and form matches."
+    ],
+    "pages.capture.copyOnly": [
+      "Verified",
+      "CapturePageTests.cs reads the in-memory bitmap and verifies that copy-only captures create no PNG files. CaptureGeometryTests.cs checks the default and output policy."
+    ],
+    "pages.extras": [
+      "Partial",
+      "Native page capture and Find are wired. Full per-site scripts and element hiding remain."
     ]
   },
   "features": {
@@ -1974,7 +2126,7 @@
     ],
     "History and recently closed": [
       "Partial",
-      "Ranked history, JSON transfer, range clearing, multi-select, grouped close actions and 25 recent windows are implemented. The full visit archive and per-space deletion remain."
+      "Ranked history, JSON transfer, SQLite and WebKit imports, range clearing, multi-select, grouped close actions and 25 recent windows are implemented. The full visit archive and per-space deletion remain."
     ],
     "Search engines, suggestions and site keywords": [
       "Partial",
@@ -2046,7 +2198,7 @@
     ],
     "Find in page and screenshots": [
       "Partial",
-      "WebView2 find and PNG capture are wired. Search-specific find and capture affordances need coverage."
+      "Find uses the release script, options, selection restoration and a pane-aware indicator. Native capture supports visible and full pages, elements and areas. PDF behavior, sealed frames and the system clipboard remain unverified."
     ],
     "WebView2 DevTools entry point": [
       "Partial",
@@ -2090,11 +2242,11 @@
     ],
     "Browser registration for HTTP and HTTPS": [
       "Partial",
-      "Native registry setup and Windows Default Apps picker are available. Host registration tests remain."
+      "BrowserRegistrationTests.cs checks per-user capabilities, HTML, HTTP, HTTPS and safe launch arguments. Real default application changes remain untested."
     ],
     "Webmail and external mail routing": [
       "Partial",
-      "Default mail app, Gmail and Outlook links are supported. Other providers and mail-handler registration remain."
+      "Windows supports mailto, four webmail providers, external drafts and picker fallback. Tests use simulated handlers. Live Windows default selection and provider interaction remain unverified."
     ],
     "Apple-only Liquid Glass, iCloud, and Apple Passwords integration": [
       "macOS only",

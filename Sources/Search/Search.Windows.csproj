@@ -25,6 +25,12 @@
     <Compile Include="ExtensionsUI.cs;SidePanel.cs" />
     <Compile Include="Browser.TabCommands.cs" />
     <Compile Include="Tab.Markdown.cs" />
+    <Compile Include="AutoScroll.cs;ModernKeys.Windows.cs;WheelGlide.Windows.cs" />
+    <Compile Include="PageFind.Windows.cs;Find.cs;FindIndicator.cs;Webmail.Views.cs" />
+    <Compile Include="CapturePage.cs;CaptureSelection.cs" />
+    <Compile Include="HomeGrid.Windows.cs;HomeTheme.Windows.cs;HomeTiles.Windows.cs" />
+    <Compile Include="ThemesPage.cs;ScrollKept.cs" />
+    <Compile Include="Peek.Windows.cs;PeekMission.cs" />
     <Compile Include="BookmarksBar.cs;BookmarksFile.cs;MediaKeys.Windows.cs;LocalMarkdownPreview.cs" />
     <Compile Include="History.Views.cs;Player.Views.cs;Spotify.Windows.cs" />
     <Compile Include="VideoKeys.cs;NativePiP.cs" />
@@ -33,6 +39,14 @@
     <Compile Include="../../Tests/SearchTests/FloatingAddressCommandTests.cs" Link="FloatingAddressCommandTests.cs" />
     <Compile Include="../../Tests/SearchTests/AddressLineLaunchTests.cs" Link="AddressLineLaunchTests.cs" />
     <Compile Include="../../Tests/SearchTests/ReturnTakesTopTests.cs" Link="ReturnTakesTopTests.cs" />
+    <Compile Include="../../Tests/SearchTests/CapturePageTests.cs" Link="CapturePageTests.cs" />
+    <Compile Include="../../Tests/SearchTests/WebmailRoutingTests.cs" Link="WebmailRoutingTests.cs" />
+    <Compile Include="../../Tests/SearchTests/FindStageTests.cs" Link="FindStageTests.cs" />
+    <Compile Include="../../Tests/SearchTests/PeekStackTests.cs" Link="PeekStackTests.cs" />
+    <Compile Include="../../Tests/SearchTests/TabLinksTests.cs" Link="TabLinksTests.cs" />
+    <Compile Include="../../Tests/SearchTests/SettingsScrollKeptTests.cs" Link="SettingsScrollKeptTests.cs" />
+    <Compile Include="../../Tests/SearchTests/HomeTiles.WindowsTests.cs" Link="HomeTiles.WindowsTests.cs" />
+    <Compile Include="../../Tests/SearchTests/OptionClickSplitTests.cs" Link="OptionClickSplitTests.cs" />
     <Compile Include="../../Tests/SearchTests/BookmarksBarMenuTests.cs" Link="BookmarksBarMenuTests.cs" />
     <Compile Include="../../Tests/SearchTests/MarkdownRoutingTests.cs" Link="MarkdownRoutingTests.cs" />
     <Compile Include="../../Tests/SearchTests/TabCommandsTests.cs" Link="TabCommandsTests.cs" />

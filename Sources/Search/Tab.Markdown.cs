@@ -30,6 +30,7 @@ internal sealed partial class BrowserWindow
 
     private void StopLoading()
     {
+        if (peek != null) { peek.Core?.Stop(); return; }
         if (Active is { } tab && MarkdownOpening)
         {
             var state = MarkdownFor(tab);
@@ -194,8 +195,8 @@ internal sealed partial class BrowserWindow
     }
 
     internal bool CanStep(bool back) =>
-        (back ? ActivePage?.Core?.CanGoBack : ActivePage?.Core?.CanGoForward) == true ||
-        Active is { } tab && markdownStates.TryGetValue(tab, out var state) && state.Steps(back).Count > 0;
+        (back ? (peek ?? ActivePage)?.Core?.CanGoBack : (peek ?? ActivePage)?.Core?.CanGoForward) == true ||
+        peek == null && Active is { } tab && markdownStates.TryGetValue(tab, out var state) && state.Steps(back).Count > 0;
 
     internal async Task StepPage(bool back, TabPage? page)
     {

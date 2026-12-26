@@ -16,6 +16,8 @@ On a fresh install, web links from other apps open in a small window. Press **Es
 
 To open the address field over another app, turn on **Open the address field from any app** under **Keyboard & Mouse**, then choose a **Launcher key**. Search suggests **Ctrl+Shift+Space**. Escape dismisses the field. Enter opens a page or selects its existing tab, and Shift+Enter uses your alternate engine if set. **Also with Search in front** keeps the shortcut active in the browser. **Open in a small window** also enables it there.
 
+In **General**, select **Email links open in** to use your Windows mail app, Gmail, Outlook.com, Fastmail or Proton Mail. With a webmail service chosen, use **Make Search open email links** to open Windows Default Apps. Windows asks you to choose the handler. Opening a mail link prepares a draft.
+
 ## Build and test
 
 Install the .NET 8 SDK and WebView2 Evergreen Runtime. Open `Search.Windows.sln` in Visual Studio or run the commands below from the repository root.
@@ -32,6 +34,16 @@ Builds, test runs, and zip archives are written under `build/windows`. The smoke
 The C# files are beside the corresponding Swift files in `Sources/Search`. The app icon is under `Icon`, and the Windows regressions are alongside the existing address, history, session, and extension tests under `Tests`.
 
 ## Tabs and filtering
+
+Under **Tabs**, a blank tab can show up to 16 bookmarks from your Home folder. Choose **Your sites on a new tab** to use up to 12 editable shortcuts in their place. Drag to reorder sites or right-click to change a name or address. Each profile keeps its own list and small site icons. **Themes** lets you set a background, adjust the search field and extend the background behind the sidebar.
+
+On a new installation, **Shift-click** opens a link in a peek. **Ctrl+L**, Back, Forward and Reload work on the page in front. **Escape** closes the address field first, then dismisses one peek at a time. Open the page as a tab or beside its opener to keep the live page. In **Browsing**, turn on **Peek stays with its tab** to return to a stack later, and **Mission Control for peeks** to pick a page from the overview. **Keyboard & Mouse** can also open a link beside the current page with **Alt-click**.
+
+Turn on **Single-key navigation** under **Keyboard & Mouse** to use **J** and **K** for next and previous tabs, **D** to close, **V** to toggle Split View, and **/** or **Space** to start a search. These shortcuts leave text entry alone. This section also controls Tab navigation, middle-button scrolling and smooth wheel scrolling.
+
+Press **Ctrl+F** to find text on the page. Use **Ctrl+G** or **F3** to move forward and hold **Shift** to move back. **Browsing** includes **Center matches when finding**.
+
+Choose **Capture…** from the main menu to click an element, drag a rectangle, or capture the visible area or whole page. Press **Escape** to cancel. Search copies the PNG and saves a timestamped file in the download folder. Turn on **Copy captures only** under **Browsing** to skip the file. You can assign a shortcut under **Keyboard & Mouse**.
 
 **Spaces & Pins** can send links to a space by site. Turn on **Spaces** and **Send links to a space**, then add a domain and choose its destination. The most specific domain wins. Ctrl-click, middle-click, and new-tab links use the destination profile. **Everything else from other apps** sets a fallback for external links. Private links, addresses you type and same-tab navigation stay where they started.
 
@@ -74,6 +86,8 @@ Middle-click a bookmark to open a background tab. Middle-click a folder to open 
 Press **Ctrl+Y** to search history and reopen closed tabs or windows. Use Ctrl and Shift to select entries. You can export or import Search history JSON, clear a time range or choose a start date and time. Search keeps up to 12 recent tab actions per profile in a window and 25 closed window snapshots. Private pages are excluded.
 
 **Ctrl+W** can put a grouped page away until you select it again. Under **Tabs**, choose whether it closes the page on the first press, closes the tab behind the address field or closes a window with its last page. Right-click a tab to close the ones above, below or around it. **Ctrl+Shift+T** reopens a batch together with its groups and splits.
+
+**Import History** can read multiple files together, including Chromium History databases, Firefox and Zen places.sqlite, Safari and Orion history databases, and JSON or ZIP exports. For browser databases, Search keeps up to 3,000 recent visits across the selected files.
 
 ## Media and Markdown
 

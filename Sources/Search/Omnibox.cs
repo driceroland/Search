@@ -57,6 +57,7 @@ internal sealed partial class BrowserWindow
 
     private string FieldAddress()
     {
+        if (peek != null && Uri.TryCreate(peek.Tab.Url, UriKind.Absolute, out var shown)) return Address.Displayed(shown);
         if (Active?.Url == Address.Blank) return Active.Draft;
         return Uri.TryCreate(Active?.Url, UriKind.Absolute, out var link) ? Address.Displayed(link) : "";
     }
@@ -86,11 +87,11 @@ internal sealed partial class BrowserWindow
 
     internal void FocusAddress(bool floating)
     {
-        if (peek is not null && !Prefs.KeepPeeksOpen) ClosePeek();
         var carry = WordsToCarry();
         switchMode = false;
         addressFloating = floating || !Prefs.AlwaysShowAddress || !Prefs.AddressAbovePage && (barHidden || icons) || addressAnchor is null;
         OpenAddressBox("Search or enter an address", carry ?? FieldAddress());
+        peekInField = peek;
     }
 
     private void OpenSwitcher()
@@ -137,7 +138,8 @@ internal sealed partial class BrowserWindow
         box.IsKeyboardFocusedChanged += (_, _) => hint?.InvalidateVisual();
         DataObject.AddCopyingHandler(box, (_, args) =>
         {
-            if (switchMode || launching || args.IsDragDrop || !Uri.TryCreate(Active?.Url, UriKind.Absolute, out var link)) return;
+            if (switchMode || launching || args.IsDragDrop ||
+                !Uri.TryCreate((peekInField?.Tab ?? Active)?.Url, UriKind.Absolute, out var link)) return;
             if (Address.Copied(box.Text, box.SelectionStart, box.SelectionLength, link, fullField: true) is { } original)
             {
                 args.DataObject.SetData(DataFormats.UnicodeText, original);
@@ -161,6 +163,7 @@ internal sealed partial class BrowserWindow
         };
         AutomationProperties.SetName(offers, switchMode ? "Open tabs" : "Address suggestions");
         addressOffers = offers;
+        InstallHomeSites(stack, box);
         stack.Children.Add(offers);
         var anchored = !addressFloating && addressAnchor is { IsLoaded: true };
         ShowCard(stack, anchored ? addressAnchor : null, addressFloating ? Omnibox.FieldWidth : 345, addressFloating, overAnchor: anchored);
@@ -207,6 +210,7 @@ internal sealed partial class BrowserWindow
     internal bool AddressKey(Key key, ModifierKeys modifiers = ModifierKeys.None)
     {
         if (address is not { } box || addressOffers is not { } offers) return false;
+        if (FocusHomeSite(key, modifiers)) return true;
         if (key == Key.Tab && modifiers == ModifierKeys.None && siteOffer != null) { TakeSiteOffer(); return true; }
         if (key == Key.Back && box.CaretIndex == 0 && box.SelectionLength == 0 && siteChip != null)
         {
@@ -263,7 +267,7 @@ internal sealed partial class BrowserWindow
         var destination = forceSearch ? Address.Resolve(value, Prefs.Engine, true) :
             Address.Destination(value, Prefs.Engine, Library.SiteSearches);
         CommitAddress(destination.AbsoluteUri, aside);
-        ActivePage?.FocusPage();
+        (peek ?? ActivePage)?.FocusPage();
     }
 
     private async Task HandOffTyped(Uri protocol, string value, bool aside)
@@ -279,6 +283,14 @@ internal sealed partial class BrowserWindow
 
     private void CommitAddress(string url, bool aside = false)
     {
+        if (!launching && !aside && peekInField != null && peekInField == peek &&
+            Uri.TryCreate(url, UriKind.Absolute, out var link) && link.Scheme is "http" or "https")
+        {
+            DismissOverlay();
+            peek.Navigate(Address.WithoutCredentials(link));
+            peek.FocusPage();
+            return;
+        }
         if (!launching && !aside) { Navigate(url); return; }
         launching = false;
         launchDraft = "";
@@ -294,7 +306,7 @@ internal sealed partial class BrowserWindow
     {
         if (Prefs.AlternateSearchEngine is not { } alternate) return false;
         CommitAddress(alternate.Search(input).AbsoluteUri);
-        ActivePage?.FocusPage();
+        (peek ?? ActivePage)?.FocusPage();
         return true;
     }
 
@@ -571,6 +583,7 @@ internal sealed partial class BrowserWindow
                 card.Width = Omnibox.Width(ActualWidth - left - right);
                 card.Margin = new Thickness(left, y, right, 0);
                 card.MaxHeight = Math.Max(Omnibox.FieldHeight, ActualHeight - y - 10);
+                if (blank && !switchMode) TuneHomeCard(card, left, right);
             }
             void Resize(object? sender, SizeChangedEventArgs args) => PlaceField();
             card.Loaded += (_, _) => { PlaceField(); SizeChanged += Resize; sidebar.SizeChanged += Resize; stage.SizeChanged += Resize; };
@@ -594,6 +607,7 @@ internal sealed partial class BrowserWindow
 
     private void DismissOverlay()
     {
+        peekInField = null;
         bookmarkRead?.Cancel();
         bookmarkRead = null;
         CloseExtensionPopup();
@@ -621,6 +635,7 @@ internal sealed partial class BrowserWindow
                 { Tag: Button { Content: TextBlock label } resting }) return;
         resting.Visibility = FloatingAddressVisible ? Visibility.Hidden : Visibility.Visible;
         label.Text = tab.Draft.Length > 0 ? tab.Draft : "Search or enter an address";
+        ShowRestingSites(tab, !FloatingAddressVisible);
     }
 
     internal string? AskText(string title, string initial, bool multiline = false)

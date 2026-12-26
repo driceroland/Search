@@ -50,6 +50,13 @@ internal static partial class SmokeTest
             await ExerciseHistory(app, baseUrl, timeout.Token);
             await ExerciseTabCommands(app, baseUrl, timeout.Token);
             await ExerciseBookmarkBar(app, baseUrl, timeout.Token);
+            await ExerciseHomeTiles(app, baseUrl, timeout.Token);
+            await ExerciseSettingsScroll(app, timeout.Token);
+            await ExerciseAltClick(app, baseUrl, timeout.Token);
+            await ExercisePeekStacks(app, baseUrl, timeout.Token);
+            await ExerciseWebmail(app, window, timeout.Token);
+            await ExerciseFind(window, baseUrl, timeout.Token);
+            await ExercisePageCapture(app, baseUrl, timeout.Token);
             await ExerciseTabWheel(app, timeout.Token);
             await ExerciseWebsitePopups(app, baseUrl, timeout.Token);
             await ExercisePopupGestures(app, baseUrl, timeout.Token);
@@ -66,6 +73,7 @@ internal static partial class SmokeTest
                 "The shipped cosmetic blocker applies at document start.");
             await ExerciseWheelZoom(window, normalPage, app, timeout.Token);
             await CheckManualScrollRestoration(normalPage);
+            await ExercisePageInput(window, baseUrl, timeout.Token);
 
             var profile = await window.BrowserProfile().WaitAsync(timeout.Token);
             Check(profile?.ProfileName == "Default", "Profile settings reuse the regular page's WebView2 profile.");
@@ -159,6 +167,9 @@ internal static partial class SmokeTest
                 "PASS grouped tab recovery, recent windows, inline renaming and address ownership.\n" +
                 "PASS bookmark overflow, folders, sidebar placement, private tabs and split views.\n" +
                 "PASS history selection and navigation, local Markdown editing and remote Markdown routing.\n" +
+                "PASS Home sites, private icon isolation, themes and background placement.\n" +
+                "PASS keyboard navigation, wheel scrolling, link modifiers and live peek stacks.\n" +
+                "PASS page Find and mail routing with simulated delivery.\n" +
                 "PASS WebView2 media controls, autoplay, keyboard seeking and simulated Spotify playback.\n" +
                 "PASS feed discovery, cookie isolation, folding, offline cache and opening posts.\n" +
                 "PASS grouped Ctrl-click, Ctrl+T draft retention, blank reuse and Escape loading behavior.\n" +
