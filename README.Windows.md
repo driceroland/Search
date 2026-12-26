@@ -2,6 +2,8 @@
 
 Search for Windows uses a native C# and WPF frame with the Microsoft Edge WebView2 Evergreen Runtime. The port uses macOS release `v1.0.30` (`da77e742`) for feature and visual reference. Windows minimize, maximize, and close commands sit in the tab strip and stack vertically in the icons-only sidebar.
 
+Drag the sidebar edge inward past 96 pixels to switch to icons. Pull it out 24 pixels to restore titles, press **Ctrl+S** to recover the previous width, or double-click the edge to reset it. Under **Appearance**, you can disable narrowing, add navigation to the narrow strip, or choose **Icons only** to keep navigation visible. The active icon's close button appears after half a second. You can put it in the center for immediate access or add corner buttons to background tabs. Pins are excluded.
+
 ## Run
 
 Extract the Windows archive and open `Search.exe`. The x64 and ARM64 archives include the .NET runtime. Install the [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download) if Windows does not already have it. The app supports Windows 10 version 2004 or later and Windows 11.
@@ -81,7 +83,7 @@ The checked-in `*.candidate.cs` files sit beside their Swift originals and are o
 
 The Windows builds also include reviewed `*.generated.cs` files. `scripts/windows_regressions.py` translates selected XCTest classes into executable xUnit cases against Search.Core. It checks every test method in each selected class and fails on unsupported syntax or an unexpected omission. Native desktop checks cover the explicitly excluded AppKit cases. `scripts/windows_tables.py` generates the Arc and Zen icon mappings, built-in site searches, engine names, search URLs and suggestion endpoints from the pinned Swift release.
 
-The application also compiles selected Swift methods through `scripts/windows_bindings.py`. These include wheel input, tab strip scrolling, settings and list widths, and the HTTP sign-in host check. Windows CI rebuilds these translations in memory and rejects any mismatch.
+The application also compiles selected Swift methods and constants through `scripts/windows_bindings.py`. These include sidebar widths, drag thresholds and menu labels, wheel input, tab strip scrolling, settings and list widths, and the HTTP sign-in host check. Windows CI rebuilds these translations in memory and rejects any mismatch.
 
 Run the following checks after changing a translation. Omit `--check` to regenerate the approved outputs.
 

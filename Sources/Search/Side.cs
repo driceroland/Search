@@ -8,6 +8,8 @@ internal sealed partial class BrowserWindow
 {
     private FrameworkElement? addressAnchor;
     private double? draggingWidth;
+    private double LiveColumnWidth => draggingWidth ?? Prefs.ColumnWidth;
+    private bool DraggedStrip => draggingWidth == null ? Prefs.NarrowStrip : draggingWidth == Metrics.iconColumn;
     private Point dragOrigin;
     private ScrollViewer? tabScroller;
     private double tabScroll;
@@ -57,7 +59,7 @@ internal sealed partial class BrowserWindow
         addressAnchor = null;
         maximizeButton = null;
         top = Prefs.Layout == TabLayout.AcrossTop;
-        icons = !top && (Prefs.Sidebar == SidebarState.Icons || draggingWidth <= 104);
+        icons = !top && (draggingWidth == null ? Prefs.IconColumn : DraggedStrip);
         barHidden = fullScreen || little ||
             (Prefs.Sidebar == SidebarState.Hidden || !top && Prefs.HideSidebarUntilHover) && !hiddenRevealed;
         renderTopBar = top && !barHidden;
@@ -77,7 +79,7 @@ internal sealed partial class BrowserWindow
         Grid.SetRow(scene, 1);
         chrome.Children.Add(scene);
         scene.ColumnDefinitions.Clear();
-        var sideWidth = Math.Clamp(draggingWidth ?? Prefs.SidebarWidth, 120, 440);
+        var sideWidth = LiveColumnWidth;
         if (!top && !barHidden)
         {
             var left = !Prefs.SidebarOnRight;
@@ -91,19 +93,40 @@ internal sealed partial class BrowserWindow
             var gripSurface = new FrameworkElementFactory(typeof(Border));
             gripSurface.SetValue(Border.BackgroundProperty, Brushes.Transparent);
             grip.Template = new ControlTemplate(typeof(Thumb)) { VisualTree = gripSurface };
-            var resizedWidth = icons ? Design.IconColumn : sideWidth;
-            grip.DragStarted += (_, _) => { draggingWidth = resizedWidth; Mouse.OverrideCursor = Cursors.SizeWE; };
-            grip.DragDelta += (_, args) =>
+            double grabbed = 0, pointer = 0;
+            grip.PreviewMouseDoubleClick += (_, args) =>
             {
-                resizedWidth = Math.Clamp(resizedWidth + args.HorizontalChange * (left ? 1 : -1), Design.IconColumn, 440);
-                draggingWidth = resizedWidth;
-                scene.ColumnDefinitions[left ? 0 : 2].Width = new GridLength(resizedWidth <= 104 ? Design.IconColumn : Math.Max(120, resizedWidth));
+                args.Handled = true;
+                Prefs.HoldSidebar(Metrics.side);
+                app.PreferencesChanged();
             };
-            grip.DragCompleted += (_, _) =>
+            grip.DragStarted += (_, _) =>
+            {
+                grabbed = icons ? Metrics.narrowLine - SideBar.stripPull : sideWidth;
+                pointer = Mouse.GetPosition(this).X;
+                Mouse.OverrideCursor = Cursors.SizeWE;
+            };
+            grip.DragDelta += (_, _) =>
+            {
+                var wanted = grabbed + (Mouse.GetPosition(this).X - pointer) * (left ? 1 : -1);
+                var held = SideBar.held(wanted, Prefs.NarrowsToIcons);
+                var current = held.width ?? Metrics.iconColumn;
+                if (current == LiveColumnWidth) return;
+                var crossed = held.narrow != icons;
+                draggingWidth = current;
+                scene.ColumnDefinitions[left ? 0 : 2].Width = new GridLength(current);
+                if (!crossed) return;
+                // Keep the thumb in the tree so mouse capture survives the change of orientation.
+                icons = held.narrow;
+                tabScroll = tabScroller?.VerticalOffset ?? 0;
+                addressAnchor = null;
+                sidebar.Children.Clear();
+                MakeSidebar();
+            };
+            grip.DragCompleted += (_, args) =>
             {
                 Mouse.OverrideCursor = null;
-                if (resizedWidth > 104) Prefs.SidebarWidth = Math.Max(120, resizedWidth);
-                Prefs.Sidebar = resizedWidth <= 104 ? SidebarState.Icons : SidebarState.Full;
+                if (!args.Canceled && draggingWidth.HasValue) Prefs.HoldSidebar(draggingWidth.Value);
                 draggingWidth = null;
                 app.PreferencesChanged();
             };
@@ -266,10 +289,10 @@ internal sealed partial class BrowserWindow
         var buttons = MakeWindowControls(icons);
         DockPanel.SetDock(buttons, icons ? Dock.Top : Dock.Left);
         header.Children.Add(buttons);
-        var room = Math.Clamp(Prefs.SidebarWidth, 120, 440) - sidebar.Margin.Left - sidebar.Margin.Right - 6 - 87;
+        var room = LiveColumnWidth - sidebar.Margin.Left - sidebar.Margin.Right - 6 - 87;
         var foldHere = Prefs.ShowSidebarButton && !icons && room >= 28;
         if (foldHere) room -= 28;
-        StackPanel? secondRow = null;
+        Panel? secondRow = null;
         if (!icons)
         {
             var navigation = MakeNav(false);
@@ -280,6 +303,18 @@ internal sealed partial class BrowserWindow
                 DockPanel.SetDock(navigation, Dock.Left);
                 header.Children.Add(navigation);
                 room -= needed;
+            }
+            else if (Prefs.EvenNavigation && navigation.Children.Count > 1)
+            {
+                var evenly = new UniformGrid { Rows = 1, Margin = new Thickness(-2, 0, -2, 3) };
+                var items = navigation.Children.Cast<FrameworkElement>().ToArray();
+                navigation.Children.Clear();
+                foreach (var item in items)
+                {
+                    item.Margin = new Thickness(2, 0, 2, 0);
+                    evenly.Children.Add(item);
+                }
+                secondRow = evenly;
             }
             else secondRow = navigation;
         }
@@ -316,7 +351,7 @@ internal sealed partial class BrowserWindow
             DockPanel.SetDock(secondRow, Dock.Top);
             sidebar.Children.Add(secondRow);
         }
-        if (icons)
+        if (icons && (!DraggedStrip || Prefs.StripNavigation))
         {
             var nav = MakeNav(true);
             nav.Margin = new Thickness(0, 0, 0, 4);
@@ -464,7 +499,7 @@ internal sealed partial class BrowserWindow
         }
         var grab = DragArea(newTab: true);
         AllowEndDrop(grab);
-        if (horizontal) grab.MinWidth = 32; else grab.MinHeight = 36;
+        if (horizontal) grab.MinWidth = Metrics.tabRowHold; else grab.MinHeight = 36;
         var run = new DockPanel();
         DockPanel.SetDock(list, horizontal ? Dock.Left : Dock.Top);
         run.Children.Add(list);
@@ -682,32 +717,34 @@ internal sealed partial class BrowserWindow
         if (compact)
         {
             if (!pinned || !Prefs.ArcSidebar || top || icons)
-                button.Width = pinned && !icons ? Prefs.RoomyTabs ? 42 : 34 : 32;
-            button.Height = pinned && Prefs.RoomyTabs && !icons ? 38 : 32;
+                button.Width = pinned && !icons ? Prefs.RoomyTabs ? 42 : 34 : Metrics.iconTile;
+            button.Height = pinned && Prefs.RoomyTabs && !icons ? 38 : Metrics.iconTile;
         }
         else if (top) button.Width = 145;
         else if (Prefs.RoomyTabs) button.MinHeight = 36;
-        button.Margin = new Thickness(0, 0, compact || top ? 4 : 0, compact ? 4 : 2);
+        button.Margin = new Thickness(0, 0, compact || top ? 4 : 0, compact ? 4 : Metrics.tabGap);
+        if (icons && Prefs.HasIconClose(tab, Active) && CanCloseTab(tab))
+            AttachIconClose(button, row, tab, Prefs.IconCloseInMiddle && tab == Active);
         button.ContextMenu = TabMenu(tab);
         AttachPreview(button, tab);
         if (selected && addressAnchor is null) addressAnchor = button;
         button.PreviewMouseDoubleClick += (_, args) =>
         {
-            if (pinned || OnSpeaker(args.OriginalSource)) return;
+            if (pinned || OnTileControl(args.OriginalSource)) return;
             if (tab != Active) Select(tab, false);
             FocusAddress(false);
             args.Handled = true;
         };
         button.PreviewMouseDown += (_, args) =>
         {
-            if (OnSpeaker(args.OriginalSource)) return;
+            if (OnTileControl(args.OriginalSource)) return;
             if (pinned && args.ChangedButton == MouseButton.Left) PinPress(tab, args);
             if (args.ChangedButton == MouseButton.Middle) { CloseTab(tab); args.Handled = true; }
             if (args.ChangedButton == MouseButton.Left) dragOrigin = args.GetPosition(button);
         };
         button.PreviewMouseMove += (_, args) =>
         {
-            if (args.LeftButton != MouseButtonState.Pressed || OnSpeaker(args.OriginalSource) || OnSpeaker(Mouse.Captured ?? button)) return;
+            if (args.LeftButton != MouseButtonState.Pressed || OnTileControl(args.OriginalSource) || OnTileControl(Mouse.Captured ?? button)) return;
             var delta = args.GetPosition(button) - dragOrigin;
             if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
                 Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;

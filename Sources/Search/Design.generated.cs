@@ -41,3 +41,27 @@ public static class OwnPageMetrics
         return Math.Min(settingsTabCap, Math.Max(settingsColumn, Math.Min(room, settingsTabCap)));
     }
 }
+
+public static partial class Metrics
+{
+    public static readonly double side = 232;
+
+    public static readonly double sideMin = 120;
+
+    public static readonly double sideMax = 440;
+
+    public static readonly double narrowLine = (sideMin - 24);
+
+    public static readonly double tabGap = 2;
+
+    public static readonly double tabRowHold = 40;
+
+    public static readonly double tabMinWidth = 36;
+
+    public static readonly double fieldWidth = 560;
+
+    public static bool tabCrossBeside(double span)
+    {
+        return (span >= 60);
+    }
+}

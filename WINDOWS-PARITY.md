@@ -11,9 +11,9 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
 | Swift application, build, and plugin files | 11 | 123 | 342 | 11 | 28.2% | 2.3% |
-| Swift regression and test support files | 49 | 34 | 440 | 10 | 15.9% | 9.4% |
-| All v1.0.30 Swift files | 60 | 157 | 782 | 21 | 21.7% | 6.0% |
-| v1.0.30 Settings index | 68 | 91 | 118 | 14 | 57.4% | 24.5% |
+| Swift regression and test support files | 50 | 35 | 438 | 10 | 16.3% | 9.6% |
+| All v1.0.30 Swift files | 61 | 158 | 780 | 21 | 21.9% | 6.1% |
+| v1.0.30 Settings index | 72 | 92 | 113 | 14 | 59.2% | 26.0% |
 | User-facing features | 9 | 32 | 8 | 1 | 83.7% | 18.4% |
 
 ## Swift file coverage by target
@@ -37,7 +37,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Tests/RegistrableRegression | 1 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Tests/RelaunchProbe | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests/ScrollPlain | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
-| Tests/SearchTests | 48 | 32 | 431 | 10 | 15.7% | 9.4% |
+| Tests/SearchTests | 49 | 33 | 429 | 10 | 16.0% | 9.6% |
 | scripts | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 
 ## User-facing features
@@ -100,7 +100,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
 | about | 0 | 3 | 8 | 0 | 27.3% | 0.0% |
-| appearance | 16 | 16 | 37 | 7 | 46.4% | 23.2% |
+| appearance | 20 | 17 | 32 | 7 | 53.6% | 29.0% |
 | browsing | 8 | 8 | 20 | 0 | 44.4% | 22.2% |
 | extensions | 0 | 0 | 1 | 1 | 0.0% | 0.0% |
 | general | 8 | 9 | 2 | 3 | 89.5% | 42.1% |
@@ -144,8 +144,8 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Chrome's colors in the Web Inspector | appearance | `inspector.chrome` | Open | 0% | — |
 | Keep the Web Inspector dark | appearance | `inspector.dark` | Open | 0% | — |
 | Tabs | appearance | `tabs.layout` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
-| Close button in the middle of the icon | appearance | `sidebar.icons.crossMiddle` | Open | 0% | — |
-| Close button on every tab | appearance | `sidebar.icons.crossEvery` | Open | 0% | — |
+| Close button in the middle of the icon | appearance | `sidebar.icons.crossMiddle` | Verified | 100% | IconCloseTests.cs verifies the immediate centered button on the active tab. NarrowStripTests.cs excludes pins. |
+| Close button on every tab | appearance | `sidebar.icons.crossEvery` | Verified | 100% | IconCloseTests.cs checks the half-second corner delay and closes a background page without activating it. NarrowStripTests.cs excludes pins. |
 | Hide the column until the pointer reaches the edge | appearance | `sidebar.hides` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
 | The column | appearance | `window.column` | Open | 0% | — |
 | Slide the column in and out | appearance | `sidebar.slides` | Open | 0% | — |
@@ -187,7 +187,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Pinned square corners | appearance | `pins.corner` | Verified | 100% | `PinLookTests.cs` checks all corner ratios. `WindowsPinsSmoke.cs` verifies the rounded native tile and keyword search. |
 | Pinned square size | appearance | `pins.size` | Verified | 100% | `PinLookTests.cs` measures compact and large layouts. The desktop suite checks keywords and placement restrictions. |
 | Buttons at the top | appearance | `sidebar.doorsUp` | Verified | 100% | ExtensionPopupSizingTests.cs verifies bookmarks, downloads and extensions fit in a wide header and fall back in a narrow one. |
-| Space out back, forward and reload | appearance | `sidebar.evenHelm` | Open | 0% | — |
+| Space out back, forward and reload | appearance | `sidebar.evenHelm` | Partial | 0% | IconCloseTests.cs checks equal navigation slots under caption buttons in a narrow sidebar. Full-screen placement still differs. |
 | Move the window by its top only | appearance | `sidebar.still` | Open | 0% | — |
 | Arc-style sidebar | appearance | `sidebar.arc` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
 | Extensions at the address | appearance | `extensions.atAddress` | Verified | 100% | An installed pin sits beside the address or wraps beneath it at 165 px in ExtensionPopupSizingTests.cs. |
@@ -195,8 +195,8 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Back, forward and reload | appearance | `helm.shown` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
 | Buttons under the column | appearance | `foot.shown` | Verified | 100% | ExtensionPopupSizingTests.cs hides New tab, bookmarks, extensions and profile buttons, retains pinned actions and invokes the hidden extension menu by shortcut. |
 | Sidebar button | appearance | `sidebar.foldButton` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
-| Narrow to icons | appearance | `sidebar.narrowIcons` | Open | 0% | — |
-| Back, forward and reload in the strip | appearance | `sidebar.narrowIcons.helm` | Open | 0% | — |
+| Narrow to icons | appearance | `sidebar.narrowIcons` | Verified | 100% | Release SideBar.held and Metrics are compiled directly. NarrowStripTests.cs and IconCloseTests.cs check the threshold, default, saved width and Ctrl+S. |
+| Back, forward and reload in the strip | appearance | `sidebar.narrowIcons.helm` | Verified | 100% | IconCloseTests.cs checks navigation is optional for the strip and retained for Icons only. |
 | What's playing in other tabs | appearance | `sidebar.player` | Open | 0% | — |
 | Spotify in the sidebar | appearance | `sidebar.spotify` | Open | 0% | — |
 | Spotify row | appearance | `sidebar.spotify.style` | Open | 0% | — |
@@ -821,7 +821,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/Shortcuts.swift](Sources/Search/Shortcuts.swift) | Partial | 0% | Configurable WPF shortcuts and an opt-in Win32 launcher. The full command and binding set remains open. |
 | [Sources/Search/ShortcutsPage.swift](Sources/Search/ShortcutsPage.swift) | Open | 0% | — |
 | [Sources/Search/Side.swift](Sources/Search/Side.swift) | Partial | 0% | Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing. |
-| [Sources/Search/SideIcons.swift](Sources/Search/SideIcons.swift) | Partial | 0% | `SideIcons.cs` provides a speaker that changes WebView2 mute state without activating a tab. More icons-only sidebar behavior remains. |
+| [Sources/Search/SideIcons.swift](Sources/Search/SideIcons.swift) | Partial | 0% | Generated Metrics anchor the icon column. The desktop suite checks speaker controls, dwell, centered and background close, and vertical window commands. Combined split tiles remain. |
 | [Sources/Search/SidePanel.swift](Sources/Search/SidePanel.swift) | Partial | 0% | SidePanel.cs docks a real WebView2 extension page in the active profile. ExtensionPopupSizingTests.cs exercises opening and closing. Programmatic changes and API events remain. |
 | [Sources/Search/SiteCard.swift](Sources/Search/SiteCard.swift) | Partial | 0% | Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`. |
 | [Sources/Search/SiteDataReload.swift](Sources/Search/SiteDataReload.swift) | Open | 0% | — |
@@ -1127,7 +1127,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/ICloudSyncTests.swift](Tests/SearchTests/ICloudSyncTests.swift) | macOS only | — | Test for an Apple-specific platform exclusion. |
 | [Tests/SearchTests/IPhoneAskTests.swift](Tests/SearchTests/IPhoneAskTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/IconBackdropTests.swift](Tests/SearchTests/IconBackdropTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/IconColumnTests.swift](Tests/SearchTests/IconColumnTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/IconColumnTests.swift](Tests/SearchTests/IconColumnTests.swift) | Partial | 0% | IconCloseTests.cs exercises middle and corner placement, dwell and background closure with the Windows controls. Split tiles and pointer drag cases remain. |
 | [Tests/SearchTests/ImageBackdropTests.swift](Tests/SearchTests/ImageBackdropTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/ImportFileTests.swift](Tests/SearchTests/ImportFileTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/ImportSidebarsTests.swift](Tests/SearchTests/ImportSidebarsTests.swift) | Open | 0% | — |
@@ -1176,7 +1176,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/MutedTabRestoreTests.swift](Tests/SearchTests/MutedTabRestoreTests.swift) | Partial | 0% | `MutedTabRestoreTests.cs` covers grouped and individual undo, sleeping pages, legacy default and session restore. Saving automatically after a mute toggle still needs a standalone check. |
 | [Tests/SearchTests/NamedTabReopenTests.swift](Tests/SearchTests/NamedTabReopenTests.swift) | Verified | 100% | `NamedTabReopenTests.cs` checks named and unnamed pages in single and batch reopen operations, including tab order. |
 | [Tests/SearchTests/NarrowColumnTests.swift](Tests/SearchTests/NarrowColumnTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/NarrowStripTests.swift](Tests/SearchTests/NarrowStripTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/NarrowStripTests.swift](Tests/SearchTests/NarrowStripTests.swift) | Verified | 100% | NarrowStripTests.cs and the desktop suite exercise persistence, release widths and thresholds, restoring titles with Ctrl+S and optional navigation versus Icons only. |
 | [Tests/SearchTests/NativePiPTests.swift](Tests/SearchTests/NativePiPTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/NewTabAfterCurrentTests.swift](Tests/SearchTests/NewTabAfterCurrentTests.swift) | Verified | 100% | `NewTabAfterCurrentTests.cs` checks all positions, blank reuse, pins, groups and splits. `WindowsTabsSmoke.cs` tests the shortcut. |
 | [Tests/SearchTests/NewTabAndEscapeTests.swift](Tests/SearchTests/NewTabAndEscapeTests.swift) | Verified | 100% | `NewTabAndEscapeTests.cs` covers both defaults, repeated launch and drafts. `WindowsTabsSmoke.cs` stops a real in-progress navigation. |

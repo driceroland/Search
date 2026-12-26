@@ -99,7 +99,7 @@ internal sealed partial class BrowserWindow : Window
         downloadPulse.Tick += (_, _) => UpdateDownloadDoor();
         app.Fetches.Changed += DownloadsChanged;
         Deactivated += (_, _) => { ActivePage?.ReleasePointer(); CloseDownloadsPopup(); HideHoverCards(); };
-        PreviewMouseDown += (_, args) => { if (!OnSpeaker(args.OriginalSource)) HideHoverCards(); };
+        PreviewMouseDown += (_, args) => { if (!OnTileControl(args.OriginalSource)) HideHoverCards(); };
         LocationChanged += (_, _) => HideHoverCards();
         stageSurface.Children.Add(stage);
         loadingLine.Height = 2;

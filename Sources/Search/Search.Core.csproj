@@ -12,6 +12,7 @@
     <Compile Include="PopupGesture.cs;PopupGesture.generated.cs;PopUnders.cs" />
     <Compile Include="ExtensionPopup.cs;ExtensionPopup.generated.cs" />
     <Compile Include="ExtensionPins.cs;Fold.generated.cs" />
+    <Compile Include="Side.generated.cs;SideIcons.generated.cs" />
     <Compile Include="Engine.cs;Engine.generated.cs;EngineSuggest.cs" />
     <Compile Include="Keyword.cs;SiteSearch.cs;SiteSearch.generated.cs" />
     <Compile Include="Peek.cs;Registrable.cs;PinFolders.cs;BrowserPinFolders.cs;UnreadBadge.cs;LiveFolders.cs" />

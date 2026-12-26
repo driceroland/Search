@@ -89,7 +89,7 @@ internal sealed partial class BrowserWindow
         if (!Prefs.ArcSidebar || top || icons) button.Width = icons ? 32 : Prefs.RoomyTabs ? 42 : 34;
         button.PreviewMouseLeftButtonDown += (_, args) =>
         {
-            if (live is not null && !OnSpeaker(args.OriginalSource)) PinPress(live, args);
+            if (live is not null && !OnTileControl(args.OriginalSource)) PinPress(live, args);
         };
         button.ContextMenu = Design.Menu([
             ("Open in new tab", () => OpenTab(pin.Url)),
@@ -172,7 +172,7 @@ internal sealed partial class BrowserWindow
             browser.ExtendSelection(tab, modifiers == Shift);
             DrawChrome();
         }
-        else if (tab == Active && tab.Url == Address.Blank) FocusAddress(false);
+        else if (tab == Active && (tab.Url == Address.Blank || icons && !tab.IsPin)) FocusAddress(false);
         else Select(tab);
     }
 

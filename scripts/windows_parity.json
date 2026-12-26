@@ -42,7 +42,7 @@
     ],
     "Sources/Search/SideIcons.swift": [
       "Partial",
-      "`SideIcons.cs` provides a speaker that changes WebView2 mute state without activating a tab. More icons-only sidebar behavior remains."
+      "Generated Metrics anchor the icon column. The desktop suite checks speaker controls, dwell, centered and background close, and vertical window commands. Combined split tiles remain."
     ],
     "Sources/Search/Fold.swift": [
       "Partial",
@@ -955,6 +955,14 @@
     "Tests/SearchTests/FoldTitleTests.swift": [
       "Verified",
       "FoldTitleTests.generated.cs runs all three release cases against the automatically translated Browser.foldTitle used in the main menu."
+    ],
+    "Tests/SearchTests/IconColumnTests.swift": [
+      "Partial",
+      "IconCloseTests.cs exercises middle and corner placement, dwell and background closure with the Windows controls. Split tiles and pointer drag cases remain."
+    ],
+    "Tests/SearchTests/NarrowStripTests.swift": [
+      "Verified",
+      "NarrowStripTests.cs and the desktop suite exercise persistence, release widths and thresholds, restoring titles with Ctrl+S and optional navigation versus Icons only."
     ]
   },
   "settings": {
@@ -1649,6 +1657,26 @@
     "foot.shown": [
       "Verified",
       "ExtensionPopupSizingTests.cs hides New tab, bookmarks, extensions and profile buttons, retains pinned actions and invokes the hidden extension menu by shortcut."
+    ],
+    "sidebar.narrowIcons": [
+      "Verified",
+      "Release SideBar.held and Metrics are compiled directly. NarrowStripTests.cs and IconCloseTests.cs check the threshold, default, saved width and Ctrl+S."
+    ],
+    "sidebar.narrowIcons.helm": [
+      "Verified",
+      "IconCloseTests.cs checks navigation is optional for the strip and retained for Icons only."
+    ],
+    "sidebar.evenHelm": [
+      "Partial",
+      "IconCloseTests.cs checks equal navigation slots under caption buttons in a narrow sidebar. Full-screen placement still differs."
+    ],
+    "sidebar.icons.crossMiddle": [
+      "Verified",
+      "IconCloseTests.cs verifies the immediate centered button on the active tab. NarrowStripTests.cs excludes pins."
+    ],
+    "sidebar.icons.crossEvery": [
+      "Verified",
+      "IconCloseTests.cs checks the half-second corner delay and closes a background page without activating it. NarrowStripTests.cs excludes pins."
     ]
   },
   "features": {

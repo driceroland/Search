@@ -109,7 +109,7 @@ internal sealed partial class BrowserWindow
         var stack = new DockPanel();
         var run = new WrapPanel();
         foreach (var button in pins) run.Children.Add(button);
-        DockPanel.SetDock(run, 27 * pins.Length + 157 <= Prefs.SidebarWidth ? Dock.Right : Dock.Bottom);
+        DockPanel.SetDock(run, 27 * pins.Length + 157 <= LiveColumnWidth ? Dock.Right : Dock.Bottom);
         stack.Children.Add(run);
         stack.Children.Add(field);
         return stack;

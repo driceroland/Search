@@ -300,6 +300,12 @@ internal sealed partial class BrowserWindow
             return;
         }
         hiddenRevealed = false;
+        if (Prefs.NarrowStrip && Prefs.Sidebar != SidebarState.Hidden)
+        {
+            Prefs.Narrowed = false;
+            app.PreferencesChanged();
+            return;
+        }
         Prefs.Sidebar = Prefs.Sidebar switch
         {
             SidebarState.Full when !top && Prefs.FoldToIcons => SidebarState.Icons,
@@ -536,7 +542,7 @@ internal sealed partial class BrowserWindow
             ("Full screen", ToggleFullScreen),
             ("Tabs down the side / across the top", () => ExecuteCommand("layout")),
             (FoldCommands.foldTitle(!top, Prefs.Sidebar == SidebarState.Hidden || !top && Prefs.HideSidebarUntilHover && !hiddenRevealed,
-                !top && Prefs.FoldToIcons, icons), Fold),
+                !top && (Prefs.FoldToIcons || Prefs.NarrowStrip) && !Prefs.HideSidebarUntilHover, icons), Fold),
             ("", null),
             ("Bookmark this page", BookmarkPage),
             ("Bookmarks", () => ShowLibrary(LibraryPage.Bookmarks)),

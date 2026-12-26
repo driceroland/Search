@@ -7,7 +7,7 @@ namespace Search.Windows;
 
 internal static class Design
 {
-    internal const double IconColumn = 52;
+    internal static readonly double IconColumn = Metrics.iconColumn;
     internal const double CardGap = 8;
     internal const double CardRadius = 11;
     internal static readonly FontFamily Symbols = new("Segoe MDL2 Assets");

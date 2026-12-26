@@ -19,7 +19,30 @@ public sealed class Preferences
     public Look Look { get; set; }
     public TabLayout Layout { get; set; }
     public SidebarState Sidebar { get; set; }
-    public double SidebarWidth { get; set; } = 232;
+    public double SidebarWidth { get; set; } = Metrics.side;
+    public bool NarrowsToIcons { get; set; } = true;
+    public bool Narrowed { get; set; }
+    public bool StripNavigation { get; set; }
+    public bool EvenNavigation { get; set; }
+    public bool IconCloseInMiddle { get; set; }
+    public bool IconCloseOnEveryTab { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool NarrowStrip =>
+        Layout == TabLayout.Sidebar && Sidebar != SidebarState.Icons && NarrowsToIcons && Narrowed;
+    [System.Text.Json.Serialization.JsonIgnore] public bool IconColumn =>
+        Layout == TabLayout.Sidebar && (Sidebar == SidebarState.Icons || NarrowStrip);
+    [System.Text.Json.Serialization.JsonIgnore] public double ColumnWidth =>
+        IconColumn ? Metrics.iconColumn : Math.Clamp(SidebarWidth, Metrics.sideMin, Metrics.sideMax);
+
+    public void HoldSidebar(double wanted)
+    {
+        var (narrow, width) = SideBar.held(wanted, NarrowsToIcons);
+        Sidebar = SidebarState.Full;
+        Narrowed = narrow;
+        if (width.HasValue) SidebarWidth = width.Value;
+    }
+
+    public bool HasIconClose(Tab tab, Tab? active) =>
+        IconColumn && !tab.IsPin && (tab == active || IconCloseOnEveryTab);
     public bool SidebarOnRight { get; set; }
     public bool NavigationOnLeft { get; set; }
     public bool CompactTabStrip { get; set; }
@@ -55,7 +78,7 @@ public sealed class Preferences
     public bool SwitcherLeavesOutPins { get; set; }
     public bool TabNumberStays { get; set; }
     public TabKeyPins TabKeyPins { get; set; }
-    [System.Text.Json.Serialization.JsonIgnore] public bool ShowsPinSquares => Layout == TabLayout.Sidebar && Sidebar != SidebarState.Icons;
+    [System.Text.Json.Serialization.JsonIgnore] public bool ShowsPinSquares => Layout == TabLayout.Sidebar && !IconColumn;
     [System.Text.Json.Serialization.JsonIgnore] public bool ShowsPinRows => ListPins && Layout == TabLayout.Sidebar;
     [System.Text.Json.Serialization.JsonIgnore] public bool ShowsListedPinTiles => ShowsPinRows && ListedPinTiles;
     public bool CountsForTabKeys(Tab tab) => !tab.IsPin || TabKeyPins == TabKeyPins.All ||

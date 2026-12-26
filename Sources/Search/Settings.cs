@@ -179,6 +179,19 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Only Ctrl+S brings the folded column back", Prefs.FoldStaysPut, value => Prefs.FoldStaysPut = value,
                     "sidebar edge hidden hover folded stays");
                 Toggle("Show a sidebar button", Prefs.ShowSidebarButton, value => Prefs.ShowSidebarButton = value);
+                Toggle("Narrow to icons", Prefs.NarrowsToIcons, value =>
+                {
+                    Prefs.NarrowsToIcons = value;
+                    if (!value) Prefs.Narrowed = false;
+                }, "sidebar resize column strip");
+                Toggle("Back, forward and reload in the strip", Prefs.StripNavigation, value => Prefs.StripNavigation = value,
+                    "sidebar narrow icons navigation");
+                Toggle("Space out back, forward and reload", Prefs.EvenNavigation, value => Prefs.EvenNavigation = value,
+                    "sidebar narrow equally space navigation");
+                Toggle("Close button in the middle of the icon", Prefs.IconCloseInMiddle, value => Prefs.IconCloseInMiddle = value,
+                    "icons only center hover");
+                Toggle("Close button on every tab", Prefs.IconCloseOnEveryTab, value => Prefs.IconCloseOnEveryTab = value,
+                    "icons only background tabs corner");
                 Toggle("Buttons at the top", Prefs.ButtonsAtTop, value => Prefs.ButtonsAtTop = value, "toolbar sidebar downloads");
                 Toggle("Extensions button at the top", Prefs.ExtensionsAtTop, value => Prefs.ExtensionsAtTop = value, "toolbar puzzle");
                 Toggle("Extensions at the address", Prefs.ExtensionsAtAddress, value => Prefs.ExtensionsAtAddress = value, "pinned extension rows");
@@ -375,6 +388,7 @@ internal sealed partial class WpfSettings : UserControl
                 {
                     Prefs.Layout = TabLayout.Sidebar;
                     Prefs.Sidebar = SidebarState.Full;
+                    Prefs.Narrowed = false;
                     Prefs.SidebarOnRight = false;
                     Prefs.ArcSidebar = true;
                     Prefs.ListPins = true;
@@ -565,6 +579,7 @@ internal sealed partial class WpfSettings : UserControl
             {
                 Prefs.Layout = layout;
                 Prefs.Sidebar = state;
+                Prefs.Narrowed = false;
                 Prefs.SidebarOnRight = right;
                 Changed();
                 Render();

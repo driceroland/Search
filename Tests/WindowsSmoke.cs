@@ -45,6 +45,7 @@ internal static partial class SmokeTest
             app.Prefs.Look = Look.System;
             window.RefreshPreferences();
             await ExerciseFold(window, app, timeout.Token);
+            await ExerciseNarrowStrip(app, timeout.Token);
             await ExerciseTabWheel(app, timeout.Token);
             await ExerciseWebsitePopups(app, baseUrl, timeout.Token);
             await ExercisePopupGestures(app, baseUrl, timeout.Token);
