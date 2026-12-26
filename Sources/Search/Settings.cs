@@ -888,7 +888,7 @@ internal sealed partial class WpfSettings : UserControl
                 if (!Confirm($"Remove {extension.Name}?")) return;
                 var id = extension.Id;
                 await extension.RemoveAsync();
-                library.ExtensionPages.Remove(id);
+                library.ForgetExtension(id);
                 if (library.ExtensionFolders.Remove(id, out var folder))
                 {
                     ChromeExtensionPackage.RemoveInstall(ExtensionsDirectory, folder);

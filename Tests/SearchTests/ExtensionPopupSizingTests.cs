@@ -141,11 +141,11 @@ internal static partial class SmokeTest
             (prefs.HideNewTabButton, prefs.HideProfileButton, prefs.HideBookmarksButton,
                 prefs.AlwaysShowDownloads, prefs.ButtonsAtTop) = oldButtons;
             await extension.RemoveAsync();
-            library.ExtensionPages.Remove(id);
+            library.ForgetExtension(id);
             app.ExtensionsChanged(library);
             window.RefreshPreferences();
         }
-        Check(window.OpenExtensionPanel == null && !library.ExtensionPages.ContainsKey(id),
-            "Removal closes the panel and forgets the saved size.");
+        Check(window.OpenExtensionPanel == null && !library.ExtensionPages.ContainsKey(id) &&
+            !library.ExtensionPinOrder.Contains(id), "Removal closes the panel and forgets the saved size and pin.");
     }
 }

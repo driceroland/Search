@@ -826,7 +826,7 @@
     ],
     "Tests/SearchTests/SiteSearchTests.swift": [
       "Verified",
-      "SiteSearchTests.cs covers the keyword alias and the three encoded and nested path tests."
+      "SiteSearchTests.generated.cs runs all four release keyword and encoded path tests in addition to the Windows suite."
     ],
     "Tests/SearchTests/SiteSearchVisitTests.swift": [
       "Verified",
@@ -947,6 +947,14 @@
     "Tests/SearchTests/ExtensionPopupSizingTests.swift": [
       "Partial",
       "ExtensionPagesTests.cs and ExtensionPopupSizingTests.cs cover bounds, removal, fixed scrollbars, flexible and delayed content and the 800 by 600 cap. Quirks mode and both scroll styles still need a Windows comparison."
+    ],
+    "Tests/SearchTests/ExtensionPinOrderTests.swift": [
+      "Verified",
+      "ExtensionPinOrderTests.generated.cs runs the seven v1.0.30 ordering tests. ExtensionPinOrderTests.cs checks drags, short moves and taps with both tile sizes and saves profile order."
+    ],
+    "Tests/SearchTests/FoldTitleTests.swift": [
+      "Verified",
+      "FoldTitleTests.generated.cs runs all three release cases against the automatically translated Browser.foldTitle used in the main menu."
     ]
   },
   "settings": {

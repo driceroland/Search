@@ -11,8 +11,8 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
 | Swift application, build, and plugin files | 11 | 123 | 342 | 11 | 28.2% | 2.3% |
-| Swift regression and test support files | 47 | 34 | 442 | 10 | 15.5% | 9.0% |
-| All v1.0.30 Swift files | 58 | 157 | 784 | 21 | 21.5% | 5.8% |
+| Swift regression and test support files | 49 | 34 | 440 | 10 | 15.9% | 9.4% |
+| All v1.0.30 Swift files | 60 | 157 | 782 | 21 | 21.7% | 6.0% |
 | v1.0.30 Settings index | 68 | 91 | 118 | 14 | 57.4% | 24.5% |
 | User-facing features | 9 | 32 | 8 | 1 | 83.7% | 18.4% |
 
@@ -37,7 +37,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Tests/RegistrableRegression | 1 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Tests/RelaunchProbe | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests/ScrollPlain | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
-| Tests/SearchTests | 46 | 32 | 433 | 10 | 15.3% | 9.0% |
+| Tests/SearchTests | 48 | 32 | 431 | 10 | 15.7% | 9.4% |
 | scripts | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 
 ## User-facing features
@@ -1034,7 +1034,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/ExtensionPageScriptTests.swift](Tests/SearchTests/ExtensionPageScriptTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/ExtensionPeekPrivacyTests.swift](Tests/SearchTests/ExtensionPeekPrivacyTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/ExtensionPermissionQueryTests.swift](Tests/SearchTests/ExtensionPermissionQueryTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/ExtensionPinOrderTests.swift](Tests/SearchTests/ExtensionPinOrderTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionPinOrderTests.swift](Tests/SearchTests/ExtensionPinOrderTests.swift) | Verified | 100% | ExtensionPinOrderTests.generated.cs runs the seven v1.0.30 ordering tests. ExtensionPinOrderTests.cs checks drags, short moves and taps with both tile sizes and saves profile order. |
 | [Tests/SearchTests/ExtensionPinnedTabTests.swift](Tests/SearchTests/ExtensionPinnedTabTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/ExtensionPopupMultiwindowTests.swift](Tests/SearchTests/ExtensionPopupMultiwindowTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/ExtensionPopupSizingTests.swift](Tests/SearchTests/ExtensionPopupSizingTests.swift) | Partial | 0% | ExtensionPagesTests.cs and ExtensionPopupSizingTests.cs cover bounds, removal, fixed scrollbars, flexible and delayed content and the 800 by 600 cap. Quirks mode and both scroll styles still need a Windows comparison. |
@@ -1079,7 +1079,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/FoldIconsEdgeTests.swift](Tests/SearchTests/FoldIconsEdgeTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/FoldIconsSwitchTests.swift](Tests/SearchTests/FoldIconsSwitchTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/FoldStaysPutTests.swift](Tests/SearchTests/FoldStaysPutTests.swift) | Verified | 100% | `FoldStaysPutTests.generated.cs` covers all five edge policies. `WindowsTabsSmoke.cs` toggles the setting and verifies Ctrl+S folding and restoring. |
-| [Tests/SearchTests/FoldTitleTests.swift](Tests/SearchTests/FoldTitleTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FoldTitleTests.swift](Tests/SearchTests/FoldTitleTests.swift) | Verified | 100% | FoldTitleTests.generated.cs runs all three release cases against the automatically translated Browser.foldTitle used in the main menu. |
 | [Tests/SearchTests/FoldedColumnDragTests.swift](Tests/SearchTests/FoldedColumnDragTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/FollowFileTests.swift](Tests/SearchTests/FollowFileTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/FormFieldCorpusTests.swift](Tests/SearchTests/FormFieldCorpusTests.swift) | Open | 0% | — |
@@ -1323,7 +1323,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/SitePanelPrivacySignalTests.swift](Tests/SearchTests/SitePanelPrivacySignalTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/SitePanelScriptsTests.swift](Tests/SearchTests/SitePanelScriptsTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/SitePanelStylesTests.swift](Tests/SearchTests/SitePanelStylesTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/SiteSearchTests.swift](Tests/SearchTests/SiteSearchTests.swift) | Verified | 100% | SiteSearchTests.cs covers the keyword alias and the three encoded and nested path tests. |
+| [Tests/SearchTests/SiteSearchTests.swift](Tests/SearchTests/SiteSearchTests.swift) | Verified | 100% | SiteSearchTests.generated.cs runs all four release keyword and encoded path tests in addition to the Windows suite. |
 | [Tests/SearchTests/SiteSearchVisitTests.swift](Tests/SearchTests/SiteSearchVisitTests.swift) | Verified | 100% | SiteSearchVisitTests.cs verifies shared hosts count visits once and an exact site name avoids a history read. |
 | [Tests/SearchTests/SiteStylesTests.swift](Tests/SearchTests/SiteStylesTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/SleepFrontTests.swift](Tests/SearchTests/SleepFrontTests.swift) | Open | 0% | — |

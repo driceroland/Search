@@ -35,6 +35,23 @@ public sealed partial class Library
     }
     public Dictionary<string, string> ExtensionFolders { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, ExtensionEntry> ExtensionPages { get; set; } = new(StringComparer.Ordinal);
+    public string[] ExtensionPinOrder { get; set; } = [];
+
+    public string[] PinnedExtensionIds() => ExtensionPins.Ordered(
+        ExtensionPages.Where(pair => pair.Value.Pinned).Select(pair => pair.Key).ToArray(), ExtensionPinOrder);
+
+    public void PinExtension(string id, bool pin)
+    {
+        if (!ExtensionPages.TryGetValue(id, out var entry)) return;
+        ExtensionPinOrder = ExtensionPins.Pinning(id, pin, PinnedExtensionIds());
+        entry.Pinned = pin;
+    }
+
+    public void ForgetExtension(string id)
+    {
+        ExtensionPages.Remove(id);
+        ExtensionPinOrder = PinnedExtensionIds();
+    }
 
     public void Record(Tab tab)
     {

@@ -56,14 +56,47 @@ internal sealed partial class BrowserWindow
     private IEnumerable<Button> PinnedExtensions()
     {
         if (!ExtensionButtonsVisible) yield break;
-        foreach (var (id, entry) in Library.ExtensionPages.Where(pair => pair.Value is { Enabled: true, Pinned: true }))
+        var library = Library;
+        var buttons = new List<(string Id, Button View)>();
+        foreach (var id in library.PinnedExtensionIds())
         {
+            var entry = library.ExtensionPages[id];
+            if (!entry.Enabled) continue;
             var button = ToolButton("\uEA86", "Open " + entry.Name, anchor => OpenExtension(id, entry, anchor));
             button.Content = Design.Text(entry.Name.Length == 0 ? "+" : System.Globalization.StringInfo.GetNextTextElement(entry.Name),
                 "Ink", 13);
             button.Width = 27;
-            button.ContextMenu = Design.Menu([("Unpin " + entry.Name, () => PinExtension(entry, false)),
+            button.Padding = new Thickness(3);
+            button.ContextMenu = Design.Menu([("Unpin " + entry.Name, () => PinExtension(id, entry, false)),
                 ("Manage extensions", () => ShowSettingsCategory("Extensions"))]);
+            buttons.Add((id, button));
+            var drag = new ExtensionPinDrag();
+            button.PreviewMouseLeftButtonDown += (_, args) =>
+            {
+                var start = args.GetPosition(this);
+                drag.Begin(start.X, start.Y);
+            };
+            button.PreviewMouseMove += (_, args) =>
+            {
+                if (!button.IsMouseCaptured || args.LeftButton != MouseButtonState.Pressed) return;
+                var at = args.GetPosition(this);
+                if (!drag.Travel(at.X, at.Y)) return;
+                button.Cursor = Cursors.SizeAll;
+                args.Handled = true;
+            };
+            button.PreviewMouseLeftButtonUp += (_, args) =>
+            {
+                if (!drag.End()) return;
+                args.Handled = true;
+                button.ReleaseMouseCapture();
+                if (!ExtensionButtonsVisible || library != Library) return;
+                var index = buttons.FindIndex(item => new Rect(item.View.RenderSize).Contains(args.GetPosition(item.View)));
+                if (index < 0) return;
+                library.ExtensionPinOrder = ExtensionPins.Moving(id, index, buttons.Select(item => item.Id).ToArray(),
+                    library.PinnedExtensionIds());
+                app.ExtensionsChanged(library);
+            };
+            button.LostMouseCapture += (_, _) => { drag.End(); button.ClearValue(CursorProperty); };
             yield return button;
         }
     }
@@ -82,9 +115,10 @@ internal sealed partial class BrowserWindow
         return stack;
     }
 
-    private void PinExtension(ExtensionEntry entry, bool pin)
+    private void PinExtension(string id, ExtensionEntry entry, bool pin)
     {
-        entry.Pinned = pin;
+        if (!ReferenceEquals(Library.ExtensionPages.GetValueOrDefault(id), entry)) return;
+        Library.PinExtension(id, pin);
         DismissOverlay();
         app.ExtensionsChanged(Library);
     }
@@ -121,7 +155,7 @@ internal sealed partial class BrowserWindow
                 }
                 var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
                 var pin = Design.Button(Design.Icon(entry.Pinned ? "\uE77A" : "\uE718", "Muted", 12),
-                    (entry.Pinned ? "Unpin " : "Pin ") + entry.Name, () => PinExtension(entry, !entry.Pinned));
+                    (entry.Pinned ? "Unpin " : "Pin ") + entry.Name, () => PinExtension(id, entry, !entry.Pinned));
                 DockPanel.SetDock(pin, Dock.Right);
                 row.Children.Add(pin);
                 if (ExtensionEntry.Page(id, entry.Panel) != null)

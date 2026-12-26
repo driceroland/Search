@@ -22,6 +22,9 @@ BINDINGS = {
     "Tests/SearchTests/ArcIconTests.swift": ("ArcIconTests", set()),
     "Tests/SearchTests/TabRunWheelTests.swift": ("TabRunWheelTests", {"testTheRunsScrollViewMoves"}),
     "Tests/SearchTests/PointerLockTests.swift": ("PointerLockTests", set()),
+    "Tests/SearchTests/ExtensionPinOrderTests.swift": ("ExtensionPinOrderTests", {
+        "testADragMovesAndAClickPresses", "testASquareStillDragsAndTaps",
+    }),
     "Tests/SearchTests/PopupGestureTests.swift": ("PopupGestureTests", {
         "testRelayReadsTheKeysHeldFromItsMessage", "testRelayReadsThePressAndItsLink",
         "testRelayNamesTheLinkUnderThePress", "testPopUndersRefuseOnlyAnotherSitesUnsizedTab",
@@ -30,7 +33,7 @@ BINDINGS = {
     }),
     **{f"Tests/SearchTests/{name}Tests.swift": (f"{name}Tests", set()) for name in (
         "CrashCount", "FormRelayOrigin", "HTTPAuthPageHost", "OwnPageMetrics", "PasskeyPageOrigin",
-        "TopRowStill", "Unread", "WheelZoom",
+        "TopRowStill", "Unread", "WheelZoom", "FoldTitle", "SiteSearch",
     )},
 }
 PARSER = Parser(Language(tree_sitter_swift.language()))
@@ -73,11 +76,20 @@ class WindowsTests(Converter):
         return super().type_of(node)
 
     def literal_type(self, node):
+        if node and node.type == "call_expression" and text(children(node)[0]) == "SearchSite":
+            return "SearchSite"
         if node and node.type == "call_expression" and text(children(node)[0]) == "CGSize":
             return "Fold.Bounds"
         return super().literal_type(node)
 
     def expression(self, node, context, target_type=""):
+        if context.type_name == "ExtensionPinOrderTests" and text(node) == "[]":
+            return "Array.Empty<string>()"
+        if context.type_name == "SiteSearchTests" and node.type == "navigation_expression":
+            access = {"site.name": "site.Name", "site.host": "site.Host", "site.template": "site.Template",
+                      "site.aliases": "site.Aliases", "keyword.template": "keyword.Value"}
+            if text(node) in access:
+                return access[text(node)]
         if node.type == "range_expression" and re.fullmatch(r"[0-9]+(\.\.\.|\.\.<)[0-9]+", text(node)):
             start = int(text(require(node, "start")))
             end = int(text(require(node, "end"))) + int("..." in text(node))
@@ -123,6 +135,11 @@ class WindowsTests(Converter):
                     return f"{receiver}.{method[0].upper() + method[1:]}(" + ", ".join(args) + ")"
             if name == "URL" and labels == ["string"]:
                 return "ReleaseUri.Parse(" + self.expression(raw[0], context) + ")"
+            if context.type_name == "SiteSearchTests":
+                if name == "SiteSearch.match" and labels == [None, "learnedToo", "keywords"] and text(raw[1]) == "false":
+                    return "SiteSearch.Match(" + self.expression(raw[0], context) + ", " + self.expression(raw[2], context) + ")"
+                if name == "SiteSearch.words" and labels == ["in", "searchedOn"]:
+                    return "SiteSearch.Words(" + self.expression(raw[0], context) + ", " + self.expression(raw[1], context) + ".Template)"
             if name == "Date" and labels == ["timeIntervalSinceReferenceDate"]:
                 seconds = self.expression(raw[0], context)
                 return f"new DateTimeOffset(2001, 1, 1, 0, 0, 0, TimeSpan.Zero).AddSeconds({seconds})"
@@ -139,6 +156,9 @@ class WindowsTests(Converter):
                 args = [f"{label}: {self.expression(value, context)}" for label, value in zip(labels, raw)]
                 return "ImportArc.Symbol(" + ", ".join(args) + ")"
             adapters = {
+                "Extensions.ordered": "ExtensionPins.Ordered", "Extensions.moving": "ExtensionPins.Moving",
+                "Extensions.pinning": "ExtensionPins.Pinning", "Browser.foldTitle": "FoldCommands.foldTitle",
+                "Keyword": "new KeyValuePair<string, string>", "SearchSite": "new SearchSite",
                 "count.another": "count.Another", "FormRelay.sameOrigin": "FormRelay.SameOrigin",
                 "Passkeys.isPage": "Passkeys.IsPage", "Unread.count": "Unread.Count",
                 "WheelZoom.factor": "WheelZoom.Factor", "WheelZoom.Notch": "new WheelZoom.Notch",
@@ -168,6 +188,14 @@ def translate(path, source, class_name, excluded):
     fixture = matches[0]
     converter = WindowsTests(excluded)
     swift = fixture.text
+    if class_name in {"FoldTitleTests", "SiteSearchTests"}:
+        # These fixtures use no UI services. Keep the fixture fields and every assertion.
+        swift = swift.removeprefix(b"@MainActor\n")
+    if class_name == "ExtensionPinOrderTests":
+        # Only the two native drag cases use the AppKit window lifecycle and nested SwiftUI row.
+        tests = [func.text for func in children(require(fixture, "body")) if func.type == "function_declaration"
+                 and text(require(func, "name")).startswith("test")]
+        swift = f"final class {class_name}: XCTestCase {{\n".encode() + b"\n".join(tests) + b"\n}"
     if class_name == "PopupGestureTests":
         # Keep conversion calls grouped with their argument in the Swift AST.
         swift = swift.replace(b"10 + Double(offset) / 10", b"10 + (Double(offset) / 10)")
