@@ -533,9 +533,11 @@ struct TabBar: View {
                     PinFolderHeading(browser: browser, prefs: browser.prefs, folder: folder,
                                      depth: depth, compact: true, horizontal: true)
                         .frame(width: line.stripWidth)
+                        .transition(Motion.reduced ? .identity : .opacity)
                 case .item(let item, _, let depth):
                     FeedItemRow(browser: browser, prefs: browser.prefs, item: item, depth: depth, compact: true)
                         .frame(width: Metrics.pinWidth)
+                        .transition(Motion.reduced ? .identity : .opacity)
                 }
             }
             .background {

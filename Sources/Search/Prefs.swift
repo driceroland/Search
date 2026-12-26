@@ -2271,8 +2271,11 @@ final class Preferences: ObservableObject {
     var showsPinRows: Bool { listsPins && sidebar }
     /// Whether those rows (with no pin folders) draw as a bare tile grid.
     var showsListedPinTiles: Bool { listedPinsTiles && showsPinRows }
-    /// The column needs rows to host folders. The top strip uses squares.
-    var showsPinFolders: Bool { pinFolders && (!sidebar || showsPinRows) }
+    @Published var horizontalPinFolders: Bool {
+        didSet { store.set(horizontalPinFolders, forKey: "tabs.horizontalPinFolders") }
+    }
+    /// The column needs pinned rows to host folders. The top strip is opt-in.
+    var showsPinFolders: Bool { pinFolders && (sidebar ? showsPinRows : horizontalPinFolders) }
     /// Pins every space shows above its own, as Arc's favourites sit above
     /// every space (see Pins.shared).
     /// Always on since the Settings rework (Drice, 24 Oct 2026): it only
@@ -2735,6 +2738,7 @@ final class Preferences: ObservableObject {
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         pinFolders = Retired.on("pins.folders", store)
         pinFolderPeek = store.bool(forKey: "pins.folderPeek")
+        horizontalPinFolders = store.bool(forKey: "tabs.horizontalPinFolders")
         folderKeepsOpen = store.bool(forKey: "pins.folderKeepsOpen")
         tabPreviews = store.bool(forKey: "tabs.preview")
         pinCommandOpensTab = store.bool(forKey: "pins.commandNewTab")

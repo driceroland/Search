@@ -53,6 +53,7 @@ final class PinFolderColumnTests: XCTestCase {
     }
 
     func testHorizontalFolderHeaderWidthAndBandFollowVisiblePins() throws {
+        XCTAssertFalse(Preferences().horizontalPinFolders)
         let browser = makeBrowser()
         let (one, two, three, _) = try pinned(browser)
         let folder = try XCTUnwrap(browser.newPinFolder(named: "Travel", holding: one, rename: false))
@@ -60,6 +61,9 @@ final class PinFolderColumnTests: XCTestCase {
         browser.select(three)
         browser.prefs.sidebar = false
         browser.prefs.folderKeepsOpen = false
+        XCTAssertFalse(browser.offersPinFolders)
+        XCTAssertNil(browser.topPinLines)
+        browser.prefs.horizontalPinFolders = true
         let lines = try XCTUnwrap(browser.topPinLines)
         let header = try XCTUnwrap(lines.first { $0.id == folder })
         XCTAssertGreaterThan(header.stripWidth, Metrics.pinWidth)
@@ -88,6 +92,7 @@ final class PinFolderColumnTests: XCTestCase {
         browser.setListed(one, false)
         browser.prefs.sidebar = false
         browser.prefs.listsPins = false
+        browser.prefs.horizontalPinFolders = true
         XCTAssertEqual(browser.topPinLines?.map(\.id), [one.id, folder, nested, three.id, two.id, four.id])
         browser.select(three)
         browser.togglePinFolder(folder)
@@ -111,6 +116,8 @@ final class PinFolderColumnTests: XCTestCase {
         XCTAssertNil(browser.topPinLines)
         XCTAssertEqual(one.pinFolder, folder)
         browser.prefs.pinFolders = true
+        browser.prefs.horizontalPinFolders = false
+        XCTAssertNil(browser.topPinLines)
         browser.prefs.sidebar = true
         browser.prefs.listsPins = true
         XCTAssertNil(browser.topPinLines)
@@ -611,11 +618,11 @@ final class PinFolderColumnTests: XCTestCase {
         let prefs = Shared.prefs
         let previous = (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.pinFolders,
                         prefs.usesSpaces, prefs.sharesPins, prefs.pinFolderPeek)
-        let kept = (prefs.folderKeepsOpen, prefs.pinsGoHome, prefs.pinsPeek)
+        let kept = (prefs.folderKeepsOpen, prefs.pinsGoHome, prefs.pinsPeek, prefs.horizontalPinFolders)
         restorePreferences = {
             (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.pinFolders,
              prefs.usesSpaces, prefs.sharesPins, prefs.pinFolderPeek) = previous
-            (prefs.folderKeepsOpen, prefs.pinsGoHome, prefs.pinsPeek) = kept
+            (prefs.folderKeepsOpen, prefs.pinsGoHome, prefs.pinsPeek, prefs.horizontalPinFolders) = kept
         }
         let browser = Browser(record: WindowRecord())
         browsers.append(browser)
@@ -624,6 +631,7 @@ final class PinFolderColumnTests: XCTestCase {
         browser.prefs.splitView = false
         browser.prefs.listsPins = true
         browser.prefs.pinFolders = true
+        browser.prefs.horizontalPinFolders = false
         browser.prefs.sharesPins = false
         for word in ["one", "two", "three", "four"] {
             if browser.tabs.last?.isBlank == false { browser.newTab() }

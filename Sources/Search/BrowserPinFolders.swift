@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 // Folders among the pinned rows, as the column and the menus use them (see
 // PinFolders.swift for what they are and where they are kept). Only rows of
@@ -175,7 +176,11 @@ extension Browser {
         var folders = pinFolders
         guard let index = folders.firstIndex(where: { $0.id == id }), folders[index].collapsed != folded else { return }
         folders[index].collapsed = folded
-        savePinFolders(folders)
+        if !prefs.sidebar {
+            withAnimation(Motion.glide) { savePinFolders(folders) }
+        } else {
+            savePinFolders(folders)
+        }
     }
 
     func togglePinFolder(_ id: UUID) {

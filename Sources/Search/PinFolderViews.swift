@@ -430,5 +430,6 @@ struct StripFolderBand: View {
             .frame(height: GroupBand.height)
             .padding(.trailing, piece.last ? 0 : -gap)
             .allowsHitTesting(false)
+            .transition(Motion.reduced ? .identity : .opacity)
     }
 }
