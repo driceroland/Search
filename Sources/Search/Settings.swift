@@ -1534,7 +1534,8 @@ struct SettingsPanel: View {
         case "developer.local": Switch(on: $prefs.developerLocal)
         case "bench": Switch(on: $prefs.bench)
         case "scripting.setURL": Switch(on: $prefs.scriptsSetAddress)
-        case "agents": Switch(on: $prefs.agents)
+        case "agents":
+            Switch(on: Binding(get: { self.prefs.agents }) { self.prefs.setAgents($0) })
         case "news.updates": OptInSettingsField(betaOnly: false) { _ = browser.open($0, foreground: true) }
         case "news.iphone": OptInSettingsField(betaOnly: true) { _ = browser.open($0, foreground: true) }
         default: EmptyView()
@@ -1614,7 +1615,7 @@ struct SettingsPanel: View {
                 .under()
             }
         case "agents":
-            if !searched, prefs.agents { RememberedAgents() }
+            if !searched, prefs.agents { RememberedAgents(); RememberedCredentials() }
         case "devtools":
             DevToolsPackageList().under()
         case "passwords.apple":
@@ -2611,6 +2612,113 @@ private struct RememberedAgents: View {
                        more: entry.path.isEmpty ? nil : "Started by \((entry.path as NSString).lastPathComponent) (\(entry.identifier), team \(entry.team)), last seen at \(entry.path). Let in only while that program still passes its code signature and it calls itself “\(entry.client)”.") {
                 Pill("Forget") { trust.forget(entry.id) }
             }
+        }
+    }
+
+    private static func day(_ date: Date) -> String {
+        date.formatted(.dateTime.day().month(.abbreviated))
+    }
+
+    private static func when(_ date: Date) -> String {
+        let format = RelativeDateTimeFormatter()
+        format.unitsStyle = .full
+        return Date().timeIntervalSince(date) < 60 ? "just now" : format.localizedString(for: date, relativeTo: Date())
+    }
+}
+
+/// The named connectors enrolled for remembered access (ConnectorTrust),
+/// each with when it was enrolled, when last used, and Revoke / Forget.
+/// Under the remembered agents section.
+private struct RememberedCredentials: View {
+    @ObservedObject private var trust = ConnectorTrust.shared
+    @State private var showingEnroll = false
+    @State private var enrollName = ""
+    @State private var newCredential: String?
+    /// Why the last attempt failed, said as something to do about. Cleared
+    /// by the next attempt, so an old word never stands over a new one.
+    @State private var enrollProblem: String?
+
+    var body: some View {
+        ForEach(trust.credentials) { entry in
+            Rule()
+            SettingRow(icon: "key", title: entry.name,
+                       detail: (entry.revoked == true ? "Revoked" : "Allowed without asking")
+                           + " · enrolled \(Self.day(entry.added)) · last used \(Self.when(entry.used)) · until \(Self.day(entry.expires))",
+                       more: "Authenticated by a credential generated and stored in the keychain. Let in without asking when it presents the right credential and calls itself \"\(entry.name)\".") {
+                HStack(spacing: 6) {
+                    if entry.revoked != true {
+                        Pill("Revoke") {
+                            trust.revoke(name: entry.name)
+                            AgentControl.shared.terminateCredential(entry.name)
+                        }
+                    }
+                    Pill("Forget") { trust.forget(entry.name) }
+                }
+            }
+        }
+        Rule()
+        // Nothing to keep it in: say so in one line, and say what would
+        // fix it, rather than taking the click and doing nothing. Says what
+        // is needed, not one build's cause — a group may be present and
+        // still unreachable, so naming "no access group" would be a guess.
+        if !trust.usable {
+            Text("Remembered access is unavailable because Search cannot access its Keychain. Use a properly signed and provisioned build.")
+                .font(.system(size: 11.5))
+                .foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            HStack {
+                if showingEnroll {
+                    TextField("Connector name", text: $enrollName)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 160)
+                        // Typing again is how a name gets corrected, so the
+                        // word standing under the field goes with it — the
+                        // button is never disabled over a mistake you are
+                        // already fixing.
+                        .onChange(of: enrollName) { enrollProblem = nil }
+                    Pill("Enroll") { enroll() }
+                    Pill("Cancel") { showingEnroll = false; enrollName = ""; enrollProblem = nil }
+                } else {
+                    Pill("Enroll connector…") { showingEnroll = true; enrollProblem = nil }
+                }
+            }
+            // The one thing that was wrong, where it was clicked.
+            if let enrollProblem {
+                Text(enrollProblem)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        if let credential = newCredential {
+            Rule()
+            SettingRow(icon: "lock.open", title: "New credential",
+                       detail: credential,
+                       more: "This credential is shown once. Copy it now — it cannot be shown again. Only its SHA-256 digest is stored. Use it by setting SEARCH_CREDENTIAL in the environment before starting search-mcp, and SEARCH_CONNECTOR to the connector name.") {
+                HStack(spacing: 6) {
+                    Pill("Copy") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(credential, forType: .string)
+                    }
+                    Pill("Done") { newCredential = nil }
+                }
+            }
+        }
+    }
+
+    /// Enroll, and say what came of it: the credential once, or the one
+    /// thing wrong. The name is kept on a failure, so it can be corrected
+    /// where it was typed rather than retyped.
+    private func enroll() {
+        let made = trust.enroll(name: enrollName, profileID: Browsers.front?.profileID)
+        if let credential = made.credential {
+            newCredential = credential
+            enrollName = ""
+            enrollProblem = nil
+            showingEnroll = false
+        } else {
+            enrollProblem = made.problem
         }
     }
 

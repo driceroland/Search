@@ -480,6 +480,9 @@ final class AgentSession: ObservableObject, Identifiable {
     @Published fileprivate(set) var auto = false
     /// The entry that let it in, suspended if you press Stop.
     fileprivate var admittedBy: RememberedAgent.ID?
+    /// The connector name that authenticated it, if by credential.
+    /// Distinct from `client` (self-reported) and `admittedBy` (signature).
+    @Published fileprivate(set) var connector: String?
     /// Just let in without asking: the column's line says so out loud for a
     /// few seconds.
     @Published fileprivate(set) var justAdmitted = false
@@ -590,6 +593,10 @@ final class AgentControl: ObservableObject {
     private var listener: Int32 = -1
     private var accepting: DispatchSourceRead?
     private var quietUntil = Date.distantPast
+    /// The connector whose siblings are being ended right now: while it is
+    /// set, terminateCredential does not recurse into another end() of the
+    /// same tag, so two sessions sharing one connector end in one pass.
+    private var endingCredential: String?
     /// Looks at every allowed agent every few seconds: busy, idle, gone idle.
     private var watch: Timer?
 
@@ -906,14 +913,51 @@ final class AgentControl: ObservableObject {
         }
     }
 
+    /// End every session whose connector was revoked. Called when a
+    /// credential is revoked in Settings, and from end() when a credential
+    /// session is stopped (to end siblings under the same connector).
+    ///
+    /// `skip` is the session already being ended, to avoid re-entering it.
+    func terminateCredential(_ name: String, skip: AgentSession? = nil) {
+        // Already ending this connector's siblings: the pass in progress
+        // takes them, so a nested call does not start another.
+        guard endingCredential != name else { return }
+        endingCredential = name
+        defer { endingCredential = nil }
+        for session in sessions where session.connector == name && session !== skip {
+            end(session, "stopped: credential revoked")
+        }
+    }
+
     private func end(_ session: AgentSession, _ why: String) {
         guard has(session) else { return }
         let was = session.consent.state
         // Stopped, let in without asking or not: never let in again without
         // asking, until you tick "Always allow" for it again in the question.
+        // For credential-admitted sessions, revoke the credential so it
+        // must be re-enrolled; for signature-admitted, suspend the trust.
+        // Only a session actually let in by a credential revokes it: one
+        // that presented a credential and was asked instead (a wrong or
+        // absent one, allowed for this session only) keeps the signature
+        // path — its one-session Allow must not revoke an enrolled grant
+        // that was never used. admittedBy is set only on admission.
         if why.hasPrefix("stopped"), was == .allowed {
-            AgentTrust.shared.suspend(client: session.client, also: session.admittedBy)
-            Self.log.notice("stopped: \(session.client, privacy: .public) is asked about again from now on")
+            if session.admittedBy?.hasPrefix("connector:") == true, let connector = session.connector {
+                // Credential-admitted: revoke so it must re-enroll, and
+                // end any sibling sessions under the same connector.
+                if ConnectorTrust.shared.revoke(name: connector) {
+                    Self.log.notice("stopped: connector \(connector, privacy: .public) is revoked and must re-enroll")
+                } else {
+                    Self.log.notice("stopped: connector \(connector, privacy: .public) revoke failed to persist; grant may remain usable")
+                }
+                // End siblings under the same connector; the recursion
+                // guard lives in terminateCredential, so two sessions
+                // sharing one tag end in one pass.
+                terminateCredential(connector, skip: session)
+            } else {
+                AgentTrust.shared.suspend(client: session.client, also: session.admittedBy)
+                Self.log.notice("stopped: \(session.client, privacy: .public) is asked about again from now on")
+            }
         }
         session.hello?(AgentRefusal(code: "stopped", message: "Stopped in Search").said)
         session.hello = nil
@@ -1026,7 +1070,8 @@ final class AgentControl: ObservableObject {
     /// An allowed agent drawn in a window with nothing connected, for the
     /// offscreen pictures (AgentCardTests); nil puts it away. Test runs only.
     func showForTest(_ client: String?, in browser: Browser? = nil, busy: Bool = true,
-                     auto: Bool = false, justAdmitted: Bool = false) {
+                     auto: Bool = false, justAdmitted: Bool = false,
+                     connector: String? = nil, admittedBy: String? = nil) {
         guard Store.testing else { return }
         guard let client, let browser else { sessions = []; allowed = []; return }
         let session = AgentSession(fd: -1, program: "test")
@@ -1037,8 +1082,25 @@ final class AgentControl: ObservableObject {
         session.busy = busy
         session.auto = auto
         session.justAdmitted = justAdmitted
+        session.connector = connector
+        session.admittedBy = admittedBy
         sessions = [session]
         allowed = [session]
+    }
+
+    /// A second session under the same connector, for the sibling tests:
+    /// appended to the one showForTest left, so two sessions share a tag.
+    func showSiblingForTest(_ client: String, in browser: Browser) {
+        guard Store.testing else { return }
+        let session = AgentSession(fd: -1, program: "test")
+        session.client = client
+        session.browser = browser
+        session.consent.hello()
+        session.consent.answer(allow: true, seesTabs: false)
+        session.connector = sessions.first?.connector
+        session.admittedBy = sessions.first?.admittedBy
+        sessions.append(session)
+        allowed.append(session)
     }
 
     /// The bench's answer, in a test run (Bench `agents`).
@@ -1298,6 +1360,8 @@ final class AgentControl: ObservableObject {
         case .ended: "ended"
         }
         return ["state": state, "client": session.client, "askedFor": session.askedFor ?? "",
+                "connector": session.connector ?? "",
+                "profileID": session.browser?.profileID.uuidString ?? "",
                 "program": session.program, "seesTabs": session.consent.seesTabs, "wantsTabs": session.wantsTabs,
                 "own": session.own.count, "auto": session.auto, "justAdmitted": session.justAdmitted, "wantsAlways": session.wantsAlways,
                 "offersAlways": session.noAlways == nil, "noAlways": session.noAlways ?? "", "busy": session.busy,
@@ -1347,6 +1411,58 @@ final class AgentControl: ObservableObject {
             watchClosing(session)
             // Answered when you answer, or when it is found remembered.
             session.hello = answer
+            // Remembered access by credential: if the client presented a
+            // connector name and credential, verify against the keychain.
+            // The raw credential is never logged (privacy: .private).
+            if let connectorName = request["connector"] as? String,
+               let presented = request["credential"] as? String,
+               !presented.isEmpty {
+                let trust = ConnectorTrust.shared
+                // Who is asking is named whether or not the credential lets
+                // it in: the question and the column say which connector it
+                // was, not a name it gave itself. Only what let it in is
+                // remembered (below), so a fall-through is not a grant.
+                session.connector = connectorName
+                // profile checked is the one it is going to: a space asked
+                // for by name decides it (session.wanted), the window's own
+                // otherwise — the same destination the signed path checks.
+                // A grant with no bound profile (enrolled with no window in
+                // front) is not honoured, so profile-scoped acceptance stays
+                // blocked until it is re-enrolled with a window in front.
+                let destination = session.wanted?.profileID ?? session.browser?.profileID
+                if let entry = trust.verify(name: connectorName, credential: presented, profileID: destination) {
+                    // What let it in is recorded, so Stop can suspend it.
+                    session.admittedBy = "connector:\(entry.name)"
+                    trust.used(entry)
+                    // Let in without asking, same as signature-remembered.
+                    // Your tabs never without a click of yours in the question.
+                    session.consent.hello()
+                    session.consent.answer(allow: true, seesTabs: false)
+                    session.auto = true
+                    session.justAdmitted = true
+                    Self.log.notice("allowed by credential: connector \(entry.name, privacy: .public)")
+                    // The space it asked for, gone to as the signed path does:
+                    // where it cannot be reached the grant does not take — it
+                    // is refused and ended, as Don't Allow would answer it.
+                    if arrive(session) {
+                        admitted(session)
+                        session.hello?(["allowed": true, "seesTabs": session.consent.seesTabs, "remembered": true,
+                                       "connector": entry.name, "profile": Self.profileName(session),
+                                       "space": Self.spaceName(session)])
+                        session.hello = nil
+                        began(session)
+                        pump(session)
+                    } else {
+                        Self.log.notice("connector \(entry.name, privacy: .public) was let in, but the space it asked for is not there; refused")
+                        end(session, "the space it asked for is not there")
+                    }
+                    return
+                }
+                // Wrong credential, wrong profile, or absent credential for
+                // an enrolled connector: fall through to normal consent (the
+                // signature flow and the question).
+                Self.log.notice("credential presented for \(connectorName, privacy: .public) did not verify; asking")
+            }
             // Who started it, by its signature, away from the main thread
             // (the signature is checked on disk); then let in if remembered,
             // or asked.

@@ -938,6 +938,34 @@ final class Bench {
                 }
             // The switch in Settings turned off, as its click would.
             case "off": browser.prefs.agents = false
+            // Remembered credentials (ConnectorTrust): enroll, revoke,
+            // forget, list. Only on a --test run.
+            case "enroll":
+                let trust = ConnectorTrust.shared
+                // The grant is bound to the profile whose window is in front
+                // at enrollment, so a remembered connection admits only there.
+                // A failure says which one it was, as in Settings.
+                let made = trust.enroll(name: request["name"] as? String ?? "",
+                                        profileID: browser.profileID)
+                guard let credential = made.credential else {
+                    answer(["error": made.problem ?? "enrollment failed"]); return
+                }
+                answer(["ok": true, "credential": credential])
+                return
+            case "revokeCredential":
+                let cname = request["name"] as? String ?? ""
+                ConnectorTrust.shared.revoke(name: cname)
+                agents.terminateCredential(cname)
+                answer(["ok": true])
+                return
+            case "forgetCredential":
+                ConnectorTrust.shared.forget(request["name"] as? String ?? "")
+                answer(["ok": true])
+                return
+            case "forgetAllCredentials":
+                ConnectorTrust.shared.forgetAll()
+                answer(["ok": true])
+                return
             default: break
             }
             var out = agents.state
@@ -946,6 +974,10 @@ final class Bench {
                                                                  "team": $0.team, "suspended": $0.suspended ?? false,
                                                                  "expires": $0.expires.timeIntervalSince1970,
                                                                  "used": $0.used.timeIntervalSince1970] }
+            out["credentials"] = ConnectorTrust.shared.credentials.map { ["name": $0.name, "revoked": $0.revoked ?? false,
+                                                                           "profileID": $0.profileID?.uuidString ?? "",
+                                                                           "expires": $0.expires.timeIntervalSince1970,
+                                                                           "used": $0.used.timeIntervalSince1970] }
             answer(out)
 
         case "agent":

@@ -417,12 +417,53 @@ final class Preferences: ObservableObject {
     /// Coding agents may ask to use the window (AgentControl). Off unless
     /// turned on in Settings, which leaves the mark it needs at launch, as
     /// the bench's switch does.
-    @Published var agents: Bool {
-        didSet {
-            store.set(agents, forKey: "agents")
-            agents ? Preferences.agentsMark.grant() : Preferences.agentsMark.revoke()
-            // Turned off, or on afresh: nobody is remembered (AgentTrust).
-            if agents != oldValue { AgentTrust.shared.forgetAll() }
+    ///
+    /// The value is held behind a checked setter, not a `willSet`: a
+    /// `willSet`'s `return` does not reject the assignment — the new value
+    /// still publishes — so a rejected enable would reach the start/stop
+    /// subscriber anyway. `setAgents(_:)` validates first and publishes only
+    /// a value it accepts; the subscriber watches `$agentsValue`.
+    @Published private(set) var agentsValue = false
+
+    var agents: Bool {
+        get { agentsValue }
+        set { setAgents(newValue) }
+    }
+
+    /// Whether the remembered grants were cleared durably. A test world can
+    /// make this fail, as a keychain that refuses a write would; with no
+    /// injection it is the real reset. Consulted on both paths: on the off
+    /// path only to clear what can be cleared, its outcome changing nothing.
+    var resetGrantsDurable: () -> Bool = {
+        let agents = AgentTrust.shared.forgetAll()
+        let connectors = ConnectorTrust.shared.forgetAll()
+        return agents && connectors
+    }
+
+    /// Set the switch, publishing only what the reset accepts.
+    ///
+    /// Off: always. It publishes off and persists off before the reset runs,
+    /// so the subscriber stops the listener and the sessions whatever the
+    /// reset does. A failed clear leaves the old grants usable, in here and
+    /// across a relaunch — never a silently half-cleared state.
+    ///
+    /// On: only once the reset is durable. A failed clear stays off, and off
+    /// on relaunch, rather than turning on over grants that were not
+    /// cleared. Both clears run — no short-circuit — and with neither a
+    /// persistent store (a test world's memory) there is nothing durable to
+    /// fail, so the stock on stays stock.
+    func setAgents(_ wanted: Bool) {
+        guard wanted != agentsValue else { return }
+        if wanted {
+            guard resetGrantsDurable() else { return }
+            agentsValue = wanted
+            store.set(wanted, forKey: "agents")
+            Preferences.agentsMark.grant()
+        } else {
+            agentsValue = false
+            store.set(false, forKey: "agents")
+            Preferences.agentsMark.revoke()
+            _ = resetGrantsDurable()
         }
     }
     static let agentsMark = SwitchMark(service: "com.officecommun.search.agents")
@@ -2473,7 +2514,10 @@ final class Preferences: ObservableObject {
         }
         let agentsAsked = store.bool(forKey: "agents")
         let agentsAllowed = agentsAsked && (Store.testing || Preferences.agentsMark.given)
-        agents = agentsAllowed
+        // Launch restore: the switch is set from what was stored, not
+        // toggled, so the reset does not run here — the grants it finds are
+        // the ones the last session left.
+        agentsValue = agentsAllowed
         if agentsAsked, !agentsAllowed {
             agentsRefused = true
             store.set(false, forKey: "agents")

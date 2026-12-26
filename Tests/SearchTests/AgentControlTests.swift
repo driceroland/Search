@@ -649,4 +649,70 @@ final class AgentControlTests: XCTestCase {
             XCTAssertFalse(AgentRules.selector(bad), bad)
         }
     }
+
+    // MARK: - Stop, and what it does to a credential
+
+    private func testBrowser() -> Browser {
+        let browser = Browser(record: WindowRecord())
+        browser.welcoming = false
+        browser.folded = false
+        return browser
+    }
+
+    /// Stop on a session let in by a credential revokes that connector's
+    /// grant, so a correct-credential reconnect must be asked again.
+    func testStopOnACredentialAdmittedSessionRevokesIt() throws {
+        let trust = ConnectorTrust.shared
+        let profile = UUID()
+        let credential = try unwrapped(trust.enroll(name: "stop-revoke", profileID: profile))
+        defer { _ = trust.forget("stop-revoke") }
+        let browser = testBrowser()
+        defer { browser.window?.close() }
+        let control = AgentControl.shared
+        control.showForTest("agent", in: browser, connector: "stop-revoke", admittedBy: "connector:stop-revoke")
+        // The enrolled grant is there before the Stop.
+        XCTAssertNotNil(trust.verify(name: "stop-revoke", credential: credential, profileID: profile))
+        control.stopSession()
+        // Revoked: the right credential no longer admits.
+        XCTAssertNil(trust.verify(name: "stop-revoke", credential: credential, profileID: profile))
+        XCTAssertTrue(control.sessions.isEmpty)
+    }
+
+    /// Stop on a session that presented a credential and was asked instead
+    /// (a wrong or absent one, allowed for this session only) leaves the
+    /// enrolled grant usable: the one-session Allow must not revoke it.
+    func testStopOnAFallThroughSessionLeavesTheGrantUsable() throws {
+        let trust = ConnectorTrust.shared
+        let profile = UUID()
+        let credential = try unwrapped(trust.enroll(name: "stop-fallthrough", profileID: profile))
+        defer { _ = trust.forget("stop-fallthrough") }
+        let browser = testBrowser()
+        defer { browser.window?.close() }
+        let control = AgentControl.shared
+        // Tagged with the connector it presented, but admittedBy is nil: it
+        // was never let in by the credential.
+        control.showForTest("agent", in: browser, connector: "stop-fallthrough", admittedBy: nil)
+        control.stopSession()
+        // The enrolled grant stands, and a correct credential still admits.
+        XCTAssertNotNil(trust.verify(name: "stop-fallthrough", credential: credential, profileID: profile))
+    }
+
+    /// Two sessions sharing one connector tag end together when one is
+    /// stopped, and the sibling ending does not recurse without bound.
+    func testStoppingOneOfTwoSiblingSessionsEndsBoth() throws {
+        let trust = ConnectorTrust.shared
+        let profile = UUID()
+        let credential = try unwrapped(trust.enroll(name: "stop-siblings", profileID: profile))
+        defer { _ = trust.forget("stop-siblings") }
+        let browser = testBrowser()
+        defer { browser.window?.close() }
+        let control = AgentControl.shared
+        control.showForTest("agent-one", in: browser, connector: "stop-siblings", admittedBy: "connector:stop-siblings")
+        control.showSiblingForTest("agent-two", in: browser)
+        XCTAssertEqual(control.sessions.count, 2)
+        // Stop the first: both end, and the grant is revoked.
+        control.stopSession(control.sessions.first)
+        XCTAssertTrue(control.sessions.isEmpty, "both siblings end")
+        XCTAssertNil(trust.verify(name: "stop-siblings", credential: credential, profileID: profile))
+    }
 }
