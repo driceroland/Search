@@ -5,6 +5,7 @@
   <ItemGroup>
     <Compile Include="CustomFilters.cs;FilterRules.cs;FilterResponses.cs;SpaceRoutes.cs;Fold.cs;Omnibox.Layout.cs" />
     <Compile Include="History.cs;ImportArc.generated.cs;InternationalDomain.cs" />
+    <Compile Include="Engine.cs;Engine.generated.cs;EngineSuggest.cs" />
     <Compile Include="Keyword.cs;SiteSearch.cs;SiteSearch.generated.cs" />
     <Compile Include="Peek.cs;Registrable.cs;PinFolders.cs;BrowserPinFolders.cs;UnreadBadge.cs;LiveFolders.cs" />
     <EmbeddedResource Include="public_suffix_list.dat" LogicalName="Search.Core.public_suffix_list.dat" />

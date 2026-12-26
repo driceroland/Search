@@ -110,6 +110,23 @@ internal static partial class SmokeTest
         window.AddressKey(Key.Enter);
         await WaitFor(window.GetPage(other), "/site?q=second", token);
         library.SiteSearches.Remove("zqsite");
+        prefs.Engine = prefs.Engine with { Suggestions = origin + "/suggest?q=%s" };
+        prefs.SearchSuggestions = true;
+        window.FocusAddress(true);
+        await Idle(window, token);
+        var suggestField = AddressEditor(window);
+        suggestField.Text = "superseded";
+        suggestField.Text = "coffeebean";
+        var suggestions = Suggestions(window);
+        window.AddressKey(Key.Down);
+        for (var n = 0; n < 60 && !VisualChildren(suggestions).OfType<TextBlock>()
+            .Any(item => item.Text == "coffeebean roastery"); n++) await Task.Delay(30, token);
+        Check(VisualChildren(suggestions).OfType<TextBlock>().Count(item => item.Text == "coffeebean roastery") == 1 &&
+            suggestions.SelectedIndex == 0, "A cookie-free suggestion response keeps the user's selection and removes duplicates.");
+        window.AddressKey(Key.Down);
+        window.AddressKey(Key.Enter);
+        await WaitFor(window.GetPage(other), "/query?q=coffeebean%20roastery", token);
+        prefs.SearchSuggestions = false;
         prefs.Engine = previousEngine;
         prefs.FindOpenTabsOnLaunch = prefs.FloatingNewTab = false;
         prefs.RecentInNewTab = true;

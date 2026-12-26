@@ -39,6 +39,10 @@ The floating Ctrl+T field starts with **Open blank tab** and up to three recent 
 
 Type the start of a site name or shortcut, then press Tab to search that site. Escape removes the site and keeps your words. In **Browsing**, add a **Site shortcut** such as `yt` with `www.youtube.com/results?search_query=%s`. You can also type the shortcut followed by a space and a query.
 
+The eight built-in search engines include Qwant. Custom engines accept `%s` or `{searchTerms}`. Suggestions are off by default. When enabled, eligible words go to the configured HTTPS suggestion service. Private tabs, addresses, local paths and queries directed to other sites stay out of these requests.
+
+With history enabled, visiting a site's HTTPS homepage in a regular tab in the default profile can add its OpenSearch description. Search checks the site of each redirect and the search destination. It keeps up to 40 learned sites and forgets them when you clear history.
+
 Use **Ctrl+Shift+N** for a private tab. Under **Tabs**, turn on **New tabs are private** to make that the default, or **Open private tabs in a separate window** to keep one private window per profile. Its last tab closes the window. Search excludes private windows from saved sessions and opens Settings in a regular window.
 
 In **Privacy**, use **Sites it's off for** to pause Shield for a domain and its subdomains. Turn on **Use my own filters** to enter one rule per line or subscribe to an HTTPS list. Search supports a subset of Adblock Plus and uBlock Origin syntax, including network and element rules, exceptions, and fixed local responses for same-origin requests. Unsupported rules are counted as skipped. Custom exceptions apply only to your filters.
@@ -63,7 +67,7 @@ Pass Swift paths or patterns to select a batch. For dependent candidates, use `-
 
 The checked-in `*.candidate.cs` files sit beside their Swift originals and are outside the app and test builds. Use `--place-candidates` to add new drafts beside the originals. After validating the behavior, promote the reviewed code to a normal `.cs` implementation, include it in the appropriate Windows project, and record the Windows test evidence in the parity audit.
 
-The Windows builds also include reviewed `*.generated.cs` files. `scripts/windows_regressions.py` translates selected XCTest classes into executable xUnit cases against Search.Core. It checks every test method in each selected class and fails on unsupported syntax or an unexpected omission. Native desktop checks cover the explicitly excluded AppKit cases. `scripts/windows_tables.py` reads literal tables directly from the pinned release, including the Arc and Zen icon mappings.
+The Windows builds also include reviewed `*.generated.cs` files. `scripts/windows_regressions.py` translates selected XCTest classes into executable xUnit cases against Search.Core. It checks every test method in each selected class and fails on unsupported syntax or an unexpected omission. Native desktop checks cover the explicitly excluded AppKit cases. `scripts/windows_tables.py` generates the Arc and Zen icon mappings, built-in site searches, engine names, search URLs and suggestion endpoints from the pinned Swift release.
 
 Run the following checks after changing a translation. Omit `--check` to regenerate the approved outputs.
 

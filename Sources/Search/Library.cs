@@ -23,6 +23,16 @@ public sealed partial class Library
     public List<Download> Downloads { get; set; } = [];
     public Dictionary<string, SitePreferences> Sites { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> SiteSearches { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public List<SearchSite> LearnedSearches { get; set; } = [];
+
+    public void KeepSearch(SearchSite site)
+    {
+        if (LearnedSearches.Any(item => item.Host == site.Host) ||
+            SiteSearch.Adopt(site.Host, site.Template) is not { } verified) return;
+        LearnedSearches.Add(verified);
+        if (LearnedSearches.Count > SiteSearch.MaximumLearned)
+            LearnedSearches.RemoveRange(0, LearnedSearches.Count - SiteSearch.MaximumLearned);
+    }
     public Dictionary<string, string> ExtensionFolders { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public void Record(Tab tab)

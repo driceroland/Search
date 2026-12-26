@@ -1,5 +1,4 @@
 using System.Net.Http;
-using System.Text.Json;
 using System.Windows.Automation;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
@@ -9,10 +8,6 @@ namespace Search.Windows;
 
 internal sealed partial class BrowserWindow
 {
-    private static readonly HttpClient suggestionClient = new(new HttpClientHandler
-    {
-        UseCookies = false, AllowAutoRedirect = false
-    }) { Timeout = TimeSpan.FromSeconds(4), MaxResponseContentBufferSize = 512 * 1024 };
     private CancellationTokenSource? addressLookup;
     private ListBox? addressOffers;
     private bool switchMode;
@@ -299,7 +294,7 @@ internal sealed partial class BrowserWindow
         try
         {
             siteOffer = switchMode || siteChip != null ? null : SiteSearch.Match(text, Library.SiteSearches,
-                Active?.Private == true ? null : Library.History);
+                Active?.Private == true ? null : Library.History, Active?.Private == true ? null : Library.LearnedSearches);
             if (siteButton != null)
             {
                 siteButton.Visibility = siteChip != null || siteOffer != null ? Visibility.Visible : Visibility.Collapsed;
@@ -316,6 +311,7 @@ internal sealed partial class BrowserWindow
                         !word.Equals(text.Trim(), StringComparison.OrdinalIgnoreCase)).Take(text.Trim().Length == 0 ? 5 : 3))
                         if (chip.Url(past) is { } url) offers.Add(new Offer(past, chip.Name, () => CommitAddress(url.AbsoluteUri)));
                 SetOffers(offers);
+                await SuggestWords(offers, text, token);
                 return;
             }
             if (!switchMode && text.TrimStart().StartsWith('>'))
@@ -414,35 +410,9 @@ internal sealed partial class BrowserWindow
             if (Prefs.AddressBarCommands)
                 AddCommandOffers(matches, text, exact);
             SetOffers(matches, selectFirst: exact == null && pick);
-            if (exact is not null || !Prefs.SearchSuggestions || Active?.Private == true || !Address.CanSuggest(text) ||
-                SearchEngine.Expand(Prefs.Engine.Suggestions, text.Trim()) is not { } target ||
-                target.Scheme != "https")
-                return;
-
-            await Task.Delay(250, token);
-            using var response = await suggestionClient.GetAsync(target, token);
-            if (!response.IsSuccessStatusCode) return;
-            await using var stream = await response.Content.ReadAsStreamAsync(token);
-            using var json = await JsonDocument.ParseAsync(stream, cancellationToken: token);
-            var result = json.RootElement;
-            if (result.ValueKind != JsonValueKind.Array || result.GetArrayLength() < 2 ||
-                result[1].ValueKind != JsonValueKind.Array || token.IsCancellationRequested)
-                return;
-            foreach (var item in result[1].EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String).Take(5))
-            {
-                var phrase = item.GetString()!;
-                if (phrase.Length > 250) continue;
-                matches.Add(new Offer(Address.Clean(phrase), Prefs.Engine.Name, () => SubmitAddress(phrase, true)));
-            }
-            if (!token.IsCancellationRequested && addressOffers is { } current)
-            {
-                // A late response must preserve a selection the user has moved or cleared.
-                var selected = current.SelectedIndex;
-                SetOffers(matches);
-                current.SelectedIndex = selected;
-            }
+            if (exact == null) await SuggestWords(matches, text, token);
         }
-        catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException) { }
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException or IOException) { }
         finally
         {
             if (addressLookup == cancellation) addressLookup = null;
@@ -450,11 +420,28 @@ internal sealed partial class BrowserWindow
         }
     }
 
+    private async Task SuggestWords(List<Offer> matches, string text, CancellationToken token)
+    {
+        if (EngineSuggest.Question(text, Prefs, Active?.Private == true, Library.SiteSearches, siteChip, app.IsTest)
+            is not { } target) return;
+        var phrases = await EngineSuggest.Ask(target, text, token);
+        if (token.IsCancellationRequested || addressOffers is not { } current || address?.Text != text ||
+            phrases.Count == 0 || !Prefs.SearchSuggestions) return;
+        var shown = matches.Select(match => match.Label).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var phrase in phrases)
+            if (shown.Add(phrase))
+                matches.Add(new Offer(Address.Clean(phrase), Prefs.Engine.Name, () => SubmitAddress(phrase, true)));
+        // A late response must preserve a selection the user has moved or cleared.
+        var selected = current.SelectedIndex;
+        SetOffers(matches);
+        current.SelectedIndex = selected;
+    }
+
     private (string Words, string Name, string Template)? PriorSearch(string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var link)) return null;
         if (SiteSearch.Words(link, Prefs.Engine.Template) is { } query) return (query, Prefs.Engine.Name, Prefs.Engine.Template);
-        foreach (var site in SiteSearch.Shortcuts(Library.SiteSearches).Concat(SiteSearch.BuiltIn))
+        foreach (var site in SiteSearch.Shortcuts(Library.SiteSearches).Concat(SiteSearch.BuiltIn).Concat(Library.LearnedSearches))
             if (SiteSearch.Words(link, site.Template) is { } words) return (words, site.Name, site.Template);
         return null;
     }

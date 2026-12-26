@@ -10,10 +10,10 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
-| Swift application, build, and plugin files | 9 | 116 | 351 | 11 | 26.3% | 1.9% |
-| Swift regression and test support files | 32 | 30 | 461 | 10 | 11.9% | 6.1% |
-| All v1.0.30 Swift files | 41 | 146 | 812 | 21 | 18.7% | 4.1% |
-| v1.0.30 Settings index | 51 | 98 | 128 | 14 | 53.8% | 18.4% |
+| Swift application, build, and plugin files | 10 | 115 | 351 | 11 | 26.3% | 2.1% |
+| Swift regression and test support files | 33 | 30 | 460 | 10 | 12.0% | 6.3% |
+| All v1.0.30 Swift files | 43 | 145 | 811 | 21 | 18.8% | 4.3% |
+| v1.0.30 Settings index | 54 | 95 | 128 | 14 | 53.8% | 19.5% |
 | User-facing features | 9 | 31 | 9 | 1 | 81.6% | 18.4% |
 
 ## Swift file coverage by target
@@ -27,7 +27,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Sources/DevToolsFull | 0 | 0 | 158 | 0 | 0.0% | 0.0% |
 | Sources/DevToolsLite | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Sources/DevToolsShared | 0 | 0 | 9 | 0 | 0.0% | 0.0% |
-| Sources/Search | 9 | 114 | 179 | 11 | 40.7% | 3.0% |
+| Sources/Search | 10 | 113 | 179 | 11 | 40.7% | 3.3% |
 | Sources/SearchPluginAPI | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests | 0 | 0 | 4 | 0 | 0.0% | 0.0% |
 | Tests/AddressRegression | 0 | 1 | 0 | 0 | 100.0% | 0.0% |
@@ -37,7 +37,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Tests/RegistrableRegression | 1 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Tests/RelaunchProbe | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests/ScrollPlain | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
-| Tests/SearchTests | 31 | 28 | 452 | 10 | 11.5% | 6.1% |
+| Tests/SearchTests | 32 | 28 | 451 | 10 | 11.7% | 6.3% |
 | scripts | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 
 ## User-facing features
@@ -60,7 +60,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Arc sidebar and Zen current session imports | Partial | 0% | `ImportSidebarTests.cs` verifies current formats. Older Zen formats and some Arc and Zen metadata remain. |
 | Bookmarks and bookmark HTML export/import | Partial | 0% | HTML transfer, bookmark groups and profile UI are present. Full hierarchy, overflow and advanced menus need coverage. |
 | History and recently closed | Partial | 0% | History recording, search, remove, and recently closed tab reopening work. Full route identity, window recovery and transfer remain. |
-| Search engines, suggestions and site keywords | Partial | 0% | Built-in and custom search engines, opt-in HTTPS suggestions and custom keyword search are wired. Full matching and provider behavior remain. |
+| Search engines, suggestions and site keywords | Partial | 0% | The release engine and site tables now generate C# directly. Windows tests cover private exclusions, suggestion selection, site shortcuts, result ordering and HTTPS OpenSearch descriptions. Profile-specific request routing remains. |
 | Address commands | Partial | 0% | Supports whole aliases, partial suggestions and searchable Settings pages. Extension actions and the entire upstream command list remain. |
 | International URL display, paste, and tracking cleanup | Partial | 0% | Address, credential stripping, click-cleaning, and navigation tests cover a subset of upstream cases. |
 | Downloads and progress controls | Partial | 0% | WindowsDownloadSmoke.cs verifies downloads, pause and resume, private isolation, duplicate handling, per-space save folders, address clearing, and all three display modes. Restart recovery, retry and the full lifecycle suite remain. |
@@ -101,7 +101,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | --- | --- | --- | --- | --- | --- | --- |
 | about | 0 | 3 | 8 | 0 | 27.3% | 0.0% |
 | appearance | 12 | 16 | 41 | 7 | 40.6% | 17.4% |
-| browsing | 3 | 11 | 22 | 0 | 38.9% | 8.3% |
+| browsing | 6 | 8 | 22 | 0 | 38.9% | 16.7% |
 | extensions | 0 | 0 | 1 | 1 | 0.0% | 0.0% |
 | general | 8 | 9 | 2 | 3 | 89.5% | 42.1% |
 | keyboard | 1 | 8 | 16 | 0 | 36.0% | 4.0% |
@@ -261,9 +261,9 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Same tabs in every window | tabs | `tabs.mirror` | Open | 0% | — |
 | Move the page to the window you're using | tabs | `tabs.livePages` | Open | 0% | — |
 | Tabs dragged out open in a window without pins | tabs | `tabs.outPinless` | Open | 0% | — |
-| Search with | browsing | `search.engine` | Partial | 0% | The Windows address field has engines, search suggestions, site keywords, and explicit command mode. |
+| Search with | browsing | `search.engine` | Verified | 100% | EngineSuggestTests.cs and Engine.generated.cs check eight provider templates, escaping and custom templates. ReturnTakesTopTests.cs runs a local custom search in WebView2. |
 | Shift-Return searches with | browsing | `search.shift` | Verified | 100% | The x64 smoke test exercises the disabled setting and a custom Shift+Enter engine. The configured engine receives the literal encoded input. |
-| Suggestions from your search engine | browsing | `search.suggest` | Partial | 0% | The Windows address field has engines, search suggestions, site keywords, and explicit command mode. |
+| Suggestions from your search engine | browsing | `search.suggest` | Verified | 100% | EngineSuggestTests.cs checks opt-in, private and sensitive input exclusions, site and keyword handling and provider responses. ReturnTakesTopTests.cs checks keyboard selection and deduplication on the desktop. |
 | Return takes the top suggestion | browsing | `field.top` | Verified | 100% | ReturnTakesTopTests.cs checks selection and navigation with the preference on and off, explicit addresses, search-only results and arrow keys. |
 | Site shortcuts | browsing | `search.keywords` | Verified | 100% | KeywordAddressTests.cs and SiteSearchTests.cs cover validation and ranking. Settings.cs supports adding, editing and removing shortcuts. ReturnTakesTopTests.cs exercises both direct and Tab-accepted keywords. |
 | Open links from other apps in | browsing | `links.little` | Open | 0% | — |
@@ -399,7 +399,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Where an extension runs | extensions | `extensions.sites` | Open | 0% | — |
 | From Safari apps | extensions | `extensions.safariApps` | macOS only | — | This setting controls an Apple-specific platform exclusion. |
 | Keep selected sites awake | tabs | `note.awake` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
-| Search a site from the address field | browsing | `note.sitesearch` | Partial | 0% | The Windows address field has engines, search suggestions, site keywords, and explicit command mode. |
+| Search a site from the address field | browsing | `note.sitesearch` | Verified | 100% | SiteSearchTests.cs checks generated aliases, past searches and constrained description discovery. ReturnTakesTopTests.cs uses Tab, Escape, keywords and Enter with the WPF address field. |
 | A space's colour or gradient | spaces | `note.spaceGradient` | Verified | 100% | `WindowsSpacesSmoke.cs` opens the picker through Spaces & Pins and verifies preset, direction, strength, grain and rollback. |
 | Pins in every space | spaces | `note.sharedpins` | Partial | 0% | `WindowsSpacesSmoke.cs` checks live page exchange, profile separation and removal across two windows. The matching help entry remains. |
 | A pin's number again goes back | spaces | `note.pinback` | Partial | 0% | The pin number returns to the previous tab, with configurable counting. A matching help entry remains. |
@@ -647,8 +647,8 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/Dusk.swift](Sources/Search/Dusk.swift) | Partial | 0% | Optional darkening of bright pages. The Swift color and document behavior needs its own Windows regressions. |
 | [Sources/Search/DuskColours.swift](Sources/Search/DuskColours.swift) | Open | 0% | — |
 | [Sources/Search/EmailTypo.swift](Sources/Search/EmailTypo.swift) | Open | 0% | — |
-| [Sources/Search/Engine.swift](Sources/Search/Engine.swift) | Partial | 0% | Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`. |
-| [Sources/Search/EngineSuggest.swift](Sources/Search/EngineSuggest.swift) | Partial | 0% | Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`. |
+| [Sources/Search/Engine.swift](Sources/Search/Engine.swift) | Verified | 100% | Engine.generated.cs joins the title and URL switches for every provider in the release. Engine.cs and EngineSuggestTests.cs cover typed custom templates, fallback, host checks and escaping. |
+| [Sources/Search/EngineSuggest.swift](Sources/Search/EngineSuggest.swift) | Partial | 0% | EngineSuggest.cs implements the eight endpoints, private and sensitive input exclusions, 120 ms delay, 800 ms timeout, cancellation, six-result parser and cookie-free requests. Swift per-profile proxy routing and diagnostics remain. |
 | [Sources/Search/ExtensionCapture.swift](Sources/Search/ExtensionCapture.swift) | Open | 0% | — |
 | [Sources/Search/ExtensionDevtools.swift](Sources/Search/ExtensionDevtools.swift) | Open | 0% | — |
 | [Sources/Search/ExtensionExternal.swift](Sources/Search/ExtensionExternal.swift) | Open | 0% | — |
@@ -826,7 +826,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/SiteCard.swift](Sources/Search/SiteCard.swift) | Partial | 0% | Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`. |
 | [Sources/Search/SiteDataReload.swift](Sources/Search/SiteDataReload.swift) | Open | 0% | — |
 | [Sources/Search/SiteLocation.swift](Sources/Search/SiteLocation.swift) | Open | 0% | — |
-| [Sources/Search/SiteSearch.swift](Sources/Search/SiteSearch.swift) | Partial | 0% | SiteSearch.cs and the generated Swift table supply 16 sites, local shortcuts, alias and visit ranking, and search history decoding. Automatic OpenSearch discovery remains. |
+| [Sources/Search/SiteSearch.swift](Sources/Search/SiteSearch.swift) | Partial | 0% | SiteSearch.cs, SiteSearch.generated.cs and Tab.cs implement 16 localized site searches, aliases, ranking, past searches and same-site OpenSearch discovery with capped storage and history clearing. Per-profile proxy routing remains. |
 | [Sources/Search/SiteStyles.swift](Sources/Search/SiteStyles.swift) | Partial | 0% | Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`. |
 | [Sources/Search/Sleep.swift](Sources/Search/Sleep.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
 | [Sources/Search/Snap.swift](Sources/Search/Snap.swift) | Open | 0% | — |
@@ -1013,7 +1013,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/DuskSwitchTests.swift](Tests/SearchTests/DuskSwitchTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/EmailTypoTests.swift](Tests/SearchTests/EmailTypoTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/EmptyHalfOpenTabsTests.swift](Tests/SearchTests/EmptyHalfOpenTabsTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/EngineSuggestTests.swift](Tests/SearchTests/EngineSuggestTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/EngineSuggestTests.swift](Tests/SearchTests/EngineSuggestTests.swift) | Verified | 100% | EngineSuggestTests.cs and SiteSearchTests.cs exercise the release parser, eight engines, custom HTTPS and test-only loopback, privacy, site chips, keywords and query history. ReturnTakesTopTests.cs selects a response in WPF. |
 | [Tests/SearchTests/EscapeBlankBackTests.swift](Tests/SearchTests/EscapeBlankBackTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/ExtensionClipboardTests.swift](Tests/SearchTests/ExtensionClipboardTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/ExtensionDownloadNameTests.swift](Tests/SearchTests/ExtensionDownloadNameTests.swift) | Open | 0% | — |

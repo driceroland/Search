@@ -352,7 +352,9 @@ internal static partial class SmokeTest
                 };
                 var downloading = downloadName is not null;
                 var markdown = request.StartsWith("GET /remote.md ", StringComparison.Ordinal);
-                var content = Encoding.UTF8.GetBytes(route == "/feed-site" ?
+                var content = Encoding.UTF8.GetBytes(route == "/suggest?q=coffeebean" && !hasCookie ?
+                    """["coffeebean",["coffeebean roastery","CoffeeBean","coffeebean roastery"]]""" :
+                    route == "/feed-site" ?
                     "<link rel='alternate' type='application/rss+xml' href='/feed.xml'>" :
                     route == "/feed.xml" && !hasCookie ?
                     "<rss><channel><title>Local news</title><item><title>Feed article</title><link>/from-feed</link></item></channel></rss>" :

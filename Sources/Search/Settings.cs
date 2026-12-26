@@ -264,12 +264,13 @@ internal sealed partial class WpfSettings : UserControl
                 }
                 Edit("Custom search URL with %s", Prefs.Engine.Template, value =>
                 {
-                    if (SearchEngine.Expand(value, "search") is null) { message.Text = "Use an HTTP or HTTPS URL containing %s."; return false; }
-                    Prefs.Engine = new SearchEngine("Custom", value);
+                    if (SearchEngine.Custom(value) is not { } custom) { message.Text = "Use an HTTP or HTTPS URL containing %s."; return false; }
+                    Prefs.Engine = custom;
                     return true;
                 });
                 Edit("Custom suggestion URL with %s", Prefs.Engine.Suggestions ?? "", value =>
                 {
+                    value = SearchEngine.Written(value);
                     if (value.Length > 0 && SearchEngine.Expand(value, "search")?.Scheme != "https")
                     { message.Text = "Use an HTTPS URL containing %s."; return false; }
                     Prefs.Engine = Prefs.Engine with { Suggestions = value.Length == 0 ? null : value };
@@ -287,8 +288,8 @@ internal sealed partial class WpfSettings : UserControl
                 Edit("Custom Shift+Enter search URL with %s", Prefs.AlternateSearchEngine?.Template ?? "", value =>
                 {
                     if (value.Length == 0) { Prefs.AlternateSearchEngine = null; return true; }
-                    if (SearchEngine.Expand(value, "search") is null) { message.Text = "Use an HTTP or HTTPS URL containing %s."; return false; }
-                    Prefs.AlternateSearchEngine = new SearchEngine("Custom", value);
+                    if (SearchEngine.Custom(value) is not { } custom) { message.Text = "Use an HTTP or HTTPS URL containing %s."; return false; }
+                    Prefs.AlternateSearchEngine = custom;
                     return true;
                 });
                 Toggle("Suggestions from your search engine", Prefs.SearchSuggestions, value => Prefs.SearchSuggestions = value);

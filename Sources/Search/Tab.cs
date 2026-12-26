@@ -1,3 +1,4 @@
+using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows.Media.Imaging;
@@ -290,6 +291,8 @@ internal sealed class TabPage : IDisposable
             if (disposed || args.NavigationId != currentNavigationId) return;
             SetZoom();
             owner.RecordVisit(this);
+            if (!Tab.Private && !IsPeek && Profile == "Default" && app.Prefs.SaveHistory && Source is { Scheme: "https" } home)
+                _ = LearnSiteSearch(home, args.NavigationId);
             if (pendingRestore)
             {
                 pendingRestore = false;
@@ -508,6 +511,28 @@ internal sealed class TabPage : IDisposable
             }
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or COMException) { }
+    }
+
+    private async Task LearnSiteSearch(Uri page, ulong navigation)
+    {
+        var library = app.Library(Profile);
+        var learned = library.LearnedSearches;
+        if (!SiteSearch.CanDiscover(page, learned)) return;
+        try
+        {
+            var json = await Execute("""
+                document.querySelector('link[rel~="search"][type="application/opensearchdescription+xml"][href]')?.href ?? null
+                """);
+            if (disposed || navigation != currentNavigationId || json == null ||
+                !Uri.TryCreate(JsonSerializer.Deserialize<string>(json), UriKind.Absolute, out var link)) return;
+            var site = await SiteSearch.Discover(page, link, CancellationToken.None);
+            if (site == null || disposed || navigation != currentNavigationId || app.IsExiting || !app.Prefs.SaveHistory ||
+                learned != library.LearnedSearches) return;
+            library.KeepSearch(site);
+            app.Dirty();
+        }
+        catch (Exception error) when (error is JsonException or IOException or HttpRequestException or
+            OperationCanceledException or UriFormatException) { }
     }
 
     internal async Task<string?> Execute(string code)

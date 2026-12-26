@@ -154,6 +154,10 @@ internal sealed partial class App : Application
         if (!libraries.TryGetValue(profile, out var library))
         {
             libraries[profile] = library = store.Read("library-" + ProfileName(profile), () => new Library());
+            var savedSearches = library.LearnedSearches;
+            library.LearnedSearches = [];
+            if (profile == "Default")
+                foreach (var site in savedSearches) library.KeepSearch(site);
             for (var index = 0; index < library.Downloads.Count; index++)
             {
                 var item = library.Downloads[index];
@@ -172,6 +176,7 @@ internal sealed partial class App : Application
         profile = ProfileName(profile);
         var library = Library(profile);
         library.History.Clear();
+        library.LearnedSearches = [];
         Loot.ForgetAddresses(library.Downloads);
         Fetches.ForgetAddresses(profile);
         purgeLibraryBackups.Add(profile);

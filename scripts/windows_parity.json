@@ -73,8 +73,8 @@
       "Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`."
     ],
     "Sources/Search/Engine.swift": [
-      "Partial",
-      "Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`."
+      "Verified",
+      "Engine.generated.cs joins the title and URL switches for every provider in the release. Engine.cs and EngineSuggestTests.cs cover typed custom templates, fallback, host checks and escaping."
     ],
     "Sources/Search/Keyword.swift": [
       "Verified",
@@ -86,7 +86,7 @@
     ],
     "Sources/Search/EngineSuggest.swift": [
       "Partial",
-      "Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`."
+      "EngineSuggest.cs implements the eight endpoints, private and sensitive input exclusions, 120 ms delay, 800 ms timeout, cancellation, six-result parser and cookie-free requests. Swift per-profile proxy routing and diagnostics remain."
     ],
     "Sources/Search/Fuzzy.swift": [
       "Verified",
@@ -810,7 +810,7 @@
     ],
     "Sources/Search/SiteSearch.swift": [
       "Partial",
-      "SiteSearch.cs and the generated Swift table supply 16 sites, local shortcuts, alias and visit ranking, and search history decoding. Automatic OpenSearch discovery remains."
+      "SiteSearch.cs, SiteSearch.generated.cs and Tab.cs implement 16 localized site searches, aliases, ranking, past searches and same-site OpenSearch discovery with capped storage and history clearing. Per-profile proxy routing remains."
     ],
     "Tests/SearchTests/BookmarksAfterHistoryTests.swift": [
       "Verified",
@@ -835,6 +835,10 @@
     "Tests/SearchTests/KeywordAddressTests.swift": [
       "Verified",
       "KeywordAddressTests.cs checks implicit HTTPS, existing schemes, empty input and invalid templates."
+    ],
+    "Tests/SearchTests/EngineSuggestTests.swift": [
+      "Verified",
+      "EngineSuggestTests.cs and SiteSearchTests.cs exercise the release parser, eight engines, custom HTTPS and test-only loopback, privacy, site chips, keywords and query history. ReturnTakesTopTests.cs selects a response in WPF."
     ]
   },
   "settings": {
@@ -1095,24 +1099,24 @@
       "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
     ],
     "search.engine": [
-      "Partial",
-      "The Windows address field has engines, search suggestions, site keywords, and explicit command mode."
+      "Verified",
+      "EngineSuggestTests.cs and Engine.generated.cs check eight provider templates, escaping and custom templates. ReturnTakesTopTests.cs runs a local custom search in WebView2."
     ],
     "search.shift": [
       "Verified",
       "The x64 smoke test exercises the disabled setting and a custom Shift+Enter engine. The configured engine receives the literal encoded input."
     ],
     "search.suggest": [
-      "Partial",
-      "The Windows address field has engines, search suggestions, site keywords, and explicit command mode."
+      "Verified",
+      "EngineSuggestTests.cs checks opt-in, private and sensitive input exclusions, site and keyword handling and provider responses. ReturnTakesTopTests.cs checks keyboard selection and deduplication on the desktop."
     ],
     "search.keywords": [
       "Verified",
       "KeywordAddressTests.cs and SiteSearchTests.cs cover validation and ranking. Settings.cs supports adding, editing and removing shortcuts. ReturnTakesTopTests.cs exercises both direct and Tab-accepted keywords."
     ],
     "note.sitesearch": [
-      "Partial",
-      "The Windows address field has engines, search suggestions, site keywords, and explicit command mode."
+      "Verified",
+      "SiteSearchTests.cs checks generated aliases, past searches and constrained description discovery. ReturnTakesTopTests.cs uses Tab, Escape, keywords and Enter with the WPF address field."
     ],
     "commandbar": [
       "Partial",
@@ -1558,7 +1562,7 @@
     ],
     "Search engines, suggestions and site keywords": [
       "Partial",
-      "Built-in and custom search engines, opt-in HTTPS suggestions and custom keyword search are wired. Full matching and provider behavior remain."
+      "The release engine and site tables now generate C# directly. Windows tests cover private exclusions, suggestion selection, site shortcuts, result ordering and HTTPS OpenSearch descriptions. Profile-specific request routing remains."
     ],
     "Address commands": [
       "Partial",

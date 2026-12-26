@@ -1,5 +1,8 @@
 using System.Globalization;
 using System.Net;
+using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 
 namespace Search.Core;
 
@@ -10,6 +13,76 @@ public sealed record SearchSite(string Name, string Host, string Template, param
 
 public static partial class SiteSearch
 {
+    public const int MaximumLearned = 40;
+    private const int DescriptionLimit = 64 * 1024;
+    private static readonly HttpClient Descriptions = new(new HttpClientHandler
+    {
+        AllowAutoRedirect = false, UseCookies = false, UseDefaultCredentials = false
+    }) { MaxResponseContentBufferSize = DescriptionLimit, Timeout = TimeSpan.FromSeconds(10) };
+
+    public static bool SameSite(string host, Uri link) => link.Scheme is "http" or "https" && link.UserInfo.Length == 0 &&
+        Registrable.SameSite(Bare(host.Split('/')[0]), Bare(link.IdnHost), Registrable.PublicSuffix);
+
+    public static bool CanDiscover(Uri page, IEnumerable<SearchSite> learned) =>
+        page.Scheme == "https" && page.UserInfo.Length == 0 && page.AbsolutePath == "/" &&
+        !BuiltIn.Any(site => SameSite(site.Host, page)) && !learned.Any(site => site.Host == Bare(page.IdnHost));
+
+    public static SearchSite? Adopt(string host, string template)
+    {
+        if (string.IsNullOrEmpty(host) || Uri.CheckHostName(host) == UriHostNameType.Unknown ||
+            !Keyword.Accepts(template) || SearchEngine.Expand(template, "word") is not { } target ||
+            !SameSite(host, target)) return null;
+        host = Bare(host.ToLowerInvariant());
+        return new SearchSite(host, host, template);
+    }
+
+    public static SearchSite? ParseDescription(Uri page, byte[] description)
+    {
+        if (description.Length > DescriptionLimit || page.Scheme != "https") return null;
+        try
+        {
+            using var stream = new MemoryStream(description);
+            using var reader = XmlReader.Create(stream, new XmlReaderSettings
+            {
+                XmlResolver = null, DtdProcessing = DtdProcessing.Prohibit, MaxCharactersInDocument = DescriptionLimit
+            });
+            var document = XDocument.Load(reader);
+            var template = document.Descendants().FirstOrDefault(element =>
+                element.Name.LocalName == "Url" &&
+                string.Equals((string?)element.Attribute("type"), "text/html", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals((string?)element.Attribute("method") ?? "get", "get", StringComparison.OrdinalIgnoreCase) &&
+                element.Attribute("template") != null)?.Attribute("template")?.Value;
+            if (template == null) return null;
+            template = OptionalParameter().Replace(template.Replace("{searchTerms}", "%s", StringComparison.Ordinal), "");
+            return template.Contains('{') ? null : Adopt(page.IdnHost, template);
+        }
+        catch (XmlException) { return null; }
+    }
+
+    [GeneratedRegex(@"\{[^{}]*\?\}", RegexOptions.NonBacktracking)]
+    private static partial Regex OptionalParameter();
+
+    public static async Task<SearchSite?> Discover(Uri page, Uri description, CancellationToken token,
+        HttpClient? client = null)
+    {
+        if (!CanDiscover(page, [])) return null;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(TimeSpan.FromSeconds(10));
+        for (var hop = 0; hop <= 5 && description.Scheme == "https" && SameSite(page.IdnHost, description); hop++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, description);
+            request.Headers.CacheControl = new() { NoCache = true, NoStore = true };
+            using var response = await (client ?? Descriptions).SendAsync(request, limit.Token);
+            if (response.StatusCode == HttpStatusCode.OK)
+                return ParseDescription(page, await response.Content.ReadAsByteArrayAsync(limit.Token));
+            if ((int)response.StatusCode is not (301 or 302 or 303 or 307 or 308) ||
+                response.Headers.Location is not { } location || !Uri.TryCreate(description, location, out var next))
+                return null;
+            description = next;
+        }
+        return null;
+    }
+
     private static string Language => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName is { Length: 2 or 3 } code &&
         code != "iv" && code.All(char.IsAsciiLetter) ? code : "en";
     private static string Amazon => RegionInfo.CurrentRegion.TwoLetterISORegionName switch

@@ -4,30 +4,6 @@ using System.Text.RegularExpressions;
 
 namespace Search.Core;
 
-public sealed record SearchEngine(string Name, string Template, string? Suggestions = null)
-{
-    public static readonly SearchEngine[] BuiltIn =
-    [
-        new("Google", "https://www.google.com/search?q=%s", "https://suggestqueries.google.com/complete/search?client=firefox&q=%s"),
-        new("DuckDuckGo", "https://duckduckgo.com/?q=%s", "https://duckduckgo.com/ac/?type=list&q=%s"),
-        new("Bing", "https://www.bing.com/search?q=%s", "https://www.bing.com/osjson.aspx?query=%s"),
-        new("Brave", "https://search.brave.com/search?q=%s"),
-        new("Kagi", "https://kagi.com/search?q=%s"),
-        new("Startpage", "https://www.startpage.com/sp/search?query=%s"),
-        new("Ecosia", "https://www.ecosia.org/search?q=%s")
-    ];
-
-    public Uri Search(string query) => Expand(Template, query) ?? Expand(BuiltIn[0].Template, query)!;
-
-    public static Uri? Expand(string? template, string input) =>
-        template?.Contains("%s", StringComparison.Ordinal) == true &&
-        Uri.TryCreate(template.Replace("%s", "a", StringComparison.Ordinal), UriKind.Absolute, out var first) &&
-        Uri.TryCreate(template.Replace("%s", "b", StringComparison.Ordinal), UriKind.Absolute, out var second) &&
-        first.Host == second.Host && first.Host.Length > 0 &&
-        Uri.TryCreate(template.Replace("%s", Uri.EscapeDataString(input), StringComparison.Ordinal), UriKind.Absolute, out var url) &&
-        url.Scheme is "http" or "https" && url.UserInfo.Length == 0 ? url : null;
-}
-
 public static partial class Address
 {
     public const string Blank = "about:blank";
@@ -201,13 +177,9 @@ public static partial class Address
             uri.Scheme == "http" ? "http://" + site : site);
     }
 
-    public static bool CanSuggest(string text) => text.Trim().Length >= 2 &&
-        !TryNavigate(text.Trim(), out _) && !SensitiveInput().IsMatch(text);
+    public static bool CanSuggest(string text) => EngineSuggest.Sendable(text);
 
     public static string Clean(string value) => DirectionAndControl().Replace(value, "");
-
-    [GeneratedRegex(@"[@/\\:]|\b(?:[a-zA-Z0-9_-]{24,}|[0-9]{6,})\b")]
-    private static partial Regex SensitiveInput();
 
     [GeneratedRegex(@"[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")]
     private static partial Regex DirectionAndControl();
