@@ -27,6 +27,7 @@
     <Compile Include="../../Tests/SearchTests/FloatingAddressCommandTests.cs" Link="FloatingAddressCommandTests.cs" />
     <Compile Include="../../Tests/SearchTests/AddressLineLaunchTests.cs" Link="AddressLineLaunchTests.cs" />
     <Compile Include="../../Tests/SearchTests/ReturnTakesTopTests.cs" Link="ReturnTakesTopTests.cs" />
+    <Compile Include="../../Tests/SearchTests/PopupGestureRelayTests.cs" Link="PopupGestureRelayTests.cs" />
     <Compile Include="../../Tests/SearchTests/PrivacyPermissionListTests.cs" Link="PrivacyPermissionListTests.cs" />
     <Compile Include="../../Tests/SearchTests/WebsitePopupTests.cs" Link="WebsitePopupTests.cs" />
     <Compile Include="../../Tests/SearchTests/TabRunWheelTests.cs" Link="TabRunWheelTests.cs" />

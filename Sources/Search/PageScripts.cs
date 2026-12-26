@@ -25,7 +25,8 @@ internal static class PageScripts
         return StartWithScroll.Replace("__SEARCH_OPTIONS__", options, StringComparison.Ordinal);
     }
 
-    private static readonly string StartWithScroll = Start.Replace("__SEARCH_KEPT_SCROLL__", KeptScroll.Script, StringComparison.Ordinal);
+    private static readonly string StartWithScroll = Start.Replace("__SEARCH_KEPT_SCROLL__", KeptScroll.Script, StringComparison.Ordinal)
+        .Replace("__SEARCH_POPUP_GESTURE__", PopupGestureRelay.Script, StringComparison.Ordinal);
 
     private const string Start = """
         (() => {
@@ -77,6 +78,11 @@ internal static class PageScripts
             } catch { }
           }
           const send = chrome.webview.postMessage.bind(chrome.webview);
+          const postGesture = value => send({channel: config.channel, kind: 'press', value});
+          __SEARCH_POPUP_GESTURE__
+          const releasePointer = document.exitPointerLock?.bind(document);
+          const pointer = () => send({channel:config.channel, kind:'pointer', value: document.pointerLockElement ? 'held' : 'released'});
+          document.addEventListener('pointerlockchange', pointer, true);
           addEventListener('click', event => {
             if (!event.isTrusted || event.defaultPrevented || event.button !== 0 || !event.ctrlKey ||
                 event.metaKey || event.altKey) return;
@@ -88,6 +94,7 @@ internal static class PageScripts
           let pinMode = 'off';
           chrome.webview.addEventListener('message', event => {
             if (event.data?.type === 'searchPinMode') pinMode = event.data.mode;
+            if (event.data?.type === 'releasePointer' && document.pointerLockElement) releasePointer?.();
           });
           addEventListener('click', event => {
             if (pinMode === 'off' || !event.isTrusted || event.defaultPrevented || event.button !== 0 ||

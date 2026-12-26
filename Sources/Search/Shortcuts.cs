@@ -108,6 +108,7 @@ internal sealed partial class BrowserWindow
         }
         if (key == Key.Escape)
         {
+            if (ActivePage?.ReleasePointer() == true) return true;
             if ((peek ?? ActivePage)?.CancelPermission() == true) return true;
             if (siteChip != null) { ClearSiteSearch(); return true; }
             if (HasFloatingDownloads) { CloseDownloadsPopup(); return true; }

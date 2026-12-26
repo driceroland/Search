@@ -10,9 +10,9 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
-| Swift application, build, and plugin files | 11 | 118 | 347 | 11 | 27.1% | 2.3% |
-| Swift regression and test support files | 44 | 33 | 446 | 10 | 14.7% | 8.4% |
-| All v1.0.30 Swift files | 55 | 151 | 793 | 21 | 20.6% | 5.5% |
+| Swift application, build, and plugin files | 11 | 121 | 344 | 11 | 27.7% | 2.3% |
+| Swift regression and test support files | 47 | 33 | 443 | 10 | 15.3% | 9.0% |
+| All v1.0.30 Swift files | 58 | 154 | 787 | 21 | 21.2% | 5.8% |
 | v1.0.30 Settings index | 64 | 91 | 122 | 14 | 56.0% | 23.1% |
 | User-facing features | 9 | 31 | 9 | 1 | 81.6% | 18.4% |
 
@@ -27,7 +27,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Sources/DevToolsFull | 0 | 0 | 158 | 0 | 0.0% | 0.0% |
 | Sources/DevToolsLite | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Sources/DevToolsShared | 0 | 0 | 9 | 0 | 0.0% | 0.0% |
-| Sources/Search | 11 | 116 | 175 | 11 | 42.1% | 3.6% |
+| Sources/Search | 11 | 119 | 172 | 11 | 43.0% | 3.6% |
 | Sources/SearchPluginAPI | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests | 0 | 0 | 4 | 0 | 0.0% | 0.0% |
 | Tests/AddressRegression | 0 | 1 | 0 | 0 | 100.0% | 0.0% |
@@ -37,7 +37,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Tests/RegistrableRegression | 1 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Tests/RelaunchProbe | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests/ScrollPlain | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
-| Tests/SearchTests | 43 | 31 | 437 | 10 | 14.5% | 8.4% |
+| Tests/SearchTests | 46 | 31 | 434 | 10 | 15.1% | 9.0% |
 | scripts | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 
 ## User-facing features
@@ -785,10 +785,10 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/Pins.swift](Sources/Search/Pins.swift) | Partial | 0% | The native suite covers live pins, tab numbering, returning home, link targets and cross-window removal. More pin gestures and preview behavior remain. |
 | [Sources/Search/Plate.swift](Sources/Search/Plate.swift) | Open | 0% | — |
 | [Sources/Search/Player.swift](Sources/Search/Player.swift) | Partial | 0% | A page command requests Chromium picture-in-picture. Search's separate video window and media controls remain open. |
-| [Sources/Search/PointerLock.swift](Sources/Search/PointerLock.swift) | Open | 0% | — |
-| [Sources/Search/PopUnders.swift](Sources/Search/PopUnders.swift) | Open | 0% | — |
+| [Sources/Search/PointerLock.swift](Sources/Search/PointerLock.swift) | Partial | 0% | PointerLock.generated.cs translates the refusal test. Tab.cs requests release on Escape, tab changes and focus loss, and reports a pointer lock. WebView2 owns initial enforcement. Physical mouse and agent-tab checks remain. |
+| [Sources/Search/PopUnders.swift](Sources/Search/PopUnders.swift) | Partial | 0% | PopUnders.cs implements site comparisons and size exceptions. Tab.cs checks the Shield and popup exceptions. Live cross-origin frame coverage remains. |
 | [Sources/Search/PopoverSide.swift](Sources/Search/PopoverSide.swift) | Open | 0% | — |
-| [Sources/Search/PopupGesture.swift](Sources/Search/PopupGesture.swift) | Open | 0% | — |
+| [Sources/Search/PopupGesture.swift](Sources/Search/PopupGesture.swift) | Partial | 0% | PopupGesture.cs tracks use of a click, key or menu and tab identity. PopupGesture.generated.cs adapts the original JavaScript for Ctrl and WebView2. Cross-origin subframe input and delayed native menus still differ. |
 | [Sources/Search/Prefs.swift](Sources/Search/Prefs.swift) | Partial | 0% | Searchable Windows preferences view and persisted preference model. The settings audit below records individual rows. |
 | [Sources/Search/Privacy.swift](Sources/Search/Privacy.swift) | Partial | 0% | Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`. |
 | [Sources/Search/Profiles.swift](Sources/Search/Profiles.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
@@ -940,7 +940,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/BenchAuthorizationTests.swift](Tests/SearchTests/BenchAuthorizationTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/BenchOpenStoreTests.swift](Tests/SearchTests/BenchOpenStoreTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/BlankAheadTests.swift](Tests/SearchTests/BlankAheadTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/BlockedPopupsTests.swift](Tests/SearchTests/BlockedPopupsTests.swift) | Partial | 0% | BlockedPopupsTests.cs and WebsitePopupTests.cs check per-tab lists, filtering, site and frame boundaries, private exceptions and real WebView2 requests. Duplicate gesture suppression is pending. |
+| [Tests/SearchTests/BlockedPopupsTests.swift](Tests/SearchTests/BlockedPopupsTests.swift) | Verified | 100% | BlockedPopupsTests.cs and WebsitePopupTests.cs cover distinct requests, gesture spending and middle clicks, site and frame boundaries, persisted versus private exceptions, navigation reset and opener-free WebView2 tabs. |
 | [Tests/SearchTests/BookmarkAllTabsTests.swift](Tests/SearchTests/BookmarkAllTabsTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/BookmarkExtensionsDoorTests.swift](Tests/SearchTests/BookmarkExtensionsDoorTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/BookmarkFolderMemoryTests.swift](Tests/SearchTests/BookmarkFolderMemoryTests.swift) | Open | 0% | — |
@@ -1248,10 +1248,10 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/PinToSiteTests.swift](Tests/SearchTests/PinToSiteTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/PinlessWindowTests.swift](Tests/SearchTests/PinlessWindowTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/PlayerTests.swift](Tests/SearchTests/PlayerTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/PointerLockTests.swift](Tests/SearchTests/PointerLockTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PointerLockTests.swift](Tests/SearchTests/PointerLockTests.swift) | Verified | 100% | PointerLockTests.generated.cs runs both release tests against the translated refusal method and the recent-input window. |
 | [Tests/SearchTests/PopoverSideTests.swift](Tests/SearchTests/PopoverSideTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/PopupGestureRelayTests.swift](Tests/SearchTests/PopupGestureRelayTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/PopupGestureTests.swift](Tests/SearchTests/PopupGestureTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PopupGestureRelayTests.swift](Tests/SearchTests/PopupGestureRelayTests.swift) | Partial | 0% | PopupGestureRelayTests.cs checks two WebView2 views, synthetic and trusted input, duplicate suppression and a live background page. Extension, little-window and peek routing cases remain. |
+| [Tests/SearchTests/PopupGestureTests.swift](Tests/SearchTests/PopupGestureTests.swift) | Verified | 100% | PopupGestureTests.generated.cs binds 18 release tests. PopupGestureTests.cs and PopupGestureRelayTests.cs cover the other seven through relay messages, the original listener in WebView2, fragment changes and pop-under rules. |
 | [Tests/SearchTests/PrintJobTests.swift](Tests/SearchTests/PrintJobTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/PrintOriginTests.swift](Tests/SearchTests/PrintOriginTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/PrivacyPermissionListTests.swift](Tests/SearchTests/PrivacyPermissionListTests.swift) | Partial | 0% | PrivacyPermissionListTests.cs verifies individual resets against a real WebView2 profile across permissions and ports. WebView2 canonicalizes a spelled-out default port, unlike the Swift legacy store. |

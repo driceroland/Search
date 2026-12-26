@@ -9,6 +9,7 @@
     <Compile Include="Forms.cs;Passkeys.cs;Tab.CrashCount.cs" />
     <Compile Include="SpaceWheel.generated.cs" />
     <Compile Include="BlockedPopups.cs" />
+    <Compile Include="PopupGesture.cs;PopupGesture.generated.cs;PopUnders.cs" />
     <Compile Include="Engine.cs;Engine.generated.cs;EngineSuggest.cs" />
     <Compile Include="Keyword.cs;SiteSearch.cs;SiteSearch.generated.cs" />
     <Compile Include="Peek.cs;Registrable.cs;PinFolders.cs;BrowserPinFolders.cs;UnreadBadge.cs;LiveFolders.cs" />

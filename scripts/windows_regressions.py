@@ -7,7 +7,7 @@ import re
 from tree_sitter import Language, Parser
 import tree_sitter_swift
 
-from swift_to_csharp import Converter, children, require, text
+from swift_to_csharp import Converter, children, identifier, require, text
 from swift_transpile import read_blobs, swift_files
 from windows_parity import BASELINE, ROOT
 
@@ -21,6 +21,13 @@ BINDINGS = {
     "Tests/SearchTests/WindowFieldColumnTests.swift": ("WindowFieldColumnTests", set()),
     "Tests/SearchTests/ArcIconTests.swift": ("ArcIconTests", set()),
     "Tests/SearchTests/TabRunWheelTests.swift": ("TabRunWheelTests", {"testTheRunsScrollViewMoves"}),
+    "Tests/SearchTests/PointerLockTests.swift": ("PointerLockTests", set()),
+    "Tests/SearchTests/PopupGestureTests.swift": ("PopupGestureTests", {
+        "testRelayReadsTheKeysHeldFromItsMessage", "testRelayReadsThePressAndItsLink",
+        "testRelayNamesTheLinkUnderThePress", "testPopUndersRefuseOnlyAnotherSitesUnsizedTab",
+        "testRelaySaysWhichKeysWereHeld", "testRelayIgnoresRepeatedKeysAndSyntheticEvents",
+        "testFragmentJumpKeepsTheDocument",
+    }),
     **{f"Tests/SearchTests/{name}Tests.swift": (f"{name}Tests", set()) for name in (
         "CrashCount", "FormRelayOrigin", "HTTPAuthPageHost", "OwnPageMetrics", "PasskeyPageOrigin",
         "TopRowStill", "Unread", "WheelZoom",
@@ -44,6 +51,20 @@ class WindowsTests(Converter):
                 return []
         return super().member(node, context, static)
 
+    def statement(self, node, context):
+        if node.type == "property_declaration":
+            names = node.children_by_field_name("name")
+            values = node.children_by_field_name("value")
+            if len(names) > 1 and len(names) == len(values) and all(v.type == "line_string_literal" for v in values):
+                return [f"var {identifier(require(n, 'bound_identifier'))} = {self.expression(v, context)};"
+                        for n, v in zip(names, values)]
+        return super().statement(node, context)
+
+    def assertion(self, node, name, values):
+        if name == "XCTAssertNotEqual" and len(values) == 2:
+            return "global::Xunit.Assert.NotEqual(" + ", ".join(value for _, value in values) + ")"
+        return super().assertion(node, name, values)
+
     def type_of(self, node):
         if text(node) == "NSEvent.Phase":
             return "bool"
@@ -57,6 +78,11 @@ class WindowsTests(Converter):
         return super().literal_type(node)
 
     def expression(self, node, context, target_type=""):
+        if node.type == "range_expression" and re.fullmatch(r"[0-9]+(\.\.\.|\.\.<)[0-9]+", text(node)):
+            start = int(text(require(node, "start")))
+            end = int(text(require(node, "end"))) + int("..." in text(node))
+            if 0 <= start <= end <= 2**31 - 1:
+                return f"Enumerable.Range({start}, {end - start})"
         if context.type_name == "TabRunWheelTests":
             if text(node) == "[]":
                 return "false"
@@ -67,6 +93,8 @@ class WindowsTests(Converter):
                 return "Omnibox.FieldWidth"
             if text(node) == "count.gaveUp" and context.type_name == "CrashCountTests":
                 return "count.GaveUp"
+            if text(node) == "gesture.behind" and context.type_name == "PopupGestureTests":
+                return "gesture.Behind"
             target = require(node, "target")
             suffix = text(require(require(node, "suffix"), "suffix"))
             if suffix in {"decomposedStringWithCanonicalMapping", "precomposedStringWithCanonicalMapping"}:
@@ -77,12 +105,22 @@ class WindowsTests(Converter):
         return super().expression(node, context, target_type)
 
     def call(self, node, context):
+        if len(children(node)) != 2:
+            return super().call(node, context)
         target, suffix = children(node)
         name = text(target)
         contents = children(suffix)
         if contents and contents[0].type == "value_arguments":
             raw = [require(item, "value") for item in children(contents[0])]
             labels = [text(label) if (label := item.child_by_field_name("name")) else None for item in children(contents[0])]
+            if context.type_name in {"PopupGestureTests", "PointerLockTests"}:
+                match = re.fullmatch(r"(PopupGesture|input|permission|idle|gesture)\.(record|take|menuClosed|recent|"
+                                     r"takeHandOff|clear|opened|claim|originKey)", name)
+                if match:
+                    receiver, method = match.groups()
+                    args = [(f"{label}: " if label else "") + self.expression(value, context)
+                            for label, value in zip(labels, raw)]
+                    return f"{receiver}.{method[0].upper() + method[1:]}(" + ", ".join(args) + ")"
             if name == "URL" and labels == ["string"]:
                 return "ReleaseUri.Parse(" + self.expression(raw[0], context) + ")"
             if name == "Date" and labels == ["timeIntervalSinceReferenceDate"]:
@@ -130,6 +168,9 @@ def translate(path, source, class_name, excluded):
     fixture = matches[0]
     converter = WindowsTests(excluded)
     swift = fixture.text
+    if class_name == "PopupGestureTests":
+        # Keep conversion calls grouped with their argument in the Swift AST.
+        swift = swift.replace(b"10 + Double(offset) / 10", b"10 + (Double(offset) / 10)")
     if class_name == "TabRunWheelTests":
         # Only the NSWindow test requires the UI thread. It runs in WPF.
         swift = swift.removeprefix(b"@MainActor\n")

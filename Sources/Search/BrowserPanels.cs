@@ -12,11 +12,11 @@ internal sealed partial class BrowserWindow
     private LibraryPage? libraryPanel;
     private readonly Dictionary<string, Task<CoreWebView2Controller>> settingsProfiles = new(StringComparer.Ordinal);
 
-    internal TabPage OpenPopup(TabPage opener, Uri link, string runtimeProfile)
+    internal TabPage OpenPopup(TabPage opener, Uri link, string runtimeProfile, bool foreground)
     {
         var tab = browser.Space.Tabs.Contains(opener.Tab)
-            ? browser.OpenLink(opener.Tab, link, controlClick: false, foreground: true)
-            : browser.Open(link.AbsoluteUri, opener.Tab.Private);
+            ? browser.OpenLink(opener.Tab, link, controlClick: false, foreground)
+            : browser.Open(link.AbsoluteUri, opener.Tab.Private, select: foreground);
         var target = new TabPage(this, app, tab, opener.Profile, popup: true, inheritedProfile: runtimeProfile);
         web.Add(tab.Id, target);
         Draw();

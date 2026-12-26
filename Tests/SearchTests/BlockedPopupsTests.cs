@@ -6,6 +6,28 @@ namespace Search.Tests;
 public sealed class BlockedPopupsTests
 {
     [Fact]
+    public void OneMiddlePressCanBeSpentOnceAndTheClickDoesNotRearmIt()
+    {
+        var gesture = new PopupGesture();
+        const string page = "https://a.com:443";
+        Assert.False(gesture.Spent(1));
+        gesture.Record(page, "middle", 1);
+        Assert.True(gesture.Middle);
+        Assert.False(gesture.Spent(1.1));
+        Assert.True(gesture.Take(page, 1.2, true));
+        Assert.False(gesture.Take(page, 1.3, true));
+        Assert.True(gesture.Spent(3));
+        Assert.False(gesture.Spent(7));
+        gesture.Record(page, "input", 8);
+        Assert.False(gesture.Middle);
+        gesture.Record(page, "middle", 9);
+        gesture.Record(page, "click", 9.1);
+        Assert.True(gesture.Middle);
+        Assert.Null(gesture.Claim(9.2));
+        Assert.True(gesture.Spent(10));
+    }
+
+    [Fact]
     public void ChoicesRequireAWebPageAndTheAskingFrameMustBeOnItsSite()
     {
         var list = new BlockedPopups();

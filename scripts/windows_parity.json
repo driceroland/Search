@@ -901,8 +901,8 @@
       "Privacy can deny notification questions and reset individual site choices. Native notification delivery, grouping and returning to a tab remain."
     ],
     "Tests/SearchTests/BlockedPopupsTests.swift": [
-      "Partial",
-      "BlockedPopupsTests.cs and WebsitePopupTests.cs check per-tab lists, filtering, site and frame boundaries, private exceptions and real WebView2 requests. Duplicate gesture suppression is pending."
+      "Verified",
+      "BlockedPopupsTests.cs and WebsitePopupTests.cs cover distinct requests, gesture spending and middle clicks, site and frame boundaries, persisted versus private exceptions, navigation reset and opener-free WebView2 tabs."
     ],
     "Tests/SearchTests/WebsitePopupTests.swift": [
       "Verified",
@@ -911,6 +911,30 @@
     "Tests/SearchTests/PrivacyPermissionListTests.swift": [
       "Partial",
       "PrivacyPermissionListTests.cs verifies individual resets against a real WebView2 profile across permissions and ports. WebView2 canonicalizes a spelled-out default port, unlike the Swift legacy store."
+    ],
+    "Sources/Search/PopupGesture.swift": [
+      "Partial",
+      "PopupGesture.cs tracks use of a click, key or menu and tab identity. PopupGesture.generated.cs adapts the original JavaScript for Ctrl and WebView2. Cross-origin subframe input and delayed native menus still differ."
+    ],
+    "Sources/Search/PointerLock.swift": [
+      "Partial",
+      "PointerLock.generated.cs translates the refusal test. Tab.cs requests release on Escape, tab changes and focus loss, and reports a pointer lock. WebView2 owns initial enforcement. Physical mouse and agent-tab checks remain."
+    ],
+    "Sources/Search/PopUnders.swift": [
+      "Partial",
+      "PopUnders.cs implements site comparisons and size exceptions. Tab.cs checks the Shield and popup exceptions. Live cross-origin frame coverage remains."
+    ],
+    "Tests/SearchTests/PopupGestureTests.swift": [
+      "Verified",
+      "PopupGestureTests.generated.cs binds 18 release tests. PopupGestureTests.cs and PopupGestureRelayTests.cs cover the other seven through relay messages, the original listener in WebView2, fragment changes and pop-under rules."
+    ],
+    "Tests/SearchTests/PopupGestureRelayTests.swift": [
+      "Partial",
+      "PopupGestureRelayTests.cs checks two WebView2 views, synthetic and trusted input, duplicate suppression and a live background page. Extension, little-window and peek routing cases remain."
+    ],
+    "Tests/SearchTests/PointerLockTests.swift": [
+      "Verified",
+      "PointerLockTests.generated.cs runs both release tests against the translated refusal method and the recent-input window."
     ]
   },
   "settings": {

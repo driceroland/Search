@@ -20,6 +20,8 @@ internal sealed partial class TabPage : IDisposable
     private readonly WebView2CompositionControl control = new();
     private readonly TextBlock notice = Design.Text("");
     private readonly CrashCount rendererFailures = new();
+    internal PopupGesture Gesture { get; } = new();
+    private bool pointerLocked;
     private Task? initialization;
     private string? script;
     private string? currentScript;
@@ -85,6 +87,8 @@ internal sealed partial class TabPage : IDisposable
     {
         try
         {
+            if (disposed) return;
+            owner.AttachForStartup(View);
             var options = app.Runtime.CreateCoreWebView2ControllerOptions();
             options.ProfileName = runtimeProfile;
             options.IsInPrivateModeEnabled = Tab.Private;
@@ -108,6 +112,8 @@ internal sealed partial class TabPage : IDisposable
             {
                 if (args.IsNewDocument)
                 {
+                    Gesture.Clear();
+                    pointerLocked = false;
                     if (Tab.Popups.Requests.Count == 0) return;
                     Tab.Popups.Committed();
                     owner.PageChanged(this);
@@ -163,6 +169,7 @@ internal sealed partial class TabPage : IDisposable
             if (!disposed)
                 Fail("Search couldn't start this page. " + error.Message);
         }
+        finally { owner.FinishStartup(View); }
     }
 
     internal void ApplyPreferences(bool refreshScript = true)
@@ -218,6 +225,7 @@ internal sealed partial class TabPage : IDisposable
     internal void SetVisible(bool show)
     {
         visible = show;
+        if (!show || owner.Active != Tab) ReleasePointer();
         if (!show || !IsPeek && owner.Active != Tab) CancelPermission();
         if (show) UpdatePinMode();
         control.Visibility = show ? Visibility.Visible : Visibility.Hidden;
@@ -289,6 +297,7 @@ internal sealed partial class TabPage : IDisposable
             return;
         }
         pending = null;
+        if (PopupGesture.LeavesDocument(url, Source, reload: false, method: null)) Gesture.Clear();
         CancelPermission();
         lastPreview = null;
         navigationSite = url;
@@ -417,7 +426,18 @@ internal sealed partial class TabPage : IDisposable
         if (app.Prefs.UsesCustomFilters && Source is { Scheme: "http" or "https" } page &&
             link.Scheme is "http" or "https" && ShieldEnabled(page) && app.Filters.Rules.Evaluate(link, page, "popup").Blocked)
             return;
-        if (!args.IsUserInitiated && app.Prefs.BlockPopups && !AllowsAutomaticPopup(args))
+        var frame = PopupSource(args);
+        var now = PopupGesture.Now;
+        // The script supplies modifiers and deduplication. Windows remains the
+        // authority on whether a site actually received user activation.
+        var clicked = args.IsUserInitiated && Gesture.Take(PopupGesture.Origin(frame), now,
+            mainFrame: frame != null && FormRelay.SameOrigin(frame, Source));
+        if (!clicked && Gesture.Spent(now)) return;
+        var behind = clicked && Gesture.Behind;
+        var allowed = Tab.Popups.Allows(app.Prefs, Source, frame);
+        if (!allowed && (!args.IsUserInitiated && app.Prefs.BlockPopups ||
+            clicked && Gesture.Pointer && !behind && Source is { Scheme: "https" or "http" } current &&
+            ShieldEnabled(current) && PopUnders.Refuses(link, current, frame, Gesture.Link, args.WindowFeatures.HasSize)))
         {
             owner.RememberPopup(Tab, link);
             return;
@@ -429,7 +449,7 @@ internal sealed partial class TabPage : IDisposable
             _ = owner.Dispatcher.BeginInvoke(() => owner.OpenPeekPopup(link, Tab.Private));
             return;
         }
-        var small = app.Prefs.PopupWindows && args.WindowFeatures.HasSize;
+        var small = !behind && app.Prefs.PopupWindows && args.WindowFeatures.HasSize;
         if (!small && Tab.IsPin && args.IsUserInitiated && Tab == owner.Active &&
             Peek.Route(link, Source, true, true, app.Prefs.PinLinksOpenTabs) == PinWay.Peek)
         {
@@ -442,7 +462,8 @@ internal sealed partial class TabPage : IDisposable
         {
             var target = small
                 ? owner.OpenWebsitePopup(this, link, runtimeProfile, args.WindowFeatures.Width, args.WindowFeatures.Height)
-                : owner.OpenPopup(this, link, runtimeProfile);
+                : owner.OpenPopup(this, link, runtimeProfile, foreground: !behind);
+            if (clicked) Gesture.Opened(target.Tab.Id);
             await target.StartAsync();
             if (!disposed && target.Core is { } popupCore)
                 args.NewWindow = popupCore;
@@ -453,16 +474,15 @@ internal sealed partial class TabPage : IDisposable
         }
     }
 
-    private bool AllowsAutomaticPopup(CoreWebView2NewWindowRequestedEventArgs args)
+    private static Uri? PopupSource(CoreWebView2NewWindowRequestedEventArgs args)
     {
         try
         {
-            return Uri.TryCreate(args.OriginalSourceFrameInfo?.Source, UriKind.Absolute, out var frame) &&
-                Tab.Popups.Allows(app.Prefs, Source, frame);
+            return Uri.TryCreate(args.OriginalSourceFrameInfo?.Source, UriKind.Absolute, out var frame) ? frame : null;
         }
         catch (Exception error) when (error is COMException or InvalidOperationException or NotImplementedException)
         {
-            return false;
+            return null;
         }
     }
 
@@ -472,9 +492,18 @@ internal sealed partial class TabPage : IDisposable
         app.Fetches.Start(owner, this, owner.SpaceFor(Tab), args);
     }
 
+    internal bool ReleasePointer()
+    {
+        if (!pointerLocked) return false;
+        pointerLocked = false;
+        try { Core?.PostWebMessageAsJson("""{"type":"releasePointer"}"""); }
+        catch (Exception error) when (error is COMException or InvalidOperationException) { }
+        return true;
+    }
+
     private async void Message(object? sender, CoreWebView2WebMessageReceivedEventArgs args)
     {
-        if (disposed || !visible || !Uri.TryCreate(args.Source, UriKind.Absolute, out var from) ||
+        if (disposed || !Uri.TryCreate(args.Source, UriKind.Absolute, out var from) ||
             !FormRelay.SameOrigin(from, Source) ||
             args.WebMessageAsJson.Length > 8192) return;
         try
@@ -486,12 +515,28 @@ internal sealed partial class TabPage : IDisposable
                 !data.TryGetProperty("kind", out var kind) || kind.ValueKind != JsonValueKind.String ||
                 !data.TryGetProperty("value", out var body) || body.ValueKind != JsonValueKind.String) return;
             var value = body.GetString()!;
-            if (kind.GetString() == "peek" && app.Prefs.PeekLinks && !IsPeek &&
+            if (kind.GetString() == "pointer")
+            {
+                pointerLocked = value == "held";
+                if (!pointerLocked) return;
+                var front = visible && owner.IsActive && !IsPeek && owner.Active == Tab;
+                if (PointerLock.refusal(false, front, Gesture.Recent(PopupGesture.Now)) != null) ReleasePointer();
+                else owner.Status("Press Esc to release the pointer.");
+                return;
+            }
+            if (!visible) return;
+            if (kind.GetString() == "press" && PopupGestureRelay.Read(value) is { } press)
+                Gesture.Record(PopupGesture.Origin(from), press.Kind, PopupGesture.Now, true,
+                    press.Command, press.Shift, press.Mouse, press.Link);
+            else if (kind.GetString() == "peek" && app.Prefs.PeekLinks && !IsPeek &&
                 Uri.TryCreate(value, UriKind.Absolute, out var link) && link.Scheme is "http" or "https" && link.UserInfo.Length == 0)
                 owner.PeekLink(this, link);
             else if (kind.GetString() is "controlLink" or "frontLink" && !IsPeek &&
                      Uri.TryCreate(value, UriKind.Absolute, out var opened) && opened.Scheme is "http" or "https" && opened.UserInfo.Length == 0)
+            {
+                if (Gesture.Claim(PopupGesture.Now) is not null) return;
                 owner.FollowControlLink(Tab, opened, kind.GetString() == "frontLink");
+            }
             else if (kind.GetString() == "pinLink" && !IsPeek && Tab == owner.Active &&
                      Uri.TryCreate(value, UriKind.Absolute, out var pinned) && pinned.Scheme is "http" or "https" && pinned.UserInfo.Length == 0)
             {
@@ -717,6 +762,7 @@ internal sealed partial class TabPage : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        owner.FinishStartup(View);
         CancelPermission();
         Tab.PlayingAudio = false;
         lastPreview = null;

@@ -12,6 +12,7 @@ internal sealed partial class BrowserWindow : Window
     private readonly App app;
     private readonly Browser browser;
     private readonly Grid root = new();
+    private readonly Grid startingPages = new() { Visibility = Visibility.Hidden, IsHitTestVisible = false };
     private readonly Grid chrome = new();
     private readonly DockPanel sidebar = new() { LastChildFill = true };
     private readonly Grid scene = new();
@@ -81,6 +82,7 @@ internal sealed partial class BrowserWindow : Window
         Design.Use(root, Panel.BackgroundProperty, "Frame");
         Design.Use(this, BackgroundProperty, "Frame");
         Design.Use(this, ForegroundProperty, "Ink");
+        root.Children.Add(startingPages);
         root.Children.Add(chrome);
         root.Children.Add(downloadEdge);
         root.Children.Add(overlay);
@@ -96,7 +98,7 @@ internal sealed partial class BrowserWindow : Window
         statusTimer.Tick += (_, _) => { statusTimer.Stop(); status.Visibility = Visibility.Collapsed; };
         downloadPulse.Tick += (_, _) => UpdateDownloadDoor();
         app.Fetches.Changed += DownloadsChanged;
-        Deactivated += (_, _) => { CloseDownloadsPopup(); HideHoverCards(); };
+        Deactivated += (_, _) => { ActivePage?.ReleasePointer(); CloseDownloadsPopup(); HideHoverCards(); };
         PreviewMouseDown += (_, args) => { if (!OnSpeaker(args.OriginalSource)) HideHoverCards(); };
         LocationChanged += (_, _) => HideHoverCards();
         stageSurface.Children.Add(stage);
@@ -276,6 +278,18 @@ internal sealed partial class BrowserWindow : Window
 
     internal bool HasLivePage(Tab tab) => web.ContainsKey(tab.Id);
 
+    // Composition controls need a presentation source while creating their
+    // controller, including popups born in a background tab.
+    internal void AttachForStartup(FrameworkElement view)
+    {
+        if (!closed && view.Parent == null) startingPages.Children.Add(view);
+    }
+
+    internal void FinishStartup(FrameworkElement view)
+    {
+        if (view.Parent == startingPages) startingPages.Children.Remove(view);
+    }
+
     internal TabPage GetPage(Tab tab)
     {
         tab.Waiting = tab.PutDown = false;
@@ -343,6 +357,7 @@ internal sealed partial class BrowserWindow : Window
     internal void PageFocused(TabPage target)
     {
         if (target.IsPeek || Active == target.Tab || !browser.Space.Panes.Contains(target.Tab.Id)) return;
+        ActivePage?.ReleasePointer();
         ActivePage?.CancelPermission();
         browser.Select(target.Tab);
         UpdatePaneOutlines();
@@ -476,6 +491,7 @@ internal sealed partial class BrowserWindow : Window
         for (var index = 0; index < panes.Length; index++)
         {
             var tab = panes[index];
+            if (web.TryGetValue(tab.Id, out var loading)) FinishStartup(loading.View);
             if (index > 0)
             {
                 stage.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(5) });
