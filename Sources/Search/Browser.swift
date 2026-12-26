@@ -11177,6 +11177,13 @@ final class Browser: NSObject, ObservableObject {
             .sink { [weak self] in self?.twinsSoon() }
             .store(in: &tab.subscriptions)
 
+        tab.$groupID.dropFirst().map { _ in () }
+            .merge(with: tab.$pin.dropFirst().map { _ in () })
+            .sink { [weak self] in
+                if let self { topicSearch.schedule(self) }
+            }
+            .store(in: &tab.subscriptions)
+
         tab.$title
             .removeDuplicates()
             .dropFirst()

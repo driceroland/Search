@@ -52,9 +52,44 @@ struct TabTopic: Equatable {
         }
     }
 
+    // Search results often come back from the model as one group per query.
+    // Prefer a repeated phrase over the search provider's title suffix.
+    static func phrases(_ pages: [TopicPage]) -> [Self] {
+        let ignored: Set<String> = ["the", "and", "for", "how", "best", "what", "from", "with", "google", "search", "results", "bing", "duckduckgo", "yahoo",
+            "wikipedia", "youtube", "reddit", "github", "official", "website", "online",
+            "research", "review", "reviews", "guide", "tutorial", "download", "login", "sign", "home"]
+        var buckets: [String: [Int]] = [:]
+        var order: [String] = []
+        for (index, page) in pages.enumerated() {
+            let words = page.title.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+            let terms = words.filter { !ignored.contains($0) }
+            guard terms.count >= 2 else { continue }
+            var keys = zip(words, words.dropFirst()).compactMap { a, b -> String? in
+                guard !ignored.contains(a), !ignored.contains(b), a.count >= 3,
+                      b.count >= 3, a.count + b.count >= 10 else { return nil }
+                return a + " " + b
+            }
+            // Short queries can share a discipline without sharing a whole phrase.
+            if terms.count == 2, let subject = terms.last,
+               ["theory", "physics", "biology", "chemistry", "geometry", "algebra", "calculus"].contains(subject) {
+                keys.append(subject)
+            }
+            for key in keys where buckets[key]?.last != index {
+                if buckets[key] == nil { order.append(key) }
+                buckets[key, default: []].append(index)
+            }
+        }
+        let ranked = order.filter { $0.contains(" ") } + order.filter { !$0.contains(" ") }
+        return validated(ranked.map { ($0.capitalized, (buckets[$0] ?? []).map { $0 + 1 }) }, pages: pages)
+    }
+
     static func find(_ pages: [TopicPage]) async throws -> [Self] {
         #if canImport(FoundationModels)
         if #available(macOS 26, *), SystemLanguageModel.default.isAvailable {
+            let direct = phrases(pages)
+            let claimed = Set(direct.flatMap { $0.pages.map(\.id) })
+            let pages = pages.filter { !claimed.contains($0.id) }
+            guard pages.count >= 2 else { return direct }
             let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: """
                 Group these tabs by shared intent. Look for development resources, comparison shopping for a specific item, planning a trip across sites, or reading news on related subjects. Include all matching pairs and larger sets.
                 Every group must contain at least two tabs. Omit standalone pages. No miscellaneous or combined categories. Each ID may appear at most once.
@@ -66,8 +101,13 @@ struct TabTopic: Equatable {
             #else
             let options = GenerationOptions(sampling: .greedy, maximumResponseTokens: 384)
             #endif
-            let result = try await session.respond(to: prompt, generating: Suggestions.self, options: options)
-            return validated(result.content.topics.map { ($0.name, $0.ids) }, pages: pages)
+            do {
+                let result = try await session.respond(to: prompt, generating: Suggestions.self, options: options)
+                return direct + validated(result.content.topics.map { ($0.name, $0.ids) }, pages: pages)
+            } catch {
+                guard !direct.isEmpty, !Task.isCancelled else { throw error }
+                return direct
+            }
         }
         #endif
         throw CocoaError(.featureUnsupported)
@@ -78,7 +118,10 @@ struct TabTopic: Equatable {
 final class TopicSearch: ObservableObject {
     @Published var matches: [TabTopic] = []
     @Published var status = ""
-    private var task: Task<Void, Never>?
+    private var settling: Task<Void, Never>?
+    private var worker: Task<Void, Never>?
+    @Published private(set) var searching = false
+    private var pendingManual = false
     private let classify: ([TopicPage]) async throws -> [TabTopic]
 
     init(classify: @escaping ([TopicPage]) async throws -> [TabTopic] = TabTopic.find) {
@@ -86,30 +129,59 @@ final class TopicSearch: ObservableObject {
     }
     private var previous: [TopicPage] = []
     private var previousSpace: UUID?
+    // An undo or explicit ungroup should survive the next automatic scan.
+    private var lastCollected: [TopicPage] = []
 
     func stop() {
-        task?.cancel()
-        task = nil
+        settling?.cancel()
+        worker?.cancel()
+        settling = nil
+        worker = nil
+        pendingManual = false
+        searching = false
         previous = []
         previousSpace = nil
+        lastCollected = []
         matches = []
         status = ""
     }
 
     func schedule(_ browser: Browser, manual: Bool = false) {
         guard browser.showsTopicMenu else { return }
-        task?.cancel()
-        task = Task { [weak browser, weak self] in
-            if !manual { try? await Task.sleep(for: .seconds(3)) }
+        settling?.cancel()
+        pendingManual = pendingManual || manual
+        if manual {
+            start(browser)
+            return
+        }
+        settling = Task { [weak browser, weak self] in
+            try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled, let self, let browser else { return }
+            start(browser)
+        }
+    }
+
+    // A loading page may publish the same title several times. Debounce those
+    // notifications separately so they cannot cancel an explicit request.
+    private func start(_ browser: Browser) {
+        guard worker == nil, browser.showsTopicMenu else { return }
+        worker = Task { [weak browser, weak self] in
+            guard !Task.isCancelled, let self, let browser else { return }
+            let manual = pendingManual
+            pendingManual = false
             await run(browser, manual: manual)
+            guard !Task.isCancelled else { return }
+            worker = nil
+            if pendingManual { start(browser) }
         }
     }
 
     func run(_ browser: Browser, manual: Bool) async {
         guard browser.showsTopicMenu else { return }
         let space = browser.spaceID
-        let pages = browser.topicPages
+        let snapshot = browser.topicPages
+        if previousSpace != space || manual { lastCollected = [] }
+        let pages = lastCollected.isEmpty ? snapshot : snapshot.filter { !lastCollected.contains($0) }
         guard manual || pages != previous || space != previousSpace else { return }
         matches = []
         previous = []
@@ -117,18 +189,21 @@ final class TopicSearch: ObservableObject {
             status = "Open two or more ungrouped pages"
             return
         }
+        searching = true
+        defer { if !Task.isCancelled { searching = false } }
         status = "Finding related tabs…"
         do {
             let found = try await classify(pages)
             guard !Task.isCancelled, browser.showsTopicMenu else { return }
-            guard space == browser.spaceID, pages == browser.topicPages else {
+            guard space == browser.spaceID, snapshot == browser.topicPages else {
                 status = ""
-                schedule(browser)
+                schedule(browser, manual: manual && space == browser.spaceID)
                 return
             }
             previous = pages
             previousSpace = space
-            if browser.prefs.topicMode == .automatic && !manual {
+            if browser.prefs.topicMode == .automatic {
+                if !found.isEmpty { lastCollected = found.flatMap(\.pages) }
                 browser.collect(found)
             } else {
                 matches = found
@@ -175,9 +250,14 @@ struct TopicMenu: View {
                 Button("Group All Related Tabs") { browser.collect(search.matches) }
             }
             Divider()
+            Text("Scan after two loose tabs settle for 3 seconds")
+            Toggle("Automatically Create Topics", isOn: Binding(
+                get: { browser.prefs.topicMode == .automatic },
+                set: { browser.prefs.topicMode = $0 ? .automatic : .suggest }
+            ))
             Button("Find Related Tabs") { search.schedule(browser, manual: true) }
         } label: {
-            Image(systemName: search.matches.isEmpty ? "sparkles" : "square.stack.3d.up.fill")
+            Image(systemName: search.searching ? "hourglass" : (search.matches.isEmpty ? "sparkles" : "square.stack.3d.up.fill"))
                 .frame(width: 22, height: 22)
         }
         .menuStyle(.borderlessButton)

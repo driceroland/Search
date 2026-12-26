@@ -54,6 +54,59 @@ final class TabTopicsTests: XCTestCase {
         browser.undoMove()
         XCTAssertTrue(browser.tabGroups.isEmpty)
         XCTAssertEqual(browser.topicPages.count, 2)
+        await search.run(browser, manual: false)
+        XCTAssertTrue(browser.tabGroups.isEmpty, "Undo must survive the next automatic scan")
+        await search.run(browser, manual: true)
+        XCTAssertEqual(browser.tabGroups.map(\.name), ["Reading"])
+    }
+
+    func testRepeatedResearchSearchesAndProviderBoilerplate() {
+        let titles = ["Cellular automata research", "Game theory", "Neural cellular automata",
+                      "Group theory", "Music", "Inbox"]
+        let pages = titles.map { TopicPage(id: UUID(), title: $0 + " - Google Search",
+                                           address: URL(string: "https://www.google.com"))! }
+        for _ in 0..<2 {
+            let groups = TabTopic.phrases(pages)
+            XCTAssertEqual(groups.map(\.name), ["Cellular Automata", "Theory"])
+            XCTAssertEqual(groups.map(\.pages), [[pages[0], pages[2]], [pages[1], pages[3]]])
+        }
+        XCTAssertTrue(TabTopic.phrases(Array(pages.suffix(2))).isEmpty)
+    }
+
+    func testManualRetryBypassesEmptyCacheAndSurvivesBackgroundNotification() async throws {
+        _ = NSApplication.shared
+        let prefs = Shared.prefs
+        let saved = (prefs.topicMode, prefs.usesTabGroups)
+        prefs.topicMode = .suggest
+        prefs.usesTabGroups = true
+        let browser = Browser(record: WindowRecord())
+        defer {
+            browser.closeAll()
+            (prefs.topicMode, prefs.usesTabGroups) = saved
+        }
+        let pages = [Tab(), Tab()]
+        for tab in pages { tab.restore(url: URL(string: "https://example.org/")!, title: "Reading") }
+        var calls = 0
+        let search = TopicSearch { input in
+            calls += 1
+            if calls == 1 { return [] }
+            try await Task.sleep(for: .milliseconds(30))
+            return [TabTopic(name: "Reading", pages: input)]
+        }
+        defer { search.stop() }
+        browser.showRow([pages[0]], active: pages[0].id)
+        await search.run(browser, manual: false)
+        XCTAssertEqual(calls, 0)
+        browser.showRow(pages, active: pages[0].id)
+        await search.run(browser, manual: false)
+        XCTAssertEqual(calls, 1)
+        search.schedule(browser, manual: true)
+        await Task.yield()
+        search.schedule(browser)
+        for _ in 0..<100 where search.matches.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(calls, 2)
+        XCTAssertEqual(search.matches.map(\.name), ["Reading"])
+        XCTAssertFalse(search.searching)
     }
 
     func testBadModelIDsNeverClaimPages() {
