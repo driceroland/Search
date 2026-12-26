@@ -541,6 +541,7 @@ struct DownloadsPanel: View {
                                     KeptRow(
                                         keep: keep,
                                         prefs: browser.prefs,
+                                        compact: compact,
                                         open: { loot.open(keep) },
                                         reveal: { loot.reveal(keep) },
                                         forget: { loot.forget(keep) }
@@ -790,6 +791,7 @@ struct DownloadsPanel: View {
     private struct KeptRow: View {
         let keep: Keep
         @ObservedObject var prefs: Preferences
+        let compact: Bool
         let open: () -> Void
         let reveal: () -> Void
         let forget: () -> Void
@@ -815,12 +817,15 @@ struct DownloadsPanel: View {
                 }
                 Spacer(minLength: 8)
                 if hovering {
-                    if prefs.downloadIcons {
+                    // Three words leave the name no room in the narrow list.
+                    if prefs.downloadIcons || compact {
                         HStack(spacing: 2) {
+                            if keep.stillThere { QuickIcon("arrow.up.forward.app", "Open", act: open) }
                             if keep.stillThere { QuickIcon("folder", "Show in Finder", act: reveal) }
                             QuickIcon("xmark", "Remove", tint: .red, act: forget)
                         }
                     } else {
+                        if keep.stillThere { Quick("Open", act: open) }
                         if keep.stillThere { Quick("Show in Finder", act: reveal) }
                         Quick("Remove", tint: .red.opacity(0.75), act: forget)
                     }
