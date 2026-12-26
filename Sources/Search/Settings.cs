@@ -303,6 +303,7 @@ internal sealed class WpfSettings : UserControl
                 Button("Reset all site permissions", "Reset permissions", () => _ = ResetPermissions());
                 break;
             case "Keyboard & Mouse":
+                Toggle("Zoom with Ctrl and the mouse wheel", Prefs.WheelZoom, value => Prefs.WheelZoom = value);
                 Toggle("Go back with the Backspace key", Prefs.BackspaceGoesBack, value => Prefs.BackspaceGoesBack = value);
                 Toggle("Open a new tab from anywhere with Ctrl+Alt+Space", Prefs.GlobalLauncher, value => Prefs.GlobalLauncher = value);
                 foreach (var shortcut in BrowserWindow.Shortcuts)

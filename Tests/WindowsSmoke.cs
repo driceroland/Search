@@ -53,6 +53,8 @@ internal static partial class SmokeTest
             Check((await normalPage.Execute("document.cookie"))?.Contains("regular=1") == true, "The regular profile stores its cookie.");
             Check(await normalPage.Execute("getComputedStyle(document.querySelector('.adsbygoogle')).display") == "\"none\"",
                 "The shipped cosmetic blocker applies at document start.");
+            await ExerciseWheelZoom(window, normalPage, app, timeout.Token);
+            await CheckManualScrollRestoration(normalPage);
 
             var profile = await window.BrowserProfile().WaitAsync(timeout.Token);
             Check(profile?.ProfileName == "Default", "Profile settings reuse the regular page's WebView2 profile.");
@@ -126,7 +128,7 @@ internal static partial class SmokeTest
                 "The alternate engine receives a correctly encoded query instead of an address alias.");
             await WaitFor(window.GetPage(window.Active!), "/alternate?q=settings%20%26%20example.test", timeout.Token);
             File.WriteAllText(Path.Combine(app.DataPath, "smoke-test.txt"),
-                "PASS tray Settings, native captions, WebView2 navigation, ad hiding, download presentation, duplicate protection, pause/resume, private transfers, screenshot watching, unpacked extensions, private cookies, session privacy, reading mode, Markdown, and address commands.");
+                "PASS tray Settings, native captions, WebView2 navigation, wheel zoom, manual scroll restoration, ad hiding, download presentation, duplicate protection, pause/resume, private transfers, screenshot watching, unpacked extensions, private cookies, session privacy, reading mode, Markdown, and address commands.");
         }
         finally
         {
@@ -150,6 +152,68 @@ internal static partial class SmokeTest
     private static void Check(bool success, string behavior)
     {
         if (!success) throw new InvalidOperationException(behavior);
+    }
+
+    private static async Task ExerciseWheelZoom(BrowserWindow window, TabPage page, App app, CancellationToken token)
+    {
+        Check(page.Core is { Settings.IsZoomControlEnabled: false, Settings.IsPinchZoomEnabled: true },
+            "Search handles page zoom while leaving WebView2 pinch zoom enabled.");
+        Check(!page.TryWheelZoom(120, ModifierKeys.Control, phased: false) && page.Tab.Zoom is null,
+            "Wheel zoom is off by default.");
+
+        window.OpenSettings();
+        await Idle(window, token);
+        VisualChildren(window).OfType<WpfSettings>().Single().SwitchTo("Keyboard & Mouse");
+        await Idle(window, token);
+        var zoom = VisualChildren(window).OfType<CheckBox>().Single(box =>
+            AutomationProperties.GetName(box) == "Zoom with Ctrl and the mouse wheel");
+        zoom.IsChecked = true;
+        zoom.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Check(app.Prefs.WheelZoom, "Keyboard & Mouse Settings turns on Ctrl-wheel zoom.");
+        window.Select(page.Tab);
+        await Idle(window, token);
+        Check(!page.TryWheelZoom(120, ModifierKeys.None, phased: false) &&
+            !page.TryWheelZoom(120, ModifierKeys.Control | ModifierKeys.Shift, phased: false) &&
+            !page.TryWheelZoom(30, ModifierKeys.Control, phased: false) &&
+            !page.TryWheelZoom(120, ModifierKeys.Control, phased: true),
+            "Plain scrolling, other modifiers, smooth deltas, and gestures remain available to the page.");
+        Check(page.TryWheelZoom(120, ModifierKeys.Control, phased: false) && page.Tab.Zoom == 1.1,
+            "A Ctrl-wheel notch changes the tab's actual WebView2 zoom.");
+        Check(page.TryWheelZoom(-120, ModifierKeys.Control, phased: false) && Math.Abs(page.Tab.Zoom!.Value - 1) < 0.0001,
+            "Turning the wheel back restores the original scale.");
+    }
+
+    private static async Task CheckManualScrollRestoration(TabPage page)
+    {
+        var result = await page.Execute("""
+            (() => {
+              const height = document.body.style.minHeight;
+              const mode = history.scrollRestoration;
+              const transition = (name, persisted) => dispatchEvent(new PageTransitionEvent(name, { persisted }));
+              const returnTo = (scrollMode, persisted, position) => {
+                history.scrollRestoration = scrollMode;
+                window.scrollTo(0, 500);
+                transition('pagehide', true);
+                window.scrollTo(0, position);
+                transition('pageshow', persisted);
+                return window.scrollY;
+              };
+              try {
+                document.body.style.minHeight = '2400px';
+                return [
+                  returnTo('manual', true, 0),
+                  returnTo('manual', true, 160),
+                  returnTo('manual', false, 0),
+                  returnTo('auto', true, 0)
+                ];
+              } finally {
+                document.body.style.minHeight = height;
+                history.scrollRestoration = mode;
+                window.scrollTo(0, 0);
+              }
+            })()
+            """);
+        Check(result == "[500,160,0,0]", "Only a cached page in manual mode at the top gets the saved scroll position.");
     }
 
     private static async Task CheckMarkdown(BrowserWindow window, App app, CancellationToken token)

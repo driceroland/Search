@@ -58,6 +58,13 @@ internal sealed class LocalMarkdownView : DockPanel, IDisposable
         editor.FontFamily = new FontFamily("Consolas");
         editor.Visibility = Visibility.Collapsed;
         editor.TextChanged += (_, _) => SaveStateChanged();
+        preview.PreviewMouseWheel += (_, args) =>
+        {
+            if (PreviewCore is null || BrowserWindow.WheelFactor(args.Delta, Keyboard.Modifiers,
+                args.StylusDevice is not null, app.Prefs.WheelZoom) is not { } factor) return;
+            ZoomBy(factor);
+            args.Handled = true;
+        };
         stage.Children.Add(preview);
         stage.Children.Add(editor);
         Children.Add(stage);
@@ -67,6 +74,22 @@ internal sealed class LocalMarkdownView : DockPanel, IDisposable
     internal CoreWebView2? PreviewCore => disposed ? null : preview.CoreWebView2;
     internal bool IsEditing => editor.Visibility == Visibility.Visible;
     internal bool HasChanges => LocalText.Normalize(editor.Text) != file.Text;
+
+    internal void ZoomBy(double factor)
+    {
+        if (PreviewCore is not null && !IsEditing) SetPreviewZoom(preview.ZoomFactor * factor);
+    }
+
+    internal void ResetZoom()
+    {
+        if (PreviewCore is not null && !IsEditing) SetPreviewZoom(1);
+    }
+
+    private void SetPreviewZoom(double zoom)
+    {
+        preview.ZoomFactor = Math.Clamp(zoom, .25, 5);
+        owner.Status($"Zoom {preview.ZoomFactor:P0}");
+    }
 
     internal bool ConfirmClose()
     {
@@ -178,6 +201,7 @@ internal sealed class LocalMarkdownView : DockPanel, IDisposable
         core.Settings.IsWebMessageEnabled = false;
         core.Settings.AreDevToolsEnabled = false;
         core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+        core.Settings.IsZoomControlEnabled = false;
         core.Settings.AreDefaultContextMenusEnabled = false;
         core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All,
             CoreWebView2WebResourceRequestSourceKinds.Document);

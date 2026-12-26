@@ -77,6 +77,7 @@ public sealed class Preferences
     public bool SleepTabs { get; set; } = true;
     public int SleepAfterMinutes { get; set; } = 30;
     public double DefaultZoom { get; set; } = 1;
+    public bool WheelZoom { get; set; }
     public double ReaderFontSize { get; set; } = 20;
     public bool BackspaceGoesBack { get; set; }
     public bool GlobalLauncher { get; set; }

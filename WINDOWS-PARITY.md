@@ -10,10 +10,10 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
-| Swift application, build, and plugin files | 1 | 109 | 366 | 11 | 23.1% | 0.2% |
-| Swift regression and test support files | 0 | 11 | 512 | 10 | 2.1% | 0.0% |
-| All v1.0.30 Swift files | 1 | 120 | 878 | 21 | 12.1% | 0.1% |
-| v1.0.30 Settings index | 8 | 92 | 177 | 14 | 36.1% | 2.9% |
+| Swift application, build, and plugin files | 2 | 110 | 364 | 11 | 23.5% | 0.4% |
+| Swift regression and test support files | 1 | 11 | 511 | 10 | 2.3% | 0.2% |
+| All v1.0.30 Swift files | 3 | 121 | 875 | 21 | 12.4% | 0.3% |
+| v1.0.30 Settings index | 8 | 93 | 176 | 14 | 36.5% | 2.9% |
 | User-facing features | 8 | 32 | 9 | 1 | 81.6% | 16.3% |
 
 ## Swift file coverage by target
@@ -27,7 +27,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Sources/DevToolsFull | 0 | 0 | 158 | 0 | 0.0% | 0.0% |
 | Sources/DevToolsLite | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Sources/DevToolsShared | 0 | 0 | 9 | 0 | 0.0% | 0.0% |
-| Sources/Search | 1 | 107 | 194 | 11 | 35.8% | 0.3% |
+| Sources/Search | 2 | 108 | 192 | 11 | 36.4% | 0.7% |
 | Sources/SearchPluginAPI | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests | 0 | 0 | 4 | 0 | 0.0% | 0.0% |
 | Tests/AddressRegression | 0 | 1 | 0 | 0 | 100.0% | 0.0% |
@@ -37,7 +37,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Tests/RegistrableRegression | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests/RelaunchProbe | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests/ScrollPlain | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
-| Tests/SearchTests | 0 | 9 | 502 | 10 | 1.8% | 0.0% |
+| Tests/SearchTests | 1 | 9 | 501 | 10 | 2.0% | 0.2% |
 | scripts | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 
 ## User-facing features
@@ -104,7 +104,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | browsing | 1 | 12 | 23 | 0 | 36.1% | 2.8% |
 | extensions | 0 | 0 | 1 | 1 | 0.0% | 0.0% |
 | general | 7 | 9 | 3 | 3 | 84.2% | 36.8% |
-| keyboard | 0 | 8 | 17 | 0 | 32.0% | 0.0% |
+| keyboard | 0 | 9 | 16 | 0 | 36.0% | 0.0% |
 | passwords | 0 | 6 | 3 | 3 | 66.7% | 0.0% |
 | privacy | 0 | 7 | 4 | 0 | 63.6% | 0.0% |
 | spaces | 0 | 11 | 34 | 0 | 24.4% | 0.0% |
@@ -372,7 +372,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Trackpad taps on back and forward swipes | keyboard | `swipe.taps` | Open | 0% | — |
 | Scroll with the middle button | keyboard | `autoscroll` | Open | 0% | — |
 | Smooth scrolling with a mouse wheel | keyboard | `wheel.smooth` | Open | 0% | — |
-| Zoom with ⌘ and the mouse wheel | keyboard | `wheel.zoom` | Open | 0% | — |
+| Zoom with ⌘ and the mouse wheel | keyboard | `wheel.zoom` | Partial | 0% | WindowsSmoke.cs enables the setting through Keyboard & Mouse and verifies the WebView2 zoom factor and input filtering. Physical precision touchpad behavior still needs coverage. |
 | In the right-click menu | keyboard | `bookmarks.fromMenu` | Open | 0% | — |
 | Hold a swipe to pick from history | keyboard | `swipe.history` | Open | 0% | — |
 | Open the address field from any app | keyboard | `launcher.on` | Partial | 0% | Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work. |
@@ -725,7 +725,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/Inspector.swift](Sources/Search/Inspector.swift) | Open | 0% | — |
 | [Sources/Search/InternalPages.swift](Sources/Search/InternalPages.swift) | Open | 0% | — |
 | [Sources/Search/InternationalDomain.swift](Sources/Search/InternationalDomain.swift) | Open | 0% | — |
-| [Sources/Search/KeptScroll.swift](Sources/Search/KeptScroll.swift) | Open | 0% | — |
+| [Sources/Search/KeptScroll.swift](Sources/Search/KeptScroll.swift) | Verified | 100% | KeptScroll.cs uses the released document-start behavior in WebView2. WindowsSmoke.cs checks persisted manual restores, existing scroll positions, fresh loads, and automatic mode. |
 | [Sources/Search/KeyLayout.swift](Sources/Search/KeyLayout.swift) | Partial | 0% | Configurable WPF shortcuts and an opt-in Win32 launcher. The full command and binding set remains open. |
 | [Sources/Search/Keyword.swift](Sources/Search/Keyword.swift) | Partial | 0% | Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`. |
 | [Sources/Search/Launcher.swift](Sources/Search/Launcher.swift) | Partial | 0% | Configurable WPF shortcuts and an opt-in Win32 launcher. The full command and binding set remains open. |
@@ -890,7 +890,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/Welcome.swift](Sources/Search/Welcome.swift) | Open | 0% | — |
 | [Sources/Search/WhatsNew.swift](Sources/Search/WhatsNew.swift) | Open | 0% | — |
 | [Sources/Search/WheelGlide.swift](Sources/Search/WheelGlide.swift) | Open | 0% | — |
-| [Sources/Search/WheelZoom.swift](Sources/Search/WheelZoom.swift) | Open | 0% | — |
+| [Sources/Search/WheelZoom.swift](Sources/Search/WheelZoom.swift) | Partial | 0% | WheelZoom.cs ports the notch calculation. The WPF adapter and WindowsSmoke.cs exercise zoom on an initialized WebView2 control. Physical precision touchpad behavior still needs coverage. |
 | [Sources/Search/WindowCorners.swift](Sources/Search/WindowCorners.swift) | Partial | 0% | Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain. |
 | [Sources/Search/WindowTitle.swift](Sources/Search/WindowTitle.swift) | Partial | 0% | Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain. |
 | [Sources/Search/Windows.swift](Sources/Search/Windows.swift) | Partial | 0% | Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain. |
@@ -1418,7 +1418,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/WebmailTests.swift](Tests/SearchTests/WebmailTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/WebsitePopupTests.swift](Tests/SearchTests/WebsitePopupTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/WhatsNewTests.swift](Tests/SearchTests/WhatsNewTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/WheelZoomTests.swift](Tests/SearchTests/WheelZoomTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/WheelZoomTests.swift](Tests/SearchTests/WheelZoomTests.swift) | Verified | 100% | The sibling xUnit tests exercise all released cases, including zoom direction, additional modifiers, smooth deltas, gestures, and zero movement. |
 | [Tests/SearchTests/WindowCarryTests.swift](Tests/SearchTests/WindowCarryTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/WindowCornersTests.swift](Tests/SearchTests/WindowCornersTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/WindowFieldColumnTests.swift](Tests/SearchTests/WindowFieldColumnTests.swift) | Open | 0% | — |

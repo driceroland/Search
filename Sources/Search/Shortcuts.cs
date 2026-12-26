@@ -123,7 +123,7 @@ internal sealed partial class BrowserWindow
         }
         if (mods == Ctrl && key is Key.Add or Key.Subtract)
         {
-            ActivePage?.ZoomBy(key == Key.Add ? .1 : -.1);
+            ExecuteCommand(key == Key.Add ? "zoomIn" : "zoomOut");
             return true;
         }
         foreach (var shortcut in Shortcuts)
@@ -207,10 +207,27 @@ internal sealed partial class BrowserWindow
             case "extensions": OpenSettings(); settings?.SwitchTo("Extensions"); break;
             case "openFile": OpenFile(); break;
             case "print": (target?.Core ?? CurrentMarkdown?.PreviewCore)?.ShowPrintUI(CoreWebView2PrintDialogKind.System); break;
-            case "zoomIn": target?.ZoomBy(.1); break;
-            case "zoomOut": target?.ZoomBy(-.1); break;
-            case "zoomReset": target?.SetZoom(1); break;
+            case "zoomIn":
+                if (CurrentMarkdown is { } preview) preview.ZoomBy(WheelZoom.Step);
+                else target?.ZoomBy(WheelZoom.Step);
+                break;
+            case "zoomOut":
+                if (CurrentMarkdown is { } previewOut) previewOut.ZoomBy(1 / WheelZoom.Step);
+                else target?.ZoomBy(1 / WheelZoom.Step);
+                break;
+            case "zoomReset":
+                if (CurrentMarkdown is { } previewReset) previewReset.ResetZoom();
+                else target?.SetZoom(1);
+                break;
         }
+    }
+
+    internal static double? WheelFactor(int delta, ModifierKeys modifiers, bool phased, bool enabled)
+    {
+        const int WindowsWheelNotch = 120;
+        var notch = new WheelZoom.Notch(modifiers.HasFlag(Ctrl), (modifiers & ~Ctrl) != ModifierKeys.None,
+            delta % WindowsWheelNotch != 0, phased, delta);
+        return WheelZoom.Factor(notch, enabled);
     }
 
     private void CycleTab(int step)

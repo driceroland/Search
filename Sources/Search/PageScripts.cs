@@ -21,8 +21,10 @@ internal static class PageScripts
             peek = prefs.PeekLinks, modifier = prefs.PeekModifier.ToString().ToLowerInvariant() + "Key",
             globalPrivacyControl = prefs.GlobalPrivacyControl, backspace = prefs.BackspaceGoesBack
         });
-        return Start.Replace("__SEARCH_OPTIONS__", options, StringComparison.Ordinal);
+        return StartWithScroll.Replace("__SEARCH_OPTIONS__", options, StringComparison.Ordinal);
     }
+
+    private static readonly string StartWithScroll = Start.Replace("__SEARCH_KEPT_SCROLL__", KeptScroll.Script, StringComparison.Ordinal);
 
     private const string Start = """
         (() => {
@@ -34,6 +36,7 @@ internal static class PageScripts
             Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: () => true, configurable: true });
           }
           if (window !== window.top) return;
+          __SEARCH_KEPT_SCROLL__
           const site = Object.hasOwn(config.sites, host) ? config.sites[host] : {};
           const sheet = new CSSStyleSheet();
           const hide = selector => {

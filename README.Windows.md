@@ -25,6 +25,22 @@ Builds, test runs, and zip archives are written under `build/windows`. The smoke
 
 The C# files are beside the corresponding Swift files in `Sources/Search`. The app icon is under `Icon`, and the Windows regressions are alongside the existing address, history, session, and extension tests under `Tests`.
 
+## Batch Swift conversion
+
+Run this from the checkout on the Work drive with Python 3.10 or later and the .NET 8 SDK. The converter reads the v1.0.30 release tree by default, including its tests. It writes a mirrored C# candidate tree and a per-file `report.json` into a fresh output directory.
+
+```powershell
+$tools = (New-Item -ItemType Directory -Force build/windows/swift-tools).FullName
+$env:TEMP = $env:TMP = $tools
+python -m venv (Join-Path $tools 'venv')
+$python = Join-Path $tools 'venv/Scripts/python.exe'
+& $python -m pip install --no-cache-dir -r scripts/swift_transpile_requirements.txt
+$output = Join-Path $tools ([Guid]::NewGuid().ToString('N'))
+& $python scripts/swift_transpile.py --output $output --compile
+```
+
+Pass Swift paths or patterns to select a batch. For dependent candidates, use `--compile-together` and add any required assemblies with `--reference`. The report records conversion gaps, Apple framework dependencies, and Roslyn diagnostics. After validating the behavior, place the reviewed C# beside the Swift source and include it in the appropriate Windows project. Update the Swift parity audit with the Windows test evidence.
+
 ## Port coverage
 
 The [Swift parity audit](WINDOWS-PARITY.md) tracks every v1.0.30 Swift file and setting alongside the user-facing feature register.
@@ -34,6 +50,7 @@ The [Swift parity audit](WINDOWS-PARITY.md) tracks every v1.0.30 Swift file and 
 - History, searchable bookmarks and bookmark HTML import/export, Arc sidebar and current Zen session import, downloads, link peeks, site permissions, per-site styles and hidden elements, network and cosmetic content blocking, reading mode, and WebView2 developer tools.
 - Downloads can open in a tab, a floating list, or the side panel. General settings control the destination, whether to prompt each time, whether to remember a space's last folder, repeat warnings, the toolbar button, row icons, transfer speed, and new images from the Windows Screenshots folder. Active transfers support pause, resume, and cancel.
 - Local Markdown preview and editing, read-only previews for Markdown served as plain text, built-in address commands, and import/export for supported settings in the Search v1 settings format.
+- Optional Ctrl-wheel zoom for pages and Markdown previews, and manual scroll restoration for pages returning from the back-forward cache.
 - WebView2 profile password saving and form fill, signed Chrome Web Store package installation, and unpacked extension management. Extension compatibility depends on WebView2's supported Chromium APIs. Picture-in-picture uses Chromium's available video support.
 - Remaining v1.0.30 parity includes the complete upstream test suite, legacy browser import formats, Search's custom credential and passkey workflows, extension action and side-panel UI, the standalone agent tools, Search's separate developer packages, translation and other advanced browser settings, and a Windows update and signing service. Windows uses local profiles in place of iCloud, and WPF renders the frame and tabs.
 

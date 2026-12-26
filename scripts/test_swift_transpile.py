@@ -1,0 +1,102 @@
+import unittest
+
+from tree_sitter import Language, Parser
+import tree_sitter_swift
+
+from swift_to_csharp import Converter
+
+
+class SwiftTranspileTests(unittest.TestCase):
+    parser = Parser(Language(tree_sitter_swift.language()))
+
+    def convert(self, swift):
+        converter = Converter()
+        output = converter.convert(self.parser.parse(swift.encode()).root_node, "fixture.swift", "Fixture")
+        return output, converter.diagnostics
+
+    def test_swift_precedence_and_optional_binding(self):
+        output, diagnostics = self.convert("""
+enum Decision {
+    static func go(_ count: Int?, armed: Bool) -> Bool {
+        guard let count else { return false }
+        return count == 0 || count == 2 && armed
+    }
+}
+""")
+        self.assertIn("count is { } __swiftOptional1", output)
+        self.assertIn("((__swiftOptional1 == 0) || ((__swiftOptional1 == 2) && armed))", output)
+        self.assertEqual([], diagnostics)
+
+    def test_swift_raw_multiline_and_unicode_strings(self):
+        output, diagnostics = self.convert(r'''
+enum Strings {
+    static let source = #"""
+    let path = "W:\test"
+      indent
+    """#
+    static let label = "snowman: \u{2603}"
+}
+''')
+        self.assertIn(r'\"W:\\test\"\n  indent', output)
+        self.assertIn("snowman: ☃", output)
+        self.assertEqual([], diagnostics)
+
+    def test_reports_unsupported_members_without_filling_in_behavior(self):
+        output, diagnostics = self.convert("""
+import SwiftUI
+@MainActor
+enum Panel {
+    static let width = 300
+    static func open() {
+        switch route { case 0: first(); default: other() }
+        show()
+    }
+}
+""")
+        self.assertIn("long width = 300;", output)
+        self.assertNotIn("open(", output)
+        self.assertEqual([3, 7], [item["line"] for item in diagnostics])
+
+    def test_no_candidate_for_only_untranslated_behavior(self):
+        output, diagnostics = self.convert("""
+final class Preferences {
+    func reset() { switch route { case 0: first(); default: other() } }
+}
+""")
+        self.assertEqual("", output)
+        self.assertEqual(1, len(diagnostics))
+
+    def test_defer_runs_on_scope_exit_in_reverse_order(self):
+        output, diagnostics = self.convert("""
+enum Transfer {
+    static func run() {
+        start()
+        defer { close() }
+        defer { flush() }
+        write()
+    }
+}
+""")
+        statements = ["start();", "try", "write();", "finally", "flush();", "close();"]
+        positions = [output.index(statement) for statement in statements]
+        self.assertEqual(sorted(positions), positions)
+        self.assertEqual([], diagnostics)
+
+    def test_supported_xctest_assertions_write_fact_and_keep_accuracy(self):
+        output, diagnostics = self.convert("""
+import XCTest
+final class Scales: XCTestCase {
+    func testScale() throws {
+        XCTAssertEqual(try XCTUnwrap(factor()), 1.1, accuracy: 0.0001)
+        XCTAssertNil(other(), "optional")
+    }
+}
+""")
+        self.assertIn("[global::Xunit.Fact]", output)
+        self.assertIn("global::Xunit.Assert.Equal(__swiftExpected1, __swiftActual1, 0.0001)", output)
+        self.assertIn('global::Xunit.Assert.True((other()) is null, "optional")', output)
+        self.assertEqual([], diagnostics)
+
+
+if __name__ == "__main__":
+    unittest.main()

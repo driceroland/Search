@@ -6,11 +6,11 @@ import PackageDescription
 let windowsSourceFiles = [
     "Address.cs", "AddressCommands.cs", "App.cs", "Browser.cs", "BrowserPanels.cs", "Crx.cs",
     "DefaultBrowser.cs", "Design.cs", "DownloadsFloat.cs", "DownloadsPanel.cs", "Extensions.cs", "Fetching.cs",
-    "Fuzzy.cs", "GlobalUsings.cs", "ImportArc.cs", "ImportPanel.cs", "ImportZen.cs",
+    "Fuzzy.cs", "GlobalUsings.cs", "ImportArc.cs", "ImportPanel.cs", "ImportZen.cs", "KeptScroll.cs",
     "Launcher.cs", "Library.cs", "Lights.cs", "LocalMarkdownView.cs", "LocalText.cs", "Loot.cs", "MarkdownDocument.cs",
     "Omnibox.cs", "PageScripts.cs", "Prefs.cs", "Reader.js", "RemoteMarkdown.cs",
     "Search.Core.csproj", "Search.Windows.csproj", "Session.cs", "Settings.cs", "SettingsTransfer.cs",
-    "Screenshots.cs", "Shield.cs", "Shield.json", "Shortcuts.cs", "Side.cs", "Store.cs", "Tab.cs",
+    "Screenshots.cs", "Shield.cs", "Shield.json", "Shortcuts.cs", "Side.cs", "Store.cs", "Tab.cs", "WheelZoom.cs",
     "app.manifest",
 ]
 
@@ -79,7 +79,7 @@ let package = Package(
             path: "Tests/SearchTests",
             exclude: ["AddressCommandTests.cs", "DownloadFoldersTests.cs", "DownloadTwiceTests.cs",
                       "ExtensionPackageTests.cs", "ImportSidebarTests.cs",
-                      "LocalMarkdownPreviewTests.cs", "SessionTests.cs", "SettingsTransferTests.cs"],
+                      "LocalMarkdownPreviewTests.cs", "SessionTests.cs", "SettingsTransferTests.cs", "WheelZoomTests.cs"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         )
     ]

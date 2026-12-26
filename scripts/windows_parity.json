@@ -571,6 +571,18 @@
     "Tests/SearchTests/ScreenshotsTests.swift": [
       "Partial",
       "WindowsDownloadSmoke.cs exercises enabling the setting and adding newly saved images. Alternative location and screenshot attribution cases remain."
+    ],
+    "Sources/Search/KeptScroll.swift": [
+      "Verified",
+      "KeptScroll.cs uses the released document-start behavior in WebView2. WindowsSmoke.cs checks persisted manual restores, existing scroll positions, fresh loads, and automatic mode."
+    ],
+    "Sources/Search/WheelZoom.swift": [
+      "Partial",
+      "WheelZoom.cs ports the notch calculation. The WPF adapter and WindowsSmoke.cs exercise zoom on an initialized WebView2 control. Physical precision touchpad behavior still needs coverage."
+    ],
+    "Tests/SearchTests/WheelZoomTests.swift": [
+      "Verified",
+      "The sibling xUnit tests exercise all released cases, including zoom direction, additional modifiers, smooth deltas, gestures, and zero movement."
     ]
   },
   "settings": {
@@ -1029,6 +1041,10 @@
     "quit.confirm": [
       "Partial",
       "The same confirmation guards Ctrl+Q and the tray Exit action. Native dialog tests remain."
+    ],
+    "wheel.zoom": [
+      "Partial",
+      "WindowsSmoke.cs enables the setting through Keyboard & Mouse and verifies the WebView2 zoom factor and input filtering. Physical precision touchpad behavior still needs coverage."
     ]
   },
   "features": {

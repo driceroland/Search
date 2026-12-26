@@ -58,6 +58,10 @@ internal sealed class TabPage : IDisposable
         control.DefaultBackgroundColor = Design.IsDark(app.Prefs.Look) ? System.Drawing.Color.FromArgb(28, 28, 28) : System.Drawing.Color.White;
         control.GotKeyboardFocus += (_, _) => owner.PageFocused(this);
         control.MouseDown += (_, _) => owner.PageFocused(this);
+        control.PreviewMouseWheel += (_, args) =>
+        {
+            if (TryWheelZoom(args.Delta, Keyboard.Modifiers, args.StylusDevice is not null)) args.Handled = true;
+        };
         container.Children.Add(control);
         notice.TextWrapping = TextWrapping.Wrap;
         notice.HorizontalAlignment = HorizontalAlignment.Center;
@@ -141,7 +145,7 @@ internal sealed class TabPage : IDisposable
         core.Profile.IsPasswordAutosaveEnabled = !Tab.Private && prefs.SavePasswords;
         core.Profile.IsGeneralAutofillEnabled = !Tab.Private && prefs.NativeAutofill;
         core.Settings.AreDevToolsEnabled = prefs.EnableDeveloperTools;
-        core.Settings.IsZoomControlEnabled = true;
+        core.Settings.IsZoomControlEnabled = false;
         SetZoom();
         if (refreshScript) _ = UpdateDocumentScript();
     }
@@ -431,10 +435,22 @@ internal sealed class TabPage : IDisposable
         if (newValue is not null) Tab.Zoom = Math.Clamp(newValue.Value, .25, 5);
         var site = Source is { } uri ? owner.Site(this, uri) : null;
         control.ZoomFactor = Math.Clamp(Tab.Zoom ?? site?.Zoom ?? app.Prefs.DefaultZoom, .25, 5);
-        if (newValue.HasValue) owner.Status($"Zoom {control.ZoomFactor:P0}");
+        if (newValue.HasValue)
+        {
+            owner.Status($"Zoom {control.ZoomFactor:P0}");
+            app.Dirty();
+        }
     }
 
-    internal void ZoomBy(double amount) => SetZoom(control.ZoomFactor + amount);
+    internal void ZoomBy(double factor) => SetZoom(control.ZoomFactor * factor);
+
+    internal bool TryWheelZoom(int delta, ModifierKeys modifiers, bool phased)
+    {
+        if (Core is null || BrowserWindow.WheelFactor(delta, modifiers, phased, app.Prefs.WheelZoom) is not { } factor)
+            return false;
+        ZoomBy(factor);
+        return true;
+    }
 
     internal async Task Suspend()
     {
