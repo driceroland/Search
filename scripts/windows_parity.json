@@ -298,7 +298,7 @@
     ],
     "Sources/Search/Little.swift": [
       "Partial",
-      "Side-panel link previews and a small native window. Upstream peek policies, controls and gestures remain open."
+      "Little.cs and Side.cs implement a separate transient preview, saved bounds, native caption commands and Open in Search. Moving a live WebView2 instance between windows and multi-monitor focus restoration still need work."
     ],
     "Sources/Search/PaneStage.swift": [
       "Partial",
@@ -839,6 +839,14 @@
     "Tests/SearchTests/EngineSuggestTests.swift": [
       "Verified",
       "EngineSuggestTests.cs and SiteSearchTests.cs exercise the release parser, eight engines, custom HTTPS and test-only loopback, privacy, site chips, keywords and query history. ReturnTakesTopTests.cs selects a response in WPF."
+    ],
+    "Tests/SearchTests/LittleWindowFrameTests.swift": [
+      "Partial",
+      "LittleWindowFrameTests.cs checks size, fallback placement, resize persistence, session exclusion, reuse, Ctrl+O and Escape. Multi-monitor and focus transfer remain."
+    ],
+    "Tests/SearchTests/LittleLinksDefaultTests.swift": [
+      "Verified",
+      "LittleLinksDefaultTests.cs verifies small windows for fresh profiles, tabs for existing profiles and both explicit choices across serialization."
     ]
   },
   "settings": {
@@ -1493,6 +1501,14 @@
     "field.extras": [
       "Partial",
       "Spaces & Pins groups window centering, height, history order and open tabs. The Swift advanced group uses a separate detail view."
+    ],
+    "links.little": [
+      "Verified",
+      "LittleLinksDefaultTests.cs and LittleWindowFrameTests.cs verify existing and fresh defaults, external opening in a preview or a tab, Escape and Ctrl+O. WindowsRoutingSmoke.cs checks that routing wins."
+    ],
+    "links.little.tabs": [
+      "Verified",
+      "LittleWindowFrameTests.cs checks reuse in both preview and regular windows and a second preview with reuse off."
     ]
   },
   "features": {

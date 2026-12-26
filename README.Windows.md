@@ -10,6 +10,8 @@ Right-click **Search** in the Windows notification area and choose **Settings**.
 
 Search stores Windows browser data in `%LOCALAPPDATA%\Search` by default. Launch with `--data-dir "D:\path\to\Search"` to use an independent data directory.
 
+On a fresh install, web links from other apps open in a small window. Press **Escape** to close it or **Ctrl+O** to open its address in Search. This reloads the URL in the regular window. Existing Windows profiles keep opening links in tabs. Change this under **Browsing** and enable **Go to a tab that has the page** to reuse matching pages.
+
 ## Build and test
 
 Install the .NET 8 SDK and WebView2 Evergreen Runtime. Open `Search.Windows.sln` in Visual Studio or run the commands below from the repository root.

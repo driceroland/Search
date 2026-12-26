@@ -134,14 +134,14 @@ internal sealed partial class BrowserWindow
             scene.Children.Add(reveal);
         }
 
-        if (!fullScreen && Prefs.AlwaysShowAddress && Prefs.AddressAbovePage)
+        if (!fullScreen && !little && Prefs.AlwaysShowAddress && Prefs.AddressAbovePage)
         {
             var field = MakeRestingAddress();
             field.Margin = new Thickness(5, 5, 7, 4);
             DockPanel.SetDock(field, Dock.Top);
             page.Children.Add(field);
         }
-        if (!fullScreen && Prefs.ShowBookmarksBar && Library.Bookmarks.Count > 0)
+        if (!fullScreen && !little && Prefs.ShowBookmarksBar && Library.Bookmarks.Count > 0)
         {
             var bar = MakeBookmarksBar();
             DockPanel.SetDock(bar, Dock.Top);
@@ -204,6 +204,12 @@ internal sealed partial class BrowserWindow
         AddDownloadDoor(strip, Dock.Right);
         if (little)
         {
+            if (LittlePreview)
+            {
+                var keep = Design.Button(Design.Text("Open in Search"), "Open in Search (Ctrl+O)", KeepLittlePage, "Tile");
+                DockPanel.SetDock(keep, Dock.Right);
+                strip.Children.Add(keep);
+            }
             var label = DragArea();
             label.Children.Add(Design.Text(Active?.Label ?? "Search", "Muted"));
             strip.Children.Add(label);

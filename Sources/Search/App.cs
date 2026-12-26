@@ -40,7 +40,7 @@ internal sealed partial class App : Application
         this.store = store;
         this.initialUrl = initialUrl;
         IsTest = test;
-        Prefs = store.Read("preferences", () => new Preferences());
+        Prefs = store.Read("preferences", Preferences.FreshInstall);
         Filters = new FilterService(DataPath);
         Filters.Changed += () =>
         {
@@ -121,9 +121,11 @@ internal sealed partial class App : Application
             ConfigureLauncher();
             ConfigureScreenshots();
             var restored = Prefs.RestoreSession ? store.Read("session", () => new List<WindowSession>()) : [];
-            if (restored.Count == 0) OpenWindow(show: !Prefs.LaunchInTray || initialUrl is not null);
+            var showWindows = initialUrl == null ? !Prefs.LaunchInTray :
+                !(Prefs.OpenLinksInLittle && Address.IsBookmark(initialUrl));
+            if (restored.Count == 0) OpenWindow(show: showWindows);
             foreach (var session in restored)
-                OpenWindow(session, show: !Prefs.LaunchInTray || initialUrl is not null);
+                OpenWindow(session, show: showWindows);
             if (initialUrl is not null)
                 OpenExternal(initialUrl);
             if (store.ReadWarning is { } warning)
@@ -224,8 +226,16 @@ internal sealed partial class App : Application
 
     internal void OpenExternal(string target)
     {
-        if (NextRegularWindow() == null) ShowFront();
-        if (Uri.TryCreate(target, UriKind.Absolute, out var url) && RouteLink(url)) return;
+        if (Uri.TryCreate(target, UriKind.Absolute, out var url) && url.Scheme is "http" or "https")
+        {
+            if (RouteLink(url)) return;
+            if (Prefs.LinksFindTabs && GoToExistingPage(target, includeSmall: Prefs.OpenLinksInLittle)) return;
+            if (Prefs.OpenLinksInLittle)
+            {
+                OpenLittle(target, NextRegularWindow()?.CurrentProfile ?? "Default");
+                return;
+            }
+        }
         var window = ShowFront();
         window.OpenTab(target);
     }
@@ -243,10 +253,11 @@ internal sealed partial class App : Application
     {
         if (exiting)
             return;
-        if (!window.PrivateWindow && !windows.Any(other => other != window && !other.PrivateWindow))
+        if (!window.PrivateWindow && !window.LittlePreview &&
+            !windows.Any(other => other != window && !other.PrivateWindow && !other.LittlePreview))
             closedWindows = [window.Capture()];
         windows.Remove(window);
-        if (front == window) front = windows.LastOrDefault(other => !other.PrivateWindow);
+        if (front == window) front = windows.LastOrDefault(other => !other.PrivateWindow && !other.LittlePreview);
         Dirty();
     }
 

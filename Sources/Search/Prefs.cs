@@ -1,5 +1,7 @@
 namespace Search.Core;
 
+public sealed record LittleFrame(double Left, double Top, double Width, double Height);
+
 public enum Look { System, Light, Dark }
 public enum TabLayout { Sidebar, AcrossTop }
 public enum SidebarState { Full, Icons, Hidden }
@@ -144,6 +146,12 @@ public sealed class Preferences
     public double ReaderFontSize { get; set; } = 20;
     public bool BackspaceGoesBack { get; set; }
     public bool GlobalLauncher { get; set; }
+    public bool OpenLinksInLittle { get; set; }
+    public bool LinksFindTabs { get; set; }
+    public LittleFrame? LastLittleFrame { get; set; }
+
+    // Older preferences files lack this key and retain their original tab behavior.
+    public static Preferences FreshInstall() => new() { OpenLinksInLittle = true };
     public bool EnableDeveloperTools { get; set; } = true;
     public Dictionary<string, string> Shortcuts { get; set; } = new(StringComparer.Ordinal);
 }

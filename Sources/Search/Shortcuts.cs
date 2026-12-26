@@ -115,6 +115,7 @@ internal sealed partial class BrowserWindow
             else if (findTerm is not null) CloseFind();
             else if (peek is not null) ClosePeek();
             else if (fullScreen) ToggleFullScreen();
+            else if (LittlePreview) CloseRequested();
             else if (hiddenRevealed) { hiddenRevealed = false; DrawChrome(); }
             else if (browser.Selection.Count > 0) { browser.Selection.Clear(); DrawChrome(); }
             else if (Prefs.EscapeStopsLoading && ActivePage?.Loading == true) ActivePage.Core?.Stop();
@@ -257,7 +258,7 @@ internal sealed partial class BrowserWindow
             case "fullscreen": ToggleFullScreen(); break;
             case "developer": if (Prefs.EnableDeveloperTools) target?.Core?.OpenDevToolsWindow(); break;
             case "extensions": ShowSettingsCategory("Extensions"); break;
-            case "openFile": OpenFile(); break;
+            case "openFile": if (LittlePreview) KeepLittlePage(); else OpenFile(); break;
             case "print": (target?.Core ?? CurrentMarkdown?.PreviewCore)?.ShowPrintUI(CoreWebView2PrintDialogKind.System); break;
             case "zoomIn":
                 if (CurrentMarkdown is { } preview) preview.ZoomBy(WheelZoom.Step);
@@ -364,6 +365,7 @@ internal sealed partial class BrowserWindow
 
     private void ToggleLittle()
     {
+        if (LittlePreview) { KeepLittlePage(); return; }
         if (fullScreen) ToggleFullScreen();
         little = !little;
         var desired = little ? (520, 400) : (1080, 750);

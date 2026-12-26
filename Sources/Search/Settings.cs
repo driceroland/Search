@@ -298,6 +298,13 @@ internal sealed partial class WpfSettings : UserControl
                 Button("Site shortcuts", "Add keyword", () => EditSiteSearch());
                 foreach (var key in browser.Library.SiteSearches.Keys.ToList())
                     Button($"Site shortcut · {key}", "Edit " + key, () => EditSiteSearch(key));
+                if (Found("Open links from other apps in external small window quick look browser tab"))
+                    Row("Open links from other apps in", Picker("Open links from other apps in",
+                        Prefs.OpenLinksInLittle ? "A small window" : "A browser tab",
+                        [("A small window", () => { Prefs.OpenLinksInLittle = true; Changed(); Render(); }),
+                         ("A browser tab", () => { Prefs.OpenLinksInLittle = false; Changed(); Render(); })]));
+                Toggle("Go to a tab that has the page", Prefs.LinksFindTabs, value => Prefs.LinksFindTabs = value,
+                    "switch to tab already open duplicate existing tab");
                 Toggle("Peek at links", Prefs.PeekLinks, value => Prefs.PeekLinks = value);
                 Choice("Peek at link modifier", Prefs.PeekModifier, value => Prefs.PeekModifier = value);
                 Toggle("Keep peeks open when focusing the address", Prefs.KeepPeeksOpen, value => Prefs.KeepPeeksOpen = value);

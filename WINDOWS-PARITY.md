@@ -11,9 +11,9 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
 | Swift application, build, and plugin files | 10 | 115 | 351 | 11 | 26.3% | 2.1% |
-| Swift regression and test support files | 33 | 30 | 460 | 10 | 12.0% | 6.3% |
-| All v1.0.30 Swift files | 43 | 145 | 811 | 21 | 18.8% | 4.3% |
-| v1.0.30 Settings index | 54 | 95 | 128 | 14 | 53.8% | 19.5% |
+| Swift regression and test support files | 34 | 31 | 458 | 10 | 12.4% | 6.5% |
+| All v1.0.30 Swift files | 44 | 146 | 809 | 21 | 19.0% | 4.4% |
+| v1.0.30 Settings index | 56 | 95 | 126 | 14 | 54.5% | 20.2% |
 | User-facing features | 9 | 31 | 9 | 1 | 81.6% | 18.4% |
 
 ## Swift file coverage by target
@@ -37,7 +37,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Tests/RegistrableRegression | 1 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Tests/RelaunchProbe | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests/ScrollPlain | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
-| Tests/SearchTests | 32 | 28 | 451 | 10 | 11.7% | 6.3% |
+| Tests/SearchTests | 33 | 29 | 449 | 10 | 12.1% | 6.5% |
 | scripts | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 
 ## User-facing features
@@ -101,7 +101,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | --- | --- | --- | --- | --- | --- | --- |
 | about | 0 | 3 | 8 | 0 | 27.3% | 0.0% |
 | appearance | 12 | 16 | 41 | 7 | 40.6% | 17.4% |
-| browsing | 6 | 8 | 22 | 0 | 38.9% | 16.7% |
+| browsing | 8 | 8 | 20 | 0 | 44.4% | 22.2% |
 | extensions | 0 | 0 | 1 | 1 | 0.0% | 0.0% |
 | general | 8 | 9 | 2 | 3 | 89.5% | 42.1% |
 | keyboard | 1 | 8 | 16 | 0 | 36.0% | 4.0% |
@@ -266,8 +266,8 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Suggestions from your search engine | browsing | `search.suggest` | Verified | 100% | EngineSuggestTests.cs checks opt-in, private and sensitive input exclusions, site and keyword handling and provider responses. ReturnTakesTopTests.cs checks keyboard selection and deduplication on the desktop. |
 | Return takes the top suggestion | browsing | `field.top` | Verified | 100% | ReturnTakesTopTests.cs checks selection and navigation with the preference on and off, explicit addresses, search-only results and arrow keys. |
 | Site shortcuts | browsing | `search.keywords` | Verified | 100% | KeywordAddressTests.cs and SiteSearchTests.cs cover validation and ranking. Settings.cs supports adding, editing and removing shortcuts. ReturnTakesTopTests.cs exercises both direct and Tab-accepted keywords. |
-| Open links from other apps in | browsing | `links.little` | Open | 0% | — |
-| Go to a tab that has the page | browsing | `links.little.tabs` | Open | 0% | — |
+| Open links from other apps in | browsing | `links.little` | Verified | 100% | LittleLinksDefaultTests.cs and LittleWindowFrameTests.cs verify existing and fresh defaults, external opening in a preview or a tab, Escape and Ctrl+O. WindowsRoutingSmoke.cs checks that routing wins. |
+| Go to a tab that has the page | browsing | `links.little.tabs` | Verified | 100% | LittleWindowFrameTests.cs checks reuse in both preview and regular windows and a second preview with reuse off. |
 | Reading mode follows light and dark | browsing | `reader.follows` | Partial | 0% | Reading mode, Chromium picture-in-picture, and basic fullscreen work through the Windows page. |
 | The floating video | browsing | `float.style` | Partial | 0% | Reading mode, Chromium picture-in-picture, and basic fullscreen work through the Windows page. |
 | Show YouTube’s Skip Ad in floating video | browsing | `float.youtubeSkipAd` | Open | 0% | — |
@@ -734,7 +734,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/LinkChooserPanel.swift](Sources/Search/LinkChooserPanel.swift) | Open | 0% | — |
 | [Sources/Search/Links.swift](Sources/Search/Links.swift) | Open | 0% | — |
 | [Sources/Search/LiquidTab.swift](Sources/Search/LiquidTab.swift) | macOS only | — | Apple-specific appearance, account, device or Safari integration. |
-| [Sources/Search/Little.swift](Sources/Search/Little.swift) | Partial | 0% | Side-panel link previews and a small native window. Upstream peek policies, controls and gestures remain open. |
+| [Sources/Search/Little.swift](Sources/Search/Little.swift) | Partial | 0% | Little.cs and Side.cs implement a separate transient preview, saved bounds, native caption commands and Open in Search. Moving a live WebView2 instance between windows and multi-monitor focus restoration still need work. |
 | [Sources/Search/LiveFolders.swift](Sources/Search/LiveFolders.swift) | Partial | 0% | `LiveFolders.cs` reads and discovers RSS and Atom. `PinFolderViews.cs` handles timed updates and failures. `WindowsPinsSmoke.cs` checks discovery and retained posts. Timer and tray-only behavior remain to verify. |
 | [Sources/Search/LiveRate.swift](Sources/Search/LiveRate.swift) | Open | 0% | — |
 | [Sources/Search/LoadTurns.swift](Sources/Search/LoadTurns.swift) | Open | 0% | — |
@@ -1150,10 +1150,10 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/LiquidPinTests.swift](Tests/SearchTests/LiquidPinTests.swift) | macOS only | — | Test for an Apple-specific platform exclusion. |
 | [Tests/SearchTests/ListedPinsTilesTests.swift](Tests/SearchTests/ListedPinsTilesTests.swift) | Verified | 100% | `ListedPinsTilesTests.cs` covers defaults, uniform cells and nearest placement. `WindowsPinsSmoke.cs` exercises settings search and layout conditions. |
 | [Tests/SearchTests/LittleKeepTests.swift](Tests/SearchTests/LittleKeepTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/LittleLinksDefaultTests.swift](Tests/SearchTests/LittleLinksDefaultTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/LittleLinksDefaultTests.swift](Tests/SearchTests/LittleLinksDefaultTests.swift) | Verified | 100% | LittleLinksDefaultTests.cs verifies small windows for fresh profiles, tabs for existing profiles and both explicit choices across serialization. |
 | [Tests/SearchTests/LittleTitleBarTests.swift](Tests/SearchTests/LittleTitleBarTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/LittleWindowCommandsTests.swift](Tests/SearchTests/LittleWindowCommandsTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/LittleWindowFrameTests.swift](Tests/SearchTests/LittleWindowFrameTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/LittleWindowFrameTests.swift](Tests/SearchTests/LittleWindowFrameTests.swift) | Partial | 0% | LittleWindowFrameTests.cs checks size, fallback placement, resize persistence, session exclusion, reuse, Ctrl+O and Escape. Multi-monitor and focus transfer remain. |
 | [Tests/SearchTests/LiveFoldersTests.swift](Tests/SearchTests/LiveFoldersTests.swift) | Verified | 100% | `LiveFoldersTests.cs` covers RSS, Atom, RDF, titles, limits, identity, persistence, invalid posts and folder restrictions. `WindowsPinsSmoke.cs` checks anonymous discovery, folding, retained posts and opening links. |
 | [Tests/SearchTests/LiveIconTests.swift](Tests/SearchTests/LiveIconTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/LocalDownloadServer.swift](Tests/SearchTests/LocalDownloadServer.swift) | Open | 0% | — |

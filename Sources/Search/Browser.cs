@@ -175,7 +175,7 @@ internal sealed partial class BrowserWindow : Window
 
     private void OnClosing(object? sender, CancelEventArgs args)
     {
-        if (!PrivateWindow && !AllowExit && Prefs.CloseButton == WindowAction.MinimizeToTray)
+        if (!PrivateWindow && !LittlePreview && !AllowExit && Prefs.CloseButton == WindowAction.MinimizeToTray)
         {
             args.Cancel = true;
             Hide();
@@ -437,7 +437,7 @@ internal sealed partial class BrowserWindow : Window
         }
         if (Active is null)
         {
-            if (PrivateWindow || !Prefs.KeepWindowOpen) { CloseRequested(); return; }
+            if (PrivateWindow || LittlePreview || !Prefs.KeepWindowOpen) { CloseRequested(); return; }
             browser.Open();
         }
         Draw();
