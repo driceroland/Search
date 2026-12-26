@@ -28,6 +28,13 @@ public sealed class Preferences
     public bool FoldToIcons { get; set; }
     public bool FoldStaysPut { get; set; }
     public bool ShowSidebarButton { get; set; }
+    public bool ExtensionsAtTop { get; set; }
+    public bool ExtensionsAtAddress { get; set; }
+    public bool HideExtensionsButton { get; set; }
+    public bool HideBookmarksButton { get; set; }
+    public bool HideNewTabButton { get; set; }
+    public bool HideProfileButton { get; set; }
+    public bool ButtonsAtTop { get; set; }
     public bool PageCard { get; set; } = true;
     public bool SiteIcons { get; set; }
     public bool RoomyTabs { get; set; }

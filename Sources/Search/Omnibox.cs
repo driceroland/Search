@@ -528,6 +528,7 @@ internal sealed partial class BrowserWindow
     private void ShowCard(FrameworkElement content, FrameworkElement? anchor = null, double width = 400, bool dim = false,
         bool overAnchor = false)
     {
+        CloseExtensionPopup();
         overlay.Children.Clear();
         overlay.Visibility = Visibility.Visible;
         overlay.Background = dim && Active?.Url != Address.Blank
@@ -590,6 +591,7 @@ internal sealed partial class BrowserWindow
 
     private void DismissOverlay()
     {
+        CloseExtensionPopup();
         if (launching) launchDraft = address?.Text ?? "";
         launching = false;
         cancelSpaceLook = null;

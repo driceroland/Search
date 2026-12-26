@@ -64,13 +64,7 @@ internal static partial class SmokeTest
 
             var profile = await window.BrowserProfile().WaitAsync(timeout.Token);
             Check(profile?.ProfileName == "Default", "Profile settings reuse the regular page's WebView2 profile.");
-            var extensionFolder = Directory.CreateDirectory(Path.Combine(app.DataPath, "extension")).FullName;
-            File.WriteAllText(Path.Combine(extensionFolder, "manifest.json"),
-                """{"manifest_version":3,"name":"Search smoke fixture","version":"1"}""");
-            var extension = await profile!.AddBrowserExtensionAsync(extensionFolder).WaitAsync(timeout.Token);
-            Check((await profile.GetBrowserExtensionsAsync()).Any(item => item.Id == extension.Id),
-                "WebView2 loads an unpacked extension into the current profile.");
-            await extension.RemoveAsync();
+            await ExerciseExtensionPopup(app, window, profile!, timeout.Token);
 
             await ExerciseDownloads(window, normalPage, app, baseUrl, timeout.Token);
 

@@ -93,6 +93,7 @@ internal sealed partial class BrowserWindow
 
     private void ShowAccessory(FrameworkElement content, double width = 315)
     {
+        CloseExtensionPanel();
         accessory.Children.Clear();
         accessory.Width = width;
         var card = new Border

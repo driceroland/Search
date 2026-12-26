@@ -211,6 +211,18 @@ internal sealed partial class BrowserWindow
         DockPanel.SetDock(tools, Dock.Right);
         strip.Children.Add(tools);
         AddDownloadDoor(strip, Dock.Right);
+        if (!little)
+        {
+            void AtEnd(FrameworkElement item)
+            {
+                DockPanel.SetDock(item, Dock.Right);
+                strip.Children.Add(item);
+            }
+            if (!Prefs.HideProfileButton && !PrivateWindow) AtEnd(ToolButton("\uE77B", "Profiles", ShowProfiles));
+            if (!Prefs.HideBookmarksButton) AtEnd(ToolButton("\uE8B7", "Bookmarks", _ => ShowLibrary(LibraryPage.Bookmarks)));
+            if (ExtensionButtonsVisible && !Prefs.HideExtensionsButton) AtEnd(ExtensionButton());
+            foreach (var button in PinnedExtensions()) AtEnd(button);
+        }
         if (little)
         {
             if (LittlePreview)
@@ -254,14 +266,41 @@ internal sealed partial class BrowserWindow
         var buttons = MakeWindowControls(icons);
         DockPanel.SetDock(buttons, icons ? Dock.Top : Dock.Left);
         header.Children.Add(buttons);
+        var room = Math.Clamp(Prefs.SidebarWidth, 120, 440) - sidebar.Margin.Left - sidebar.Margin.Right - 6 - 87;
+        var foldHere = Prefs.ShowSidebarButton && !icons && room >= 28;
+        if (foldHere) room -= 28;
+        StackPanel? secondRow = null;
         if (!icons)
         {
             var navigation = MakeNav(false);
-            navigation.Margin = new Thickness(5, 0, 0, 0);
-            DockPanel.SetDock(navigation, Dock.Left);
-            header.Children.Add(navigation);
+            var needed = 5 + navigation.Children.Count * 28;
+            if (needed <= room)
+            {
+                navigation.Margin = new Thickness(5, 0, 0, 0);
+                DockPanel.SetDock(navigation, Dock.Left);
+                header.Children.Add(navigation);
+                room -= needed;
+            }
+            else secondRow = navigation;
         }
-        if (Prefs.ShowSidebarButton && !icons)
+        PlaceToolbarButtons(secondRow == null ? room : 0);
+        if (buttonsUp)
+        {
+            AddDownloadDoor(header, Dock.Right);
+            if (!Prefs.HideBookmarksButton)
+            {
+                var bookmarks = ToolButton("\uE8B7", "Bookmarks", _ => ShowLibrary(LibraryPage.Bookmarks));
+                DockPanel.SetDock(bookmarks, Dock.Right);
+                header.Children.Add(bookmarks);
+            }
+        }
+        if (puzzleAtTop)
+        {
+            var puzzle = ExtensionButton();
+            DockPanel.SetDock(puzzle, Dock.Right);
+            header.Children.Add(puzzle);
+        }
+        if (foldHere)
         {
             var fold = Design.Button(Design.Icon("\uE8A0"), "Fold or show tabs (Ctrl+S)", Fold);
             DockPanel.SetDock(fold, Dock.Right);
@@ -272,6 +311,11 @@ internal sealed partial class BrowserWindow
         header.Children.Add(grab);
         DockPanel.SetDock(header, Dock.Top);
         sidebar.Children.Add(header);
+        if (secondRow != null)
+        {
+            DockPanel.SetDock(secondRow, Dock.Top);
+            sidebar.Children.Add(secondRow);
+        }
         if (icons)
         {
             var nav = MakeNav(true);
@@ -281,7 +325,7 @@ internal sealed partial class BrowserWindow
         }
         if (Prefs.AlwaysShowAddress && !Prefs.AddressAbovePage && !icons)
         {
-            var field = MakeRestingAddress();
+            var field = WithExtensionPins(MakeRestingAddress());
             field.Margin = new Thickness(1, 0, 1, 6);
             DockPanel.SetDock(field, Dock.Top);
             sidebar.Children.Add(field);
@@ -293,12 +337,16 @@ internal sealed partial class BrowserWindow
         sidebar.Children.Add(MakeTabList(horizontal: false));
     }
 
-    private Grid DragArea()
+    private Grid DragArea(bool newTab = false)
     {
         var area = new Grid { Background = Brushes.Transparent, MinHeight = 24 };
         area.MouseLeftButtonDown += (_, args) =>
         {
-            if (args.ClickCount == 2) ToggleMaximize();
+            if (args.ClickCount == 2)
+            {
+                if (newTab) LaunchNewTab(); else ToggleMaximize();
+                args.Handled = true;
+            }
             else if (args.LeftButton == MouseButtonState.Pressed)
             {
                 try { DragMove(); }
@@ -409,16 +457,22 @@ internal sealed partial class BrowserWindow
         if (icons) add.Width = 33;
         AllowEndDrop(add);
         add.ContextMenu = Design.Menu([("New Folder", () => CreatePinFolder()), ("New Live Folder…", () => AskForFeed())]);
-        if (newTabSlot < 0) list.Children.Add(add);
-        else list.Children.Insert(newTabSlot, add);
-        var grab = DragArea();
+        if (!Prefs.HideNewTabButton)
+        {
+            if (newTabSlot < 0) list.Children.Add(add);
+            else list.Children.Insert(newTabSlot, add);
+        }
+        var grab = DragArea(newTab: true);
         AllowEndDrop(grab);
         if (horizontal) grab.MinWidth = 32; else grab.MinHeight = 36;
-        list.Children.Add(grab);
+        var run = new DockPanel();
+        DockPanel.SetDock(list, horizontal ? Dock.Left : Dock.Top);
+        run.Children.Add(list);
+        run.Children.Add(grab);
 
         var scroller = new ScrollViewer
         {
-            Content = list, HorizontalScrollBarVisibility = horizontal ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Disabled,
+            Content = run, HorizontalScrollBarVisibility = horizontal ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = horizontal ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto,
             PanningMode = horizontal ? PanningMode.HorizontalOnly : PanningMode.VerticalOnly
         };
@@ -721,8 +775,13 @@ internal sealed partial class BrowserWindow
             foot.Children.Add(spaces);
         }
         foot.Children.Add(ToolButton("\uE713", "Search menu", ShowMainMenu));
-        AddDownloadDoor(foot);
-        if (!icons) foot.Children.Add(Design.Button(Design.Icon("\uE8B7"), "Bookmarks", () => ShowLibrary(LibraryPage.Bookmarks)));
+        if (!buttonsUp) AddDownloadDoor(foot);
+        if (!icons && !Prefs.HideBookmarksButton && !buttonsUp)
+            foot.Children.Add(Design.Button(Design.Icon("\uE8B7"), "Bookmarks", () => ShowLibrary(LibraryPage.Bookmarks)));
+        if (ExtensionButtonsVisible && !puzzleAtTop && !Prefs.HideExtensionsButton) foot.Children.Add(ExtensionButton());
+        if (!PrivateWindow && !Prefs.HideProfileButton) foot.Children.Add(ToolButton("\uE77B", "Profiles", ShowProfiles));
+        if (!PinnedAtAddress)
+            foreach (var pin in PinnedExtensions()) foot.Children.Add(pin);
         return foot;
     }
 

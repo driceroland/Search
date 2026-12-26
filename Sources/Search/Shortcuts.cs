@@ -116,6 +116,7 @@ internal sealed partial class BrowserWindow
             else if ((peek ?? ActivePage)?.CancelPicker() == true) { }
             else if (findTerm is not null) CloseFind();
             else if (peek is not null) ClosePeek();
+            else if (extensionPanel != null) CloseExtensionPanel();
             else if (fullScreen) ToggleFullScreen();
             else if (LittlePreview) CloseRequested();
             else if (hiddenRevealed) { hiddenRevealed = false; DrawChrome(); }
@@ -259,7 +260,7 @@ internal sealed partial class BrowserWindow
             case "site": ShowSiteCard(); break;
             case "fullscreen": ToggleFullScreen(); break;
             case "developer": if (Prefs.EnableDeveloperTools) target?.Core?.OpenDevToolsWindow(); break;
-            case "extensions": ShowSettingsCategory("Extensions"); break;
+            case "extensions": ShowExtensions(null); break;
             case "openFile": if (LittlePreview) KeepLittlePage(); else OpenFile(); break;
             case "print": (target?.Core ?? CurrentMarkdown?.PreviewCore)?.ShowPrintUI(CoreWebView2PrintDialogKind.System); break;
             case "zoomIn":
@@ -546,6 +547,28 @@ internal sealed partial class BrowserWindow
             ("Exit Search", app.ExitSearch)
         ]);
         Design.ShowMenu(anchor, menu);
+    }
+
+    private void ShowProfiles(FrameworkElement anchor)
+    {
+        if (PrivateWindow) return;
+        var choices = new List<(string, Action?)>();
+        foreach (var group in SpaceRows.Concat(app.OtherSpaces(this)).GroupBy(space => App.ProfileName(space.Profile)))
+        {
+            var profile = group.Key;
+            var name = app.Library(profile).ProfileLabel ?? (profile == "Default" ? "Personal" : group.First().Name);
+            var local = SpaceRows.FirstOrDefault(space => App.ProfileName(space.Profile) == profile);
+            choices.Add(((profile == CurrentProfile ? "✓  " : "") + name, () =>
+            {
+                if (profile == CurrentProfile) return;
+                if (local != null) ChangeSpace(local);
+                else app.ActivateProfile(profile);
+            }));
+        }
+        choices.Add(("", null));
+        choices.Add(("New profile…", () => CreateSpace(true)));
+        choices.Add(("Manage spaces and profiles", () => ShowSettingsCategory("Spaces & Pins")));
+        Design.ShowMenu(anchor, Design.Menu(choices));
     }
 
     private void ShowSpaces(FrameworkElement anchor)

@@ -326,7 +326,7 @@
     ],
     "Sources/Search/ExtensionsUI.swift": [
       "Partial",
-      "Verified CRX3 installation and WebView2 extension management. `ExtensionPackageTests.cs` verifies a signed fixture, and the smoke suite loads an unpacked extension."
+      "ExtensionsUI.cs and Settings.cs cover profile actions, pins, options and extension management. Dynamic actions, badges and permission editing remain."
     ],
     "Sources/Search/Import.swift": [
       "Partial",
@@ -935,6 +935,18 @@
     "Tests/SearchTests/PointerLockTests.swift": [
       "Verified",
       "PointerLockTests.generated.cs runs both release tests against the translated refusal method and the recent-input window."
+    ],
+    "Sources/Search/ExtensionPopup.swift": [
+      "Partial",
+      "ExtensionPopup.cs validates manifest pages and sizes. SidePanel.cs uses the generated release measurement script for visible popups. Cross-window lifecycle and action updates remain."
+    ],
+    "Sources/Search/SidePanel.swift": [
+      "Partial",
+      "SidePanel.cs docks a real WebView2 extension page in the active profile. ExtensionPopupSizingTests.cs exercises opening and closing. Programmatic changes and API events remain."
+    ],
+    "Tests/SearchTests/ExtensionPopupSizingTests.swift": [
+      "Partial",
+      "ExtensionPagesTests.cs and ExtensionPopupSizingTests.cs cover bounds, removal, fixed scrollbars, flexible and delayed content and the 800 by 600 cap. Quirks mode and both scroll styles still need a Windows comparison."
     ]
   },
   "settings": {
@@ -1613,6 +1625,22 @@
     "notifications.ask": [
       "Verified",
       "WebsitePopupTests.cs checks the enabled default, cancels the notification card and switches it off through Privacy. Further questions are denied without saving a site grant."
+    ],
+    "extensions.atTop": [
+      "Verified",
+      "ExtensionPopupSizingTests.cs verifies the extensions menu above the address field next to navigation."
+    ],
+    "extensions.atAddress": [
+      "Verified",
+      "An installed pin sits beside the address or wraps beneath it at 165 px in ExtensionPopupSizingTests.cs."
+    ],
+    "sidebar.doorsUp": [
+      "Verified",
+      "ExtensionPopupSizingTests.cs verifies bookmarks, downloads and extensions fit in a wide header and fall back in a narrow one."
+    ],
+    "foot.shown": [
+      "Verified",
+      "ExtensionPopupSizingTests.cs hides New tab, bookmarks, extensions and profile buttons, retains pinned actions and invokes the hidden extension menu by shortcut."
     ]
   },
   "features": {
@@ -1741,8 +1769,8 @@
       "CRX3 and unpacked extensions, enable/disable, removal. Store updates and permission details remain."
     ],
     "Extension toolbar, popup and side panel": [
-      "Open",
-      ""
+      "Partial",
+      "WebView2 loads manifest actions, panels and options inside their own profile. The desktop suite checks popup resizing, Escape, pinned buttons and cleanup. Dynamic action and panel changes remain."
     ],
     "Extension APIs and native host integration": [
       "Open",

@@ -194,6 +194,8 @@ internal sealed partial class BrowserWindow : Window
     private void OnClosed(object? sender, EventArgs args)
     {
         closed = true;
+        CloseExtensionPanel();
+        CloseExtensionPopup();
         HideHoverCards();
         addressLookup?.Cancel();
         SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
@@ -469,6 +471,8 @@ internal sealed partial class BrowserWindow : Window
     private void Draw()
     {
         if (closed) return;
+        if (extensionPanel is { StillEnabled: false }) CloseExtensionPanel();
+        if (extensionPopup is { StillEnabled: false }) DismissOverlay();
         foreach (var pane in paneBorders)
             if (pane.Tag is Guid previous && !browser.Space.Panes.Contains(previous))
                 web.GetValueOrDefault(previous)?.RememberPreview();

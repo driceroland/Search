@@ -34,6 +34,7 @@ public sealed partial class Library
             LearnedSearches.RemoveRange(0, LearnedSearches.Count - SiteSearch.MaximumLearned);
     }
     public Dictionary<string, string> ExtensionFolders { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, ExtensionEntry> ExtensionPages { get; set; } = new(StringComparer.Ordinal);
 
     public void Record(Tab tab)
     {

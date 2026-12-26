@@ -179,6 +179,13 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Only Ctrl+S brings the folded column back", Prefs.FoldStaysPut, value => Prefs.FoldStaysPut = value,
                     "sidebar edge hidden hover folded stays");
                 Toggle("Show a sidebar button", Prefs.ShowSidebarButton, value => Prefs.ShowSidebarButton = value);
+                Toggle("Buttons at the top", Prefs.ButtonsAtTop, value => Prefs.ButtonsAtTop = value, "toolbar sidebar downloads");
+                Toggle("Extensions button at the top", Prefs.ExtensionsAtTop, value => Prefs.ExtensionsAtTop = value, "toolbar puzzle");
+                Toggle("Extensions at the address", Prefs.ExtensionsAtAddress, value => Prefs.ExtensionsAtAddress = value, "pinned extension rows");
+                Toggle("Show New tab button", !Prefs.HideNewTabButton, value => Prefs.HideNewTabButton = !value, "buttons under the column");
+                Toggle("Show extensions button", !Prefs.HideExtensionsButton, value => Prefs.HideExtensionsButton = !value, "buttons under the column");
+                Toggle("Show bookmarks button", !Prefs.HideBookmarksButton, value => Prefs.HideBookmarksButton = !value, "buttons under the column");
+                Toggle("Show profile button", !Prefs.HideProfileButton, value => Prefs.HideProfileButton = !value, "buttons under the column");
                 if (Found("The page as a rounded card edge to edge")) AddPageCards();
                 Toggle("Loading line along the page's top", Prefs.ShowLoadingLine, value => Prefs.ShowLoadingLine = value);
                 Toggle("Roomier tabs", Prefs.RoomyTabs, value => Prefs.RoomyTabs = value);
@@ -881,13 +888,20 @@ internal sealed partial class WpfSettings : UserControl
                 if (!Confirm($"Remove {extension.Name}?")) return;
                 var id = extension.Id;
                 await extension.RemoveAsync();
+                library.ExtensionPages.Remove(id);
                 if (library.ExtensionFolders.Remove(id, out var folder))
                 {
                     ChromeExtensionPackage.RemoveInstall(ExtensionsDirectory, folder);
                     app.Dirty();
                 }
             }
-            else await extension.EnableAsync(!extension.IsEnabled);
+            else
+            {
+                var enabled = !extension.IsEnabled;
+                await extension.EnableAsync(enabled);
+                if (library.ExtensionPages.TryGetValue(extension.Id, out var saved)) saved.Enabled = enabled;
+            }
+            app.ExtensionsChanged(library);
             await FillExtensions(host, library);
         }
         catch (Exception error) when (error is InvalidOperationException or COMException) { message.Text = error.Message; }
@@ -934,7 +948,7 @@ internal sealed partial class WpfSettings : UserControl
                 throw new InvalidDataException("WebView2 loaded the extension under a different ID.");
             }
             library.ExtensionFolders[id] = install;
-            app.Dirty();
+            app.RegisterExtension(library, installed, install);
             install = null;
             message.Text = installed.Name + " installed.";
             Render();
@@ -961,7 +975,9 @@ internal sealed partial class WpfSettings : UserControl
         try
         {
             if (await browser.BrowserProfile() is not { } profile) { message.Text = "Open a regular tab to manage extensions."; return; }
+            var library = browser.Library;
             var extension = await profile.AddBrowserExtensionAsync(dialog.SelectedPath);
+            app.RegisterExtension(library, extension, dialog.SelectedPath);
             message.Text = extension.Name + " installed.";
             Render();
         }

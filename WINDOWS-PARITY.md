@@ -10,11 +10,11 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
-| Swift application, build, and plugin files | 11 | 121 | 344 | 11 | 27.7% | 2.3% |
-| Swift regression and test support files | 47 | 33 | 443 | 10 | 15.3% | 9.0% |
-| All v1.0.30 Swift files | 58 | 154 | 787 | 21 | 21.2% | 5.8% |
-| v1.0.30 Settings index | 64 | 91 | 122 | 14 | 56.0% | 23.1% |
-| User-facing features | 9 | 31 | 9 | 1 | 81.6% | 18.4% |
+| Swift application, build, and plugin files | 11 | 123 | 342 | 11 | 28.2% | 2.3% |
+| Swift regression and test support files | 47 | 34 | 442 | 10 | 15.5% | 9.0% |
+| All v1.0.30 Swift files | 58 | 157 | 784 | 21 | 21.5% | 5.8% |
+| v1.0.30 Settings index | 68 | 91 | 118 | 14 | 57.4% | 24.5% |
+| User-facing features | 9 | 32 | 8 | 1 | 83.7% | 18.4% |
 
 ## Swift file coverage by target
 
@@ -27,7 +27,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Sources/DevToolsFull | 0 | 0 | 158 | 0 | 0.0% | 0.0% |
 | Sources/DevToolsLite | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Sources/DevToolsShared | 0 | 0 | 9 | 0 | 0.0% | 0.0% |
-| Sources/Search | 11 | 119 | 172 | 11 | 43.0% | 3.6% |
+| Sources/Search | 11 | 121 | 170 | 11 | 43.7% | 3.6% |
 | Sources/SearchPluginAPI | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests | 0 | 0 | 4 | 0 | 0.0% | 0.0% |
 | Tests/AddressRegression | 0 | 1 | 0 | 0 | 100.0% | 0.0% |
@@ -37,7 +37,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Tests/RegistrableRegression | 1 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Tests/RelaunchProbe | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests/ScrollPlain | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
-| Tests/SearchTests | 46 | 31 | 434 | 10 | 15.1% | 9.0% |
+| Tests/SearchTests | 46 | 32 | 433 | 10 | 15.3% | 9.0% |
 | scripts | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 
 ## User-facing features
@@ -75,7 +75,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Password management and browser-export import | Partial | 0% | Chromium can save and autofill passwords. Custom vault, management, and user-approved import workflows remain. |
 | Passkeys and verification codes | Partial | 0% | Normal Chromium WebAuthn is available. Search-specific passkey UI and a Windows verification-code flow remain. |
 | Extension installation and management | Partial | 0% | CRX3 and unpacked extensions, enable/disable, removal. Store updates and permission details remain. |
-| Extension toolbar, popup and side panel | Open | 0% | — |
+| Extension toolbar, popup and side panel | Partial | 0% | WebView2 loads manifest actions, panels and options inside their own profile. The desktop suite checks popup resizing, Escape, pinned buttons and cleanup. Dynamic action and panel changes remain. |
 | Extension APIs and native host integration | Open | 0% | — |
 | Find in page and screenshots | Partial | 0% | WebView2 find and PNG capture are wired. Search-specific find and capture affordances need coverage. |
 | WebView2 DevTools entry point | Partial | 0% | Windows F12 opens standard Chromium DevTools. Dedicated Search packages and automation remain. |
@@ -100,7 +100,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
 | about | 0 | 3 | 8 | 0 | 27.3% | 0.0% |
-| appearance | 12 | 16 | 41 | 7 | 40.6% | 17.4% |
+| appearance | 16 | 16 | 37 | 7 | 46.4% | 23.2% |
 | browsing | 8 | 8 | 20 | 0 | 44.4% | 22.2% |
 | extensions | 0 | 0 | 1 | 1 | 0.0% | 0.0% |
 | general | 8 | 9 | 2 | 3 | 89.5% | 42.1% |
@@ -173,7 +173,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Show Side Panel's toolbar | appearance | `address.panelToolbar` | Open | 0% | — |
 | Address width | appearance | `address.width` | Open | 0% | — |
 | Address bar position | appearance | `address.place` | Verified | 100% | FloatingAddressCommandTests.cs and AddressLineLaunchTests.cs cover the column, above-page row and top layout with the sidebar expanded, hidden or icons-only. |
-| Extensions button at the top | appearance | `extensions.atTop` | Open | 0% | — |
+| Extensions button at the top | appearance | `extensions.atTop` | Verified | 100% | ExtensionPopupSizingTests.cs verifies the extensions menu above the address field next to navigation. |
 | Fade scroll bars when scrolling stops | appearance | `scrollbars.fade` | Open | 0% | — |
 | Glass | appearance | `window.glass` | macOS only | — | This setting controls an Apple-specific platform exclusion. |
 | Pages on the glass | appearance | `window.glass.pages` | macOS only | — | This setting controls an Apple-specific platform exclusion. |
@@ -186,14 +186,14 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Bigger pinned squares | appearance | `sidebar.roomy.squares` | Verified | 100% | `PinLookTests.cs` checks compact, roomy and Arc heights. `Settings.cs` gates the control on sidebar layout and roomier tabs. |
 | Pinned square corners | appearance | `pins.corner` | Verified | 100% | `PinLookTests.cs` checks all corner ratios. `WindowsPinsSmoke.cs` verifies the rounded native tile and keyword search. |
 | Pinned square size | appearance | `pins.size` | Verified | 100% | `PinLookTests.cs` measures compact and large layouts. The desktop suite checks keywords and placement restrictions. |
-| Buttons at the top | appearance | `sidebar.doorsUp` | Open | 0% | — |
+| Buttons at the top | appearance | `sidebar.doorsUp` | Verified | 100% | ExtensionPopupSizingTests.cs verifies bookmarks, downloads and extensions fit in a wide header and fall back in a narrow one. |
 | Space out back, forward and reload | appearance | `sidebar.evenHelm` | Open | 0% | — |
 | Move the window by its top only | appearance | `sidebar.still` | Open | 0% | — |
 | Arc-style sidebar | appearance | `sidebar.arc` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
-| Extensions at the address | appearance | `extensions.atAddress` | Open | 0% | — |
+| Extensions at the address | appearance | `extensions.atAddress` | Verified | 100% | An installed pin sits beside the address or wraps beneath it at 165 px in ExtensionPopupSizingTests.cs. |
 | Buttons | appearance | `buttons.shown` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
 | Back, forward and reload | appearance | `helm.shown` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
-| Buttons under the column | appearance | `foot.shown` | Open | 0% | — |
+| Buttons under the column | appearance | `foot.shown` | Verified | 100% | ExtensionPopupSizingTests.cs hides New tab, bookmarks, extensions and profile buttons, retains pinned actions and invokes the hidden extension menu by shortcut. |
 | Sidebar button | appearance | `sidebar.foldButton` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
 | Narrow to icons | appearance | `sidebar.narrowIcons` | Open | 0% | — |
 | Back, forward and reload in the strip | appearance | `sidebar.narrowIcons.helm` | Open | 0% | — |
@@ -659,7 +659,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/ExtensionOptionalGrants.swift](Sources/Search/ExtensionOptionalGrants.swift) | Open | 0% | — |
 | [Sources/Search/ExtensionPAC.swift](Sources/Search/ExtensionPAC.swift) | Open | 0% | — |
 | [Sources/Search/ExtensionPageScript.swift](Sources/Search/ExtensionPageScript.swift) | Open | 0% | — |
-| [Sources/Search/ExtensionPopup.swift](Sources/Search/ExtensionPopup.swift) | Open | 0% | — |
+| [Sources/Search/ExtensionPopup.swift](Sources/Search/ExtensionPopup.swift) | Partial | 0% | ExtensionPopup.cs validates manifest pages and sizes. SidePanel.cs uses the generated release measurement script for visible popups. Cross-window lifecycle and action updates remain. |
 | [Sources/Search/ExtensionProxy.swift](Sources/Search/ExtensionProxy.swift) | Open | 0% | — |
 | [Sources/Search/ExtensionProxyAuth.swift](Sources/Search/ExtensionProxyAuth.swift) | Open | 0% | — |
 | [Sources/Search/ExtensionRedirectPolicy.swift](Sources/Search/ExtensionRedirectPolicy.swift) | Open | 0% | — |
@@ -672,7 +672,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/ExtensionWorkerRecovery.swift](Sources/Search/ExtensionWorkerRecovery.swift) | Open | 0% | — |
 | [Sources/Search/ExtensionWorkerRestarts.swift](Sources/Search/ExtensionWorkerRestarts.swift) | Open | 0% | — |
 | [Sources/Search/Extensions.swift](Sources/Search/Extensions.swift) | Partial | 0% | Verified CRX3 installation and WebView2 extension management. `ExtensionPackageTests.cs` verifies a signed fixture, and the smoke suite loads an unpacked extension. |
-| [Sources/Search/ExtensionsUI.swift](Sources/Search/ExtensionsUI.swift) | Partial | 0% | Verified CRX3 installation and WebView2 extension management. `ExtensionPackageTests.cs` verifies a signed fixture, and the smoke suite loads an unpacked extension. |
+| [Sources/Search/ExtensionsUI.swift](Sources/Search/ExtensionsUI.swift) | Partial | 0% | ExtensionsUI.cs and Settings.cs cover profile actions, pins, options and extension management. Dynamic actions, badges and permission editing remain. |
 | [Sources/Search/Fetching.swift](Sources/Search/Fetching.swift) | Partial | 0% | Fetching.cs handles destination selection, active transfers, duplicate detection, and private isolation. WindowsDownloadSmoke.cs exercises real fixture downloads. Retry from the beginning, recovery across restarts, and the full Swift lifecycle suite remain. |
 | [Sources/Search/FilterResponses.swift](Sources/Search/FilterResponses.swift) | Partial | 0% | `FilterResponses.cs`, `FilterRules.cs` and `Tab.cs` return scoped local bodies to WebView2. Conflict handling and the remaining cross-frame cases still need comparison. |
 | [Sources/Search/FilterRules.swift](Sources/Search/FilterRules.swift) | Partial | 0% | `FilterRules.cs` supports domain, wildcard, regex, resource and cosmetic rules with release limits. The full WebKit matching corpus remains. |
@@ -822,7 +822,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/ShortcutsPage.swift](Sources/Search/ShortcutsPage.swift) | Open | 0% | — |
 | [Sources/Search/Side.swift](Sources/Search/Side.swift) | Partial | 0% | Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing. |
 | [Sources/Search/SideIcons.swift](Sources/Search/SideIcons.swift) | Partial | 0% | `SideIcons.cs` provides a speaker that changes WebView2 mute state without activating a tab. More icons-only sidebar behavior remains. |
-| [Sources/Search/SidePanel.swift](Sources/Search/SidePanel.swift) | Open | 0% | — |
+| [Sources/Search/SidePanel.swift](Sources/Search/SidePanel.swift) | Partial | 0% | SidePanel.cs docks a real WebView2 extension page in the active profile. ExtensionPopupSizingTests.cs exercises opening and closing. Programmatic changes and API events remain. |
 | [Sources/Search/SiteCard.swift](Sources/Search/SiteCard.swift) | Partial | 0% | Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`. |
 | [Sources/Search/SiteDataReload.swift](Sources/Search/SiteDataReload.swift) | Open | 0% | — |
 | [Sources/Search/SiteLocation.swift](Sources/Search/SiteLocation.swift) | Open | 0% | — |
@@ -1037,7 +1037,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/ExtensionPinOrderTests.swift](Tests/SearchTests/ExtensionPinOrderTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/ExtensionPinnedTabTests.swift](Tests/SearchTests/ExtensionPinnedTabTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/ExtensionPopupMultiwindowTests.swift](Tests/SearchTests/ExtensionPopupMultiwindowTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/ExtensionPopupSizingTests.swift](Tests/SearchTests/ExtensionPopupSizingTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionPopupSizingTests.swift](Tests/SearchTests/ExtensionPopupSizingTests.swift) | Partial | 0% | ExtensionPagesTests.cs and ExtensionPopupSizingTests.cs cover bounds, removal, fixed scrollbars, flexible and delayed content and the 800 by 600 cap. Quirks mode and both scroll styles still need a Windows comparison. |
 | [Tests/SearchTests/ExtensionPopupWindowTests.swift](Tests/SearchTests/ExtensionPopupWindowTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/ExtensionPortTests.swift](Tests/SearchTests/ExtensionPortTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/ExtensionProxyTests.swift](Tests/SearchTests/ExtensionProxyTests.swift) | Open | 0% | — |

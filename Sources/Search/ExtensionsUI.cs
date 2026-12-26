@@ -1,0 +1,156 @@
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using Microsoft.Web.WebView2.Core;
+
+namespace Search.Windows;
+
+internal sealed partial class App
+{
+    internal void ExtensionsChanged(Library library)
+    {
+        foreach (var window in windows.Where(window => !window.IsClosed && window.Library == library).ToArray())
+            window.RefreshExtensionViews();
+        Dirty();
+    }
+
+    internal void RegisterExtension(Library library, CoreWebView2BrowserExtension extension, string folder)
+    {
+        var path = Path.Combine(folder, "manifest.json");
+        var entry = new ExtensionEntry(Address.Clean(extension.Name), null, null, null);
+        try
+        {
+            if (new FileInfo(path) is { Length: > 0 and <= 1048576 } file &&
+                !file.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                entry = ExtensionEntry.Read(extension.Name, File.ReadAllText(path));
+        }
+        catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException) { }
+        var previous = library.ExtensionPages.GetValueOrDefault(extension.Id);
+        entry.Pinned = previous?.Pinned ?? false;
+        entry.Size = previous?.Size;
+        entry.Enabled = extension.IsEnabled;
+        library.ExtensionPages[extension.Id] = entry;
+        ExtensionsChanged(library);
+    }
+}
+
+internal sealed partial class BrowserWindow
+{
+    private bool ExtensionButtonsVisible => !PrivateWindow && !Transient && Active?.Private != true;
+    private bool AddressInColumn => !top && !icons && Prefs.AlwaysShowAddress && !Prefs.AddressAbovePage;
+    private bool PinnedAtAddress => AddressInColumn && Prefs.ExtensionsAtAddress && ExtensionButtonsVisible;
+    private bool buttonsUp;
+    private bool puzzleAtTop;
+
+    private void PlaceToolbarButtons(double available)
+    {
+        var puzzle = ExtensionButtonsVisible && !Prefs.HideExtensionsButton;
+        // Reserve the download button so a new transfer cannot push the controls off the edge.
+        buttonsUp = !icons && Prefs.ButtonsAtTop &&
+            available >= 35 + (Prefs.HideBookmarksButton ? 0 : 28) + (puzzle ? 28 : 0);
+        puzzleAtTop = puzzle && (buttonsUp || AddressInColumn && Prefs.ExtensionsAtTop &&
+            !Prefs.ButtonsAtTop && available >= 28);
+    }
+
+    private Button ExtensionButton() => ToolButton("\uEA86", "Extensions (Ctrl+Alt+E)", ShowExtensions);
+
+    private IEnumerable<Button> PinnedExtensions()
+    {
+        if (!ExtensionButtonsVisible) yield break;
+        foreach (var (id, entry) in Library.ExtensionPages.Where(pair => pair.Value is { Enabled: true, Pinned: true }))
+        {
+            var button = ToolButton("\uEA86", "Open " + entry.Name, anchor => OpenExtension(id, entry, anchor));
+            button.Content = Design.Text(entry.Name.Length == 0 ? "+" : System.Globalization.StringInfo.GetNextTextElement(entry.Name),
+                "Ink", 13);
+            button.Width = 27;
+            button.ContextMenu = Design.Menu([("Unpin " + entry.Name, () => PinExtension(entry, false)),
+                ("Manage extensions", () => ShowSettingsCategory("Extensions"))]);
+            yield return button;
+        }
+    }
+
+    private FrameworkElement WithExtensionPins(Button field)
+    {
+        if (!PinnedAtAddress) return field;
+        var pins = PinnedExtensions().ToArray();
+        if (pins.Length == 0) return field;
+        var stack = new DockPanel();
+        var run = new WrapPanel();
+        foreach (var button in pins) run.Children.Add(button);
+        DockPanel.SetDock(run, 27 * pins.Length + 157 <= Prefs.SidebarWidth ? Dock.Right : Dock.Bottom);
+        stack.Children.Add(run);
+        stack.Children.Add(field);
+        return stack;
+    }
+
+    private void PinExtension(ExtensionEntry entry, bool pin)
+    {
+        entry.Pinned = pin;
+        DismissOverlay();
+        app.ExtensionsChanged(Library);
+    }
+
+    private void OpenExtension(string id, ExtensionEntry entry, FrameworkElement? anchor)
+    {
+        if (ExtensionEntry.Page(id, entry.Popup) != null) _ = ShowExtension(id, false, anchor);
+        else if (ExtensionEntry.Page(id, entry.Panel) != null) _ = ShowExtension(id, true);
+        else if (ExtensionEntry.Page(id, entry.Options) != null) _ = ShowExtension(id, true, options: true);
+        else ShowSettingsCategory("Extensions");
+    }
+
+    private async void ShowExtensions(FrameworkElement? anchor)
+    {
+        if (!ExtensionButtonsVisible) { ShowSettingsCategory("Extensions"); return; }
+        var library = Library;
+        try
+        {
+            if (await BrowserProfile() is not { } profile) return;
+            var installed = await profile.GetBrowserExtensionsAsync();
+            if (closed || !ExtensionButtonsVisible || library != Library) return;
+            DismissOverlay();
+            var list = new StackPanel();
+            list.Children.Add(Design.Text("Extensions", "Ink", 15));
+            foreach (var item in installed.Where(item => item.IsEnabled))
+            {
+                var id = item.Id;
+                if (!library.ExtensionPages.TryGetValue(id, out var entry))
+                {
+                    if (library.ExtensionFolders.TryGetValue(id, out var folder))
+                        app.RegisterExtension(library, item, folder);
+                    if (!library.ExtensionPages.TryGetValue(id, out entry))
+                        library.ExtensionPages[id] = entry = new ExtensionEntry(Address.Clean(item.Name), null, null, null);
+                }
+                var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
+                var pin = Design.Button(Design.Icon(entry.Pinned ? "\uE77A" : "\uE718", "Muted", 12),
+                    (entry.Pinned ? "Unpin " : "Pin ") + entry.Name, () => PinExtension(entry, !entry.Pinned));
+                DockPanel.SetDock(pin, Dock.Right);
+                row.Children.Add(pin);
+                if (ExtensionEntry.Page(id, entry.Panel) != null)
+                {
+                    var side = Design.Button(Design.Icon("\uE8A0", "Muted", 12), "Side panel for " + entry.Name,
+                        () => _ = ShowExtension(id, true));
+                    DockPanel.SetDock(side, Dock.Right);
+                    row.Children.Add(side);
+                }
+                if (ExtensionEntry.Page(id, entry.Options) != null)
+                {
+                    var options = Design.Button(Design.Icon("\uE713", "Muted", 12), "Options for " + entry.Name,
+                        () => _ = ShowExtension(id, true, options: true));
+                    DockPanel.SetDock(options, Dock.Right);
+                    row.Children.Add(options);
+                }
+                var action = Design.Button(Design.Text(entry.Name), "Run " + entry.Name, () => OpenExtension(id, entry, anchor));
+                action.HorizontalContentAlignment = HorizontalAlignment.Left;
+                row.Children.Add(action);
+                list.Children.Add(row);
+            }
+            if (list.Children.Count == 1) list.Children.Add(Design.Text("No enabled extensions in this profile.", "Muted"));
+            list.Children.Add(Design.Button("Manage extensions", "Manage extensions", () => ShowSettingsCategory("Extensions")));
+            ShowCard(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                MaxHeight = Math.Min(420, Math.Max(120, ActualHeight - 80)) }, anchor, 322);
+        }
+        catch (Exception error) when (error is InvalidOperationException or COMException or NotImplementedException)
+        {
+            Status(error.Message);
+        }
+    }
+}

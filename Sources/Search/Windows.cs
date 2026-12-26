@@ -26,6 +26,19 @@ internal sealed partial class App
     internal BrowserWindow RegularWindow(string profile) =>
         ShowFront(NextRegularWindow(profile) ?? RestoreRegularWindow(profile));
 
+    internal void ActivateProfile(string profile)
+    {
+        foreach (var window in windows.Where(window => !window.PrivateWindow && !window.Transient && !window.IsClosed))
+        {
+            var space = window.SpaceRows.FirstOrDefault(space => ProfileName(space.Profile) == profile);
+            if (space == null) continue;
+            if (window.CurrentProfile != profile) window.ChangeSpace(space);
+            ShowFront(window);
+            return;
+        }
+        RegularWindow(profile);
+    }
+
     internal List<WindowSession> SavedWindows()
     {
         var regular = windows.Where(window => !window.PrivateWindow && !window.Transient).Select(window => window.Capture()).ToList();
