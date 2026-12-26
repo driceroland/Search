@@ -59,7 +59,7 @@ internal sealed partial class BrowserWindow
         shortcutSpaces.Clear();
     }
 
-    private int CountSharedTargets => PrivateWindow || Prefs.TabKeyPins == TabKeyPins.None ? 0 : Library.SharedPins.Count;
+    private int CountSharedTargets => PrivateWindow || browser.HidesPins || Prefs.TabKeyPins == TabKeyPins.None ? 0 : Library.SharedPins.Count;
     private IReadOnlyList<Browser.NumberTarget> TabTargets() =>
         browser.NumberedTabs(tab => web.GetValueOrDefault(tab.Id)?.Core?.IsSuspended == true);
 

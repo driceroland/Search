@@ -40,17 +40,43 @@ BINDINGS = {
         "TopRowStill", "Unread", "WheelZoom", "FoldTitle", "SiteSearch", "Markdown",
         "AlertCall", "ColumnWindow", "DownloadFlight", "EngineSuggest", "FindReturn",
         "FullScreenTitle", "KeywordAddress", "PanelOwnSites", "PinDouble", "SidePanelToolbar", "SleepPace",
+        "BlockedPopups", "DevMode", "EmailTypo", "HomeFieldTuning", "LinkChooser", "NarrowStrip", "PinCarried", "SiteStyles",
+        "SpaceButtonsDrag", "SpaceRoutes", "SpaceWheel", "TidyTitles", "Webmail",
     )},
 }
 # These fixtures mix portable cases with AppKit/WebKit setup and helpers. Select
 # real release methods by name so an unported case can never become an empty fact.
 PORTABLE_METHODS = {
+    "BlockedPopupsTests": {
+        "testOnlyWebAddressesCanBeOpened", "testSiteIsTheRegistrableDomainOfAWebPage",
+        "testAllowedSiteOnlyForItsOwnPageAndSameSiteFrames", "testListKeepsAFewOncePerAddress",
+        "testSpentOnlyAfterTheInteractionHadItsWindow", "testMiddlePressGrantsOneWindowBehind",
+    },
+    "DevModeTests": {
+        "mode", "testLocalHosts", "testOnByItselfForLocalSitesOnly", "testChoicesKeptPerSiteAndDroppedWhenDefault",
+        "testPrivateTabsKeepNothing", "testCacheOffPerSite",
+    },
+    "EmailTypoTests": {
+        "testTyposGiveTheAddressTheyWereMeantToBe", "testRealAddressesGiveNothing",
+        "testTheLineShowsOnceThenTheAddressGoesAsTyped",
+    },
     "EngineSuggestTests": {
         "fakeToken", "testOpenSearchAnswersAreRead", "testAnswersAreCappedAtSix",
         "testAnythingElseIsNothing", "testPlainWordsAreSent", "testAddressesAreNeverSent",
         "testPathsAreNeverSent", "testSecretsAndPersonalDetailsAreNeverSent", "testEmptyIsNeverSent",
     },
     "FullScreenTitleTests": {"testTheLabelIsThePagesTitleOrItsSite"},
+    "HomeFieldTuningTests": {
+        "testOlderTuningKeepsTheUsualField", "testFieldTuningRoundTrips", "testUnknownFieldSizeKeepsTheOtherSettings",
+        "testFieldSizeScales", "testUpperLargeLayoutUsesTheScaledHeightAndWidth",
+    },
+    "LinkChooserTests": {
+        "url", "testRememberedMovesToFrontAndCaps", "testTitleNamesSenderWhenKnown", "testPrunedDropsGoneSpaces",
+        "testQueueKeepsOrderAndSurvivesCancel", "testAskIsOffByDefault", "testLinkChoicesRoundTrip",
+        "testClearingAProfileDropsItsChoices",
+    },
+    "NarrowStripTests": {"testTheEdgeHeldNarrowsAtTheLineAndBack"},
+    "PinCarriedTests": {"cells", "testStaysInItsCellUntilNearerAnother", "testDownIntoAWiderRowLandsByCentre"},
     "PanelOwnSitesTests": {
         "deepSeek", "testKeepingAddsOncePerSiteAndOnlyTheWeb", "testTheNameIsTheTitleElseTheSiteAndShort",
         "testKeptAcrossLaunchesAndNoneByDefault", "testANameReadsAsOneLineAndTheAddressKeepsNoPassword",
@@ -60,15 +86,65 @@ PORTABLE_METHODS = {
         "testOnTheSquareYouAreOnItGoesHomeOrToItsLetter", "testOnlyADoubleClick",
     },
     "SidePanelToolbarTests": {"testTheFieldGoesOnlyToTheWeb", "testTheFieldOffersTheAddressThatArrived"},
+    "SiteStylesTests": {"testASiteIsItsHostWithoutWww"},
+    "SpaceRoutesTests": {
+        "url", "work", "home", "spaces", "testSitesAsTyped", "testSiteOfAnAddressIsWebOnly",
+        "testSubdomainsMatchAndTheMostSpecificWins", "testLocalHostsMatchExactly",
+        "testOffSpacesOffAndGoneSpacesSendNothing", "testEverythingElseFromOtherAppsGoesToTheChosenSpace",
+    },
+    "SpaceWheelTests": {
+        "run", "turn", "testEachNotchIsOneStepTurnedSteadily", "testAcceleratedNotchesStillOneStepEach",
+        "testTurningBackStepsBackAtOnce", "testAFlickedFreeWheelIsPaced", "testOneNotchAfterARestIsOneStep",
+        "testSmoothedNotchIsOneStep", "testSmoothedNudgeShortOfANotchIsNothing", "testSmoothedBigStepIsStillOneStep",
+        "testSmoothedWobbleTheOtherWayStartsAfresh", "testTrackpadIsNotAWheel", "testPenPanIsOneSpaceADrag",
+    },
+    "TidyTitlesTests": {"long", "testTheAnswerIsCleanedToOneShortLine", "testTheModelIsToldWhereAPageIsOnTheWebOnly"},
 }
 PORTABLE_CALLS = {
     "AlertCallTests": {"Dialogs.stopsCall": "Dialogs.stopsCall"},
+    "BlockedPopupsTests": {
+        "BlockedPopups.openable": "BlockedPopups.Openable",
+        "gesture.spent": "gesture.Spent", "claimed.claim": "claimed.Claim", "claimed.spent": "claimed.Spent",
+    },
     "ColumnWindowTests": {"SideBar.drawingWindow": "SideBar.drawingWindow"},
+    "DevModeTests": {"DevMode.isLocal": "DevMode.IsLocal", "mode.skipsCache": "mode.SkipsCache"},
     "EngineSuggestTests": {"EngineSuggest.parse": "EngineSuggest.Parse", "EngineSuggest.sendable": "EngineSuggest.Sendable"},
     "FullScreenTitleTests": {"FullScreenTitle.label": "FullScreenTitle.label"},
     "KeywordAddressTests": {"Keyword.address": "Keyword.Address", "Keyword.problem": "Keyword.Problem"},
+    "LinkChooserTests": {
+        "LinkChooser.Choice": "new LinkChooser.Choice", "LinkChooser.remembered": "LinkChooser.Remembered",
+        "LinkChooser.title": "LinkChooser.Title", "LinkChooser.pruned": "LinkChooser.Pruned",
+        "LinkChooser.cleared": "LinkChooser.Cleared", "queue.add": "queue.Add", "queue.finishCurrent": "queue.FinishCurrent",
+    },
+    "PinCarriedTests": {"CGRect": "new PinCell"},
     "PinDoubleTests": {"PinDouble.goesHome": "PinIconHome.GoesHome"},
     "SidePanelToolbarTests": {"SidePanelToolbar.target": "WebPanelSites.Target", "SidePanelToolbar.editable": "WebPanelSites.Editable"},
+    "SiteStylesTests": {"SiteStyles.host": "SiteStyles.Host"},
+    "SpaceButtonsDragTests": {
+        "SpaceButtons.target": "SpaceButtons.Target", "SpaceButtons.slots": "SpaceButtons.Slots",
+        "SpaceButtons.sizes": "SpaceButtons.Sizes",
+    },
+    "SpaceRoutesTests": {"SpaceRoutes.site": "SpaceRoutes.Site", "SpaceRoutes.match": "SpaceRoutes.Match"},
+    "TidyTitlesTests": {"TidyTitles.clean": "TidyTitles.Clean", "TidyTitles.place": "TidyTitles.Place"},
+}
+RELEASE_MEMBERS = {
+    "BlockedPopupsTests": {"middle": "Middle", "lastPathComponent": "Segments.LastOrDefault()"},
+    "HomeFieldTuningTests": {"intensity": "Intensity", "fieldPosition": "FieldPosition", "fieldSize": "FieldSize",
+                            "fieldClarity": "FieldClarity", "solid": "Solid", "width": "Width", "top": "Top",
+                            "bottom": "Bottom", "height": "Height"},
+    "LinkChooserTests": {"count": "Count", "site": "Site", "space": "Space", "sender": "Sender", "behind": "Behind",
+                         "current": "Current", "url": "Url", "pid": "Pid", "asksSpaceForLinks": "AsksSpaceForLinks",
+                         "linkChoices": "LinkChoices"},
+    "SpaceButtonsDragTests": {"id": "Id"},
+    "SpaceRoutesTests": {"id": "Id", "space": "Space"},
+    "SpaceWheelTests": {"count": "Length"},
+    "TidyTitlesTests": {"count": "Length", "longest": "Longest"},
+    "WebmailTests": {"to": "To", "cc": "Cc", "bcc": "Bcc", "subject": "Subject", "body": "Body",
+                     "absoluteString": "AbsoluteUri", "maxRecipients": "MaxRecipients", "maxLength": "MaxLength",
+                     "keys": "Keys", "count": "Count"},
+}
+PORTABLE_ACTOR_FIXTURES = {
+    "NarrowStripTests", "SpaceButtonsDragTests",
 }
 PARSER = Parser(Language(tree_sitter_swift.language()))
 MARKER = "// <auto-generated> scripts/windows_regressions.py"
@@ -110,9 +186,56 @@ class WindowsTests(Converter):
             if name in self.excluded:
                 self.seen.add(name)
                 return []
-        return super().member(node, context, static)
+        lines = super().member(node, context, static)
+        if lines[:1] == ["[global::Xunit.Fact]"] and lines[2:] == ["{", "}"]:
+            raise Unsupported(node, "XCTest method emitted no statements")
+        return lines
 
     def statement(self, node, context):
+        fixture = context.type_name
+        source = text(node)
+        if fixture == "DevModeTests":
+            # The Windows model takes a preference provider. The release
+            # suite and the per-method preference object serve the same scope.
+            if source in {r'let suite = "devmode.tests.\(UUID().uuidString)"',
+                          'addTeardownBlock { store.removePersistentDomain(forName: suite) }'}:
+                return []
+            if source == "let store = UserDefaults(suiteName: suite)!":
+                return ["var store = new Preferences();"]
+            if source == "mode.localOverride = local":
+                return ["store.DeveloperLocal = local;"]
+            if node.type == "property_declaration":
+                pattern = require(node, "name")
+                parts = children(pattern)
+                if parts and all(part.type == "pattern" for part in parts):
+                    names = [identifier(children(part)[0]) if text(part) != "_" else "_" for part in parts]
+                    return [f"var ({', '.join(names)}) = {self.expression(require(node, 'value'), context)};"]
+        if fixture == "HomeFieldTuningTests" and node.type == "assignment":
+            field = children(require(node, "target"))[0]
+            receiver, _, member = navigation(field)
+            if text(receiver) == "tuning" and member in RELEASE_MEMBERS[fixture]:
+                value = self.expression(require(node, "result"), context)
+                return [f"tuning = tuning with {{ {RELEASE_MEMBERS[fixture][member]} = {value} }};"]
+        if fixture == "LinkChooserTests":
+            if source == "prefs.linkChoices = choices":
+                return ["prefs.LinkChoices = choices.ToList();"]
+            if source == "prefs.linkChoices = []":
+                return ["prefs.LinkChoices.Clear();"]
+            if node.type == "property_declaration":
+                names = node.children_by_field_name("name")
+                values = node.children_by_field_name("value")
+                if len(names) > 1 and len(names) == len(values) and all(text(v) == "UUID()" for v in values):
+                    return [f"var {identifier(require(n, 'bound_identifier'))} = Guid.NewGuid();" for n in names]
+        if fixture == "BlockedPopupsTests":
+            if source == "var list: [BlockedPopup] = []":
+                return ["var list = new BlockedPopups();"]
+            if node.type == "assignment" and re.fullmatch(r'list = BlockedPopups\.noting\(.*?, in: list\) \?\? list', source):
+                result = require(node, "result")
+                call = require(result, "value")
+                raw, _ = call_arguments(children(call)[1])
+                return [f"list.Note({self.expression(raw[0], context)});"]
+            if source == "let blank = BlockedPopups.noting(nil, in: [])!":
+                return ["var blank = new BlockedPopups();", "global::Xunit.Assert.True(blank.Note(null));"]
         if context.type_name == "PanelOwnSitesTests":
             result = self.panel_statement(node, context)
             if result is not None:
@@ -125,6 +248,12 @@ class WindowsTests(Converter):
         if node.type == "for_statement":
             item = require(node, "item")
             parts = children(item)
+            if annotation := child_of(node, "type_annotation"):
+                name = identifier(require(item, "bound_identifier"))
+                typ = self.type_of(require(annotation, "name"))
+                collection = self.expression(require(node, "collection"), context, f"{typ}[]")
+                return [f"foreach (var {name} in {collection})",
+                        *lines_of_block(self.statements(child_of(node, "statements"), context.fork()))]
             if parts and all(part.type == "pattern" for part in parts) and len(parts) == 2:
                 names = [identifier(children(part)[0]) for part in parts]
                 collection = self.expression(require(node, "collection"), context)
@@ -185,6 +314,21 @@ class WindowsTests(Converter):
         return lines
 
     def assertion(self, node, name, values):
+        if name == "XCTAssertEqual" and len(values) == 3 and values[2][0] is None:
+            if self.fixture in {"EmailTypoTests", "NarrowStripTests", "SpaceRoutesTests"}:
+                actual, expected, message = [value for _, value in values]
+                self.local_index += 1
+                first, second = f"__swiftActual{self.local_index}", f"__swiftExpected{self.local_index}"
+                return (f"((Action)(() => {{ var {first} = {actual}; var {second} = {expected}; "
+                        f"global::Xunit.Assert.True({first} == {second}, "
+                        f"$\"Expected {{{second}}}, got {{{first}}}. \" + {message}); }}))()")
+        if self.fixture == "WebmailTests" and name == "XCTAssertEqual" and len(values) == 2:
+            actual, expected = [value for _, value in values]
+            if actual.startswith("MailDraft.Parse(") and expected.startswith("new MailDraft("):
+                self.local_index += 1
+                first, second = f"__swiftActual{self.local_index}", f"__swiftExpected{self.local_index}"
+                return (f"((Action)(() => {{ var {first} = {actual}; var {second} = {expected}; "
+                        f"global::Xunit.Assert.Equivalent({second}, {first}, strict: true); }}))()")
         if (self.fixture in {"PanelOwnSitesTests", "EngineSuggestTests"} and name == "XCTAssertEqual"
                 and len(values) == 3 and values[2][0] is None):
             actual, expected, message = [value for _, value in values]
@@ -216,6 +360,17 @@ class WindowsTests(Converter):
     def type_of(self, node):
         if text(node) == "Range<Int>":
             return "(long lowerBound, long upperBound)"
+        if self.fixture == "SpaceWheelTests":
+            if text(node) == "TimeInterval":
+                return "double"
+            if text(node) == "[(CGFloat, TimeInterval)]":
+                return "(double, double)[]"
+            if text(node) == "[Int]":
+                return "long[]"
+        if self.fixture == "DevModeTests" and text(node) == "UserDefaults":
+            return "Preferences"
+        if self.fixture == "SpaceRoutesTests" and text(node) in {"Space", "[UUID: Space]"}:
+            return {"Space": "Workspace", "[UUID: Space]": "Workspace[]"}[text(node)]
         if text(node) == "NSEvent.ModifierFlags":
             return "bool"
         if text(node) == "NSEvent?":
@@ -243,13 +398,118 @@ class WindowsTests(Converter):
             lhs, rhs = require(node, "lhs"), require(node, "rhs")
             if self.literal_type(lhs) == self.literal_type(rhs) == "string":
                 return "string"
+        if self.fixture == "SpaceRoutesTests" and node and node.type == "call_expression" and text(children(node)[0]) == "Space":
+            return "Workspace"
+        if self.fixture == "PinCarriedTests" and node and node.type == "array_literal":
+            elements = node.children_by_field_name("element")
+            if elements and all(item.type == "call_expression" and text(children(item)[0]) == "CGRect" for item in elements):
+                return "PinCell[]"
         return super().literal_type(node)
 
     def expression(self, node, context, target_type=""):
         source = text(node)
+        fixture = context.type_name
+        if node.type == "array_literal" and target_type.endswith("[]"):
+            items = node.children_by_field_name("element")
+            return f"new {target_type} {{ " + ", ".join(self.expression(item, context) for item in items) + " }"
+        if fixture == "EmailTypoTests" and node.type == "dictionary_literal":
+            return super().expression(node, context, "Dictionary<string, string>")
+        if fixture == "DevModeTests":
+            if node.type == "dictionary_literal":
+                return super().expression(node, context, "Dictionary<string, bool>")
+            access = {
+                'store.dictionary(forKey: DevMode.sitesKey) as? [String: Bool]': "store.DeveloperSites",
+                'store.dictionary(forKey: DevMode.sitesKey)?["localhost"] as? Bool':
+                    '(store.DeveloperSites?.TryGetValue("localhost", out var localChoice) == true ? (bool?)localChoice : null)',
+                'store.object(forKey: DevMode.sitesKey)': "store.DeveloperSites",
+            }
+            if source in access:
+                return access[source]
+        if fixture == "LinkChooserTests":
+            if source == "Preferences().linkChoices":
+                return ("System.Text.Json.JsonSerializer.Deserialize<Preferences>("
+                        "System.Text.Json.JsonSerializer.Serialize(prefs))!.LinkChoices")
+            if source == "Preferences().linkChoices.isEmpty":
+                return "new Preferences().LinkChoices.Count == 0"
+            if source in {"many.first", "many.last"}:
+                return "many." + ("FirstOrDefault()" if source.endswith("first") else "LastOrDefault()")
+        if fixture in {"SpaceRoutesTests", "SpaceButtonsDragTests"} and node.type == "dictionary_literal":
+            if fixture == "SpaceRoutesTests":
+                # Swift keys these workspaces by ID, Windows takes the list
+                # and looks up the same Workspace.Id values.
+                keys = node.children_by_field_name("key")
+                values = node.children_by_field_name("value")
+                if not values or any(text(key) != text(value) + ".id" for key, value in zip(keys, values)):
+                    raise Unsupported(node, "Windows routing requires each workspace's own ID as its key")
+                return "new[] { " + ", ".join(self.expression(value, context) for value in values) + " }"
+            return super().expression(node, context, "Dictionary<Guid, double>")
+        if fixture == "SpaceWheelTests":
+            if source == "[]":
+                return "Array.Empty<long>()"
+            if source in {".began", ".changed", ".ended", ".mayBegin"}:
+                return "true"
+            if node.type == "additive_expression" and source.startswith("turn(") and "+ (turn(" in source:
+                left, right = require(node, "lhs"), require(node, "rhs")
+                value = require(right, "value")
+                return f"{self.expression(left, context)}.Concat({self.expression(value, context)}).ToArray()"
+            if source == "0..<count":
+                return "Enumerable.Range(0, checked((int)count))"
+            if node.type == "navigation_expression":
+                receiver, _, member = navigation(node)
+                if member in {"0", "1"}:
+                    return self.expression(receiver, context) + f".Item{int(member) + 1}"
+        if fixture == "HomeFieldTuningTests":
+            cases = {".centre": "FieldPosition.Centre", ".upper": "FieldPosition.Upper",
+                     ".medium": "FieldSize.Medium", ".large": "FieldSize.Large"}
+            if source in cases:
+                return cases[source]
+            if match := re.fullmatch(r"FieldSize\.(small|medium|large)\.scale", source):
+                return f"new HomeTuning {{ FieldSize = FieldSize.{match[1].title()} }}.Scale"
+            if source == "tuning.text":
+                return "System.Text.Json.JsonSerializer.Serialize(tuning)"
+        if fixture == "BlockedPopupsTests":
+            if source == "list":
+                return "list.Requests"
+            if source == "blank.count":
+                return "blank.Requests.Count"
+            if source == "blank[0].url":
+                return "blank.Requests[0]"
+            if source == "$0.url":
+                return super().expression(require(node, "target"), context)
+            if source == "[]":
+                return "Array.Empty<string>()"
+            if target_type == "HashSet<string>" and node.type == "array_literal":
+                items = [self.expression(value, context) for value in node.children_by_field_name("element")]
+                return "new HashSet<string> { " + ", ".join(items) + " }"
+        if fixture == "TidyTitlesTests" and source == "cut.count":
+            return "new System.Globalization.StringInfo(cut).LengthInTextElements"
+        if fixture == "WebmailTests":
+            if source == 'URLComponents(url: url!, resolvingAgainstBaseURL: false)?.queryItems ?? []':
+                return ('(url ?? throw new global::Xunit.Sdk.XunitException("Expected a value.")).Query.TrimStart(\'?\')'
+                        '.Split(\'&\', StringSplitOptions.RemoveEmptyEntries).Select(field => field.Split(\'=\', 2))'
+                        '.Select(parts => (name: Uri.UnescapeDataString(parts[0]), '
+                        'value: parts.Length == 2 ? Uri.UnescapeDataString(parts[1]) : ""))')
+            if source == 'URLComponents(url: url, resolvingAgainstBaseURL: false)!.percentEncodedFragment!.dropFirst("mailto=".count).removingPercentEncoding!':
+                return 'Uri.UnescapeDataString(url.Fragment[(1 + "mailto=".Length)..])'
+            if source == "[:]":
+                return "new Dictionary<string, string>()"
+            if source == "[]":
+                return "Array.Empty<string>()"
+            if match := re.fullmatch(r"(?:Webmail)?\.(gmail|outlook|fastmail|proton|none)", source):
+                return "Webmail." + ("WindowsDefault" if match[1] == "none" else match[1].title())
+            if source == 'url!.fragment':
+                return '(url!.Fragment.Length == 0 ? null : url.Fragment)'
+            if source == "url.absoluteString.utf8.count":
+                return "System.Text.Encoding.UTF8.GetByteCount(url.AbsoluteUri)"
+            if source == "mail.rawValue":
+                return "mail.ToString().ToLowerInvariant()"
+        if node.type == "navigation_expression" and fixture in RELEASE_MEMBERS:
+            receiver, operator, member = navigation(node)
+            if mapped := RELEASE_MEMBERS[fixture].get(member):
+                return self.expression(receiver, context) + operator + "." + mapped
         if node.type == "postfix_expression" and text(require(node, "operation")) == "!":
             operand = require(node, "target")
-            if self.literal_type(operand) == "Uri?":
+            if self.literal_type(operand) == "Uri?" or fixture == "WebmailTests":
                 return self.assertion(node, "XCTUnwrap", [(None, self.expression(operand, context))])
         if source == "[]":
             empty_types = {"AlertCallTests": "int", "EngineSuggestTests": "string",
@@ -358,8 +618,146 @@ class WindowsTests(Converter):
         name = text(target)
         contents = children(suffix)
         arguments = call_arguments(suffix)
+        fixture = context.type_name
+        if target.type == "navigation_expression" and len(contents) == 1 and contents[0].type == "lambda_literal":
+            method = {"filter": "Where", "allSatisfy": "All"}.get(name.split(".")[-1])
+            if fixture in {"SpaceWheelTests", "SpaceButtonsDragTests"} and method:
+                receiver = self.expression(require(target, "target"), context)
+                return f"{receiver}.{method}({self.expression(contents[0], context)})" + (".ToArray()" if method == "Where" else "")
+        if fixture == "WebmailTests" and contents and contents[0].children[0].type == "[":
+            index = require(children(contents[0])[0], "value")
+            receiver, key = self.expression(target, context), self.expression(index, context)
+            return f"{receiver}[{key}]" if text(target) == "out" else f"{receiver}.GetValueOrDefault({key})"
+        if fixture == "LinkChooserTests" and text(suffix) == "[1]" and name == "list":
+            return "list[1]"
+        if fixture == "SpaceButtonsDragTests" and name == "spaces" and text(suffix) == "[0]":
+            return "spaces[0]"
+        if fixture == "WebmailTests" and name.endswith(".joined") and len(parts := children(target)) == 2:
+            raw, labels = arguments
+            if labels == ["separator"]:
+                return f"string.Join({self.expression(raw[0], context)}, {self.expression(parts[0], context)})"
         if arguments is not None:
             raw, labels = arguments
+            if fixture == "EmailTypoTests" and name in {"EmailTypo.suggestion", "EmailTypo.hold"}:
+                values = [self.expression(value, context) for value in raw]
+                if labels == ["for"]:
+                    values.append("null")
+                return f"OptIn.SuggestEmail({', '.join(values)})"
+            if fixture == "DevModeTests":
+                if name == "DevMode" and labels == ["store"]:
+                    return "new DevMode(() => " + self.expression(raw[0], context) + ")"
+                if name in {"mode", "self.mode"}:
+                    return "this.mode(" + ", ".join(self.expression(value, context) for value in raw) + ")"
+                if name.endswith((".isOn", ".set", ".setSkipsCache")):
+                    receiver, _, member = navigation(target)
+                    return self.expression(receiver, context) + "." + member[0].upper() + member[1:] + "(" + ", ".join(
+                        self.expression(value, context) for value in raw) + ")"
+            if fixture == "HomeFieldTuningTests":
+                if name == "HomeTuning.read" and labels == [None]:
+                    return "System.Text.Json.JsonSerializer.Deserialize<HomeTuning>(" + self.expression(raw[0], context) + ")"
+                if name == "Omnibox.fieldLayout" and labels == ["in", "tuning"]:
+                    page, tuning = [self.expression(value, context) for value in raw]
+                    return f"HomeBackground.Field({page}.Width, {page}.Height, {tuning}, high: false)"
+            if fixture in {"HomeFieldTuningTests", "SpaceButtonsDragTests"} and name == "XCTAssertEqual" and labels == [None, None]:
+                actual, expected = [self.expression(value, context) for value in raw]
+                if raw[1].type == "array_literal":
+                    expected = self.expression(raw[1], context, "double[]")
+                return self.assertion(node, name, [(None, actual), (None, expected)])
+            if fixture == "SpaceButtonsDragTests":
+                if name == "Dictionary" and labels == ["uniqueKeysWithValues"]:
+                    return self.expression(raw[0], context) + ".ToDictionary(item => item.Item1, item => (double)item.Item2)"
+            if fixture == "LinkChooserTests":
+                if name == "LinkChooser.remembered" and labels == [None, "site", "space"] and text(raw[0]) == "[]":
+                    site, space = (self.expression(value, context) for value in raw[1:])
+                    return f"LinkChooser.Remembered(Array.Empty<LinkChooser.Choice>(), {site}, {space})"
+                if name == "LinkChooser.cleared" and labels == [None, "spaces"] and text(raw[1]) == "[]":
+                    return f"LinkChooser.Cleared({self.expression(raw[0], context)}, Array.Empty<Guid>())"
+            if fixture == "PinCarriedTests" and name == "PinCarried.target" and labels == ["travel", "from", "cells"]:
+                travel, index, cells = raw
+                if text(travel) == ".zero":
+                    dx = dy = "0"
+                elif travel.type == "call_expression" and text(children(travel)[0]) == "CGSize":
+                    offsets, offset_labels = call_arguments(children(travel)[1])
+                    if offset_labels != ["width", "height"]:
+                        raise Unsupported(travel, "Unexpected pin travel arguments")
+                    dx, dy = [self.expression(value, context) for value in offsets]
+                else:
+                    raise Unsupported(travel, "Expected pin travel size")
+                if index.type != "integer_literal" or cells.type != "simple_identifier":
+                    raise Unsupported(node, "Expected a constant index into the pin cells")
+                all_cells = self.expression(cells, context)
+                cell = f"{all_cells}[{self.expression(index, context)}]"
+                # Swift sends the travel from the original center. The
+                # Windows grid accepts a point in the grid's coordinates.
+                return (f"PinDrop.GridSlot({cell}.X + {cell}.Width / 2 + {dx}, "
+                        f"{cell}.Y + {cell}.Height / 2 + {dy}, {all_cells})")
+            if fixture in {"SpaceButtonsDragTests", "SpaceRoutesTests"} and name == "Space" and labels == ["id", "name", "colour"]:
+                if text(raw[2]) != "0":
+                    raise Unsupported(node, "Nondefault workspace color needs a Windows binding")
+                identity, title = [self.expression(value, context) for value in raw[:2]]
+                return f"new Workspace {{ Id = {identity}, Name = {title} }}"
+            if fixture == "SpaceRoutesTests":
+                if name == "SpaceRoute" and labels == ["site", "space"]:
+                    return "new SpaceRoute(" + ", ".join(self.expression(value, context) for value in raw) + ")"
+                if name == "SpaceRoutes.space" and labels in (["for", "routes", "on", "spaces"],
+                                                             ["forOutside", "routes", "other", "on", "spaces"]):
+                    target_url, routes, *options, enabled, spaces = [self.expression(value, context) for value in raw]
+                    other = f", SpaceForOtherLinks = {options[0]}" if options else ""
+                    outside = "true" if options else "false"
+                    return (f"SpaceRoutes.Destination({target_url}, new Preferences {{ UsesSpaces = true, "
+                            f"SendsLinksToSpaces = {enabled}, SpaceRoutes = {routes}.ToList(){other} }}, {spaces}, outside: {outside})")
+            if fixture == "SpaceWheelTests":
+                if name == "run":
+                    events = self.expression(raw[0], context, "(double, double)[]")
+                    return f"run({events}, notched: {self.expression(raw[1], context)})"
+                if name in {"wheel.feed", "nudge.feed"}:
+                    values = {label: self.expression(value, context) for label, value in zip(labels, raw)}
+                    return f"{name}({values[None]}, notched: {values['notched']}, pen: {values.get('pen', 'false')}, at: {values['at']})"
+                if name == "WheelSteps.isWheel":
+                    values = ["false" if text(value) == "[]" else self.expression(value, context) for value in raw]
+                    return "WheelSteps.isWheel(" + ", ".join(values) + ")"
+                if name == "XCTAssertEqual" and len(raw) == 2 and raw[1].type == "array_literal":
+                    return self.assertion(node, name, [(None, self.expression(raw[0], context)),
+                                                       (None, self.expression(raw[1], context, "long[]"))])
+            if fixture == "BlockedPopupsTests":
+                if name == "BlockedPopups.site":
+                    if labels == ["of"]:
+                        return "BlockedPopups.Site(" + self.expression(raw[0], context) + ")"
+                    if labels == ["scheme", "host"]:
+                        scheme, host = [self.expression(value, context) for value in raw]
+                        return f'BlockedPopups.Site(ReleaseUri.Parse({scheme} + "://" + {host}))'
+                if name == "BlockedPopups.allows" and labels == [None, "top", "frameScheme", "frameHost"]:
+                    sites, top, scheme, host = [self.expression(value, context) for value in raw]
+                    return (f"new BlockedPopups().Allows(new Preferences {{ PopupSites = {sites}.ToList() }}, "
+                            f'{top}, ReleaseUri.Parse({scheme} + "://" + {host}))')
+                if name == "BlockedPopups.noting" and labels == [None, "in"]:
+                    value = self.expression(raw[0], context)
+                    receiver = text(raw[1])
+                    if receiver in {"list", "blank"}:
+                        return f"({receiver}.Note({value}) ? {receiver} : null)"
+                if name in {"gesture.record", "gesture.take", "claimed.record"}:
+                    receiver, _, member = navigation(target)
+                    return self.expression(receiver, context) + "." + member.title() + "(" + ", ".join(
+                        f"{label}: {self.expression(value, context)}" for label, value in zip(labels, raw)) + ")"
+            if fixture == "TidyTitlesTests" and name == "URL" and labels == ["fileURLWithPath"]:
+                return 'new Uri("file://" + ' + self.expression(raw[0], context) + ")"
+            if fixture in {"NarrowStripTests", "DownloadFlightTests"} and name == "stride" and labels == ["from", "through", "by"]:
+                first, last, step = [self.expression(value, context) for value in raw]
+                return (f"Enumerable.Range(0, checked((int)Math.Floor(({last} - {first}) / {step}) + 1))"
+                        f".Select(index => {first} + index * {step})")
+            if fixture in {"TidyTitlesTests", "WebmailTests"} and target.type == "navigation_expression" and labels == [None]:
+                matched = {"hasSuffix": "EndsWith", "hasPrefix": "StartsWith", "contains": "Contains"}
+                receiver, _, member = navigation(target)
+                if member in matched:
+                    return f"{self.expression(receiver, context)}.{matched[member]}({self.expression(raw[0], context)}, StringComparison.Ordinal)"
+            if fixture == "WebmailTests":
+                if name == "MailDraft" and labels == ["string"]:
+                    return "MailDraft.Parse(" + self.expression(raw[0], context) + ")"
+                if name.endswith(".compose") and labels == [None]:
+                    receiver = self.expression(require(target, "target"), context)
+                    return f"Mail.Compose({receiver}, {self.expression(raw[0], context)})"
+                if name.endswith(".sorted") and not raw:
+                    return self.expression(require(target, "target"), context) + ".Order(StringComparer.Ordinal)"
             if target_name := PORTABLE_CALLS.get(context.type_name, {}).get(name):
                 return target_name + "(" + ", ".join(self.expression(value, context) for value in raw) + ")"
             if context.type_name == "FindReturnTests":
@@ -401,10 +799,6 @@ class WindowsTests(Converter):
                     return f"DownloadFlight.{methods[name]}(" + ", ".join(self.expression(value, context) for value in raw) + ")"
                 if name == "CGPoint" and labels == ["x", "y"]:
                     return "(X: (double)" + self.expression(raw[0], context) + ", Y: (double)" + self.expression(raw[1], context) + ")"
-                if name == "stride" and labels == ["from", "through", "by"]:
-                    first, last, step = [self.expression(value, context) for value in raw]
-                    return (f"Enumerable.Range(0, checked((int)Math.Floor(({last} - {first}) / {step}) + 1))"
-                            f".Select(index => {first} + index * {step})")
                 if name.endswith(".min") and not raw:
                     return self.expression(require(target, "target"), context) + ".Select(value => (double?)value).Min()"
             if context.type_name in {"PopupGestureTests", "PointerLockTests"}:
@@ -507,6 +901,8 @@ def translate(path, source, class_name, excluded):
         swift = swift.replace(b'        defer { store.removePersistentDomain(forName: suite) }\n', b'')
     if class_name == "FindReturnTests":
         swift = swift.replace(b"@MainActor func test", b"func test")
+    if class_name in PORTABLE_ACTOR_FIXTURES:
+        swift = re.sub(rb"(?m)^[ \t]*@MainActor[ \t]*\r?\n", b"", swift)
     if class_name in {"FoldTitleTests", "SiteSearchTests"}:
         # These fixtures use no UI services. Keep the fixture fields and every assertion.
         swift = swift.removeprefix(b"@MainActor\n")
@@ -518,6 +914,14 @@ def translate(path, source, class_name, excluded):
     if class_name == "PopupGestureTests":
         # Keep conversion calls grouped with their argument in the Swift AST.
         swift = swift.replace(b"10 + Double(offset) / 10", b"10 + (Double(offset) / 10)")
+    if class_name == "SpaceWheelTests":
+        # Keep calls as the operands of the Swift operators in the AST.
+        swift = swift.replace(b" + turn(-4, count: 5, every: 0.008, from: 101)",
+                              b" + (turn(-4, count: 5, every: 0.008, from: 101))")
+        swift = swift.replace(b"100 + Double($0)", b"100 + (Double($0))")
+        swift = swift.replace(b"start + Double($0)", b"start + (Double($0))")
+    if class_name == "SpaceButtonsDragTests":
+        swift = swift.replace(b"-across - 1", b"(-across) - 1")
     if class_name == "TabRunWheelTests":
         # Only the NSWindow test requires the UI thread. It runs in WPF.
         swift = swift.removeprefix(b"@MainActor\n")

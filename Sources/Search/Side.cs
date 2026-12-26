@@ -188,7 +188,7 @@ internal sealed partial class BrowserWindow
             DockPanel.SetDock(field, Dock.Top);
             page.Children.Add(field);
         }
-        if (!little && Prefs.BookmarksBarForTab(barHidden, Active?.Url is null or Address.Blank) &&
+        if (!little && !browser.HidesPins && Prefs.BookmarksBarForTab(barHidden, Active?.Url is null or Address.Blank) &&
             (Library.Bookmarks.Count > 0 || Library.BookmarkFolders.Count > 0))
         {
             var bar = MakeBookmarksBar();
@@ -213,8 +213,9 @@ internal sealed partial class BrowserWindow
         stageCard.AllowDrop = true;
         stageCard.Drop -= DropOnPage;
         stageCard.Drop += DropOnPage;
+        ArrangeWebInspector();
         page.Children.Add(stageCard);
-        if (barHidden && !little) AddDownloadDoor(downloadEdge);
+        if (barHidden && !little && !browser.HidesPins) AddDownloadDoor(downloadEdge);
         if (little && !fullScreen)
         {
             var littleHeader = MakeTopStrip();
@@ -256,7 +257,7 @@ internal sealed partial class BrowserWindow
         var tools = ToolButton("\uE713", "Search menu", ShowMainMenu);
         DockPanel.SetDock(tools, Dock.Right);
         strip.Children.Add(tools);
-        AddDownloadDoor(strip, Dock.Right);
+        if (!browser.HidesPins) AddDownloadDoor(strip, Dock.Right);
         if (!little)
         {
             void AtEnd(FrameworkElement item)
@@ -264,8 +265,8 @@ internal sealed partial class BrowserWindow
                 DockPanel.SetDock(item, Dock.Right);
                 strip.Children.Add(item);
             }
-            if (!Prefs.HideProfileButton && !PrivateWindow) AtEnd(ToolButton("\uE77B", "Profiles", ShowProfiles));
-            if (!Prefs.HideBookmarksButton) AtEnd(ToolButton("\uE8B7", "Bookmarks", _ => ShowLibrary(LibraryPage.Bookmarks)));
+            if (!browser.HidesPins && !Prefs.HideProfileButton && !PrivateWindow) AtEnd(ToolButton("\uE77B", "Profiles", ShowProfiles));
+            if (!browser.HidesPins && !Prefs.HideBookmarksButton) AtEnd(ToolButton("\uE8B7", "Bookmarks", _ => ShowLibrary(LibraryPage.Bookmarks)));
             if (ExtensionButtonsVisible && !Prefs.HideExtensionsButton) AtEnd(ExtensionButton());
             foreach (var button in PinnedExtensions()) AtEnd(button);
         }
@@ -305,7 +306,7 @@ internal sealed partial class BrowserWindow
         header.Background = Brushes.Transparent;
         header.Drop += (_, args) =>
         {
-            if (DraggedTab(args) is not { } tab || !browser.DropTab(tab, DropZone.Squares, 0)) return;
+            if (browser.HidesPins || DraggedTab(args) is not { } tab || !browser.DropTab(tab, DropZone.Squares, 0)) return;
             args.Handled = true;
             Draw();
             app.Dirty();
@@ -343,7 +344,7 @@ internal sealed partial class BrowserWindow
             else secondRow = navigation;
         }
         PlaceToolbarButtons(secondRow == null && !iconHeader ? room : 0);
-        if (buttonsUp)
+        if (buttonsUp && !browser.HidesPins)
         {
             AddDownloadDoor(header, Dock.Right);
             if (!Prefs.HideBookmarksButton)
@@ -413,7 +414,10 @@ internal sealed partial class BrowserWindow
                 catch (InvalidOperationException) { }
             }
         };
-        area.MouseRightButtonUp += (_, _) => SystemCommands.ShowSystemMenu(this, PointToScreen(Mouse.GetPosition(this)));
+        if (newTab && OffersPinless)
+            area.ContextMenu = Design.Menu([(browser.PinlessTitle, TogglePinless)]);
+        else
+            area.MouseRightButtonUp += (_, _) => SystemCommands.ShowSystemMenu(this, PointToScreen(Mouse.GetPosition(this)));
         return area;
     }
 
@@ -454,14 +458,17 @@ internal sealed partial class BrowserWindow
             (!Prefs.PinFolders || tab.GroupId is null)).ToArray();
         if (horizontal)
         {
-            if (!PrivateWindow) foreach (var pin in Library.SharedPins) list.Children.Add(SharedPinButton(pin));
+            if (!PrivateWindow && !browser.HidesPins) foreach (var pin in Library.SharedPins) list.Children.Add(SharedPinButton(pin));
             foreach (var tab in pinned) list.Children.Add(MakeTabRow(tab, compact: true, pinned: true));
         }
         else if (!PrivateWindow)
         {
-            if (Prefs.SideBookmarks) AddSideBookmarks(list);
-            var pins = Library.SharedPins.Select(SharedPinButton).Concat(pinned.Select(tab => MakeTabRow(tab, true, true))).ToList();
-            if (pins.Count > 0) AddSquares(pins, false);
+            if (!browser.HidesPins)
+            {
+                if (Prefs.SideBookmarks) AddSideBookmarks(list);
+                var pins = Library.SharedPins.Select(SharedPinButton).Concat(pinned.Select(tab => MakeTabRow(tab, true, true))).ToList();
+                if (pins.Count > 0) AddSquares(pins, false);
+            }
             if (Prefs.UsesSpaces && Prefs.SpaceHeading && !icons && !OpeningIcons) list.Children.Add(SpaceHeading());
             if (listed.Length > 0) AddSquares(listed.Select(tab => MakeTabRow(tab, true, true, listedTile: true)).ToList(), true);
         }
@@ -480,8 +487,8 @@ internal sealed partial class BrowserWindow
         var groups = browser.Space.Groups.DistinctBy(group => group.Id).ToDictionary(group => group.Id);
         var childrenByGroup = groups.Values.ToLookup(group => group.ParentId);
         var tabsByGroup = rows.ToLookup(tab => tab.GroupId);
-        var showingPinned = !PrivateWindow && (pinned.Length != 0 || Library.SharedPins.Count != 0 || Prefs.ShowsPinRows);
-        if (!PrivateWindow && Prefs.ShowsPinRows && Prefs.PinFolders)
+        var showingPinned = !PrivateWindow && !browser.HidesPins && (pinned.Length != 0 || Library.SharedPins.Count != 0 || Prefs.ShowsPinRows);
+        if (!PrivateWindow && !browser.HidesPins && Prefs.ShowsPinRows && Prefs.PinFolders)
             foreach (var group in childrenByGroup[null].Where(item => item.PinFolder)) AddGroup(group, 0);
         foreach (var tab in rows)
         {
@@ -517,7 +524,8 @@ internal sealed partial class BrowserWindow
         add.HorizontalContentAlignment = icons || horizontal ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         if (icons) add.Width = 33;
         AllowEndDrop(add);
-        add.ContextMenu = Design.Menu([("New Folder", () => CreatePinFolder()), ("New Live Folder…", () => AskForFeed())]);
+        if (!browser.HidesPins)
+            add.ContextMenu = Design.Menu([("New Folder", () => CreatePinFolder()), ("New Live Folder…", () => AskForFeed())]);
         if (!Prefs.HideNewTabButton)
         {
             if (newTabSlot < 0) list.Children.Add(add);
@@ -804,7 +812,7 @@ internal sealed partial class BrowserWindow
             var delta = args.GetPosition(button) - dragOrigin;
             if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
                 Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-            DragDrop.DoDragDrop(button, new DataObject(TabDragFormat, tab.Id.ToString()), DragDropEffects.Move);
+            DragTab(button, tab);
         };
         button.AllowDrop = true;
         if (!pinned && !tab.Pinned) AttachSplitDrop(button, tab);
@@ -861,21 +869,21 @@ internal sealed partial class BrowserWindow
     private FrameworkElement MakeFoot()
     {
         var foot = new WrapPanel { Orientation = icons ? Orientation.Vertical : Orientation.Horizontal };
-        if (!PrivateWindow && !top && Prefs.ShowsSpacesSpread)
+        if (!browser.HidesPins && !PrivateWindow && !top && Prefs.ShowsSpacesSpread)
             foot.Children.Add(Design.Button(Design.Icon("\uE7F4"), "Every space side by side", ShowSpacesSpread));
-        if (!PrivateWindow && Prefs.UsesSpaces && Prefs.SpaceButtons) foot.Children.Add(MakeSpaceButtons());
-        else if (Prefs.UsesSpaces && browser.Session.Spaces.Count > 1)
+        if (!browser.HidesPins && !PrivateWindow && Prefs.UsesSpaces && Prefs.SpaceButtons) foot.Children.Add(MakeSpaceButtons());
+        else if (!browser.HidesPins && Prefs.UsesSpaces && browser.Session.Spaces.Count > 1)
         {
             var spaces = ToolButton("\uECA5", browser.Space.Name, ShowSpaces);
             spaces.Content = SpaceSymbol(browser.Space, false);
             foot.Children.Add(spaces);
         }
         foot.Children.Add(ToolButton("\uE713", "Search menu", ShowMainMenu));
-        if (!buttonsUp) AddDownloadDoor(foot);
-        if (!icons && !Prefs.HideBookmarksButton && !buttonsUp)
+        if (!buttonsUp && !browser.HidesPins) AddDownloadDoor(foot);
+        if (!browser.HidesPins && !icons && !Prefs.HideBookmarksButton && !buttonsUp)
             foot.Children.Add(Design.Button(Design.Icon("\uE8B7"), "Bookmarks", () => ShowLibrary(LibraryPage.Bookmarks)));
         if (ExtensionButtonsVisible && !puzzleAtTop && !ExtensionsInToolbar && !Prefs.HideExtensionsButton) foot.Children.Add(ExtensionButton());
-        if (!PrivateWindow && !Prefs.HideProfileButton) foot.Children.Add(ToolButton("\uE77B", "Profiles", ShowProfiles));
+        if (!browser.HidesPins && !PrivateWindow && !Prefs.HideProfileButton) foot.Children.Add(ToolButton("\uE77B", "Profiles", ShowProfiles));
         if (!PinnedAtAddress && !ExtensionsInToolbar)
             foreach (var pin in PinnedExtensions()) foot.Children.Add(pin);
         return foot;

@@ -77,6 +77,12 @@ internal static partial class SmokeTest
             await ExerciseOpenedIconPills(app, baseUrl, timeout.Token);
             await ExerciseDeveloperMode(app, baseUrl, timeout.Token);
             await ExerciseOneWindow(app, baseUrl, timeout.Token);
+            await ExercisePinlessWindow(app, baseUrl, timeout.Token);
+            await ExerciseFolderSync(app, baseUrl, timeout.Token);
+            CaptivePortalWindowsTests.Run();
+            await ExerciseFrameRate(app, baseUrl, timeout.Token);
+            await ExerciseSitePanelFrameRate(app, baseUrl, timeout.Token);
+            await ExerciseWebInspector(app, baseUrl, timeout.Token);
             await ExerciseWebMIDI(app, baseUrl, timeout.Token);
             await CheckOptInSettings(timeout.Token);
             await ExerciseWhatsNew(app, baseUrl, timeout.Token);

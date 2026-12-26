@@ -20,6 +20,12 @@ internal static partial class SmokeTest
             ("bug report", "Found something wrong?"),
             ("MIDI keyboard", "Let sites ask to read a MIDI keyboard"),
             ("profiles in one window", "Profiles in one window"),
+            ("without pins", "Tabs dragged out open in a window without pins"),
+            ("web inspector dark", "Keep the Web Inspector dark"),
+            ("120 Hz", FrameRate.Title),
+            ("captive portal", "Notice Wi-Fi sign-ins"),
+            ("HTTPS first", "Try HTTPS first"),
+            ("sync devices", "Sync devices through a folder"),
             ("GitHub", "Show GitHub pull request status on tabs")
         })
         {

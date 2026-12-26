@@ -114,7 +114,7 @@ public sealed partial class Browser
 
     public IReadOnlyList<Tab> TabKeyOrder()
     {
-        var rows = Space.Tabs.Where(item => !item.Pinned || PinUnit(item)[0] == item).ToArray();
+        var rows = DrawnTabs.Where(item => !item.Pinned || PinUnit(item)[0] == item).ToArray();
         var pins = rows.Where(item => item.IsPin);
         if (!prefs.ShowsPinRows) return pins.Concat(rows.Where(item => !item.IsPin)).ToArray();
         var listed = pins.Where(item => item.PinnedAsRow);

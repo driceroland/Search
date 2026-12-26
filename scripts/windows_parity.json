@@ -1603,6 +1603,78 @@
     "Tests/SearchTests/WhatsNewTests.swift": [
       "Partial",
       "WhatsNewTests.cs and WhatsNew.WindowsTests.cs exercise version selection, unread state, update opt-out and opening release notes. The email form and all highlights remain."
+    ],
+    "Sources/Search/Sync.swift": [
+      "Partial",
+      "Sync.cs, SyncMerge.cs and Sync.Windows.cs reconcile selected preferences, bookmarks, spaces, pin folders and pins. Local synthetic peers exercised deletion and recovery. Cross-platform peer compatibility remains unverified."
+    ],
+    "Sources/Search/SyncMerge.swift": [
+      "Partial",
+      "Sync.cs, SyncMerge.cs and Sync.Windows.cs reconcile selected preferences, bookmarks, spaces, pin folders and pins. Local synthetic peers exercised deletion and recovery. Cross-platform peer compatibility remains unverified."
+    ],
+    "Sources/Search/CaptivePortal.swift": [
+      "Partial",
+      "Windows reads network connectivity status and offers a Wi-Fi sign-in button. WebView2 retries eligible browser-issued URLs only after refusal. Live portal testing and parity for page-initiated requests remain."
+    ],
+    "Sources/Search/CaptivePortalBar.swift": [
+      "Partial",
+      "Windows reads network connectivity status and offers a Wi-Fi sign-in button. WebView2 retries eligible browser-issued URLs only after refusal. Live portal testing and parity for page-initiated requests remain."
+    ],
+    "Sources/Search/FrameRate.swift": [
+      "Partial",
+      "The system and WebView2 control presentation. Windows reports display and power state, with native callbacks tested on a 100 Hz display. No supported capture-rate setter is exposed."
+    ],
+    "Sources/Search/Inspector.swift": [
+      "Partial",
+      "The native inspector handles Elements, a page picker, console, docking and live colors. Desktop tests use the in-process WebView2 protocol. Cross-origin frames, high DPI and the full developer package remain."
+    ],
+    "Sources/Search/Pinless.swift": [
+      "Partial",
+      "Hiding pins retains live tabs, filters presentation, shortcuts and switching, and survives restore. Window moves keep the WebView2 controller. Physical pointer drag and multi-monitor testing remain."
+    ],
+    "Sources/Search/EmailTypo.swift": [
+      "Partial",
+      "OptIn.SuggestEmail handles provider and suffix corrections and asks once before sending. Three generated release cases run, with direct distance cases pending."
+    ],
+    "Tests/SearchTests/SyncTests.swift": [
+      "Partial",
+      "SyncTests.cs and Sync.WindowsTests.cs exercise merge ordering, device files, deletion, recovery, moves and UI lifecycle. More pinned fixtures and mixed OS testing remain."
+    ],
+    "Tests/SearchTests/CaptivePortalTests.swift": [
+      "Verified",
+      "CaptivePortalTests.cs checks gateway failures, public names and the sign-in fallback. CaptivePortal.WindowsTests.cs exercises the OS status adapter and the WPF prompt."
+    ],
+    "Tests/SearchTests/HTTPSFirstLocalTests.swift": [
+      "Verified",
+      "HTTPSFirstLocalTests.cs verifies local names, LAN addresses and public web upgrades."
+    ],
+    "Tests/SearchTests/HTTPSGuessTests.swift": [
+      "Partial",
+      "Explicit HTTPS stays HTTPS. WebView2 distinguishes connection refusals but generic handshake failures keep their original error page to protect TLS."
+    ],
+    "Tests/SearchTests/InspectorDockTests.swift": [
+      "Verified",
+      "InspectorDockTests.cs, InspectorKeysTests.cs and Inspector.WindowsTests.cs cover dock constraints, focused Find keys and a live docked page."
+    ],
+    "Tests/SearchTests/InspectorKeysTests.swift": [
+      "Verified",
+      "InspectorDockTests.cs, InspectorKeysTests.cs and Inspector.WindowsTests.cs cover dock constraints, focused Find keys and a live docked page."
+    ],
+    "Tests/SearchTests/PinlessWindowTests.swift": [
+      "Verified",
+      "PinlessWindowTests.cs ports all four release cases. PinlessWindow.WindowsTests.cs checks both layouts, shared pins, active page handoff and preserved DOM state."
+    ],
+    "Tests/SearchTests/SitePanelFrameRateTests.swift": [
+      "Partial",
+      "SitePanelFrameRateTests.cs checks real panel animation, visibility and text selection. An explicit cadence change is unavailable."
+    ],
+    "Tests/SearchTests/EmailTypoTests.swift": [
+      "Partial",
+      "Three of four methods run in EmailTypoTests.generated.cs. Direct transposition-distance checks remain."
+    ],
+    "Tests/SearchTests/PinCarriedTests.swift": [
+      "Partial",
+      "PinCarriedTests.generated.cs runs the two pure layout cases. The pointer-hold case remains."
     ]
   },
   "settings": {
@@ -2044,7 +2116,7 @@
     ],
     "devtools": [
       "Partial",
-      "Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work."
+      "F12 opens Chromium DevTools. Ctrl+Shift+I opens the native Web Inspector. Full and Lite tools remain."
     ],
     "updates.version": [
       "Partial",
@@ -2685,6 +2757,34 @@
     "news.iphone": [
       "Verified",
       "OptIn.WindowsTests.cs and OptInTests.cs exercise the two About rows, explicit submission and saving flags on success using a fake endpoint. No live subscription was made."
+    ],
+    "sync": [
+      "Partial",
+      "General lets users choose, change, synchronize or leave a folder. Synthetic peer tests pass. Live mixed-platform sync remains unverified."
+    ],
+    "pages.120": [
+      "Partial",
+      "Settings reports the current screen rate and power. The native WebView2 presentation rate is browser-managed."
+    ],
+    "tabs.outPinless": [
+      "Partial",
+      "Move to new window and Hide Pins work in both layouts. The desktop suite checks live page retention and per-window restore. Physical drag release needs verification."
+    ],
+    "privacy.httpsFirst": [
+      "Partial",
+      "Separate HTTPS-first and Wi-Fi sign-in choices. Browser-issued GETs use guarded fallback on refusal. Page-issued requests remain with WebView2."
+    ],
+    "inspector.colors": [
+      "Verified",
+      "Inspector.WindowsTests.cs checks the WPF inspector on real pages and switches palettes and forced dark mode at runtime."
+    ],
+    "inspector.chrome": [
+      "Verified",
+      "Inspector.WindowsTests.cs checks the WPF inspector on real pages and switches palettes and forced dark mode at runtime."
+    ],
+    "inspector.dark": [
+      "Verified",
+      "Inspector.WindowsTests.cs checks the WPF inspector on real pages and switches palettes and forced dark mode at runtime."
     ]
   },
   "features": {
@@ -2722,7 +2822,7 @@
     ],
     "Tab switching, naming, and moving": [
       "Partial",
-      "The ten-card Ctrl+Tab switcher, visited trail, number hints, inline naming and move-to-window actions work. Some multiple-window preview, selection and drag details remain."
+      "Ctrl+Tab, number hints, the visited trail and renaming are available. Moving a tab to a new window keeps the WebView2 page live and can hide pins. Physical cross-monitor drags and group moves need more work."
     ],
     "Pins, folders, and tab groups": [
       "Partial",
@@ -2826,7 +2926,7 @@
     ],
     "WebView2 DevTools entry point": [
       "Partial",
-      "Windows F12 opens standard Chromium DevTools. Dedicated Search packages and automation remain."
+      "F12 opens Chromium tools. Ctrl+Shift+I opens the native dock, with console, element picking and live theme tests. The external F12 window still needs automation."
     ],
     "Developer Tools Lite, Full and their tests": [
       "Open",

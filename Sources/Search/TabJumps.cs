@@ -45,7 +45,7 @@ public sealed partial class Browser
     {
         VisitActiveRow();
         var hidden = Space.Splits.SelectMany(split => split.Skip(1)).ToHashSet();
-        var rows = Space.Tabs.Where(tab => !hidden.Contains(tab.Id)).ToDictionary(tab => tab.Id);
+        var rows = DrawnTabs.Where(tab => !hidden.Contains(tab.Id)).ToDictionary(tab => tab.Id);
         if (visited.Step(back, rows.ContainsKey) is not { } id) return null;
         var panes = Space.Splits.Find(split => split.FirstOrDefault() == id);
         return panes == null ? rows[id] : Space.Tabs.Where(tab => panes.Contains(tab.Id)).MaxBy(tab => tab.LastUsed);

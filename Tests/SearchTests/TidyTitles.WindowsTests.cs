@@ -28,7 +28,10 @@ internal static partial class SmokeTest
             await page.Execute("document.title = " + JsonSerializer.Serialize(raw));
             await Until(() => tab.Title == raw);
             Check(tab.Label == raw, "The WPF tab shows the original title during the settling delay.");
-            await Until(() => tab.Label == tidy && window.Title.Contains(tidy, StringComparison.Ordinal));
+            // The raw title already starts with the expected words. Wait for the
+            // background dispatcher pass to repaint the row as well as the caption.
+            await Until(() => tab.Label == tidy && window.Title == tidy + " — Search" &&
+                VisualChildren(window).OfType<TextBlock>().Any(label => label.Text == tidy));
             window.UpdateLayout();
             Check(VisualChildren(window).OfType<TextBlock>().Any(label => label.Text == tidy),
                 "The visible tab row updates to the locally shortened title.");

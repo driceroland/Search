@@ -250,6 +250,7 @@ public sealed partial class Library
 
     private void UpdateFolderPaths(string oldPath, string? newPath)
     {
+        MoveSyncBookmarkFolderIdentity(oldPath, newPath);
         string Change(string path) => newPath == null ? "" : newPath + path[oldPath.Length..];
         if (Within(lastBookmarkFolder, oldPath)) lastBookmarkFolder = Change(lastBookmarkFolder);
         foreach (var path in ExpandedBookmarkFolders.Where(path => Within(path, oldPath)).ToArray())
@@ -356,6 +357,7 @@ public sealed partial class Library
             to.Items.Add(updated);
         }
         LastBookmarkFolder = folder;
+        MoveSyncBookmarkIdentity(item, updated.Site!);
         Keep(root.Children);
         return true;
     }

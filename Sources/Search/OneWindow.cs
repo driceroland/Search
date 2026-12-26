@@ -74,6 +74,7 @@ public static class OneWindow
         Maximized = window.Maximized,
         PrivateWindow = window.PrivateWindow,
         MovingTab = window.MovingTab,
+        Pinless = window.Pinless,
         FreshOnReopen = window.FreshOnReopen,
         MergeId = window.MergeId,
         Tucked = window.Tucked

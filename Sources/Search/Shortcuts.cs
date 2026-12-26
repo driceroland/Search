@@ -83,6 +83,9 @@ internal sealed partial class BrowserWindow
         new("site", "Site card", Key.I, Ctrl, "Ctrl+I"),
         new("fullscreen", "Full screen", Key.F11, ModifierKeys.None, "F11"),
         new("developer", "Developer tools", Key.F12, ModifierKeys.None, "F12"),
+        new("view.webInspector", "Web Inspector", Key.I, Ctrl | Shift, "Ctrl+Shift+I"),
+        new("view.webConsole", "Show web console", Key.J, Ctrl | Alt, "Ctrl+Alt+J"),
+        new("view.inspectElement", "Inspect element", Key.C, Ctrl | Alt, "Ctrl+Alt+C"),
         new("view.developerMode", "Developer Mode", Key.I, Ctrl | Alt | Shift, "Ctrl+Alt+Shift+I"),
         new("extensions", "Extensions", Key.E, Ctrl | Alt, "Ctrl+Alt+E"),
         new("openFile", "Open file", Key.O, Ctrl, "Ctrl+O"),
@@ -126,6 +129,8 @@ internal sealed partial class BrowserWindow
 
     internal bool RunShortcut(Key key, ModifierKeys mods)
     {
+        if (key == Key.Escape && mods == ModifierKeys.None && CancelWebInspectorPick()) return true;
+        if (TryWebInspectorKey(key, mods)) return true;
         if (SwitcherKey(key, mods)) return true;
         if (HandlePageFullScreenKey(key, mods)) return true;
         if (key == Key.Escape && CancelPageCapture()) return true;
@@ -320,6 +325,9 @@ internal sealed partial class BrowserWindow
             case "site": ShowSiteCard(); break;
             case "fullscreen": ToggleFullScreen(); break;
             case "developer": if (Prefs.EnableDeveloperTools) target?.OpenSleepProtectedDevTools(); break;
+            case "view.webInspector": ToggleWebInspector(); break;
+            case "view.webConsole": ShowWebConsole(); break;
+            case "view.inspectElement": InspectWebElement(); break;
             case "view.developerMode": ToggleDeveloperMode(); break;
             case "extensions": ShowExtensions(null); break;
             case "openFile": if (LittlePreview) KeepLittlePage(); else OpenFile(); break;
@@ -522,22 +530,6 @@ internal sealed partial class BrowserWindow
         return menu;
     }
 
-    private void MoveToWindow(Tab tab)
-    {
-        if (!CanCloseDocument(tab)) return;
-        RemoveDocument(tab);
-        var window = app.OpenWindow(new WindowSession { MovingTab = true, PrivateWindow = PrivateWindow, Spaces = [new Workspace
-        {
-            Id = browser.Space.Id, Name = browser.Space.Name, Profile = browser.Space.Profile, Color = browser.Space.Color,
-            Icon = browser.Space.Icon, Gradient = browser.Space.Gradient, Strength = browser.Space.Strength,
-            Tabs = [tab], ActiveId = tab.Id
-        }] });
-        tab.GroupId = null;
-        CloseTab(tab, single: true, remember: false);
-        window.Activate();
-        app.Dirty();
-    }
-
     private void GroupTab(Tab tab, bool pinned = false)
     {
         if (tab.Private || Address.IsInternal(tab.Url)) return;
@@ -589,6 +581,7 @@ internal sealed partial class BrowserWindow
             ("Split View", ToggleSplit),
             ("Add page to Split View", () => { if (Active is { } tab) SplitWithNewPage(tab); }),
             ("Little window", ToggleLittle),
+            .. (OffersPinless ? new (string, Action?)[] { (browser.PinlessTitle, TogglePinless) } : []),
             ("Full screen", ToggleFullScreen),
             ("Tabs down the side / across the top", () => ExecuteCommand("layout")),
             (Prefs.Toolbar ? "Hide Toolbar" : "Show Toolbar", () => ExecuteCommand("view.toolbar")),
@@ -606,6 +599,9 @@ internal sealed partial class BrowserWindow
             ("Downloads", ShowDownloads),
             ("Extensions", () => ExecuteCommand("extensions")),
             ("Developer tools", () => ExecuteCommand("developer")),
+            .. (Prefs.EnableDeveloperTools ? new (string, Action?)[] {
+                ("Web Inspector", ToggleWebInspector), ("Show web console", ShowWebConsole),
+                ("Inspect element", InspectWebElement) } : []),
             ("Settings", OpenSettings),
             ("What's New…", OpenWhatsNew),
             ("Send Feedback", WriteFeedback),

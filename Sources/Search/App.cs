@@ -139,6 +139,7 @@ internal sealed partial class App : Application
             _ = Filters.Update(Prefs, scheduled: true);
             filterTimer.Start();
             CreateTray();
+            UpdateCaptivePortal();
             ConfigureLauncher();
             ConfigureScreenshots();
             var restored = Prefs.RestoreSession
@@ -148,6 +149,8 @@ internal sealed partial class App : Application
                 !((Prefs.OpenLinksInLittle || Prefs.AsksSpaceForLinks && Prefs.UsesSpaces) && (Address.IsBookmark(initialUrl) ||
                     Prefs.EmailLinks != Webmail.WindowsDefault && MailDraft.IsMailto(initialUrl)));
             if (RestoreOneWindowSessions(restored, showWindows) == null) OpenWindow(show: showWindows);
+            StartFolderSync();
+            Activated += (_, _) => ScheduleFolderSync();
             if (initialUrl is not null)
                 OpenExternal(initialUrl);
             if (store.ReadWarning is { } warning)
@@ -310,6 +313,8 @@ internal sealed partial class App : Application
         ConfigureLauncher();
         ConfigureScreenshots();
         Fetches.PreferencesChanged();
+        UpdateCaptivePortal();
+        RefreshWebInspectors();
         _ = ApplyScrollbarPreference();
         RefreshTidyTitles();
         MediaKeysSettingChanged();
@@ -378,6 +383,7 @@ internal sealed partial class App : Application
                 purgeLibraryBackups.Remove(profile);
             }
             dataFailure = null;
+            ScheduleFolderSync();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -432,6 +438,8 @@ internal sealed partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        StopFolderSync();
+        StopCaptivePortal();
         stop.Cancel();
         filterTimer.Stop();
         Filters.Dispose();

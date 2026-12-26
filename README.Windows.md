@@ -24,6 +24,14 @@ To open the address field over another app, turn on **Open the address field fro
 
 In **General**, select **Email links open in** to use your Windows mail app, Gmail, Outlook.com, Fastmail or Proton Mail. With a webmail service chosen, use **Make Search open email links** to open Windows Default Apps. Windows asks you to choose the handler. Opening a mail link prepares a draft.
 
+Under **General**, choose a trusted folder to sync bookmarks, spaces, pins and supported settings between devices. Anyone with access to the folder can read and modify these files. Test with a separate folder before connecting existing data from another platform.
+
+Under **Tabs**, turn on **Tabs dragged out open in a window without pins**. Use **Hide Pins in This Window** or **Show Pins in This Window** from the Search menu. Tabs moved to a new window keep the live page.
+
+**Ctrl+Shift+I** opens the docked Web Inspector, **Ctrl+Alt+J** opens the console and **Ctrl+Alt+C** picks an element. **F12** opens the Chromium tools. Appearance controls inspector colors and dark mode.
+
+**Try HTTPS first** upgrades eligible web addresses entered in Search. A refused connection can retry the original HTTP address. Certificate errors stay on the HTTPS error page. **Notice Wi-Fi sign-ins** uses Windows connectivity status and opens the sign-in page only when asked.
+
 ## Build and test
 
 Install the .NET 8 SDK and WebView2 Evergreen Runtime. Open `Search.Windows.sln` in Visual Studio or run the commands below from the repository root.
@@ -173,7 +181,7 @@ Generated `*.candidate.cs` drafts stay local. The optional `--place-candidates` 
 
 The Windows builds also include reviewed `*.generated.cs` files. `scripts/windows_regressions.py` translates selected XCTest classes into executable xUnit cases against Search.Core. It checks every test method in each selected class and fails on unsupported syntax or an unexpected omission. Native desktop checks cover the explicitly excluded AppKit cases. `scripts/windows_tables.py` generates address commands, alternative menu keywords, page requirements, Arc and Zen icon mappings, built-in site searches, engine names, search URLs and suggestion endpoints from the pinned Swift release.
 
-The application compiles selected Swift methods and constants through `scripts/windows_bindings.py`. These include sidebar widths, drag thresholds and menu labels, bookmark bar overflow, wheel input, space transitions, tab strip scrolling, settings and list widths, full-screen titles and the HTTP sign-in host check. Generated tables also include history data and media scripts. The test generator compiles 162 cases from 33 release fixtures, including all 34 Markdown parser tests. Windows CI rebuilds these translations in memory and rejects any mismatch.
+The application compiles selected Swift methods and constants through `scripts/windows_bindings.py`. These include sidebar widths, drag thresholds and menu labels, bookmark bar overflow, wheel input, space transitions, tab strip scrolling, settings and list widths, full-screen titles and the HTTP sign-in host check. Generated tables also include history data and media scripts. The test generator compiles 230 cases from 46 release fixtures, including all 34 Markdown parser tests. Windows CI rebuilds these translations in memory and rejects any mismatch.
 
 Run the following checks after changing a translation. Omit `--check` to regenerate the approved outputs.
 

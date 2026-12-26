@@ -255,7 +255,7 @@ internal sealed partial class BrowserWindow
         }
         var destination = forceSearch ? Address.Resolve(value, Prefs.Engine, true) :
             Address.Destination(value, Prefs.Engine, Library.SiteSearches);
-        CommitAddress(destination.AbsoluteUri, aside);
+        CommitAddress(destination.AbsoluteUri, aside, !forceSearch && HTTPSGuess.WasGuessed(value, destination) ? destination : null);
         (peek ?? ActivePage)?.FocusPage();
     }
 
@@ -270,22 +270,24 @@ internal sealed partial class BrowserWindow
         DismissOverlay();
     }
 
-    private void CommitAddress(string url, bool aside = false)
+    private void CommitAddress(string url, bool aside = false, Uri? guess = null)
     {
         if (!launching && !aside && peekInField != null && peekInField == peek &&
             Uri.TryCreate(url, UriKind.Absolute, out var link) && link.Scheme is "http" or "https")
         {
             DismissOverlay();
+            if (guess != null) MarkHTTPSGuess(peek.Tab, guess);
             peek.Navigate(Address.WithoutCredentials(link));
             peek.FocusPage();
             return;
         }
-        if (!launching && !aside) { Navigate(url); return; }
+        if (!launching && !aside) { Navigate(url, guess); return; }
         launching = false;
         launchDraft = "";
         var isPrivate = Active?.Private == true;
         DismissOverlay();
         var tab = aside ? browser.Open(url, isPrivate) : browser.LaunchTab(url, isPrivate);
+        if (guess != null) MarkHTTPSGuess(tab, guess);
         tab.Title = MarkdownFileName(url);
         Draw();
         app.Dirty();
@@ -343,7 +345,7 @@ internal sealed partial class BrowserWindow
             {
                 var terms = Fuzzy.Words(text.Trim());
                 var tabs = browser.Session.Spaces.SelectMany(space => space.Tabs.Select(tab => (Space: space, Tab: tab)))
-                    .Where(entry => entry.Tab.Private == (Active?.Private == true) &&
+                    .Where(entry => !browser.Hides(entry.Tab) && entry.Tab.Private == (Active?.Private == true) &&
                         TidyTitles.Relevance(entry.Tab, text.Trim(), terms, fuzzy: true) > 0)
                     .OrderByDescending(entry => entry.Tab.LastUsed)
                     .Take(30)
@@ -383,7 +385,7 @@ internal sealed partial class BrowserWindow
             var shown = new HashSet<string>(StringComparer.Ordinal);
             if (launching && Prefs.FindOpenTabsOnLaunch)
             {
-                foreach (var tab in History.TabOffers(text, browser.Space.Tabs, Active))
+                foreach (var tab in History.TabOffers(text, browser.DrawnTabs, Active))
                 {
                     shown.Add(History.Identity(tab.Url));
                     var pretty = Address.Pretty(tab.Url);

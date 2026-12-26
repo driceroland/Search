@@ -78,7 +78,7 @@ internal sealed partial class TabPage
     private void OpenDeveloperInspector()
     {
         if (!app.Prefs.EnableDeveloperTools) return;
-        try { OpenSleepProtectedDevTools(); }
+        try { owner.ShowWebInspector(this); }
         catch (Exception error) when (error is InvalidOperationException or COMException)
         {
             owner.Status("Couldn't open developer tools.");

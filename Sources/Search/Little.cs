@@ -39,7 +39,7 @@ internal sealed partial class App
 internal sealed partial class BrowserWindow
 {
     internal bool LittlePreview { get; private set; }
-    internal IEnumerable<Tab> CurrentTabs => browser.Space.Tabs;
+    internal IEnumerable<Tab> CurrentTabs => browser.DrawnTabs;
 
     internal static Rect LittlePlacement(Rect area, LittleFrame? prior)
     {

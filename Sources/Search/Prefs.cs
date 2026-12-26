@@ -17,6 +17,10 @@ public enum TabKeyPins { All, Squares, None }
 
 public sealed partial class Preferences
 {
+    [System.Text.Json.Serialization.JsonPropertyName("privacy.httpsFirst")] public bool TriesHTTPSFirst { get; set; } = true;
+    [System.Text.Json.Serialization.JsonPropertyName("network.captivePortal")] public bool DetectsCaptivePortals { get; set; }
+    [System.Text.Json.Serialization.JsonPropertyName("inspector.chrome")] public bool InspectorChrome { get; set; }
+    [System.Text.Json.Serialization.JsonPropertyName("inspector.dark")] public bool InspectorDark { get; set; }
     public Dictionary<string, double> PageZoomByHost { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Look Look { get; set; }
     public TabLayout Layout { get; set; }

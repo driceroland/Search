@@ -203,7 +203,7 @@ public sealed partial class WindowSession
     public WindowSession Snapshot() => new()
     {
         Spaces = Spaces.Select(space => space.Snapshot()).ToList(),
-        MergeId = MergeId, Tucked = Tucked, Left = Left, Top = Top,
+        MergeId = MergeId, Tucked = Tucked, Left = Left, Top = Top, Pinless = Pinless,
         MergedWindows = MergedWindows.Where(item => !item.PrivateWindow).Select(item => item.Snapshot()).ToList(),
         SpaceId = SpaceId, Width = Width, Height = Height, Maximized = Maximized
     };
@@ -260,6 +260,7 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
         }
         if (Active is null)
             Open();
+        LeaveHiddenPin();
         VisitActiveRow();
     }
 
@@ -459,6 +460,7 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
             ExchangeSharedPins(space);
         Session.SpaceId = space.Id;
         if (space.Active is null) Open();
+        LeaveHiddenPin();
     }
 
     public Workspace? AdjacentSpace(int step)

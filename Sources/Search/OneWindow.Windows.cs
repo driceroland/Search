@@ -296,7 +296,7 @@ internal sealed partial class BrowserWindow
         Draw();
         return new WindowSession
         {
-            Spaces = spaces, SpaceId = selected.Id, MovingTab = true,
+            Spaces = spaces, SpaceId = selected.Id, MovingTab = true, Pinless = browser.Session.Pinless,
             Width = Width, Height = Height
         };
     }

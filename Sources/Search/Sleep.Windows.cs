@@ -108,7 +108,7 @@ internal sealed partial class TabPage
     internal string? BusyReason()
     {
         if (disposed || Core == null) return "no page";
-        if (protectingDevTools) return "a developer tool is open";
+        if (protectingDevTools || WebInspectorOpen) return "a developer tool is open";
         if (PermissionPending) return "a question waiting";
         if (Loading) return "still loading";
         if (InPicture || owner.PageFillsScreen(this)) return "its video is out";

@@ -126,6 +126,7 @@ internal sealed partial class BrowserWindow : Window
         Design.Use(loadingLine, Control.ForegroundProperty, "Muted");
         stageSurface.Children.Add(loadingLine);
         stageSurface.Children.Add(peekLayer);
+        InstallCaptivePortalBar();
         peekLayer.MouseLeftButtonDown += (_, args) =>
         {
             if (args.OriginalSource != peekLayer) return;
@@ -165,6 +166,7 @@ internal sealed partial class BrowserWindow : Window
             if (args.IsRepeat && KeepFullScreenRepeat(args.Key)) { args.Handled = true; return; }
             if (args.IsRepeat && args.Key is not (Key.Tab or Key.F3)) return;
             var key = args.Key == Key.System ? args.SystemKey : args.Key;
+            if (WebInspectorKeepsKey(key, Keyboard.Modifiers)) return;
             if (RunShortcut(key, Keyboard.Modifiers)) args.Handled = true;
         };
         PreviewKeyUp += (_, args) =>
@@ -218,6 +220,8 @@ internal sealed partial class BrowserWindow : Window
     private void OnClosed(object? sender, EventArgs args)
     {
         closed = true;
+        RemoveCaptivePortalBar();
+        CloseWebInspector();
         TidyTitlesClose();
         CloseWebPanel();
         CloseSpacesSpread();
@@ -302,10 +306,10 @@ internal sealed partial class BrowserWindow : Window
         statusTimer.Start();
     }
 
-    internal Tab OpenTab(string url = Address.Blank, bool isPrivate = false, bool focus = false, bool foreground = true)
+    internal Tab OpenTab(string url = Address.Blank, bool isPrivate = false, bool focus = false, bool foreground = true, Uri? guess = null)
     {
         if (WebsitePopup)
-            return app.RegularWindow(CurrentProfile).OpenTab(url, isPrivate || PrivateWindow, focus, foreground);
+            return app.RegularWindow(CurrentProfile).OpenTab(url, isPrivate || PrivateWindow, focus, foreground, guess);
         if (url == Address.Settings) return OpenSettingsTab();
         if (url == Address.Downloads) return OpenDownloadsTab();
         var previous = Active;
@@ -315,6 +319,7 @@ internal sealed partial class BrowserWindow : Window
         if (isPrivate && !PrivateWindow && Prefs.PrivateTabsInSeparateWindow)
             return app.OpenPrivateWindow(CurrentProfile, url, focus, carry).Active!;
         var tab = focus && foreground ? browser.LaunchTab(url, isPrivate) : browser.Open(url, isPrivate, foreground);
+        if (guess != null) MarkHTTPSGuess(tab, guess);
         if (previous != null && !browser.Space.Tabs.Contains(previous) && web.Remove(previous.Id, out var idle)) idle.Dispose();
         if (carry.Length > 0 && tab.Url == Address.Blank) tab.Draft = carry;
         if (MarkdownFileName(url) is { } name) tab.Title = name;
@@ -476,15 +481,16 @@ internal sealed partial class BrowserWindow : Window
         app.Dirty();
     }
 
-    internal void Navigate(string url)
+    internal void Navigate(string url, Uri? guess = null)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var target) || !Address.IsPage(target)) return;
         if (target.AbsoluteUri == Address.Settings) { OpenSettings(); return; }
         if (target.AbsoluteUri == Address.Downloads) { OpenDownloadsTab(); return; }
-        if (Address.IsInternal(Active?.Url)) { OpenTab(target.AbsoluteUri); return; }
+        if (Address.IsInternal(Active?.Url)) { OpenTab(target.AbsoluteUri, guess: guess); return; }
         if (Active is { } current && NavigateMarkdown(current, target)) return;
         DismissOverlay();
         var tab = Active ?? browser.Open();
+        if (guess != null) MarkHTTPSGuess(tab, guess);
         tab.Draft = "";
         tab.Url = Address.WithoutCredentials(target).AbsoluteUri;
         tab.Title = MarkdownFileName(tab.Url);
@@ -581,6 +587,7 @@ internal sealed partial class BrowserWindow : Window
     private void Draw()
     {
         if (closed) return;
+        browser.LeaveHiddenPin();
         if (AnnouncedTab is { } id && (!Prefs.SaysOpenedBehind || Active?.Id == id ||
             !browser.Space.Tabs.Any(item => item.Id == id))) HideStatus();
         SyncFloatingVideo();

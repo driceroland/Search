@@ -63,7 +63,7 @@ public sealed partial class Browser
         if (Active == null) return [];
         var current = Space.Panes[0];
         var hidden = Space.Splits.SelectMany(split => split.Skip(1)).ToHashSet();
-        var row = Space.Tabs.Where(tab => tab.Private == Active.Private && !hidden.Contains(tab.Id) &&
+        var row = DrawnTabs.Where(tab => tab.Private == Active.Private && !hidden.Contains(tab.Id) &&
             (tab.Id == current || !(prefs.SwitcherLeavesOutPins && tab.IsPin) &&
             (!tab.IsPin && tab.GroupId == null || !tab.PutDown && !tab.Waiting && asleep?.Invoke(tab) != true)))
             .ToDictionary(tab => tab.Id);

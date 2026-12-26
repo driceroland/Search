@@ -112,6 +112,7 @@ internal sealed partial class BrowserWindow
 
     private IEnumerable<Tab> LocalTabs()
     {
+        if (browser.HidesPins) return browser.DrawnTabs;
         var shared = Library.SharedPins.Select(pin => pin.Url).ToHashSet(StringComparer.Ordinal);
         return browser.Space.Tabs.Where(tab => tab.SharedPinUrl is null || !shared.Contains(tab.SharedPinUrl));
     }

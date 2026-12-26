@@ -155,6 +155,8 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Restore windows and tabs at launch", Prefs.RestoreSession, value => Prefs.RestoreSession = value);
                 Toggle("Start Search in the notification area", Prefs.LaunchInTray, value => Prefs.LaunchInTray = value);
                 Toggle("Confirm before exiting Search", Prefs.ConfirmQuit, value => Prefs.ConfirmQuit = value);
+                if (Found("Sync devices through a folder shared folder bookmarks spaces pins settings"))
+                    AddFolderSyncSettings();
                 Choice("When the window closes", Prefs.CloseButton, value => Prefs.CloseButton = value);
                 Button("Open links from other apps", DefaultBrowser.IsBrowserDefault
                     ? "Search is the default browser" : "Make Search the default browser", () => OpenDefaultApps(false));
@@ -192,6 +194,12 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Animate downloads", Prefs.AnimatesDownloads, value => Prefs.AnimatesDownloads = value,
                     "motion download file fly checkmark");
                 Choice("Look", Prefs.Look, value => Prefs.Look = value);
+                if (Found("Web Inspector colors appearance inspector.colors"))
+                    Button("Web Inspector", "Developer settings", () => SwitchTo("About"));
+                Toggle("Chrome's colors in the Web Inspector", Prefs.InspectorChrome, value => Prefs.InspectorChrome = value,
+                    "devtools inspector.colors inspector.chrome");
+                Toggle("Keep the Web Inspector dark", Prefs.InspectorDark, value => Prefs.InspectorDark = value,
+                    "devtools inspector.colors inspector.dark");
                 if (Found("Tab placement top left right icons only")) AddPlacementCards();
                 Toggle("Back, forward and reload on the left", Prefs.NavigationOnLeft, value => Prefs.NavigationOnLeft = value,
                     "toolbar buttons navigation", Prefs.Layout == TabLayout.AcrossTop);
@@ -343,6 +351,8 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Ctrl+Tab goes to a link opened behind", Prefs.SwitcherBehindFirst,
                     value => Prefs.SwitcherBehindFirst = value, "tab switcher background most recent");
                 Toggle("The Ctrl+Tab switcher leaves out pinned tabs", Prefs.SwitcherLeavesOutPins, value => Prefs.SwitcherLeavesOutPins = value);
+                Toggle("Tabs dragged out open in a window without pins", Prefs.TabsOutPinless,
+                    value => Prefs.TabsOutPinless = value, "move to new window hide pins tabs.outPinless");
                 if (query.Length > 0 && Found("Keys in the tab switcher ctrl tab close reload mute keep"))
                     Row("Keys in the tab switcher", Design.Text("Ctrl+W, Ctrl+R, Ctrl+M, Ctrl+O", "Muted"));
                 Choice("Pins counted by Next Tab, Previous Tab and number shortcuts", Prefs.TabKeyPins, value => Prefs.TabKeyPins = value);
@@ -445,6 +455,14 @@ internal sealed partial class WpfSettings : UserControl
                 Edit("Reading mode text size", Prefs.ReaderFontSize.ToString(CultureInfo.InvariantCulture),
                     value => SetNumber(value, 12, 32, number => Prefs.ReaderFontSize = number));
                 if (Found("Page zoom default size scale")) PageZoomSetting();
+                if (Found("Page refresh rate Pages at 120 Hz power display pages.120"))
+                {
+                    var monitor = new System.Windows.Interop.WindowInteropHelper(browser).Handle;
+                    var info = Design.Text(FrameRate.Describe(FrameRateWindows.Read(monitor)), "Muted", 12);
+                    info.TextWrapping = TextWrapping.Wrap;
+                    info.MaxWidth = 315;
+                    Row(FrameRate.Title, info);
+                }
                 PageCustomizationSettings(Found);
                 Toggle("Full screen in this window", Prefs.FullScreenInWindow,
                     value => { Prefs.FullScreenInWindow = value; Render(); }, "fullscreen video");
@@ -558,6 +576,10 @@ internal sealed partial class WpfSettings : UserControl
                 }, "custom filters uBlock Origin Adblock Plus subscriptions My filters");
                 if (Prefs.UsesCustomFilters) ShieldFilters(Found);
                 Toggle("Block automatic pop-ups", Prefs.BlockPopups, value => Prefs.BlockPopups = value);
+                Toggle("Try HTTPS first", Prefs.TriesHTTPSFirst, value => Prefs.TriesHTTPSFirst = value,
+                    "secure web connections privacy.httpsFirst");
+                Toggle("Notice Wi-Fi sign-ins", Prefs.DetectsCaptivePortals, value => Prefs.DetectsCaptivePortals = value,
+                    "captive portal network.captivePortal privacy.httpsFirst");
                 Toggle("Let sites ask to send notifications", Prefs.SiteNotifications, value => Prefs.SiteNotifications = value,
                     "alerts push");
                 if (Found("Camera, microphone, location and notifications permissions reset"))
@@ -827,6 +849,45 @@ internal sealed partial class WpfSettings : UserControl
         label.Margin = new Thickness(0, main ? 2 : 12, 0, 7);
         label.FontWeight = FontWeights.SemiBold;
         rows.Children.Add(label);
+    }
+
+    private void AddFolderSyncSettings()
+    {
+        var sync = app.FolderSync;
+        var panel = new StackPanel { MaxWidth = 330, Margin = new Thickness(0, 7, 0, 7) };
+        var detail = Design.Text("", "Muted", 12);
+        detail.TextWrapping = TextWrapping.Wrap;
+        var disclosure = Design.Text("Choose a trusted folder. Devices with access can read and change your bookmarks, spaces, pins and synced settings.", "Muted", 12);
+        disclosure.TextWrapping = TextWrapping.Wrap;
+        var actions = new WrapPanel { Margin = new Thickness(0, 5, 0, 0) };
+        panel.Children.Add(disclosure);
+        panel.Children.Add(detail);
+        panel.Children.Add(actions);
+        void Offer(string label, Func<Task<bool>> action)
+        {
+            var button = Design.Button(Design.Text(label), label, async () =>
+            {
+                actions.IsEnabled = false;
+                try { await action(); }
+                finally { actions.IsEnabled = true; RefreshStatus(); }
+            }, "Tile");
+            button.Margin = new Thickness(0, 2, 4, 2);
+            actions.Children.Add(button);
+        }
+        void RefreshStatus()
+        {
+            detail.Text = sync.Summary;
+            detail.Visibility = detail.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            actions.Children.Clear();
+            Offer(sync.Enabled ? "Change folder…" : "Choose folder…", () => sync.ChooseFolderAsync(browser));
+            if (!sync.Enabled) return;
+            Offer("Sync now", sync.SyncNowAsync);
+            Offer("Stop syncing", sync.DisableAsync);
+        }
+        panel.Loaded += (_, _) => { sync.Changed += RefreshStatus; RefreshStatus(); };
+        panel.Unloaded += (_, _) => sync.Changed -= RefreshStatus;
+        RefreshStatus();
+        Row("Sync devices through a folder", panel);
     }
 
     private void Row(string title, FrameworkElement control)

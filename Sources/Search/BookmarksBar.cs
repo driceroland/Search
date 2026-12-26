@@ -298,9 +298,7 @@ internal sealed partial class BrowserWindow
         PairWithLink(anchor, other);
     }
 
-    internal void AddBookmarkMenu(TabPage page, CoreWebView2 core)
-    {
-        core.ContextMenuRequested += (_, args) =>
+    internal void AddBookmarkMenu(TabPage page, CoreWebView2 core, CoreWebView2ContextMenuRequestedEventArgs args)
         {
             if (!Prefs.BookmarksFromMenu || !Address.IsBookmark(page.Tab.Url) || page.Profile != CurrentProfile ||
                 args.ContextMenuTarget.Kind != CoreWebView2ContextMenuTargetKind.Page || args.ContextMenuTarget.HasLinkUri) return;
@@ -313,6 +311,5 @@ internal sealed partial class BrowserWindow
                 if (!closed && page.Profile == CurrentProfile && original == page.Tab.Url) BookmarkTab(page.Tab);
             });
             args.MenuItems.Insert(args.MenuItems.IndexOf(reload) + 1, entry);
-        };
-    }
+        }
 }

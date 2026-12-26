@@ -11,7 +11,7 @@ namespace Search.Windows;
 
 internal sealed partial class TabPage : IDisposable
 {
-    private readonly BrowserWindow owner;
+    private BrowserWindow owner;
     private readonly App app;
     private readonly string channel = Guid.NewGuid().ToString("N");
     private readonly string runtimeProfile;
@@ -66,8 +66,8 @@ internal sealed partial class TabPage : IDisposable
         pendingRestore = tab.ScrollX != 0 || tab.ScrollY != 0;
         control.AllowExternalDrop = false;
         control.DefaultBackgroundColor = Design.IsDark(app.Prefs.Look) ? System.Drawing.Color.FromArgb(28, 28, 28) : System.Drawing.Color.White;
-        control.GotKeyboardFocus += (_, _) => owner.PageFocused(this);
-        control.MouseDown += (_, _) => owner.PageFocused(this);
+        control.GotKeyboardFocus += (_, _) => this.owner.PageFocused(this);
+        control.MouseDown += (_, _) => this.owner.PageFocused(this);
         control.PreviewMouseWheel += (_, args) =>
         {
             if (TryWheelZoom(args.Delta, Keyboard.Modifiers, args.StylusDevice is not null)) args.Handled = true;
@@ -103,7 +103,9 @@ internal sealed partial class TabPage : IDisposable
             await InstallLinkStatus(core);
             if (disposed) return;
             core.IsMuted = heldPeek || Tab.Muted;
-            owner.AddBookmarkMenu(this, core);
+            core.ContextMenuRequested += (_, args) => owner.AddBookmarkMenu(this, core, args);
+            HookWebInspector(core);
+            ObserveCaptivePortal(core);
             InstallTranslationMenu(core);
             await app.AttachScrollbars(core);
             if (disposed) return;
@@ -329,7 +331,7 @@ internal sealed partial class TabPage : IDisposable
     {
         if (Core is not { } core) return;
         notice.Visibility = Visibility.Collapsed;
-        pending = Address.Reachable(url);
+        pending = PrepareHTTPSNavigation(Address.Reachable(url));
         core.Navigate(pending.AbsoluteUri);
     }
 
@@ -355,6 +357,7 @@ internal sealed partial class TabPage : IDisposable
             args.Cancel = true;
             return;
         }
+        TrackHTTPSNavigation(url, args);
         pending = null;
         inputRevision++;
         StopWheelGlide();
@@ -386,6 +389,7 @@ internal sealed partial class TabPage : IDisposable
         if (disposed) return;
         Loading = false;
         if (!args.IsSuccess) CompletePullRequestNavigation(args.NavigationId, false);
+        if (CompleteNetworkNavigation(args)) return;
         if (args.IsSuccess)
         {
             SyncAddress();
@@ -455,6 +459,7 @@ internal sealed partial class TabPage : IDisposable
     {
         if (disposed || !Uri.TryCreate(args.Request.Uri, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
             return;
+        ObserveHTTPSRequest(args, uri);
         ObserveDownloadRequest(args);
         var firstParty = navigationSite ?? Source;
         if (app.Prefs.GlobalPrivacyControl)
@@ -780,6 +785,7 @@ internal sealed partial class TabPage : IDisposable
         owner.ForgetFullScreen(this);
         ResetReader();
         DiscardTranslation();
+        ReleaseWebInspector();
         DetachSwipe();
         ResetWebMIDI();
         DetachPullRequestStatus();
