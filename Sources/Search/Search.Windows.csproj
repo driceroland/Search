@@ -18,6 +18,8 @@
     <Compile Include="ShieldSettings.cs;Windows.cs;SpaceRouteSettings.cs" />
     <Compile Include="../../Tests/WindowsRoutingSmoke.cs" Link="WindowsRoutingSmoke.cs" />
     <Compile Include="../../Tests/SearchTests/PrivateWindowTests.cs" Link="PrivateWindowTests.cs" />
+    <Compile Include="../../Tests/SearchTests/FloatingAddressCommandTests.cs" Link="FloatingAddressCommandTests.cs" />
+    <Compile Include="../../Tests/SearchTests/AddressLineLaunchTests.cs" Link="AddressLineLaunchTests.cs" />
     <Compile Include="../../Tests/WindowsTabsSmoke.cs" Link="WindowsTabsSmoke.cs" />
     <Compile Include="../../Tests/WindowsFilterSmoke.cs" Link="WindowsFilterSmoke.cs" />
     <Compile Include="../../Tests/WindowsSpacesSmoke.cs" Link="WindowsSpacesSmoke.cs" />

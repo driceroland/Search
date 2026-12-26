@@ -58,11 +58,11 @@
     ],
     "Sources/Search/Address.swift": [
       "Partial",
-      "Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`."
+      "Address.cs implements parsing, local host selection and display, editing and copying of international hosts. Other-app destinations and committed local paths remain."
     ],
     "Sources/Search/AddressLine.swift": [
       "Partial",
-      "Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`."
+      "Side.cs and Omnibox.cs implement resting and editable fields, separate command and click behavior, and site-only display. Page colors and pane toolbars remain."
     ],
     "Sources/Search/AtRest.swift": [
       "Partial",
@@ -82,7 +82,7 @@
     ],
     "Sources/Search/Omnibox.swift": [
       "Partial",
-      "Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`."
+      "Omnibox.cs and Omnibox.Layout.cs implement the inline and floating fields, draft behavior, column clearance and pane placement. The full suggestion list and themed layouts remain."
     ],
     "Sources/Search/EngineSuggest.swift": [
       "Partial",
@@ -791,6 +791,22 @@
     "Tests/SearchTests/ArcIconTests.swift": [
       "Verified",
       "`ArcIconTests.generated.cs` runs all three Swift tests against the icon tables generated from v1.0.30. `ImportSidebarTests.cs` also opens Arc and Zen fixtures."
+    ],
+    "Sources/Search/InternationalDomain.swift": [
+      "Verified",
+      "InternationalDomain.cs uses Windows ICU UTS #46, spoof checks, script restrictions and an ASCII fallback. AddressTests.cs exercises round trips, permitted scripts and lookalikes."
+    ],
+    "Tests/SearchTests/FloatingAddressCommandTests.swift": [
+      "Verified",
+      "FloatingAddressCommandTests.cs checks Ctrl+L and click independently in three layouts, settings search, enablement, defaults and persistence in the Windows desktop suite."
+    ],
+    "Tests/SearchTests/AddressLineLaunchTests.swift": [
+      "Partial",
+      "AddressLineLaunchTests.cs checks Ctrl+T, Ctrl+K, Ctrl+Enter, Ctrl+L in folded, top and sidebar layouts, drafts, and whole and partial copy of an international URL. A competing selected tab suggestion still needs testing."
+    ],
+    "Tests/SearchTests/AddressTests.swift": [
+      "Partial",
+      "AddressTests.cs covers Unicode, escaped queries, selection-aware copying, credentials, local schemes and lookalikes. Local file resolution and handing links to installed apps still need coverage."
     ]
   },
   "settings": {
@@ -943,16 +959,16 @@
       "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
     ],
     "address.shown": [
-      "Partial",
-      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+      "Verified",
+      "AddressLineLaunchTests.cs checks the visible and hidden address bar including folded and icons-only states."
     ],
     "address.siteOnly": [
-      "Partial",
-      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+      "Verified",
+      "AddressTests.cs and FloatingAddressCommandTests.cs check the resting label with and without port, www, scheme and path and verify international hosts."
     ],
     "address.place": [
-      "Partial",
-      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+      "Verified",
+      "FloatingAddressCommandTests.cs and AddressLineLaunchTests.cs cover the column, above-page row and top layout with the sidebar expanded, hidden or icons-only."
     ],
     "sidebar.roomy": [
       "Partial",
@@ -1075,8 +1091,8 @@
       "Prefers whole aliases and suggests menu actions and Settings pages. Extension actions remain."
     ],
     "newtab.floating": [
-      "Partial",
-      "The Windows address field has engines, search suggestions, site keywords, and explicit command mode."
+      "Verified",
+      "AddressLineLaunchTests.cs checks draft recovery and separate tab creation with Ctrl+T, Escape, Enter and Ctrl+Enter. PrivateWindowTests.cs checks private new tabs."
     ],
     "links.peek": [
       "Partial",
@@ -1409,6 +1425,22 @@
     "sidebar.foldStays": [
       "Verified",
       "`FoldStaysPutTests.generated.cs` tests edge behavior. `WindowsTabsSmoke.cs` uses the real switch, folds the column and restores it with Ctrl+S."
+    ],
+    "address.floatingOnCommand": [
+      "Verified",
+      "FloatingAddressCommandTests.cs checks the Ctrl+L preference, second press, search, persistence and dependency on a visible bar."
+    ],
+    "address.floatingOnClick": [
+      "Verified",
+      "FloatingAddressCommandTests.cs clicks the actual address control with both values in three layouts, independent of Ctrl+L."
+    ],
+    "field.window": [
+      "Verified",
+      "FloatingAddressCommandTests.cs and the Windows tab smoke test check centering and clearance on both sides, including narrow windows."
+    ],
+    "newtab.high": [
+      "Verified",
+      "AddressLineLaunchTests.cs checks the blank field at 24% of page height and the normal centered position after Escape."
     ]
   },
   "features": {

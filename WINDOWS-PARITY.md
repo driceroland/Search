@@ -10,10 +10,10 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
-| Swift application, build, and plugin files | 7 | 116 | 353 | 11 | 25.8% | 1.5% |
-| Swift regression and test support files | 25 | 28 | 470 | 10 | 10.1% | 4.8% |
-| All v1.0.30 Swift files | 32 | 144 | 823 | 21 | 17.6% | 3.2% |
-| v1.0.30 Settings index | 38 | 102 | 137 | 14 | 50.5% | 13.7% |
+| Swift application, build, and plugin files | 8 | 116 | 352 | 11 | 26.1% | 1.7% |
+| Swift regression and test support files | 26 | 30 | 467 | 10 | 10.7% | 5.0% |
+| All v1.0.30 Swift files | 34 | 146 | 819 | 21 | 18.0% | 3.4% |
+| v1.0.30 Settings index | 46 | 98 | 133 | 14 | 52.0% | 16.6% |
 | User-facing features | 9 | 31 | 9 | 1 | 81.6% | 18.4% |
 
 ## Swift file coverage by target
@@ -27,7 +27,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Sources/DevToolsFull | 0 | 0 | 158 | 0 | 0.0% | 0.0% |
 | Sources/DevToolsLite | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Sources/DevToolsShared | 0 | 0 | 9 | 0 | 0.0% | 0.0% |
-| Sources/Search | 7 | 114 | 181 | 11 | 40.1% | 2.3% |
+| Sources/Search | 8 | 114 | 180 | 11 | 40.4% | 2.6% |
 | Sources/SearchPluginAPI | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests | 0 | 0 | 4 | 0 | 0.0% | 0.0% |
 | Tests/AddressRegression | 0 | 1 | 0 | 0 | 100.0% | 0.0% |
@@ -37,7 +37,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Tests/RegistrableRegression | 1 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Tests/RelaunchProbe | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests/ScrollPlain | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
-| Tests/SearchTests | 24 | 26 | 461 | 10 | 9.8% | 4.7% |
+| Tests/SearchTests | 25 | 28 | 458 | 10 | 10.4% | 4.9% |
 | scripts | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 
 ## User-facing features
@@ -100,14 +100,14 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
 | about | 0 | 3 | 8 | 0 | 27.3% | 0.0% |
-| appearance | 7 | 19 | 43 | 7 | 37.7% | 10.1% |
+| appearance | 12 | 16 | 41 | 7 | 40.6% | 17.4% |
 | browsing | 1 | 12 | 23 | 0 | 36.1% | 2.8% |
 | extensions | 0 | 0 | 1 | 1 | 0.0% | 0.0% |
 | general | 8 | 9 | 2 | 3 | 89.5% | 42.1% |
 | keyboard | 1 | 8 | 16 | 0 | 36.0% | 4.0% |
 | passwords | 0 | 6 | 3 | 3 | 66.7% | 0.0% |
 | privacy | 0 | 7 | 4 | 0 | 63.6% | 0.0% |
-| spaces | 12 | 20 | 13 | 0 | 71.1% | 26.7% |
+| spaces | 15 | 19 | 11 | 0 | 75.6% | 33.3% |
 | tabs | 9 | 17 | 24 | 0 | 52.0% | 18.0% |
 | themes | 0 | 1 | 0 | 0 | 100.0% | 0.0% |
 
@@ -163,16 +163,16 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Tabs across the top | appearance | `window.top` | Open | 0% | — |
 | Back, forward and reload on the left | appearance | `toolbar.left` | Verified | 100% | `WindowsTabsSmoke.cs` verifies that the rendered navigation controls change sides. |
 | Shorter tab bar | appearance | `tabs.compact` | Verified | 100% | `WindowsTabsSmoke.cs` verifies top bar spacing in both modes. |
-| Always show the address bar | appearance | `address.shown` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
-| ⌘L opens the floating address field | appearance | `address.floatingOnCommand` | Open | 0% | — |
-| A click on the address bar opens the floating field | appearance | `address.floatingOnClick` | Open | 0% | — |
-| Show only the site in the address bar | appearance | `address.siteOnly` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
+| Always show the address bar | appearance | `address.shown` | Verified | 100% | AddressLineLaunchTests.cs checks the visible and hidden address bar including folded and icons-only states. |
+| ⌘L opens the floating address field | appearance | `address.floatingOnCommand` | Verified | 100% | FloatingAddressCommandTests.cs checks the Ctrl+L preference, second press, search, persistence and dependency on a visible bar. |
+| A click on the address bar opens the floating field | appearance | `address.floatingOnClick` | Verified | 100% | FloatingAddressCommandTests.cs clicks the actual address control with both values in three layouts, independent of Ctrl+L. |
+| Show only the site in the address bar | appearance | `address.siteOnly` | Verified | 100% | AddressTests.cs and FloatingAddressCommandTests.cs check the resting label with and without port, www, scheme and path and verify international hosts. |
 | The address bar in the page's colour | appearance | `address.pageColour` | Open | 0% | — |
 | A toolbar on each page in Split View | appearance | `address.paneToolbars` | Open | 0% | — |
 | A toolbar for the page beside the Side Panel | appearance | `address.panelBeside` | Open | 0% | — |
 | Show Side Panel's toolbar | appearance | `address.panelToolbar` | Open | 0% | — |
 | Address width | appearance | `address.width` | Open | 0% | — |
-| Address bar position | appearance | `address.place` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
+| Address bar position | appearance | `address.place` | Verified | 100% | FloatingAddressCommandTests.cs and AddressLineLaunchTests.cs cover the column, above-page row and top layout with the sidebar expanded, hidden or icons-only. |
 | Extensions button at the top | appearance | `extensions.atTop` | Open | 0% | — |
 | Fade scroll bars when scrolling stops | appearance | `scrollbars.fade` | Open | 0% | — |
 | Glass | appearance | `window.glass` | macOS only | — | This setting controls an Apple-specific platform exclusion. |
@@ -321,10 +321,10 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | ⌘-click on a pin opens a new tab | spaces | `pins.commandNewTab` | Verified | 100% | `PinCommandClickTests.cs` covers home and away behavior. `WindowsPinsSmoke.cs` verifies that the page moved out of the pin stays live. |
 | Links from pinned tabs open in a new tab | spaces | `pins.linksNewTab` | Partial | 0% | `PinLinkWayTests.cs` covers routing and `WindowsPinsSmoke.cs` clicks a trusted web link. Scripted windows and real redirect chains still need integration coverage. |
 | A pinned row's cross deletes the pin | spaces | `pins.crossDeletes` | Verified | 100% | `PinRowCrossTests.cs` checks visibility, sleeping pairs and deletion with reopen. `Side.cs` maps the cross to deletion and the minus to releasing the page. |
-| New tab in a floating field | spaces | `newtab.floating` | Partial | 0% | The Windows address field has engines, search suggestions, site keywords, and explicit command mode. |
+| New tab in a floating field | spaces | `newtab.floating` | Verified | 100% | AddressLineLaunchTests.cs checks draft recovery and separate tab creation with Ctrl+T, Escape, Enter and Ctrl+Enter. PrivateWindowTests.cs checks private new tabs. |
 | The ⌘T field | spaces | `field.extras` | Open | 0% | — |
-| The field in the middle of the window | spaces | `field.window` | Open | 0% | — |
-| A new tab's field higher up | spaces | `newtab.high` | Open | 0% | — |
+| The field in the middle of the window | spaces | `field.window` | Verified | 100% | FloatingAddressCommandTests.cs and the Windows tab smoke test check centering and clearance on both sides, including narrow windows. |
+| A new tab's field higher up | spaces | `newtab.high` | Verified | 100% | AddressLineLaunchTests.cs checks the blank field at 24% of page height and the normal centered position after Escape. |
 | Recent places in the new tab | spaces | `newtab.recent` | Open | 0% | — |
 | Bookmarks after places you've been | spaces | `field.bookmarksAfter` | Open | 0% | — |
 | ⌘T finds your open tabs | spaces | `newtab.arc` | Open | 0% | — |
@@ -592,9 +592,9 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/About.swift](Sources/Search/About.swift) | Open | 0% | — |
 | [Sources/Search/Accounts.swift](Sources/Search/Accounts.swift) | Open | 0% | — |
 | [Sources/Search/AdWalls.swift](Sources/Search/AdWalls.swift) | Open | 0% | — |
-| [Sources/Search/Address.swift](Sources/Search/Address.swift) | Partial | 0% | Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`. |
+| [Sources/Search/Address.swift](Sources/Search/Address.swift) | Partial | 0% | Address.cs implements parsing, local host selection and display, editing and copying of international hosts. Other-app destinations and committed local paths remain. |
 | [Sources/Search/AddressCommands.swift](Sources/Search/AddressCommands.swift) | Partial | 0% | Whole aliases, non-running partial offers, shortcut suggestions and Settings page offers are present. Extension actions and all upstream commands remain. |
-| [Sources/Search/AddressLine.swift](Sources/Search/AddressLine.swift) | Partial | 0% | Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`. |
+| [Sources/Search/AddressLine.swift](Sources/Search/AddressLine.swift) | Partial | 0% | Side.cs and Omnibox.cs implement resting and editable fields, separate command and click behavior, and site-only display. Page colors and pane toolbars remain. |
 | [Sources/Search/AgentBanner.swift](Sources/Search/AgentBanner.swift) | Open | 0% | — |
 | [Sources/Search/AgentControl.swift](Sources/Search/AgentControl.swift) | Open | 0% | — |
 | [Sources/Search/AgentTrust.swift](Sources/Search/AgentTrust.swift) | Open | 0% | — |
@@ -724,7 +724,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/InWindowFullScreen.swift](Sources/Search/InWindowFullScreen.swift) | Open | 0% | — |
 | [Sources/Search/Inspector.swift](Sources/Search/Inspector.swift) | Open | 0% | — |
 | [Sources/Search/InternalPages.swift](Sources/Search/InternalPages.swift) | Open | 0% | — |
-| [Sources/Search/InternationalDomain.swift](Sources/Search/InternationalDomain.swift) | Open | 0% | — |
+| [Sources/Search/InternationalDomain.swift](Sources/Search/InternationalDomain.swift) | Verified | 100% | InternationalDomain.cs uses Windows ICU UTS #46, spoof checks, script restrictions and an ASCII fallback. AddressTests.cs exercises round trips, permitted scripts and lookalikes. |
 | [Sources/Search/KeptScroll.swift](Sources/Search/KeptScroll.swift) | Verified | 100% | KeptScroll.cs uses the released document-start behavior in WebView2. WindowsSmoke.cs checks persisted manual restores, existing scroll positions, fresh loads, and automatic mode. |
 | [Sources/Search/KeyLayout.swift](Sources/Search/KeyLayout.swift) | Partial | 0% | Configurable WPF shortcuts and an opt-in Win32 launcher. The full command and binding set remains open. |
 | [Sources/Search/Keyword.swift](Sources/Search/Keyword.swift) | Partial | 0% | Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`. |
@@ -758,7 +758,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/NativePiP.swift](Sources/Search/NativePiP.swift) | Partial | 0% | A page command requests Chromium picture-in-picture. Search's separate video window and media controls remain open. |
 | [Sources/Search/Notifications.swift](Sources/Search/Notifications.swift) | Open | 0% | — |
 | [Sources/Search/Octicons.swift](Sources/Search/Octicons.swift) | Open | 0% | — |
-| [Sources/Search/Omnibox.swift](Sources/Search/Omnibox.swift) | Partial | 0% | Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`. |
+| [Sources/Search/Omnibox.swift](Sources/Search/Omnibox.swift) | Partial | 0% | Omnibox.cs and Omnibox.Layout.cs implement the inline and floating fields, draft behavior, column clearance and pane placement. The full suggestion list and themed layouts remain. |
 | [Sources/Search/OneWindow.swift](Sources/Search/OneWindow.swift) | Partial | 0% | Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain. |
 | [Sources/Search/OptIn.swift](Sources/Search/OptIn.swift) | Open | 0% | — |
 | [Sources/Search/OtherBrowsers.swift](Sources/Search/OtherBrowsers.swift) | Open | 0% | — |
@@ -915,8 +915,8 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/AddressCommandTests.swift](Tests/SearchTests/AddressCommandTests.swift) | Partial | 0% | The generated Swift fuzzy fixtures run in xUnit. `AddressCommandTests.cs` also covers exact, approximate, menu and bookmark ranking. Some extension action and menu availability cases remain. |
 | [Tests/SearchTests/AddressDeleteLineTests.swift](Tests/SearchTests/AddressDeleteLineTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/AddressDragOutTests.swift](Tests/SearchTests/AddressDragOutTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/AddressLineLaunchTests.swift](Tests/SearchTests/AddressLineLaunchTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/AddressTests.swift](Tests/SearchTests/AddressTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/AddressLineLaunchTests.swift](Tests/SearchTests/AddressLineLaunchTests.swift) | Partial | 0% | AddressLineLaunchTests.cs checks Ctrl+T, Ctrl+K, Ctrl+Enter, Ctrl+L in folded, top and sidebar layouts, drafts, and whole and partial copy of an international URL. A competing selected tab suggestion still needs testing. |
+| [Tests/SearchTests/AddressTests.swift](Tests/SearchTests/AddressTests.swift) | Partial | 0% | AddressTests.cs covers Unicode, escaped queries, selection-aware copying, credentials, local schemes and lookalikes. Local file resolution and handing links to installed apps still need coverage. |
 | [Tests/SearchTests/AgentCardTests.swift](Tests/SearchTests/AgentCardTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/AgentControlTests.swift](Tests/SearchTests/AgentControlTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/AgentQuestionPlaceTests.swift](Tests/SearchTests/AgentQuestionPlaceTests.swift) | Open | 0% | — |
@@ -1071,7 +1071,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/FloatDisplaysTests.swift](Tests/SearchTests/FloatDisplaysTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/FloatResizeTests.swift](Tests/SearchTests/FloatResizeTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/FloatUnseenTests.swift](Tests/SearchTests/FloatUnseenTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/FloatingAddressCommandTests.swift](Tests/SearchTests/FloatingAddressCommandTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FloatingAddressCommandTests.swift](Tests/SearchTests/FloatingAddressCommandTests.swift) | Verified | 100% | FloatingAddressCommandTests.cs checks Ctrl+L and click independently in three layouts, settings search, enablement, defaults and persistence in the Windows desktop suite. |
 | [Tests/SearchTests/FloatingSidebarShortcutTests.swift](Tests/SearchTests/FloatingSidebarShortcutTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/FoldDwellTests.swift](Tests/SearchTests/FoldDwellTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/FoldFlingTests.swift](Tests/SearchTests/FoldFlingTests.swift) | Verified | 100% | Four Swift geometry cases run in `FoldFlingTests.generated.cs`. `FoldFlingTests.cs` tests the monitor boundary and negative monitor coordinates. |

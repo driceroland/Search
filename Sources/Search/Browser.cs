@@ -136,7 +136,7 @@ internal sealed partial class BrowserWindow : Window
                 browser.Space.Tabs.Count == 1 && !app.HasLaunchTarget)
                 _ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
                 {
-                    if (Active?.Url == Address.Blank && IsActive) FocusAddress(Prefs.FloatingNewTab);
+                    if (Active?.Url == Address.Blank && IsActive) FocusAddress(true);
                 });
         };
         StateChanged += (_, _) => { if (!closed) { DrawChrome(); app.Dirty(); } };
@@ -241,8 +241,7 @@ internal sealed partial class BrowserWindow : Window
         if (url == Address.Downloads) return OpenDownloadsTab();
         var previous = Active;
         isPrivate |= PrivateWindow || focus && Prefs.NewTabsPrivate;
-        var carry = focus && isPrivate && !switchMode && previous is { Url: not Address.Blank } &&
-            address is { } field && field.Text != previous.Url ? field.Text : "";
+        var carry = focus && isPrivate && previous is { Url: not Address.Blank } ? WordsToCarry() ?? "" : "";
         if (foreground) DismissOverlay();
         if (isPrivate && !PrivateWindow && Prefs.PrivateTabsInSeparateWindow)
             return app.OpenPrivateWindow(CurrentProfile, url, focus, carry).Active!;
@@ -253,7 +252,7 @@ internal sealed partial class BrowserWindow : Window
         Draw();
         app.Dirty();
         if (focus)
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { if (!closed && tab == Active) FocusAddress(Prefs.FloatingNewTab); });
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { if (!closed && tab == Active) FocusAddress(tab.Url == Address.Blank || Prefs.FloatingNewTab); });
         return tab;
     }
 
@@ -335,7 +334,7 @@ internal sealed partial class BrowserWindow : Window
         if (findTerm is not null) _ = FindText();
         app.Dirty();
         if (focus && ActivePage is { } target) target.FocusPage();
-        else if (focus && tab.Url == Address.Blank && tab.Draft.Length > 0) FocusAddress(Prefs.FloatingNewTab);
+        else if (focus && tab.Url == Address.Blank) FocusAddress(true);
     }
 
     internal void PageFocused(TabPage target)
@@ -527,9 +526,27 @@ internal sealed partial class BrowserWindow : Window
             if (Design.ImageFile(Prefs.HomeImage) is { } image)
                 home.Children.Add(new Image { Source = image, Stretch = Stretch.UniformToFill });
         }
+        var resting = Design.Button(Design.Text(tab.Draft.Length > 0 ? tab.Draft : "Search or enter an address", "Muted", 17),
+            "New tab field", () => { Select(tab, focus: false); FocusAddress(true); }, "Tile");
+        resting.Height = Omnibox.FieldHeight;
+        resting.HorizontalAlignment = HorizontalAlignment.Center;
+        resting.HorizontalContentAlignment = HorizontalAlignment.Left;
+        resting.VerticalAlignment = VerticalAlignment.Top;
+        resting.Padding = new Thickness(18, 0, 12, 0);
+        home.Tag = resting;
+        if (tab == Active && FloatingAddressVisible) resting.Visibility = Visibility.Hidden;
+        home.Children.Add(resting);
+        WrapPanel? tiles = null;
+        home.SizeChanged += (_, _) =>
+        {
+            var y = Omnibox.FieldTop(home.ActualHeight, Prefs.NewTabFieldHigh);
+            resting.Width = Omnibox.Width(home.ActualWidth);
+            resting.Margin = new Thickness(0, y, 0, 0);
+            if (tiles != null) tiles.Margin = new Thickness(0, y + Omnibox.FieldHeight + 12, 0, 0);
+        };
         if (tab.Private || Prefs.HomeBookmarks && Library.Bookmarks.Count > 0)
         {
-            var tiles = new WrapPanel { MaxWidth = 440, VerticalAlignment = VerticalAlignment.Center,
+            tiles = new WrapPanel { MaxWidth = 440, VerticalAlignment = VerticalAlignment.Top,
                 HorizontalAlignment = HorizontalAlignment.Center };
             if (tab.Private)
                 tiles.Children.Add(Design.Text("Private tab", "Muted", 18));

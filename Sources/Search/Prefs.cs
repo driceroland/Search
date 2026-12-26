@@ -73,8 +73,12 @@ public sealed class Preferences
     public bool ShowForward { get; set; } = true;
     public bool ShowReload { get; set; } = true;
     public bool AlwaysShowAddress { get; set; }
+    public bool FloatingAddressOnCommand { get; set; }
+    public bool FloatingAddressOnClick { get; set; }
+    public bool FieldOnWindow { get; set; }
+    public bool NewTabFieldHigh { get; set; }
     public bool AddressAbovePage { get; set; }
-    public bool ShowFullAddress { get; set; }
+    public bool ShowFullAddress { get; set; } = true;
     public bool ShowAddressOnActiveTab { get; set; }
     public bool ShowBookmarksBar { get; set; }
     public bool RestoreSession { get; set; } = true;

@@ -66,7 +66,7 @@ internal sealed partial class BrowserWindow
         var target = Active;
         _ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
         {
-            if (!closed && Active == target && address == null) FocusAddress(Prefs.FloatingNewTab);
+            if (!closed && Active == target && address == null) FocusAddress(target?.Url == Address.Blank || Prefs.FloatingNewTab);
         });
     }
 

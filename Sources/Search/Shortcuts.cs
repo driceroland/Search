@@ -201,10 +201,7 @@ internal sealed partial class BrowserWindow
             case "window": app.OpenWindow(); break;
             case "closeWindow": CloseRequested(); break;
             case "quit": app.ExitSearch(); break;
-            case "newTab":
-                OpenTab(Prefs.HomePage.Length == 0 ? Address.Blank : Address.Resolve(Prefs.HomePage, Prefs.Engine).AbsoluteUri,
-                    Active?.Private == true, focus: true);
-                break;
+            case "newTab": LaunchNewTab(); break;
             case "blankTab": OpenTab(isPrivate: Active?.Private == true, focus: true); break;
             case "newSpace": case "spaces.new": CreateSpace(false); break;
             case "spaces.next": case "spaces.previous":
@@ -212,7 +209,10 @@ internal sealed partial class BrowserWindow
                 break;
             case "spaces.export": ExportSpaces(); break;
             case "private": OpenTab(isPrivate: true, focus: true); break;
-            case "address": FocusAddress(false); break;
+            case "address":
+                if (address != null && !switchMode && !launching && Active?.Url != Address.Blank) DismissOverlay();
+                else FocusAddress(Prefs.FloatingAddressOnCommand);
+                break;
             case "switch": OpenSwitcher(); break;
             case "closeTab":
                 if (overlay.Visibility == Visibility.Visible) DismissOverlay();

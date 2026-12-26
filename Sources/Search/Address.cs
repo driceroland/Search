@@ -69,8 +69,7 @@ public static partial class Address
                 return false;
             if (!exact.IsFile && (text.Any(char.IsWhiteSpace) || exact.UserInfo.Length > 0))
                 return false;
-            url = exact;
-            return true;
+            return Canonical(exact, out url);
         }
 
         if (text.Any(char.IsWhiteSpace) || text.Contains('@') ||
@@ -96,8 +95,56 @@ public static partial class Address
             return false;
         try { _ = new IdnMapping().GetUnicode(host); }
         catch (ArgumentException) { return false; }
-        url = guessed;
+        return Canonical(guessed, out url);
+    }
+
+    private static bool Canonical(Uri input, out Uri url)
+    {
+        url = input;
+        if (input.Scheme is not ("http" or "https") || !InternationalDomain.IsInternational(input.Host)) return true;
+        var host = InternationalDomain.ToAscii(input.Host);
+        if (host == null)
+        {
+            if (InternationalDomain.CanCheckDisplay) return false;
+            try { host = new IdnMapping { UseStd3AsciiRules = true }.GetAscii(input.Host); }
+            catch (ArgumentException) { return false; }
+        }
+        url = new UriBuilder(input) { Host = host }.Uri;
         return true;
+    }
+
+    public static string Displayed(Uri link, bool siteOnly = false)
+    {
+        link = WithoutCredentials(link);
+        if (link.Scheme is not ("http" or "https")) return Clean(link.AbsoluteUri);
+        var ascii = link.IdnHost;
+        var host = InternationalDomain.Displayed(ascii) ?? ascii;
+        if (siteOnly) return host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? host[4..] : host;
+        var full = new UriBuilder(link) { Host = ascii }.Uri.AbsoluteUri;
+        if (host == ascii) return Clean(full);
+        var start = link.Scheme.Length + 3;
+        if (!full.AsSpan(start).StartsWith(ascii, StringComparison.OrdinalIgnoreCase)) return Clean(full);
+        var shown = full[..start] + host + full[(start + ascii.Length)..];
+        return Clean(TryNavigate(shown, out var back) && back.AbsoluteUri == full ? shown : full);
+    }
+
+    public static string Editable(Uri page)
+    {
+        var shown = Displayed(page);
+        if (page.Scheme is not ("http" or "https")) return shown;
+        var shorter = shown[(page.Scheme.Length + 3)..];
+        if (page.PathAndQuery == "/" && page.Fragment.Length == 0) shorter = shorter.TrimEnd('/');
+        if (!TryNavigate(shorter, out var destination)) return shown;
+        return destination.AbsoluteUri == new UriBuilder(WithoutCredentials(page)) { Host = page.IdnHost }.Uri.AbsoluteUri
+            ? shorter : shown;
+    }
+
+    public static string? Copied(string text, int start, int length, Uri? page, bool fullField = false)
+    {
+        if (page is not { Scheme: "https" or "http" } || start != 0 || length != text.Length ||
+            text != (fullField ? Displayed(page) : Editable(page))) return null;
+        var original = new UriBuilder(WithoutCredentials(page)) { Host = page.IdnHost }.Uri.AbsoluteUri;
+        return original == text ? null : original;
     }
 
     private static bool IsLocal(string host)

@@ -16,21 +16,59 @@ internal sealed partial class BrowserWindow
     private ListBox? addressOffers;
     private bool switchMode;
     private bool cyclingRecent;
+    private bool launching;
+    private string launchDraft = "";
+    internal bool FloatingAddressVisible => address != null && addressFloating;
+    internal bool Launching => launching;
     private record Offer(string Label, string Detail, Action Choose);
+
+    private string? WordsToCarry() => address is { } field && !string.IsNullOrWhiteSpace(field.Text) &&
+        (switchMode || launching || field.Text != FieldAddress()) ? field.Text : null;
+
+    private string FieldAddress()
+    {
+        if (Active?.Url == Address.Blank) return Active.Draft;
+        return Uri.TryCreate(Active?.Url, UriKind.Absolute, out var link) ? Address.Displayed(link) : "";
+    }
+
+    internal void LaunchNewTab()
+    {
+        if (launching) { DismissOverlay(); return; }
+        var privateLaunch = Prefs.NewTabsPrivate && Active?.Private != true;
+        if (!Prefs.FloatingNewTab || privateLaunch || Active is not { Url: not Address.Blank } || peek != null)
+        {
+            var home = Prefs.HomePage.Length == 0 ? Address.Blank : Address.Resolve(Prefs.HomePage, Prefs.Engine).AbsoluteUri;
+            var fromDraft = privateLaunch && WordsToCarry() == null ? launchDraft : "";
+            var opened = OpenTab(home, Active?.Private == true, focus: true);
+            if (fromDraft.Length > 0 && opened.Url == Address.Blank)
+            {
+                opened.Draft = fromDraft;
+                launchDraft = "";
+            }
+            return;
+        }
+        var words = WordsToCarry() ?? launchDraft;
+        launchDraft = "";
+        switchMode = false;
+        addressFloating = true;
+        OpenAddressBox("Search or enter an address", words, newTab: true);
+    }
 
     internal void FocusAddress(bool floating)
     {
         if (peek is not null && !Prefs.KeepPeeksOpen) ClosePeek();
+        var carry = WordsToCarry();
         switchMode = false;
-        addressFloating = floating || addressAnchor is null;
-        OpenAddressBox("Search or enter an address", Active?.Url == Address.Blank ? Active.Draft : Active?.Url ?? "");
+        addressFloating = floating || !Prefs.AlwaysShowAddress || !Prefs.AddressAbovePage && (barHidden || icons) || addressAnchor is null;
+        OpenAddressBox("Search or enter an address", carry ?? FieldAddress());
     }
 
     private void OpenSwitcher()
     {
+        var carry = WordsToCarry();
         switchMode = true;
         addressFloating = true;
-        OpenAddressBox("Switch tab", "");
+        OpenAddressBox("Switch tab", carry ?? "");
     }
 
     private void CycleRecent(int direction)
@@ -47,16 +85,27 @@ internal sealed partial class BrowserWindow
         else DismissOverlay();
     }
 
-    private void OpenAddressBox(string title, string initial, bool recent = false)
+    private void OpenAddressBox(string title, string initial, bool recent = false, bool newTab = false)
     {
         DismissOverlay();
         cyclingRecent = recent;
+        launching = newTab;
         var box = Design.Entry(title, initial);
         box.BorderThickness = new Thickness(0);
         box.Background = Brushes.Transparent;
         box.FontSize = addressFloating ? 17 : 13;
         box.Padding = addressFloating ? new Thickness(10, 7, 10, 7) : new Thickness(6, 3, 6, 3);
         address = box;
+        UpdateHomeField();
+        DataObject.AddCopyingHandler(box, (_, args) =>
+        {
+            if (switchMode || launching || args.IsDragDrop || !Uri.TryCreate(Active?.Url, UriKind.Absolute, out var link)) return;
+            if (Address.Copied(box.Text, box.SelectionStart, box.SelectionLength, link, fullField: true) is { } original)
+            {
+                args.DataObject.SetData(DataFormats.UnicodeText, original);
+                args.DataObject.SetData(DataFormats.Text, original);
+            }
+        });
         var stack = new StackPanel();
         stack.Children.Add(box);
         var offers = new ListBox
@@ -84,6 +133,12 @@ internal sealed partial class BrowserWindow
             }
             else if (args.Key == Key.Enter)
             {
+                if (!switchMode && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+                {
+                    SubmitAddress(box.Text, forceSearch: false, aside: true);
+                    args.Handled = true;
+                    return;
+                }
                 var shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
                 if (!switchMode && shift && SubmitAlternateSearch(box.Text))
                 {
@@ -108,14 +163,20 @@ internal sealed partial class BrowserWindow
                 args.Handled = true;
             }
         };
-        if (switchMode || initial.Length == 0) _ = LoadOffers(initial);
-        _ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { box.Focus(); box.SelectAll(); });
+        if (switchMode || initial.Length == 0 || newTab) _ = LoadOffers(initial);
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            if (address != box || closed) return;
+            box.Focus();
+            box.SelectAll();
+        });
     }
 
-    internal void SubmitAddress(string value, bool forceSearch)
+    internal void SubmitAddress(string value, bool forceSearch, bool aside = false)
     {
-        if (!forceSearch && Prefs.AddressBarCommands && AddressCommands.Exact(value) is { } command)
+        if (!aside && !forceSearch && Prefs.AddressBarCommands && AddressCommands.Exact(value) is { } command)
         {
+            launching = false;
             DismissOverlay();
             ExecuteCommand(command.Id);
             return;
@@ -123,16 +184,29 @@ internal sealed partial class BrowserWindow
         var index = value.IndexOf(' ');
         if (!forceSearch && index > 0 && Library.SiteSearches.TryGetValue(value[..index].Trim(), out var template) &&
             SearchEngine.Expand(template, value[(index + 1)..].Trim()) is { } site)
-            Navigate(site.AbsoluteUri);
+            CommitAddress(site.AbsoluteUri, aside);
         else
-            Navigate(Address.Resolve(value, Prefs.Engine, forceSearch).AbsoluteUri);
+            CommitAddress(Address.Resolve(value, Prefs.Engine, forceSearch).AbsoluteUri, aside);
         ActivePage?.FocusPage();
+    }
+
+    private void CommitAddress(string url, bool aside = false)
+    {
+        if (!launching && !aside) { Navigate(url); return; }
+        launching = false;
+        launchDraft = "";
+        var isPrivate = Active?.Private == true;
+        DismissOverlay();
+        var tab = aside ? browser.Open(url, isPrivate) : browser.LaunchTab(url, isPrivate);
+        tab.Title = MarkdownFileName(url);
+        Draw();
+        app.Dirty();
     }
 
     internal bool SubmitAlternateSearch(string input)
     {
         if (Prefs.AlternateSearchEngine is not { } alternate) return false;
-        Navigate(alternate.Search(input).AbsoluteUri);
+        CommitAddress(alternate.Search(input).AbsoluteUri);
         ActivePage?.FocusPage();
         return true;
     }
@@ -179,7 +253,7 @@ internal sealed partial class BrowserWindow
             }
 
             var matches = Active?.Private == true ? [] : Library.Offers(text)
-                .Select(match => new Offer(match.Label, Address.Display(match.Url), () => Navigate(match.Url))).ToList();
+                .Select(match => new Offer(match.Label, Address.Display(match.Url), () => CommitAddress(match.Url))).ToList();
             var exact = Prefs.AddressBarCommands ? AddressCommands.Exact(text) : null;
             if (Prefs.AddressBarCommands)
                 AddCommandOffers(matches, text, exact);
@@ -235,8 +309,7 @@ internal sealed partial class BrowserWindow
             .Select(page => new Offer(page + " Settings", "", () =>
             {
                 DismissOverlay();
-                OpenSettings();
-                settings?.SwitchTo(page);
+                ShowSettingsCategory(page);
             }));
         items.AddRange(commands.Concat(pages).Take(4));
 
@@ -281,7 +354,8 @@ internal sealed partial class BrowserWindow
     {
         overlay.Children.Clear();
         overlay.Visibility = Visibility.Visible;
-        overlay.Background = dim ? new SolidColorBrush(Color.FromArgb(29, 0, 0, 0)) : Brushes.Transparent;
+        overlay.Background = dim && Active?.Url != Address.Blank
+            ? new SolidColorBrush(Color.FromArgb(29, 0, 0, 0)) : Brushes.Transparent;
         overlay.MouseDown -= OutsideCard;
         overlay.MouseDown += OutsideCard;
         var card = new Border
@@ -300,14 +374,27 @@ internal sealed partial class BrowserWindow
             {
                 var column = !top && !barHidden && scene.ColumnDefinitions.Count == 3
                     ? scene.ColumnDefinitions[Grid.GetColumn(sidebar)].ActualWidth : 0;
-                var inset = Omnibox.ClearsColumn(ActualWidth, column) ? 0 : column;
-                card.Width = Omnibox.Width(ActualWidth - inset);
-                card.Margin = new Thickness(Prefs.SidebarOnRight ? 0 : inset, Math.Min(ActualHeight * .20, 130),
-                    Prefs.SidebarOnRight ? inset : 0, 0);
+                var blank = Active?.Url == Address.Blank;
+                var onWindow = Prefs.FieldOnWindow && !blank;
+                var inset = onWindow && Omnibox.ClearsColumn(ActualWidth, column) ? 0 : column;
+                var left = Prefs.SidebarOnRight ? 0 : inset;
+                var right = Prefs.SidebarOnRight ? inset : 0;
+                var y = Omnibox.FieldTop(ActualHeight, blank ? Prefs.NewTabFieldHigh : onWindow);
+                if ((blank || paneBorders.Count > 1 && !onWindow) &&
+                    paneBorders.FirstOrDefault(pane => Equals(pane.Tag, Active?.Id))?.Child is FrameworkElement { IsLoaded: true } activePane)
+                {
+                    left = activePane.TranslatePoint(new Point(), root).X;
+                    right = Math.Max(0, ActualWidth - left - activePane.ActualWidth);
+                    y = activePane.TranslatePoint(new Point(), root).Y +
+                        Omnibox.FieldTop(activePane.ActualHeight, blank && Prefs.NewTabFieldHigh);
+                }
+                card.Width = Omnibox.Width(ActualWidth - left - right);
+                card.Margin = new Thickness(left, y, right, 0);
+                card.MaxHeight = Math.Max(Omnibox.FieldHeight, ActualHeight - y - 10);
             }
             void Resize(object? sender, SizeChangedEventArgs args) => PlaceField();
-            card.Loaded += (_, _) => { PlaceField(); SizeChanged += Resize; sidebar.SizeChanged += Resize; };
-            card.Unloaded += (_, _) => { SizeChanged -= Resize; sidebar.SizeChanged -= Resize; };
+            card.Loaded += (_, _) => { PlaceField(); SizeChanged += Resize; sidebar.SizeChanged += Resize; stage.SizeChanged += Resize; };
+            card.Unloaded += (_, _) => { SizeChanged -= Resize; sidebar.SizeChanged -= Resize; stage.SizeChanged -= Resize; };
             PlaceField();
         }
         if (anchor?.IsLoaded == true && anchor.IsDescendantOf(root))
@@ -327,13 +414,25 @@ internal sealed partial class BrowserWindow
 
     private void DismissOverlay()
     {
+        if (launching) launchDraft = address?.Text ?? "";
+        launching = false;
         cancelSpaceLook = null;
         addressLookup?.Cancel();
         cyclingRecent = false;
         address = null;
+        UpdateHomeField();
         addressOffers = null;
         overlay.Visibility = Visibility.Collapsed;
         overlay.Children.Clear();
+    }
+
+    private void UpdateHomeField()
+    {
+        if (Active is not { Url: Address.Blank } tab ||
+            paneBorders.FirstOrDefault(pane => Equals(pane.Tag, tab.Id))?.Child is not Grid
+                { Tag: Button { Content: TextBlock label } resting }) return;
+        resting.Visibility = FloatingAddressVisible ? Visibility.Hidden : Visibility.Visible;
+        label.Text = tab.Draft.Length > 0 ? tab.Draft : "Search or enter an address";
     }
 
     internal string? AskText(string title, string initial, bool multiline = false)

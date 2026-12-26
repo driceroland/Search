@@ -134,7 +134,7 @@ internal sealed partial class BrowserWindow
             scene.Children.Add(reveal);
         }
 
-        if (!fullScreen && Prefs.AlwaysShowAddress && (Prefs.AddressAbovePage || icons || barHidden))
+        if (!fullScreen && Prefs.AlwaysShowAddress && Prefs.AddressAbovePage)
         {
             var field = MakeRestingAddress();
             field.Margin = new Thickness(5, 5, 7, 4);
@@ -313,9 +313,10 @@ internal sealed partial class BrowserWindow
 
     private Button MakeRestingAddress()
     {
-        var shown = Address.Display(Active?.Url, Prefs.ShowFullAddress);
+        var shown = Uri.TryCreate(Active?.Url, UriKind.Absolute, out var target) && target.Scheme is "http" or "https"
+            ? Address.Displayed(target, siteOnly: !Prefs.ShowFullAddress) : Address.Display(Active?.Url, Prefs.ShowFullAddress);
         var button = Design.Button(Design.Text(shown.Length == 0 ? "Search or enter an address" : shown, "Muted"),
-            "Address (Ctrl+L)", () => FocusAddress(false), "Tile");
+            "Address (Ctrl+L)", () => FocusAddress(Prefs.FloatingAddressOnClick), "Tile");
         button.HorizontalContentAlignment = HorizontalAlignment.Left;
         addressAnchor = button;
         return button;
@@ -388,9 +389,7 @@ internal sealed partial class BrowserWindow
             if (addAtTop && !tab.Pinned && newTabSlot < 0) newTabSlot = list.Children.Count;
             list.Children.Add(MakeTabRow(tab, compact: icons, pinned: false));
         }
-        var add = Design.Button(Design.Text(icons || horizontal ? "+" : "+   New tab", "Faint"), "New tab (Ctrl+T)",
-            () => OpenTab(Prefs.HomePage.Length == 0 ? Address.Blank : Address.Resolve(Prefs.HomePage, Prefs.Engine).AbsoluteUri,
-                isPrivate: Active?.Private == true, focus: true));
+        var add = Design.Button(Design.Text(icons || horizontal ? "+" : "+   New tab", "Faint"), "New tab (Ctrl+T)", LaunchNewTab);
         add.HorizontalContentAlignment = icons || horizontal ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         if (icons) add.Width = 33;
         AllowEndDrop(add);

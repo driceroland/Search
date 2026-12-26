@@ -188,9 +188,14 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("High contrast tab titles", Prefs.HighContrastTabs, value => Prefs.HighContrastTabs = value);
                 Toggle("Arc sidebar layout", Prefs.ArcSidebar, value => Prefs.ArcSidebar = value);
                 Toggle("Show site icons on tabs", Prefs.SiteIcons, value => Prefs.SiteIcons = value);
-                Toggle("Always show the address bar", Prefs.AlwaysShowAddress, value => Prefs.AlwaysShowAddress = value);
+                Toggle("Always show the address bar", Prefs.AlwaysShowAddress, value => { Prefs.AlwaysShowAddress = value; Render(); });
+                Toggle("Ctrl+L opens the floating address field", Prefs.FloatingAddressOnCommand,
+                    value => Prefs.FloatingAddressOnCommand = value, "address bar command", Prefs.AlwaysShowAddress);
+                Toggle("A click on the address bar opens the floating field", Prefs.FloatingAddressOnClick,
+                    value => Prefs.FloatingAddressOnClick = value, "floating address", Prefs.AlwaysShowAddress);
                 Toggle("Place the address bar above the page", Prefs.AddressAbovePage, value => Prefs.AddressAbovePage = value);
-                Toggle("Show the full address", Prefs.ShowFullAddress, value => Prefs.ShowFullAddress = value);
+                Toggle("Show only the site in the address bar", !Prefs.ShowFullAddress, value => Prefs.ShowFullAddress = !value,
+                    "domain hide full address", Prefs.AlwaysShowAddress);
                 if (query.Length == 0) Heading("Tabs");
                 Toggle("Show the bookmarks bar", Prefs.ShowBookmarksBar, value => Prefs.ShowBookmarksBar = value);
                 Toggle("Show the back button", Prefs.ShowBack, value => Prefs.ShowBack = value);
@@ -232,7 +237,6 @@ internal sealed partial class WpfSettings : UserControl
                     "target blank new tab order next to opener", Prefs.NewTabPosition == NewTabPlacement.BesideCurrent);
                 Toggle("Show group color below the last tab", Prefs.ShowGroupColourBelowTabs, value => Prefs.ShowGroupColourBelowTabs = value,
                     "tab groups padding inset bottom spacing", Prefs.Layout == TabLayout.Sidebar);
-                Toggle("Float the address field in new tabs", Prefs.FloatingNewTab, value => Prefs.FloatingNewTab = value);
                 Toggle("Keep window open when the last tab closes", Prefs.KeepWindowOpen, value => Prefs.KeepWindowOpen = value);
                 Toggle("Close grouped tabs together", Prefs.CloseGroupedTabs, value => Prefs.CloseGroupedTabs = value);
                 Toggle("Closing a tab goes back to the one before", Prefs.CloseToPreviousTab, value => Prefs.CloseToPreviousTab = value);
@@ -330,6 +334,12 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Ctrl-click on a pin opens a new tab", Prefs.PinControlNewTab, value => Prefs.PinControlNewTab = value);
                 Toggle("Links from pinned tabs open in a new tab", Prefs.PinLinksOpenTabs, value => Prefs.PinLinksOpenTabs = value);
                 Button("Pins in every space", "Manage shared pins", browser.ShowSharedPins);
+                Toggle("New tab in a floating field", Prefs.FloatingNewTab, value => Prefs.FloatingNewTab = value,
+                    "Ctrl+T float the address field in new tabs Arc");
+                Toggle("The field in the middle of the window", Prefs.FieldOnWindow, value => Prefs.FieldOnWindow = value,
+                    "floating address center centre split pane");
+                Toggle("A new tab's field higher up", Prefs.NewTabFieldHigh, value => Prefs.NewTabFieldHigh = value,
+                    "empty tab field position higher top theme background picture");
                 Toggle("Address bar commands", Prefs.AddressBarCommands, value => Prefs.AddressBarCommands = value);
                 Button("Set up like Arc", "Use Arc layout", () =>
                 {
