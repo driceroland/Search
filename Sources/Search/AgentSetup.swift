@@ -12,13 +12,21 @@ struct AgentSetup: View {
                 return String(decoding: data, as: UTF8.self)
             }
             let executable = "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
-            let program = self == .claude ? "claude" : rawValue.lowercased()
-            return "\(program) mcp add search -- \(executable)"
+            let command = self == .claude ? "claude mcp add --scope user" : "\(rawValue.lowercased()) mcp add"
+            return "\(command) search -- \(executable)"
         }
     }
 
+    // Commands outlive this launch. A mounted image or a translocated
+    // copy has no stable path to give to another app.
+    static func helperURL(in app: URL) -> URL? {
+        let path = app.standardizedFileURL.pathComponents
+        guard !path.starts(with: ["/", "Volumes"]), !path.contains("AppTranslocation") else { return nil }
+        return app.appendingPathComponent("Contents/Helpers/search-mcp")
+    }
+
     static var bundledHelper: URL? {
-        let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/search-mcp")
+        guard let helper = helperURL(in: Bundle.main.bundleURL) else { return nil }
         return FileManager.default.isExecutableFile(atPath: helper.path) ? helper : nil
     }
 

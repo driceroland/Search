@@ -4,9 +4,18 @@ import XCTest
 final class AgentSetupTests: XCTestCase {
     func testCommandsQuoteTheWholePath() {
         let path = "/Ann's $(test)/Search.app/Contents/Helpers/search-mcp"
-        for (client, command) in [(AgentSetup.Client.codex, "codex"), (.claude, "claude"), (.hermes, "hermes")] {
+        for (client, command) in [(AgentSetup.Client.codex, "codex mcp add"), (.claude, "claude mcp add --scope user"), (.hermes, "hermes mcp add")] {
             XCTAssertEqual(client.setup(for: path),
-                           "\(command) mcp add search -- '/Ann'\\''s $(test)/Search.app/Contents/Helpers/search-mcp'")
+                           "\(command) search -- '/Ann'\\''s $(test)/Search.app/Contents/Helpers/search-mcp'")
+        }
+    }
+
+    func testOnlyOfferCommandsForStablePaths() {
+        XCTAssertNil(AgentSetup.helperURL(in: URL(fileURLWithPath: "/Volumes/Search/Search.app")))
+        XCTAssertNil(AgentSetup.helperURL(in: URL(fileURLWithPath: "/private/tmp/AppTranslocation/123/d/Search.app")))
+        for base in ["/Applications", "/VolumesLocal", "/Users/Ann/Applications"] {
+            let app = URL(fileURLWithPath: base + "/Search.app")
+            XCTAssertEqual(AgentSetup.helperURL(in: app)?.path, app.path + "/Contents/Helpers/search-mcp")
         }
     }
 
