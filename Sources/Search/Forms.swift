@@ -730,7 +730,9 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       }
       function aside(el) {
         if (/^(q|to|cc|bcc|subject)$/.test(((el.name || '') + '').toLowerCase()) || /^(q|to|cc|bcc|subject)$/.test((el.id || '').toLowerCase())) return true;
-        if (/(^|[\\s_\\-\\[])title($|[\\s_\\-\\]])|query|search|recherche|suche|buscar|otp|otc|one-time|captcha|code|coupon|promo|voucher|gift|recipient|destinataire|comment|message|description|project|projet/.test(words(el))) return true;
+        var said = words(el);
+        if (/(^|[\\s_\\-\\[])title($|[\\s_\\-\\]])|query|search|recherche|suche|buscar|otp|otc|one-time|captcha|coupon|promo|voucher|gift|recipient|destinataire|comment|message|description|project|projet/.test(said)) return true;
+        if (said.indexOf('code') >= 0 && !namesUser(said)) return true;
         return !!(el.closest && el.closest('[role="search"], [role="combobox"] input, form[role="search"]'))
           || (el.getAttribute('role') || '') === 'combobox' && !vouched(el);
       }
@@ -753,6 +755,14 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           return said.length <= 40 ? said.toLowerCase() : '';
         }
         return '';
+      }
+      // Words for a user name outright. A broker's sign-in asks for "Client
+      // Code/ User Name" in a box with no name of its own (#2831): "code"
+      // there is the client's, not one to check. Not a code sent to a user
+      // name, nor a country's or a promotion's beside one.
+      var userName = /(user|login)[\\s_\\-]?(name|id)(?![a-z])|benutzername|nutzername|gebruikersnaam|nom d.utilisateur|nombre de usuario|nome (de )?(usu[a\\u00e1]rio|utilizador|utente)/;
+      function namesUser(said) {
+        return userName.test(said) && !codeWords.test(said) && !saysCodeAbroad(said) && !otherCode.test(said);
       }
       // A form, or a page, that is clearly about something else.
       var otherForm = /project|projet|title|titre|descri|comment|message|compose|reply|(?<!e-?mail[\\s_\\-]?)address|adresse|coupon|promo|newsletter|subscri|abonn|checkout|cart|basket|panier|shipping|billing|payment|paiement|search|contact|feedback|survey|invite|share/;
@@ -930,7 +940,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         if (saysCode(el) || cells(el)) return true;
         if (elsewhere(el) || vouched(el) || (el.type || '').toLowerCase() === 'email') return false;
         var said = words(el);
-        if (otherCode.test(said)) return false;
+        if (otherCode.test(said) || namesUser(said)) return false;
         var scope = el.form || (el.closest && el.closest('form')) || document;
         // Not what a form's address asks: that is often a long random token.
         if (otherForm.test(about(scope).split('?')[0]) || otherPage.test(location.pathname.toLowerCase())) return false;
