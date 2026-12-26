@@ -136,6 +136,7 @@ internal static partial class SmokeTest
             await ExerciseTabPlacement(window, app, baseUrl, timeout.Token);
             await ExerciseFilters(window, app, baseUrl, timeout.Token);
             await ExercisePrivateWindow(window, app, baseUrl, timeout.Token);
+            await ExerciseSpaceRoutes(window, app, baseUrl, timeout.Token);
             File.WriteAllText(Path.Combine(app.DataPath, "smoke-test.txt"), "PASS space transfer, gradients, space buttons, shared pins and profiles.\n" +
                 "PASS pin shortcuts, live page retention, trusted link clicks and closing pinned pages.\n" +
                 "PASS folded folder choices, unread counts, private and sleeping WebView2 previews.\n" +
@@ -144,6 +145,7 @@ internal static partial class SmokeTest
                 "PASS grouped Ctrl-click, Ctrl+T draft retention, blank reuse and Escape loading behavior.\n" +
                   "PASS custom ad filters, local XHR responses, exceptions, Shield pauses and live CSS updates.\n" +
                   "PASS private windows, profile routing, saved session exclusion and Ctrl+L draft transfer.\n" +
+                  "PASS space routing across profiles, external defaults, private exclusions and real link clicks.\n" +
                 "PASS tray Settings, native captions, WebView2 navigation, wheel zoom, manual scroll restoration, ad hiding, download presentation, duplicate protection, pause/resume, private transfers, screenshot watching, unpacked extensions, private cookies, session privacy, reading mode, Markdown, and address commands.");
         }
         finally

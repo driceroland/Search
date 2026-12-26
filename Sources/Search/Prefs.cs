@@ -53,6 +53,10 @@ public sealed class Preferences
     public bool HighContrastTabs { get; set; }
     public bool ArcSidebar { get; set; }
     public bool SpaceButtons { get; set; }
+    public bool UsesSpaces { get; set; }
+    public bool SendsLinksToSpaces { get; set; }
+    public List<SpaceRoute> SpaceRoutes { get; set; } = [];
+    public Guid? SpaceForOtherLinks { get; set; }
     public bool SpaceDots { get; set; }
     public bool SpacePlus { get; set; } = true;
     public bool SpaceButtonsEveryProfile { get; set; }

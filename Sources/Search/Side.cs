@@ -307,7 +307,7 @@ internal sealed partial class BrowserWindow
         {
             var pins = Library.SharedPins.Select(SharedPinButton).Concat(pinned.Select(tab => MakeTabRow(tab, true, true))).ToList();
             if (pins.Count > 0) AddSquares(pins, false);
-            if (Prefs.SpaceHeading && !icons) list.Children.Add(SpaceHeading());
+            if (Prefs.UsesSpaces && Prefs.SpaceHeading && !icons) list.Children.Add(SpaceHeading());
             if (listed.Length > 0) AddSquares(listed.Select(tab => MakeTabRow(tab, true, true, listedTile: true)).ToList(), true);
         }
 
@@ -656,8 +656,8 @@ internal sealed partial class BrowserWindow
     private FrameworkElement MakeFoot()
     {
         var foot = new WrapPanel { Orientation = icons ? Orientation.Vertical : Orientation.Horizontal };
-        if (!PrivateWindow && Prefs.SpaceButtons) foot.Children.Add(MakeSpaceButtons());
-        else if (browser.Session.Spaces.Count > 1)
+        if (!PrivateWindow && Prefs.UsesSpaces && Prefs.SpaceButtons) foot.Children.Add(MakeSpaceButtons());
+        else if (Prefs.UsesSpaces && browser.Session.Spaces.Count > 1)
         {
             var spaces = ToolButton("\uECA5", browser.Space.Name, ShowSpaces);
             spaces.Content = SpaceSymbol(browser.Space, false);

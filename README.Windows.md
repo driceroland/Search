@@ -27,6 +27,8 @@ The C# files are beside the corresponding Swift files in `Sources/Search`. The a
 
 ## Tabs and filtering
 
+**Spaces & Pins** can send links to a space by site. Turn on **Spaces** and **Send links to a space**, then add a domain and choose its destination. The most specific domain wins. Ctrl-click, middle-click, and new-tab links use the destination profile. **Everything else from other apps** sets a fallback for external links. Private links, addresses you type and same-tab navigation stay where they started.
+
 **Tabs** controls where Ctrl+T puts new tabs, whether to reuse an empty tab, and how Ctrl-clicked links join groups. Typed drafts stay with their blank tabs until you navigate or close them. **Keyboard & Mouse** can make Escape stop an in-progress navigation.
 
 Use **Ctrl+Shift+N** for a private tab. Under **Tabs**, turn on **New tabs are private** to make that the default, or **Open private tabs in a separate window** to keep one private window per profile. Its last tab closes the window. Search excludes private windows from saved sessions and opens Settings in a regular window.

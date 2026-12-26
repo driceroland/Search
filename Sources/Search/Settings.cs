@@ -297,6 +297,10 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Darken bright pages in dark mode", Prefs.DarkenPages, value => Prefs.DarkenPages = value);
                 break;
             case "Spaces & Pins":
+                Toggle("Spaces", Prefs.UsesSpaces, on => { Prefs.UsesSpaces = on; Render(); }, "workspaces profiles");
+                Toggle("Send links to a space", Prefs.SendsLinksToSpaces, on => { Prefs.SendsLinksToSpaces = on; Render(); },
+                    "air traffic control open in space routing default space everything else", Prefs.UsesSpaces);
+                if (Prefs.UsesSpaces && Prefs.SendsLinksToSpaces) RoutingSettings(Found);
                 Button("Space color or gradient", "Change appearance", browser.ColorSpace);
                 Button("Space icon", "Change icon", browser.PickSpaceIcon);
                 Toggle("Ctrl+1–9 switch spaces and Ctrl+Alt+1–9 switch tabs", Prefs.SpacesOnControl, value => Prefs.SpacesOnControl = value);
@@ -342,7 +346,6 @@ internal sealed partial class WpfSettings : UserControl
                 Button("Bring Zen's spaces, pins and open tabs", "Import Zen session", () => browser.ImportSpaces(true));
                 Button("Use a named space for related tabs", "New space", () => browser.CreateSpace(false));
                 Button("Use a separate site-data profile", "New profile space", () => browser.CreateSpace(true));
-                Button("Send links to a space", "Edit domains", browser.EditSpaceRoutes);
                 Button("Import bookmarks from another browser", "Import HTML", browser.ImportBookmarks);
                 Button("Export bookmarks", "Export HTML", browser.ExportBookmarks);
                 break;

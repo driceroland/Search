@@ -155,9 +155,14 @@ internal static partial class SmokeTest
         try
         {
             StartDownload(page, origin, "/private-download");
-            await Poll(() => File.Exists(expected) ? expected : null, token, "The private file was not saved.");
-            Check(await File.ReadAllTextAsync(expected, token) == "Search download fixture",
-                "The private download writes its chosen file.");
+            // WebView2 creates the destination before it releases the final write handle.
+            var contents = await Poll(() =>
+            {
+                if (!File.Exists(expected) || app.Fetches.Running(window.CurrentProfile).Any(item => item.Private)) return null;
+                try { return File.ReadAllText(expected); }
+                catch (IOException error) when ((error.HResult & 0xffff) == 32) { return null; }
+            }, token, "The private file was not saved or remained locked.");
+            Check(contents == "Search download fixture", "The private download writes its chosen file.");
             Check(seenFolder == app.Prefs.DownloadFolder, "Private save dialogs ignore regular remembered folders.");
             Check(window.Library.Downloads.Count == count && !app.Fetches.Listed(window.CurrentProfile).Any(item => item.Private),
                 "A private transfer is absent from both active rows and completed history.");

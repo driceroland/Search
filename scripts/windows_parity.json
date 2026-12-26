@@ -138,7 +138,7 @@
     ],
     "Sources/Search/SpaceRoutes.swift": [
       "Partial",
-      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+      "`SpaceRoutes.cs` and `SpaceRouteSettings.cs` resolve websites, subdomains and external fallbacks across profiles and windows. Dedicated small-window selection and routing still need comparison."
     ],
     "Sources/Search/SpaceGradient.swift": [
       "Partial",
@@ -767,6 +767,10 @@
     "Tests/SearchTests/PrivateWindowTests.swift": [
       "Verified",
       "`PrivateWindowTests.cs` exercises WPF windows, per-profile reuse, regular Settings and extension routing, private WebView2, absent folders and headings, and session filtering."
+    ],
+    "Tests/SearchTests/SpaceRoutesTests.swift": [
+      "Verified",
+      "`SpaceRoutesTests.cs` covers normalization, precedence, stale rules, local sites, opt-in and persistence. `WindowsRoutingSmoke.cs` checks all search terms, trusted Ctrl-click, middle-click, target=_blank and profile storage."
     ]
   },
   "settings": {
@@ -1112,7 +1116,7 @@
     ],
     "spaces": [
       "Partial",
-      "Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present."
+      "Spaces can be enabled in Settings and are enabled by creating or importing spaces. The switch controls buttons, headings, number keys and link routes. Full window switching behavior remains."
     ],
     "profiles": [
       "Partial",
@@ -1123,8 +1127,8 @@
       "Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present."
     ],
     "spaces.links": [
-      "Partial",
-      "Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present."
+      "Verified",
+      "`SpaceRoutesTests.cs` and `WindowsRoutingSmoke.cs` exercise saved per-site destinations, both switches, exclusions, cross-profile clicks and the outside-app fallback."
     ],
     "pins.list": [
       "Partial",

@@ -394,6 +394,8 @@ internal sealed class TabPage : IDisposable
             owner.RememberPopup(Tab, link);
             return;
         }
+        if (!IsPeek && args.IsUserInitiated && !args.WindowFeatures.HasSize && !args.WindowFeatures.HasPosition &&
+            app.RouteLink(link, Tab, defer: true)) return;
         if (IsPeek)
         {
             _ = owner.Dispatcher.BeginInvoke(() => owner.OpenPeekPopup(link, Tab.Private));
@@ -484,7 +486,10 @@ internal sealed class TabPage : IDisposable
                      Uri.TryCreate(value, UriKind.Absolute, out var pinned) && pinned.Scheme is "http" or "https" && pinned.UserInfo.Length == 0)
             {
                 var way = Tab.IsPin ? Peek.Route(pinned, from, false, true, app.Prefs.PinLinksOpenTabs) : PinWay.Stays;
-                if (way == PinWay.Tab) owner.OpenTab(pinned.AbsoluteUri, Tab.Private);
+                if (way == PinWay.Tab)
+                {
+                    if (!app.RouteLink(pinned, Tab)) owner.OpenTab(pinned.AbsoluteUri, Tab.Private);
+                }
                 else if (way == PinWay.Peek) owner.PeekLink(this, pinned);
                 else owner.Navigate(pinned.AbsoluteUri);
             }

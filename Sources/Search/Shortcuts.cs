@@ -129,7 +129,7 @@ internal sealed partial class BrowserWindow
         if (key is >= Key.D1 and <= Key.D9)
         {
             var index = key - Key.D1;
-            if (mods == (Prefs.SpacesOnControl ? Ctrl | Alt : Ctrl) && SelectNumberedTab(index)) return true;
+            if (mods == (Prefs.UsesSpaces && Prefs.SpacesOnControl ? Ctrl | Alt : Ctrl) && SelectNumberedTab(index)) return true;
         }
         if (key == Key.F3 && findTerm is not null)
         {
@@ -160,7 +160,7 @@ internal sealed partial class BrowserWindow
             if (shortcut.Id.StartsWith("spaces.", StringComparison.Ordinal) &&
                 int.TryParse(shortcut.Id.AsSpan(7), out var number))
             {
-                if (SpaceRows.ElementAtOrDefault(number - 1) is not { } space) return false;
+                if (!Prefs.UsesSpaces || PrivateWindow || SpaceRows.ElementAtOrDefault(number - 1) is not { } space) return false;
                 ChangeSpace(space);
                 return true;
             }
@@ -208,7 +208,7 @@ internal sealed partial class BrowserWindow
             case "blankTab": OpenTab(isPrivate: Active?.Private == true, focus: true); break;
             case "newSpace": case "spaces.new": CreateSpace(false); break;
             case "spaces.next": case "spaces.previous":
-                if (browser.AdjacentSpace(id == "spaces.next" ? 1 : -1) is { } space) ChangeSpace(space);
+                if (Prefs.UsesSpaces && browser.AdjacentSpace(id == "spaces.next" ? 1 : -1) is { } space) ChangeSpace(space);
                 break;
             case "spaces.export": ExportSpaces(); break;
             case "private": OpenTab(isPrivate: true, focus: true); break;
@@ -566,6 +566,7 @@ internal sealed partial class BrowserWindow
     {
         if (PrivateWindow) { app.RegularWindow(CurrentProfile).CreateSpace(separateProfile); return; }
         if (AskText(separateProfile ? "New profile space" : "New space", "") is not { Length: > 0 } name) return;
+        Prefs.UsesSpaces = true;
         browser.NewSpace(name, separateProfile);
         ClosePeek();
         Draw();

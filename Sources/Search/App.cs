@@ -196,6 +196,7 @@ internal sealed partial class App : Application
             var tab = new Tab { Private = true };
             session = new WindowSession { Spaces = [new Workspace { Tabs = [tab], ActiveId = tab.Id }] };
         }
+        if (session != null) SpaceRoutes.Migrate(Prefs, session.Spaces);
         var window = new BrowserWindow(this, session ?? new WindowSession());
         windows.Add(window);
         window.Activated += (_, _) => front = window;
@@ -216,20 +217,10 @@ internal sealed partial class App : Application
         Dirty();
     }
 
-    private void OpenExternal(string target)
+    internal void OpenExternal(string target)
     {
-        if (Uri.TryCreate(target, UriKind.Absolute, out var url) && url.Scheme is "http" or "https")
-        {
-            var route = windows.Where(window => !window.PrivateWindow).Select(window => (Window: window, Space: window.SpaceForLink(url)))
-                .FirstOrDefault(candidate => candidate.Space is not null);
-            if (route.Space is { } space)
-            {
-                var routed = ShowFront(route.Window);
-                routed.ChangeSpace(space);
-                routed.OpenTab(target);
-                return;
-            }
-        }
+        if (NextRegularWindow() == null) ShowFront();
+        if (Uri.TryCreate(target, UriKind.Absolute, out var url) && RouteLink(url)) return;
         var window = ShowFront();
         window.OpenTab(target);
     }

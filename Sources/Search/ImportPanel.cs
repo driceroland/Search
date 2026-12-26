@@ -42,6 +42,7 @@ internal sealed partial class BrowserWindow
         var before = browser.Space;
         var home = browser.Session.Spaces[0];
         var result = ImportSidebars.SearchSpaces(bundle, browser.Session, app.OtherSpaces(this), app.Library, showSharedPins: true);
+        if (result.Spaces > 0) Prefs.UsesSpaces = true;
         if (!browser.Session.Spaces.Contains(home))
         {
             foreach (var tab in home.Tabs)
@@ -124,6 +125,7 @@ internal sealed partial class BrowserWindow
                 space.ActiveId = blank.Id;
                 browser.Session.Spaces.Add(space);
             }
+            Prefs.UsesSpaces = true;
             ChangeSpace(spaces[0]);
             Status($"Imported {spaces.Count} {(spaces.Count == 1 ? "space" : "spaces")}.");
         }

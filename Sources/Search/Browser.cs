@@ -252,7 +252,7 @@ internal sealed partial class BrowserWindow : Window
 
     internal void FollowControlLink(Tab source, Uri address, bool foreground)
     {
-        if (!browser.Space.Tabs.Contains(source)) return;
+        if (!browser.Space.Tabs.Contains(source) || app.RouteLink(address, source)) return;
         var tab = browser.OpenLink(source, address, controlClick: true, foreground);
         if (foreground) Draw();
         else
@@ -592,27 +592,22 @@ internal sealed partial class BrowserWindow : Window
         if (Active is { Url: Address.Settings } tab) CloseTab(tab, single: true);
     }
 
-    internal Workspace? SpaceForLink(Uri target) => browser.Session.Spaces
-        .SelectMany(space => space.LandHere.Select(domain => (Space: space, Domain: domain)))
-        .Where(rule => target.IdnHost.Equals(rule.Domain, StringComparison.OrdinalIgnoreCase) ||
-            target.IdnHost.EndsWith("." + rule.Domain, StringComparison.OrdinalIgnoreCase))
-        .OrderByDescending(rule => rule.Domain.Length)
-        .FirstOrDefault().Space;
-
     internal void EditSpaceRoutes()
     {
         var space = browser.Space;
-        if (AskText("Send external links to " + space.Name, string.Join(Environment.NewLine, space.LandHere), multiline: true) is not { } input)
+        var existing = Prefs.SpaceRoutes.Where(rule => rule.Space == space.Id).Select(rule => rule.Site);
+        if (AskText("Send links to " + space.Name, string.Join(Environment.NewLine, existing), multiline: true) is not { } input)
             return;
         var hosts = new List<string>();
         foreach (var item in input.Split(['\r', '\n', ',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (!Address.TryNavigate(item, out var url) || url.Scheme is not ("http" or "https") || url.IdnHost.Length == 0)
-            { Status("Enter one web domain per line."); return; }
-            hosts.Add(url.IdnHost);
+            if (SpaceRoutes.Site(item) is not { } host) { Status("Enter one web domain per line."); return; }
+            hosts.Add(host);
         }
-        space.LandHere = hosts.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        app.Dirty();
+        Prefs.SpaceRoutes.RemoveAll(rule => rule.Space == space.Id);
+        foreach (var host in hosts) SpaceRoutes.Set(Prefs, host, space.Id);
+        if (hosts.Count > 0) Prefs.UsesSpaces = Prefs.SendsLinksToSpaces = true;
+        app.PreferencesChanged();
         Status("Space link routing saved.");
     }
 }

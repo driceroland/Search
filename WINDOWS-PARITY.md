@@ -11,9 +11,9 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
 | Swift application, build, and plugin files | 6 | 117 | 353 | 11 | 25.8% | 1.3% |
-| Swift regression and test support files | 20 | 27 | 476 | 10 | 9.0% | 3.8% |
-| All v1.0.30 Swift files | 26 | 144 | 829 | 21 | 17.0% | 2.6% |
-| v1.0.30 Settings index | 36 | 103 | 138 | 14 | 50.2% | 13.0% |
+| Swift regression and test support files | 21 | 27 | 475 | 10 | 9.2% | 4.0% |
+| All v1.0.30 Swift files | 27 | 144 | 828 | 21 | 17.1% | 2.7% |
+| v1.0.30 Settings index | 37 | 102 | 138 | 14 | 50.2% | 13.4% |
 | User-facing features | 9 | 31 | 9 | 1 | 81.6% | 18.4% |
 
 ## Swift file coverage by target
@@ -37,7 +37,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Tests/RegistrableRegression | 1 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Tests/RelaunchProbe | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests/ScrollPlain | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
-| Tests/SearchTests | 19 | 25 | 467 | 10 | 8.6% | 3.7% |
+| Tests/SearchTests | 20 | 25 | 466 | 10 | 8.8% | 3.9% |
 | scripts | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 
 ## User-facing features
@@ -107,7 +107,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | keyboard | 1 | 8 | 16 | 0 | 36.0% | 4.0% |
 | passwords | 0 | 6 | 3 | 3 | 66.7% | 0.0% |
 | privacy | 0 | 7 | 4 | 0 | 63.6% | 0.0% |
-| spaces | 11 | 21 | 13 | 0 | 71.1% | 24.4% |
+| spaces | 12 | 20 | 13 | 0 | 71.1% | 26.7% |
 | tabs | 9 | 17 | 24 | 0 | 52.0% | 18.0% |
 | themes | 0 | 1 | 0 | 0 | 100.0% | 0.0% |
 
@@ -292,7 +292,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Pages at 120 Hz | browsing | `pages.120` | Open | 0% | — |
 | Set Up Like Arc | spaces | `arc.setup` | Partial | 0% | Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present. |
 | Bring Arc's spaces and pins over | spaces | `arc.import` | Partial | 0% | Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present. |
-| Spaces | spaces | `spaces` | Partial | 0% | Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present. |
+| Spaces | spaces | `spaces` | Partial | 0% | Spaces can be enabled in Settings and are enabled by creating or importing spaces. The switch controls buttons, headings, number keys and link routes. Full window switching behavior remains. |
 | More for spaces | spaces | `spaces.extras` | Partial | 0% | Spaces & Pins exposes number swapping, buttons, dots, the heading, wrapping and shared tabs. Link prompting remains. |
 | ⌘1–⌘9 switch spaces | spaces | `spaces.commandNumbers` | Verified | 100% | `WindowsSpacesSmoke.cs` and `WindowsPinsSmoke.cs` exercise Ctrl and Ctrl+Alt numbers, swapped mappings and a persistent per-space override. |
 | One button per space | spaces | `spaces.buttons` | Partial | 0% | The native footer changes spaces and supports reordering. `WindowsSpacesSmoke.cs` checks buttons and profile filtering. Overflow behavior remains. |
@@ -305,7 +305,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Profiles | spaces | `profiles` | Partial | 0% | Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present. |
 | Separate extensions by profile | spaces | `profiles.extensions` | Partial | 0% | Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present. |
 | Profiles in one window | spaces | `profiles.oneWindow` | Open | 0% | — |
-| Send links to a space | spaces | `spaces.links` | Partial | 0% | Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present. |
+| Send links to a space | spaces | `spaces.links` | Verified | 100% | `SpaceRoutesTests.cs` and `WindowsRoutingSmoke.cs` exercise saved per-site destinations, both switches, exclusions, cross-profile clicks and the outside-app fallback. |
 | Ask which space for links from other apps | spaces | `links.ask` | Open | 0% | — |
 | Use the same tab across spaces | spaces | `pins.sameTab` | Partial | 0% | `SharedPinsTests.cs` checks selected and split pins. `WindowsSpacesSmoke.cs` checks a live WebView2 instance across spaces. Displaced page sleep and parked page cases remain. |
 | Pins keep their site | spaces | `pins.keep` | Partial | 0% | Native tests verify returning pins home on close. `Peek.cs` uses registrable domains. End-to-end cross-site peek and help text remain. |
@@ -833,7 +833,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/SoundCloudAds.swift](Sources/Search/SoundCloudAds.swift) | Open | 0% | — |
 | [Sources/Search/SpaceFolders.swift](Sources/Search/SpaceFolders.swift) | Open | 0% | — |
 | [Sources/Search/SpaceGradient.swift](Sources/Search/SpaceGradient.swift) | Partial | 0% | `SpaceGradient.cs` and `Spaces.cs` implement OKLab, 24 stops, 14 swatches, six presets, custom wells, strength, grain and Escape. Transition and full visual matching remain. |
-| [Sources/Search/SpaceRoutes.swift](Sources/Search/SpaceRoutes.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
+| [Sources/Search/SpaceRoutes.swift](Sources/Search/SpaceRoutes.swift) | Partial | 0% | `SpaceRoutes.cs` and `SpaceRouteSettings.cs` resolve websites, subdomains and external fallbacks across profiles and windows. Dedicated small-window selection and routing still need comparison. |
 | [Sources/Search/SpaceSettings.swift](Sources/Search/SpaceSettings.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
 | [Sources/Search/SpaceSwipe.swift](Sources/Search/SpaceSwipe.swift) | Open | 0% | — |
 | [Sources/Search/SpaceWheel.swift](Sources/Search/SpaceWheel.swift) | Open | 0% | — |
@@ -1343,7 +1343,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/SpaceGradientTests.swift](Tests/SearchTests/SpaceGradientTests.swift) | Partial | 0% | `SpaceGradientTests.cs` covers persistence, mixing, gamut, strength, contrast and geometry. `WindowsSpacesSmoke.cs` checks live preview and cancellation. Additional picker cases remain. iCloud is excluded. |
 | [Tests/SearchTests/SpaceHeadingTests.swift](Tests/SearchTests/SpaceHeadingTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/SpaceLookPreviewTests.swift](Tests/SearchTests/SpaceLookPreviewTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/SpaceRoutesTests.swift](Tests/SearchTests/SpaceRoutesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SpaceRoutesTests.swift](Tests/SearchTests/SpaceRoutesTests.swift) | Verified | 100% | `SpaceRoutesTests.cs` covers normalization, precedence, stale rules, local sites, opt-in and persistence. `WindowsRoutingSmoke.cs` checks all search terms, trusted Ctrl-click, middle-click, target=_blank and profile storage. |
 | [Tests/SearchTests/SpaceShortcutHintTests.swift](Tests/SearchTests/SpaceShortcutHintTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/SpaceWashTests.swift](Tests/SearchTests/SpaceWashTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/SpaceWheelTests.swift](Tests/SearchTests/SpaceWheelTests.swift) | Open | 0% | — |
