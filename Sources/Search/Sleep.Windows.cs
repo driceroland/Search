@@ -98,7 +98,7 @@ internal sealed partial class TabPage
         if (!active && message != $"\"{sleepProbe}:idle\"") return;
         // Revoke an earlier answer while another frame or split pane is answering.
         sleepRevision++;
-        if (active) WakeIfNeeded(keepRunning: true);
+        if (active && !(Tab.Waiting && Tab.SharedPinUrl != null)) WakeIfNeeded(keepRunning: true);
     }
 
     // WebView2 supplies live audio state and can decline a suspend request. Its
@@ -280,19 +280,28 @@ internal sealed partial class TabPage
     {
         var document = SleepState;
         if (visible || check.Revision != document.Activity || BusyReason() != null || Core is not { } core) return false;
+        return await SuspendPage(core, document, check);
+    }
+
+    private async Task<bool> SuspendPage(CoreWebView2 core, (ulong Navigation, ulong Activity) document, SleepCheck? check)
+    {
+        if (suspending) return false;
         suspending = true;
         try
         {
             if (core.IsSuspended) return false;
-            Tab.ScrollX = check.X;
-            Tab.ScrollY = check.Y;
-            if (!Tab.Private) app.Dirty();
-            sleepHeldDraft = check.Typed;
+            if (check is { } state)
+            {
+                Tab.ScrollX = state.X;
+                Tab.ScrollY = state.Y;
+                if (!Tab.Private) app.Dirty();
+                sleepHeldDraft = state.Typed;
+            }
             var success = await core.TrySuspendAsync();
             if (disposed || !success || !core.IsSuspended) return false;
             Tab.Suspended = true;
             sleepNeedsRefresh = true;
-            if (visible || SleepState != document)
+            if (visible || (check.HasValue ? SleepState != document : !Tab.Waiting))
             {
                 WakeIfNeeded(keepRunning: true);
                 return false;

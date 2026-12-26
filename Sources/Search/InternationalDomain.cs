@@ -43,7 +43,8 @@ public static class InternationalDomain
 
     private static readonly nint Converter;
     private static readonly nint Checker;
-    public static bool CanCheckDisplay => Converter != 0 && Checker != 0;
+    internal static bool CanConvert => Converter != 0;
+    public static bool CanCheckDisplay => CanConvert && Checker != 0;
 
     static InternationalDomain()
     {

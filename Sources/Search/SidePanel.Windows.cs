@@ -273,8 +273,7 @@ internal sealed partial class BrowserWindow
             toolbar.Height = heading.Height = beside ? Toolbar.RowHeight(owner.Prefs, owner.fullScreen, owner.barHidden, asCard) : 34;
             toolbar.Visibility = withToolbar ? Visibility.Visible : Visibility.Collapsed;
             heading.Visibility = withToolbar ? Visibility.Collapsed : Visibility.Visible;
-            control.DefaultBackgroundColor = Design.IsDark(owner.Prefs.Look)
-                ? System.Drawing.Color.FromArgb(28, 28, 28) : System.Drawing.Color.White;
+            control.DefaultBackgroundColor = Design.WebBackground(owner.Prefs.Look);
             _ = UpdateDocumentScript();
             SizeToRoom();
         }
@@ -398,6 +397,8 @@ internal sealed partial class BrowserWindow
                 core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All,
                     CoreWebView2WebResourceRequestSourceKinds.All);
                 core.WebResourceRequested += ResourceRequested;
+                await privacyNavigation.ObserveTLS(core);
+                if (disposed) return;
                 await UpdateDocumentScript();
                 if (!disposed) Navigate(First);
             }
@@ -449,7 +450,7 @@ internal sealed partial class BrowserWindow
                 args.Cancel = true;
                 return;
             }
-            privacyNavigation.Starting(address, args.NavigationId, args.IsRedirected, args.IsUserInitiated,
+            privacyNavigation.Starting(address, args.NavigationId, args.IsRedirected,
                 args.NavigationKind == CoreWebView2NavigationKind.NewDocument);
             pending = address;
             navigation = args.NavigationId;
@@ -461,6 +462,7 @@ internal sealed partial class BrowserWindow
             if (disposed || WebPanelSites.OpenAddress(args.Request.Uri) is not { } url) return;
             var prefs = owner.Prefs;
             PrivacyNavigation.ApplySignal(args.Request.Headers, prefs.GlobalPrivacyControl);
+            if (args.RequestedSourceKind != CoreWebView2WebResourceRequestSourceKinds.Document) return;
             if (privacyNavigation.Redirect(args, url, owner.app.Runtime, prefs)) return;
             if ((pending ?? Arrived) is not { } firstParty || url == firstParty && args.ResourceContext == CoreWebView2WebResourceContext.Document ||
                 !ShieldEnabled(firstParty)) return;

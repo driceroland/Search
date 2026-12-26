@@ -68,7 +68,7 @@ internal static partial class SmokeTest
                 VisualChildren(list).OfType<Button>().All(button => !button.Focusable),
                 "The instant floating card uses the page's rounded edge and keeps keyboard focus.");
             if (!SystemParameters.HighContrast)
-                Check(card.Background is SolidColorBrush { Color.R: 0x1c }, "The floating card inherits the dark palette.");
+                Check(card.Background is SolidColorBrush { Color.R: 0x19 }, "The floating card inherits the dark palette.");
 
             var missing = Path.Combine(app.DataPath, "windows-downloads-visual-fixture");
             void Keep(int index) => history.Add(index == 0 ? Screenshots.Record(missing) :

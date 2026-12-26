@@ -127,6 +127,36 @@ public sealed class LocalMarkdownPreviewTests
         }
     }
 
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r")]
+    [InlineData("\r\n")]
+    public void ThePreviewCountsTheLastLineAndTreatsCrLfAsOneSeparator(string separator)
+    {
+        var address = new Uri("file:///W:/notes.md");
+        var withinBudget = "# Last line" + string.Concat(Enumerable.Repeat(separator, 49_999));
+        Assert.Contains("Last line", MarkdownDocument.RenderFragment(withinBudget, address));
+        Assert.Throws<InvalidDataException>(() => MarkdownDocument.RenderFragment(withinBudget + separator, address));
+    }
+
+    [Fact]
+    public void ThePreviewCountsUtf8BytesBeforeParsingOrResolvingImages()
+    {
+        var address = new Uri("file:///W:/notes.md");
+        const string image = "![chart](chart.png)\n\n\n";
+        var text = image + new string('é', (LocalText.Limit - image.Length) / 2);
+        Assert.Equal(LocalText.Limit, Encoding.UTF8.GetByteCount(text));
+        var images = 0;
+        string? Resolve(string _)
+        {
+            images++;
+            return null;
+        }
+        Assert.Contains("chart", MarkdownDocument.RenderFragment(text, address, image: Resolve));
+        Assert.Throws<InvalidDataException>(() => MarkdownDocument.RenderFragment(text + "é", address, image: Resolve));
+        Assert.Equal(1, images);
+    }
+
     [Fact]
     public void PathologicalNestingAndUnclosedBracketsKeepTheirText()
     {

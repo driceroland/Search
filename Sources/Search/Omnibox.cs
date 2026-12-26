@@ -317,7 +317,7 @@ internal sealed partial class BrowserWindow
         {
             try
             {
-                return Address.TryNavigate(Clipboard.GetText(), out var target) && target.Scheme is "http" or "https" ? target : null;
+                return Address.Pasted(Clipboard.GetText());
             }
             catch (System.Runtime.InteropServices.COMException) { return null; }
         }
@@ -482,23 +482,24 @@ internal sealed partial class BrowserWindow
         SetCompletion(null);
         if (address != null) AutomationProperties.SetHelpText(address, "");
         if (addressSurface != null)
-            Design.Use(addressSurface, Border.BorderBrushProperty, addressFloating ? "Hairline" : "Hover");
+            Design.Use(addressSurface, Border.BorderBrushProperty, addressFloating ? "FieldEdge" : "Hover");
         addressLookup?.Cancel();
         var cancellation = new CancellationTokenSource();
         addressLookup = cancellation;
         var token = cancellation.Token;
         try
         {
+            var visits = Active?.Private == true ? null : VisitLibrary;
             siteOffer = switchMode || siteChip != null ? null : SiteSearch.Match(text, Library.SiteSearches,
-                Active?.Private == true ? null : Library.History, Active?.Private == true ? null : Library.LearnedSearches);
+                visits?.History, visits != null ? Library.LearnedSearches : null);
             PaintAddressSite();
             if (siteChip is { } chip)
             {
                 var offers = new List<Offer>();
                 if (chip.Url(text) is { } query)
                     offers.Add(new Offer(text.Trim(), "", () => CommitAddress(query.AbsoluteUri), OfferKind.Search, query.AbsoluteUri));
-                if (Active?.Private != true)
-                    foreach (var past in SiteSearch.Past(chip, Library.History).Where(word =>
+                if (visits != null)
+                    foreach (var past in SiteSearch.Past(chip, visits.History).Where(word =>
                         word.StartsWith(text.Trim(), StringComparison.OrdinalIgnoreCase) &&
                         !word.Equals(text.Trim(), StringComparison.OrdinalIgnoreCase)).Take(text.Trim().Length == 0 ? 5 : 3))
                         if (chip.Url(past) is { } url)
@@ -510,10 +511,10 @@ internal sealed partial class BrowserWindow
             if (!switchMode && Prefs.AddressBarCommands && text.TrimStart().StartsWith('>'))
             {
                 var terms = Fuzzy.Words(text.TrimStart()[1..].Trim());
-                var commands = Shortcuts.Where(OfferCommand).Select(command => (Command: command, Rank: Fuzzy.Rank(terms, command.Title)))
+                var commands = AddressMenuEntries().Select(command => (Command: command,
+                        Rank: AddressCommands.MenuRank(terms, command.Title, command.Id, command.Keywords)))
                     .Where(item => item.Rank >= 0).OrderByDescending(item => item.Rank).Take(12)
-                    .Select(item => new Offer(item.Command.Title, Prefs.Shortcuts.GetValueOrDefault(item.Command.Id, item.Command.Default),
-                        () => RunAddressCommand(item.Command.Id), OfferKind.Command));
+                    .Select(item => AddressCommandOffer(item.Command));
                 SetOffers(commands, selectFirst: true);
                 return;
             }
@@ -553,9 +554,9 @@ internal sealed partial class BrowserWindow
                 if (launching)
                 {
                     start.Add(new Offer("Open blank tab", "", () => RunAddressCommand("blankTab"), OfferKind.Blank));
-                    if (Prefs.RecentInNewTab && Active?.Private != true)
+                    if (Prefs.RecentInNewTab && visits != null)
                     {
-                        foreach (var visit in History.Recent(Library.History, browser.Space.Tabs, isPrivate: false))
+                        foreach (var visit in History.Recent(visits.History, browser.Space.Tabs, isPrivate: false))
                             start.Add(Place(visit.Title, visit.Url));
                     }
                 }
@@ -587,8 +588,8 @@ internal sealed partial class BrowserWindow
             }
             var hasTab = matches.Count > 0;
             var searches = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (Active?.Private != true)
-                foreach (var place in Library.Offers(text, Prefs.BookmarksAfterHistory))
+            if (visits != null)
+                foreach (var place in History.Places(Library, text, Prefs.BookmarksAfterHistory, visits))
                     if (shown.Add(History.Identity(place.Url)))
                     {
                         var bookmark = Library.Bookmarks.Any(item => item.Url == place.Url);
@@ -600,7 +601,7 @@ internal sealed partial class BrowserWindow
                             continue;
                         }
                         candidates.Add((place.Url, bookmark || text.Length == 1 &&
-                            !Library.History.Any(visit => visit.Key == History.Identity(place.Url))));
+                            !visits.History.Any(visit => visit.Key == History.Identity(place.Url))));
                         matches.Add(Place(place.Label, place.Url, bookmark));
                     }
             if (complete && !hasTab && exact == null) SetCompletion(History.Completion(text, candidates));
@@ -675,7 +676,7 @@ internal sealed partial class BrowserWindow
                 new SearchSite(name, SiteSearch.BareHost(keyword.Template) ?? name, keyword.Template);
             matches.Add(new Offer(words, site.Name, () => CommitAddress(destination.AbsoluteUri), OfferKind.Search, destination.AbsoluteUri));
             if (Active?.Private == true) return;
-            foreach (var past in SiteSearch.Past(site, Library.History).Where(word =>
+            foreach (var past in SiteSearch.Past(site, VisitLibrary.History).Where(word =>
                 word.StartsWith(keyword.Words, StringComparison.OrdinalIgnoreCase) &&
                 !word.Equals(keyword.Words, StringComparison.OrdinalIgnoreCase)).Take(3))
                 if (site.Url(past) is { } found)
@@ -695,34 +696,6 @@ internal sealed partial class BrowserWindow
         return null;
     }
 
-    private bool OfferCommand(Shortcut command)
-    {
-        var id = command.Id;
-        if (id.StartsWith("spaces.", StringComparison.Ordinal) && (!Prefs.UsesSpaces || PrivateWindow)) return false;
-        if (id.StartsWith("profiles.", StringComparison.Ordinal) &&
-            (PrivateWindow || app.OneWindowSpaces(this).Select(space => space.Profile).Distinct().Take(2).Count() < 2)) return false;
-        var page = peek ?? ActivePage;
-        var web = page?.Core != null && page.Source is { Scheme: "http" or "https" };
-        if (AddressCommands.RequiresPage(id) && !web) return false;
-        return id switch
-        {
-            "address" or "switch" or "nextTab" or "previousTab" or "edit.findNext" or "edit.findPrevious" or
-                "toggleDownloadsPanel" => false,
-            "paneLeft" or "paneRight" => browser.Space.Panes.Count > 1,
-            "tabs.sleep" => browser.Space.Panes.Count == 1,
-            "view.style" => Active?.Private == false && Prefs.SitesStyles,
-            "view.sitePanel" => CanUseWebPanel,
-            "view.capture" => Prefs.CapturesPages,
-            "spaces.spread" => Prefs.ShowsSpacesSpread && !top,
-            "history.archive" => Prefs.CloseAfterHours != 0,
-            "developer" => Prefs.EnableDeveloperTools && page?.Core != null,
-            "back" => CanStep(true),
-            "forward" => CanStep(false),
-            "view.translate" or "pip" or "hide" or "site" => page?.Core != null,
-            _ => true
-        };
-    }
-
     private void AddCommandOffers(List<Offer> items, string text, AddressCommands.Alias? exact)
     {
         var known = exact ?? AddressCommands.Near(text, Prefs.UsesSpaces);
@@ -733,17 +706,10 @@ internal sealed partial class BrowserWindow
                 OfferKind.Command);
             if (exact is not null) items.Insert(0, offer); else items.Add(offer);
         }
-        var commands = Shortcuts.Where(shortcut => shortcut.Id != known?.Id && OfferCommand(shortcut))
-            .Select(shortcut => (shortcut.Id, Row: new Offer(shortcut.Title,
-                Prefs.Shortcuts.GetValueOrDefault(shortcut.Id, shortcut.Default), () => RunAddressCommand(shortcut.Id), OfferKind.Command)));
-        var pages = WpfSettings.PageNames.Select(page => (Id: "", Row: new Offer(page + " Settings", "", () =>
-            {
-                launching = false;
-                DismissOverlay();
-                ShowSettingsCategory(page);
-            }, OfferKind.Command)));
-        items.AddRange(AddressCommands.Listed(text, commands.Concat(pages), item => item.Row.Label, item => item.Id)
-            .Select(item => item.Row));
+        var commands = AddressMenuEntries().Where(command => !AddressCommands.RepresentsAlias(command.Id, known?.Id));
+        var pages = WpfSettings.PageNames.Select(page => new AddressMenuEntry("", page + " Settings", () => ShowSettingsCategory(page)));
+        items.AddRange(AddressCommands.Listed(text, commands.Concat(pages), item => item.Title, item => item.Id,
+            keywords: item => item.Keywords).Select(AddressCommandOffer));
         if (ExtensionButtonsVisible)
         {
             var library = Library;
@@ -762,11 +728,16 @@ internal sealed partial class BrowserWindow
 
     }
 
-    private void RunAddressCommand(string id)
+    private Offer AddressCommandOffer(AddressMenuEntry command) => new(command.Title, command.Shortcut,
+        () => RunAddressCommand(command.Run), OfferKind.Command);
+
+    private void RunAddressCommand(string id) => RunAddressCommand(() => ExecuteCommand(id));
+
+    private void RunAddressCommand(Action action)
     {
         launching = false;
         DismissOverlay();
-        ExecuteCommand(id);
+        action();
     }
 
     private void SetOffers(IEnumerable<Offer> items, bool selectFirst = false)

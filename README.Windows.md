@@ -16,7 +16,19 @@ In **Appearance → Advanced → Motion**, choose whether downloads animate, spa
 
 In **Appearance → Advanced → Buttons**, choose which navigation and footer buttons to show. With tabs across the top, **Tabs across the top** controls the navigation position and bar height.
 
-The browser and floating video windows have a one-pixel outline and use the Windows desktop shadow. The outline follows light, dark and high contrast themes and disappears in full screen or when maximized. Shadow visibility follows your Windows visual effects settings.
+The standard browser window has a minimum size of 640 × 420 logical pixels, capped by the available work area. In a short icon column, scroll the tools above the space menu to reach extra buttons.
+
+The browser window has a one-device-pixel outline and its own exterior shadow. Its 17.5-point corners follow the page card’s 9.5-point radius plus the 8-point gap. **Edge to edge** uses the page background for the column and adds a divider. Full-screen and maximized windows have square corners. Floating video retains its own Windows frame.
+
+### Glass and page colors
+
+Turn on **Settings → Appearance → Window → Glass** to blur the desktop behind the tabs and frame. Glass starts off and pauses in full screen. High contrast and turning off Windows transparency effects keep the window opaque. **Frosted** uses Windows blur. **Liquid** uses a lighter tint, a highlight and a rim to approximate the Mac appearance.
+
+- **Pages on the glass** appears under Glass. Enable it to let the blur show through transparent areas of websites. A site with an opaque background looks the same.
+- With Spaces enabled, open a space’s **Color…** menu to adjust **Transparency** and **Grain**. The two sliders apply to every space.
+- With Spaces disabled, adjust **Transparency** under Glass and **Grain** under **Advanced Appearance → Window**. The defaults are 50% transparency and 20% grain.
+
+With **Darken pages that stay light** enabled, Search adapts light pages to a dark window. Use **Ctrl+Shift+D** for the current site and **Ctrl+Alt+Shift+D** to pause or resume everywhere. Private overrides last for the current document.
 
 ## Run
 
@@ -152,7 +164,7 @@ Turn on **Snappier space switches** in **Appearance** for a faster transition wh
 
 Press **Ctrl+S** to fold the sidebar. Move the pointer to the edge to see tabs over the page. Under **Appearance**, you can limit the reveal to the keyboard, show a rounded card, choose square corners while folded, or enable sliding. Windows animation preferences and **Reduce animations** affect the transition.
 
-Choose **Put Tab to Sleep** in a tab menu or assign it a shortcut. Adjust idle time, exceptions, memory on hover and automatic closing in **Tabs**. Search keeps pages awake for active transfers and unsaved edits. Sleeping uses WebView2 suspension. **Archived Tabs** holds up to 500 recent automatically closed pages per profile for 30 days. Clearing history also clears matching archive entries.
+Choose **Put Tab to Sleep** in a tab menu or assign it a shortcut. Adjust idle time, exceptions, memory on hover and automatic closing in **Tabs**. Search keeps pages awake for active transfers and unsaved edits. Sleeping uses WebView2 suspension. **Archived Tabs** holds up to 500 recent automatically closed pages per profile for 30 days. Spaces with their own sign-ins have separate visit histories. **Clear history** for one such space keeps Archive and Recently Closed. Clearing **All Spaces** also clears the profile’s archive and recently closed entries.
 
 Press **Ctrl+Shift+H** and select an element to hide it. Alt-click matches similar elements. Use **Ctrl+Z** to undo and **Ctrl+Shift+U** to review hidden elements. Enable **Move and resize with Hide Elements** in **Browsing** to reposition page elements. Private pages apply regular saved rules and keep new picks only for the current document.
 
@@ -178,11 +190,15 @@ Use **Ctrl++**, **Ctrl+-** or **Ctrl+0** to change a site's zoom or return to th
 
 With spaces enabled, turn on **Ask which space for links from other apps** under **Spaces & Pins** to choose where an incoming link opens. Site rules and matching open tabs take priority. Use the arrow keys or a number to choose a space. **Always** makes a site rule. Clearing a profile’s history clears its remembered choices.
 
+**Send Global Privacy Control** adds the signal to requests including worker fetches and download retries. The tested WebView2 runtime exposes the signal to page JavaScript, but worker JavaScript can still see an unset value. Tracking parameter removal uses a fixed list on Windows.
+
 Under **Privacy**, **Stop trackers following you between sites** requests Strict tracking prevention from WebView2. Regular profiles use Balanced protection by default and private profiles always request Strict. **Clear cookies** signs out the selected profile without clearing its local storage. Restoring tabs after a full exit may require signing in again.
 
 Under **Tabs**, a blank tab can show up to 16 bookmarks from your Home folder. Choose **Your sites on a new tab** to use up to 12 editable shortcuts in their place. Drag to reorder sites or right-click to change a name or address. Each profile keeps its own list and small site icons. **Themes** previews a color, gradient or local image behind the field. Adjust the field position, size and transparency, or extend the background behind the tab bar. Removing a picture deletes Search’s copy and leaves the original in place.
 
 On a new installation, **Shift-click** opens a link in a peek. **Ctrl+L**, Back, Forward and Reload work on the page in front. **Escape** closes the address field first, then dismisses one peek at a time. Open the page as a tab or beside its opener to keep the live page. In **Browsing**, turn on **Peek stays with its tab** to return to a stack later, and **Mission Control for peeks** to pick a page from the overview. **Keyboard & Mouse** can also open a link beside the current page with **Alt-click**.
+
+With reopening enabled, **Ctrl+Z** can undo a tab close, a move into a folder or group, or a split edit. **Ctrl+Shift+T** reopens from history. To navigate with **Backspace** and **Shift+Backspace** outside text fields, turn on **Keyboard & Mouse → Backspace goes back**.
 
 Turn on **Single-key navigation** under **Keyboard & Mouse** to use **J** and **K** for next and previous tabs, **D** to close, **V** to toggle Split View, and **/** or **Space** to start a search. These shortcuts leave text entry alone. This section also controls Tab navigation, middle-button scrolling and smooth wheel scrolling.
 
@@ -244,7 +260,7 @@ Press **Ctrl+Shift+R** for reading mode. Use its controls for text size and appe
 
 **Appearance** controls the background player and the optional Spotify row. **Browsing** includes autoplay choices and video shortcuts. Space toggles playback and the arrow keys seek five seconds on supported media. WebView2 can still decline autoplay. **Keyboard & Mouse** can keep media keys on a paused tab. Desktop tests use real HTML media and a simulated Spotify session. Physical media keys and a live Spotify session need separate testing.
 
-Open a local Markdown file to preview it, then choose **Edit**. A wide pane shows the preview alongside the source. **Ctrl+S** saves edits and **Ctrl+Shift+S** saves a copy. Remote Markdown remains read-only at the original address. Local preview images use Windows image codecs and stay isolated from the network.
+Open a local Markdown file to preview it, then choose **Edit**. A wide pane shows the preview alongside the source. **Ctrl+S** saves edits and **Ctrl+Shift+S** saves a copy. Remote Markdown remains read-only at the original address. Local preview images use Windows image codecs and stay isolated from the network. The preview limit is 5 MiB or 50,000 lines. Overwriting an existing document uses Transactional NTFS. If the file changed or the volume does not support transactions, keep the draft and use **Save As** with a new filename.
 
 ## Batch Swift conversion
 
@@ -289,7 +305,7 @@ The [Swift parity audit](WINDOWS-PARITY.md) tracks every v1.0.30 Swift file and 
 - In-tab searchable settings, customizable keyboard shortcuts, the Windows notification area, default browser registration, and independent browser data directories.
 - History, searchable bookmarks and bookmark HTML import/export, Arc sidebar and current Zen session import, downloads, link peeks, site permissions, per-site styles and hidden elements, network and cosmetic content blocking, reading mode, and WebView2 developer tools.
 - Downloads can open in a tab, a floating list, or the side panel. General settings control the destination, whether to prompt each time, whether to remember a space's last folder, repeat warnings, the toolbar button, row icons, transfer speed, and new images from the Windows Screenshots folder. Active transfers support pause, resume, and cancel.
-- Local Markdown preview and editing, read-only previews for Markdown served as plain text, built-in address commands, and import/export for supported settings in the Search v1 settings format.
+- Local Markdown preview and editing, read-only previews for Markdown served as Markdown or plain text, built-in address commands, and import/export for supported settings in the Search v1 settings format.
 - Optional Ctrl-wheel zoom for pages and Markdown previews, and manual scroll restoration for pages returning from the back-forward cache.
 - **General** imports Search spaces from v1 JSON and exports spaces as Search JSON or nested bookmarks HTML. The first imported profile merges into the current profile. Other profiles are matched by name or created with separate WebView2 storage. Imported pages wait for selection.
 - **Spaces & Pins** has a space icon picker, six gradient presets, custom colors, eight directions, four strengths, and grain. Escape cancels a preview. Turn on individual space buttons, colored dots, a heading, or the option to swap the space and tab number shortcuts.

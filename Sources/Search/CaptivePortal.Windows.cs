@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 using Windows.Networking.Connectivity;
@@ -163,11 +164,14 @@ internal sealed partial class BrowserWindow
 
 internal sealed class PrivacyNavigation
 {
-    private sealed record HTTPSAttempt(Uri Target, Uri? OriginalHTTP = null);
+    private const int TemporaryRedirect = 307;
+    private sealed record HTTPSAttempt(Uri Target, Uri? OriginalHTTP = null, bool SyntheticRedirect = false);
     private (Uri Target, HTTPSAttempt? Attempt)? issued;
     private (ulong Id, HTTPSAttempt Attempt)? loadingHTTPS;
     private (ulong Id, HTTPSAttempt Attempt)? redirectToHTTPS;
     private (ulong Id, Uri Address, bool TryHTTPS)? documentRequest;
+    private (ulong Id, string Request)? observedTLS;
+    private ulong? tlsProtocolFailure;
 
     internal static void ApplySignal(CoreWebView2HttpRequestHeaders headers, bool enabled)
     {
@@ -188,7 +192,41 @@ internal sealed class PrivacyNavigation
         return target;
     }
 
-    internal void Starting(Uri url, ulong id, bool redirected, bool userInitiated, bool newDocument)
+    internal async Task ObserveTLS(CoreWebView2 core)
+    {
+        try
+        {
+            using var frames = JsonDocument.Parse(await core.CallDevToolsProtocolMethodAsync("Page.getFrameTree", "{}"));
+            var mainFrame = frames.RootElement.GetProperty("frameTree").GetProperty("frame").GetProperty("id").GetString();
+            core.GetDevToolsProtocolEventReceiver("Network.requestWillBeSent").DevToolsProtocolEventReceived += (_, args) =>
+            {
+                if ((loadingHTTPS ?? redirectToHTTPS) is not { } loading) return;
+                using var message = JsonDocument.Parse(args.ParameterObjectAsJson);
+                var request = message.RootElement;
+                if (request.TryGetProperty("frameId", out var frame) && frame.GetString() == mainFrame &&
+                    request.TryGetProperty("type", out var type) && type.GetString() == "Document" &&
+                    Uri.TryCreate(request.GetProperty("request").GetProperty("url").GetString(), UriKind.Absolute, out var address) &&
+                    SameRequest(loading.Attempt.Target, address))
+                    observedTLS = (loading.Id, request.GetProperty("requestId").GetString()!);
+            };
+            core.GetDevToolsProtocolEventReceiver("Network.loadingFailed").DevToolsProtocolEventReceived += (_, args) =>
+            {
+                if ((loadingHTTPS ?? redirectToHTTPS) is not { } loading ||
+                    observedTLS is not { } observed || observed.Id != loading.Id) return;
+                using var message = JsonDocument.Parse(args.ParameterObjectAsJson);
+                var failure = message.RootElement;
+                if (failure.GetProperty("requestId").GetString() == observed.Request &&
+                    failure.GetProperty("errorText").GetString() is "net::ERR_SSL_PROTOCOL_ERROR" or "net::ERR_SSL_VERSION_OR_CIPHER_MISMATCH")
+                    tlsProtocolFailure = loading.Id;
+            };
+            // WebView2 reports these TLS failures as Unknown. Match only a main-frame
+            // request made for our own HTTPS attempt, and leave all other errors alone.
+            await core.CallDevToolsProtocolMethodAsync("Network.enable", """{"maxPostDataSize":0}""");
+        }
+        catch (Exception error) when (error is COMException or InvalidOperationException or JsonException or KeyNotFoundException) { }
+    }
+
+    internal void Starting(Uri url, ulong id, bool redirected, bool newDocument)
     {
         var browserRequest = !redirected && issued is { } browser && SameRequest(browser.Target, url);
         if (redirected)
@@ -205,7 +243,7 @@ internal sealed class PrivacyNavigation
         }
         redirectToHTTPS = null;
         documentRequest = url.Scheme is "http" or "https"
-            ? (id, url, !browserRequest && !redirected && userInitiated && newDocument)
+            ? (id, url, !browserRequest && !redirected && newDocument)
             : null;
     }
 
@@ -232,9 +270,9 @@ internal sealed class PrivacyNavigation
 
         // A redirect retains WebView2's own navigation, including its referrer and history entry.
         // Only a matching top-level GET can be redirected. POSTs and subframes keep their request.
-        args.Response = runtime.CreateWebResourceResponse(null, 307, "Temporary Redirect",
+        args.Response = runtime.CreateWebResourceResponse(null, TemporaryRedirect, "Temporary Redirect",
             $"Location: {target.AbsoluteUri}\r\nCache-Control: no-store");
-        if (upgraded != null) redirectToHTTPS = (document.Id, new(upgraded, clean));
+        if (upgraded != null) redirectToHTTPS = (document.Id, new(upgraded, clean, SyntheticRedirect: true));
         return true;
     }
 
@@ -248,8 +286,13 @@ internal sealed class PrivacyNavigation
         DocumentLoaded(id);
         if (loadingHTTPS is not { } loading || loading.Id != id) return null;
         loadingHTTPS = null;
+        if (failure == NavigationFailure.Other && tlsProtocolFailure == id) failure = NavigationFailure.TLSProtocol;
+        observedTLS = null;
+        tlsProtocolFailure = null;
         var attempt = loading.Attempt;
-        if (httpStatus != 0 || url == null || !SameRequest(url, attempt.Target) ||
+        // On a TLS failure WebView2 may retain the status of our own HTTP redirect.
+        if ((httpStatus != 0 && !(attempt.SyntheticRedirect && httpStatus == TemporaryRedirect)) ||
+            url == null || !SameRequest(url, attempt.Target) ||
             HTTPSGuess.Fallback(attempt.Target, attempt.Target, failure) is not { } fallback) return null;
 
         var target = attempt.OriginalHTTP ?? fallback;
@@ -280,7 +323,7 @@ internal sealed partial class TabPage
         privacyNavigation.Prepare(url, app.Prefs, Tab.Private, BrowserWindow.TakeHTTPSGuess(Tab, url));
 
     private void TrackHTTPSNavigation(Uri url, CoreWebView2NavigationStartingEventArgs args) =>
-        privacyNavigation.Starting(url, args.NavigationId, args.IsRedirected, args.IsUserInitiated,
+        privacyNavigation.Starting(url, args.NavigationId, args.IsRedirected,
             args.NavigationKind == CoreWebView2NavigationKind.NewDocument);
 
     private void ObserveCaptivePortal(CoreWebView2 core)

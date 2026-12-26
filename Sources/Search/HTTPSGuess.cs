@@ -7,7 +7,8 @@ public enum NavigationFailure
     Timeout,
     ConnectionLost,
     HostNotFound,
-    Certificate
+    Certificate,
+    TLSProtocol
 }
 
 public static class HTTPSGuess
@@ -22,7 +23,8 @@ public static class HTTPSGuess
 
     public static Uri? Fallback(Uri? failing, Uri guess, NavigationFailure failure)
     {
-        if (failure != NavigationFailure.Refused || failing is not { IsAbsoluteUri: true, Scheme: "https" } ||
+        if (failure is not (NavigationFailure.Refused or NavigationFailure.TLSProtocol) ||
+            failing is not { IsAbsoluteUri: true, Scheme: "https" } ||
             !guess.IsAbsoluteUri || guess.Scheme != "https" ||
             failing.UserInfo.Length != 0 || guess.UserInfo.Length != 0 ||
             !string.Equals(failing.IdnHost, guess.IdnHost, StringComparison.OrdinalIgnoreCase) || failing.Port != guess.Port)

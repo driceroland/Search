@@ -2,6 +2,9 @@ namespace Search.Core;
 
 public static partial class AddressCommands
 {
+    public const string BackHistory = "tabs.backHistory";
+    public const string ForwardHistory = "tabs.forwardHistory";
+
     public sealed record Alias(string Id, string Title, params string[] Words);
 
     private static IEnumerable<Alias> Available(bool usesSpaces) =>
@@ -36,12 +39,25 @@ public static partial class AddressCommands
 
     public static bool RequiresPage(string id) => NeedsPage.Contains(ReleaseId(id));
 
+    public static bool RepresentsAlias(string id, string? alias) =>
+        id == alias || id == "spaces.new" && alias == "newSpace";
+
     public static bool MatchesMenuTitle(string input, string title) =>
         Listed(input, new[] { title }, value => value, _ => "").Any();
 
     public static IEnumerable<T> Listed<T>(string input, IEnumerable<T> candidates,
-        Func<T, string> title, Func<T, string> id, int limit = 4) =>
-        Matches(input, candidates, title, item => AlsoCalled.GetValueOrDefault(ReleaseId(id(item)), ""), 3, limit);
+        Func<T, string> title, Func<T, string> id, int limit = 4, Func<T, string>? keywords = null) =>
+        Matches(input, candidates, title, item => MenuKeywords(id(item), keywords?.Invoke(item) ?? ""), 3, limit);
+
+    public static int MenuRank(IReadOnlyList<string> terms, string title, string id, string keywords)
+    {
+        var rank = Fuzzy.Rank(terms, title);
+        if (rank >= 0) return rank;
+        return Fuzzy.Rank(terms, title + " " + MenuKeywords(id, keywords)) >= 0 ? 0 : -1;
+    }
+
+    private static string MenuKeywords(string id, string keywords) =>
+        keywords + " " + AlsoCalled.GetValueOrDefault(ReleaseId(id), "");
 
     public static IEnumerable<KeyValuePair<string, ExtensionEntry>> Extensions(string input,
         IEnumerable<KeyValuePair<string, ExtensionEntry>> entries, int limit = 3) =>

@@ -14,6 +14,7 @@ public enum Webmail { WindowsDefault, Gmail, Outlook, Fastmail, Proton }
 public enum PinCorner { Sharp, Boxy, Rounded, Round }
 public enum PinSize { Compact, Large }
 public enum TabKeyPins { All, Squares, None }
+public enum GlassStyle { Frosted, Liquid }
 
 public sealed partial class Preferences
 {
@@ -75,6 +76,32 @@ public sealed partial class Preferences
     [System.Text.Json.Serialization.JsonPropertyName("inspector.dark")] public bool InspectorDark { get; set; }
     public Dictionary<string, double> PageZoomByHost { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Look Look { get; set; }
+    [System.Text.Json.Serialization.JsonPropertyName("window.glass")]
+    public bool Glass { get; set; }
+    [System.Text.Json.Serialization.JsonPropertyName("window.glass.pages")]
+    public bool GlassPages { get; set; }
+    private double glassClear = .5;
+    private double glassGrain = .2;
+    [System.Text.Json.Serialization.JsonPropertyName("window.glass.clear")]
+    public double GlassClear
+    {
+        get => glassClear;
+        set => glassClear = double.IsNaN(value) ? .5 : Math.Clamp(value, 0, 1);
+    }
+    [System.Text.Json.Serialization.JsonPropertyName("window.glass.grain")]
+    public double GlassGrain
+    {
+        get => glassGrain;
+        set => glassGrain = double.IsNaN(value) ? .2 : Math.Clamp(value, 0, 1);
+    }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public GlassStyle GlassStyle { get; set; }
+    [System.Text.Json.Serialization.JsonPropertyName("window.glass.style")]
+    public string StoredGlassStyle
+    {
+        get => GlassStyle == GlassStyle.Liquid ? "liquid" : "frosted";
+        set => GlassStyle = string.Equals(value, "liquid", StringComparison.OrdinalIgnoreCase) ? GlassStyle.Liquid : GlassStyle.Frosted;
+    }
     public TabLayout Layout { get; set; }
     public SidebarState Sidebar { get; set; }
     public double SidebarWidth { get; set; } = Metrics.side;
@@ -238,6 +265,8 @@ public sealed partial class Preferences
     public bool BookmarksIconsOnly { get; set; }
     public bool BookmarksNewTabOnly { get; set; }
     public bool BookmarksFromMenu { get; set; }
+    public bool GoToSelection { get; set; } = true;
+    public bool OffersOtherBrowsers { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
     public bool SideBookmarks => Layout == TabLayout.Sidebar && ShowBookmarksBar && BookmarksInSidebar;
     public bool BookmarksBarForTab(bool folded, bool blank) => ShowBookmarksBar && !SideBookmarks &&
@@ -346,6 +375,7 @@ public sealed partial class Preferences
     }
     public bool NativeAutofill { get; set; }
     public bool DarkenPages { get; set; }
+    public Dictionary<string, bool> DuskSites { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public bool PeekLinks { get; set; } = true;
     public LinkPeekKey PeekModifier { get; set; } = LinkPeekKey.Shift;
     public bool KeepPeeksOpen { get; set; }
@@ -359,7 +389,14 @@ public sealed partial class Preferences
     public double DefaultZoom { get; set; } = 1;
     public bool WheelZoom { get; set; }
     public double ReaderFontSize { get; set; } = 18;
-    public bool BackspaceGoesBack { get; set; }
+    private bool? backspaceGoesBack;
+
+    [System.Text.Json.Serialization.JsonPropertyName("keys.backspaceBack")]
+    public bool BackspaceGoesBack { get => backspaceGoesBack ?? false; set => backspaceGoesBack = value; }
+
+    [System.Text.Json.Serialization.JsonPropertyName("BackspaceGoesBack")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? LegacyBackspaceGoesBack { get => null; set => backspaceGoesBack ??= value; }
     public bool GlobalLauncher { get; set; }
     public string? LauncherShortcut { get; set; }
     public bool LauncherInSearch { get; set; }

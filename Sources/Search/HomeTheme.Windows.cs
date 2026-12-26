@@ -79,7 +79,7 @@ internal sealed partial class BrowserWindow
         return wall;
     }
 
-    private bool HomeCoversChrome(bool painted) => HomeBackground.BehindChrome(Prefs, painted,
+    private bool HomeCoversChrome(bool painted) => !GlassActive && HomeBackground.BehindChrome(Prefs, painted,
         Active == null || Active.Url == Address.Blank && !web.ContainsKey(Active.Id), browser.Space.Panes.Count > 1);
 
     private Brush HomeFieldBrush(double clarity)

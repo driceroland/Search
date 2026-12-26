@@ -68,7 +68,7 @@ internal sealed partial class BrowserWindow
 
     private static async Task UpdateMissionPicture(PeekMission mission, TabPage top)
     {
-        await top.CapturePeekPreview();
+        await top.CaptureBrowserPreview();
         mission.UpdatePreview(top);
     }
 

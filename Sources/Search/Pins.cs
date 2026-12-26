@@ -2,6 +2,15 @@ namespace Search.Windows;
 
 internal sealed partial class BrowserWindow
 {
+    private async void SleepDisplacedSharedPin(Tab tab)
+    {
+        // A space exchange finishes before any controller is hidden.
+        await System.Windows.Threading.Dispatcher.Yield();
+        if (closed || !tab.Waiting || !web.TryGetValue(tab.Id, out var page)) return;
+        ForgetFloatingVideo(page);
+        await page.SleepDisplacedPin();
+    }
+
     internal void SharePin(Tab tab)
     {
         if (tab.Private || !browser.Space.Tabs.Contains(tab) ||
@@ -75,7 +84,7 @@ internal sealed partial class BrowserWindow
         var shown = live ?? new Tab { Title = pin.Title, Url = pin.Url, SharedPinUrl = pin.Url };
         var mark = MakeTabBadge(shown, tile: true);
         var selected = live != null && (live == Active || browser.Selection.Contains(live.Id));
-        if (!selected && (!Prefs.PinColours || top || icons || OpeningIcons) && PinLooksAsleep(shown)) mark.Opacity = .45;
+        if (!selected && !PinSquareColours && PinLooksAsleep(shown)) mark.Opacity = .45;
         var badge = WithUnreadBadge(shown, mark);
         var icon = OpeningIcons && Prefs.OpenedIconPills ? badge : WithSpeaker(shown, badge, true);
         var button = Design.Button(icon, pin.Title, () =>
@@ -100,6 +109,7 @@ internal sealed partial class BrowserWindow
         button.Height = Prefs.RoomyTabs && !icons ? 38 : 32;
         if (!Prefs.ArcSidebar || top || icons) button.Width = icons ? 32 : Prefs.RoomyTabs ? 42 : 34;
         MarkKeptAwake(button, mark, shown, selected, square: true);
+        if (live != null && live == Active && PinSquareColours) ColourPin(button, mark);
         if (top) SizeStripPin(button);
         if (OpeningIcons) ConfigureOpenedIconRow(button, shown, icon, live != null && live == Active, true);
         button.PreviewMouseLeftButtonDown += (_, args) =>
@@ -278,4 +288,23 @@ internal sealed partial class BrowserWindow
     }
 
     private void ClearLooseTabs() => CloseSet(TabCloseAction.Clear);
+}
+
+internal sealed partial class TabPage
+{
+    internal async Task SleepDisplacedPin()
+    {
+        await StartAsync();
+        if (disposed || visible || !Tab.Waiting || Core is not { IsSuspended: false } core) return;
+        SetVisible(false);
+        if (InPicture)
+            await Execute("document.exitPictureInPicture?.().catch(() => {})");
+        if (disposed || visible || !Tab.Waiting || await SuspendPage(core, SleepState, check: null)) return;
+        // A playing document can refuse native suspension. Pause its media
+        // before retrying so the parked page can keep its Back history.
+        if (disposed || visible || !Tab.Waiting) return;
+        await RunOnMediaFrames("document.querySelectorAll('audio,video').forEach(media => media.pause())");
+        if (!disposed && !visible && Tab.Waiting)
+            await SuspendPage(core, SleepState, check: null);
+    }
 }

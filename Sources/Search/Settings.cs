@@ -483,8 +483,10 @@ internal sealed partial class WpfSettings : UserControl
             case "Appearance":
                 Section("Light and dark", "circle.lefthalf.filled");
                 if (Found("Appearance Look Light Dark Auto System theme mode")) AddLookCards();
-                Toggle("Darken pages that stay light", Prefs.DarkenPages, value => Prefs.DarkenPages = value,
-                    "darken bright pages in dark mode dusk night");
+                var canDarken = Prefs.Look != Look.Light || Prefs.DarkenPages;
+                if (canDarken || query.Length != 0)
+                    Toggle("Darken pages that stay light", Prefs.DarkenPages, value => { Prefs.DarkenPages = value; Render(); },
+                        "darken bright pages in dark mode dusk night pages.dusk", canDarken);
                 Section("Window", "macwindow");
                 var sideLayout = Prefs.Layout == TabLayout.Sidebar;
                 var sideTitles = sideLayout && Prefs.Sidebar != SidebarState.Icons;
@@ -504,6 +506,7 @@ internal sealed partial class WpfSettings : UserControl
                     "progress bar spinner indicator load hidden sidebar folded arc");
                 if ((sideLayout || query.Length != 0) && Found("The page as a rounded card edge to edge margin"))
                     AddPageCards(sideLayout);
+                AddGlassSettings(query, Found);
                 Section("Tabs", "\uE8D2");
                 if (sideTitles || query.Length != 0)
                     Toggle("Roomier tabs", Prefs.RoomyTabs, value => { Prefs.RoomyTabs = value; Render(); }, enabled: sideTitles);
@@ -555,70 +558,24 @@ internal sealed partial class WpfSettings : UserControl
                         new("inspector.dark", "Keep the Web Inspector dark", Prefs.InspectorDark,
                             value => Prefs.InspectorDark = value, "devtools console inspect dark")
                     ]);
-                    var manualFold = sideLayout && !Prefs.HideSidebarUntilHover;
-                    var navCount = (Prefs.ShowBack ? 1 : 0) + (Prefs.ShowForward ? 1 : 0) + (Prefs.ShowReload ? 1 : 0);
-                    Section("The column", "sidebar.left");
-                    ColumnSwitch("Slide the column in and out", Prefs.SlidesColumn, value => Prefs.SlidesColumn = value,
-                        "smooth slide sidebar motion animate", sideLayout);
-                    ColumnSwitch("Ctrl+S makes the column icons only", Prefs.FoldToIcons,
-                        value => { Prefs.FoldToIcons = value; Render(); }, "collapse compact favicons hide sidebar", manualFold);
-                    ColumnSwitch("Opened icons as one pill per tab", Prefs.OpenedIconPills, value => Prefs.OpenedIconPills = value,
-                        "pill icons only hover titles close button speaker", manualFold && Prefs.FoldToIcons);
-                    ColumnSwitch("Only Ctrl+S brings the folded column back", Prefs.FoldStaysPut, value => Prefs.FoldStaysPut = value,
-                        "sidebar edge hidden hover folded stays", manualFold);
-                    Toggle("Say when a link opens behind the folded column", Prefs.SaysOpenedBehind,
-                        value => Prefs.SaysOpenedBehind = value, "background new tab notice");
-                    ColumnSwitch("Keep the card in full screen", Prefs.CardsInFullScreen,
-                        value => Prefs.CardsInFullScreen = value, "page rounded margin", sideLayout && Prefs.PageCard);
-                    ColumnSwitch("Float the hidden column as a card", Prefs.FloatingColumn, value => Prefs.FloatingColumn = value,
-                        "sidebar edge rounded", sideLayout && !Prefs.PageCard);
-                    ColumnSwitch("Square window corners with the column folded away", Prefs.SquareFolded, value => Prefs.SquareFolded = value,
-                        "sidebar window edge", sideLayout);
-                    Toggle("Window buttons beside the tabs in full screen", Prefs.LightsInFullScreen,
-                        value => Prefs.LightsInFullScreen = value, "traffic lights buttons window controls");
-                    Toggle("Menu bar over the page in full screen", Prefs.MenuBarOverPage,
-                        value => Prefs.MenuBarOverPage = value, "fullscreen overlay hover reveal window.menuBarOver");
-                    ColumnSwitch("Buttons at the top", Prefs.ButtonsAtTop, value => Prefs.ButtonsAtTop = value,
-                        "toolbar sidebar downloads", sideTitles);
-                    ColumnSwitch("Space out back, forward and reload", Prefs.EvenNavigation, value => Prefs.EvenNavigation = value,
-                        "sidebar narrow equally space navigation", sideTitles && !Prefs.Toolbar && navCount >= 2);
-                    Toggle("Move the window by its top only", Prefs.ColumnStill, value => Prefs.ColumnStill = value, "sidebar drag background title bar");
-                    ColumnSwitch("Arc-style sidebar", Prefs.ArcSidebar, value => Prefs.ArcSidebar = value, "arc sidebar layout", sideTitles);
-                    ColumnSwitch("Extensions at the address", Prefs.ExtensionsAtAddress, value => Prefs.ExtensionsAtAddress = value,
-                        "pinned extension rows", sideLayout && !Prefs.IconColumn && Prefs.AlwaysShowAddress && !Prefs.Toolbar);
-                    ColumnSwitch("Sidebar button", Prefs.ShowSidebarButton, value => Prefs.ShowSidebarButton = value,
-                        "show fold collapse toggle toolbar", sideTitles);
-                    ColumnSwitch("Narrow to icons", Prefs.NarrowsToIcons, value =>
-                    {
-                        Prefs.NarrowsToIcons = value;
-                        if (!value) Prefs.Narrowed = false;
-                        Render();
-                    }, "sidebar resize column strip", sideTitles);
-                    ColumnSwitch("Back, forward and reload in the strip", Prefs.StripNavigation, value => Prefs.StripNavigation = value,
-                        "sidebar narrow icons navigation", sideTitles && Prefs.NarrowsToIcons && !Prefs.Toolbar && navCount > 0);
-                    ColumnSwitch("Spotify in the sidebar", Prefs.ShowsSpotifyPlayer, value => { Prefs.ShowsSpotifyPlayer = value; Render(); },
-                        "sidebar music song", sideTitles);
-                    if (sideTitles && Prefs.ShowsSpotifyPlayer || query.Length != 0)
-                        Choice("Spotify row", Prefs.SpotifyRowStyle, value => Prefs.SpotifyRowStyle = value, "thin album art cover",
-                            sideTitles && Prefs.ShowsSpotifyPlayer);
+                    AddColumnSettings(query, Found);
 
                     Section("Window", "\uE8A7");
+                    AddExtensionPosition(Found);
                     Toggle(Scrollbars.Title, Prefs.ScrollbarsFade, value => Prefs.ScrollbarsFade = value,
                         "scrollbars.fade overlay hide auto hide when scrolling");
+                    AddGlassAmount(grain: true, query, Found);
 
                     Section("Tabs across the top", "rectangle.topthird.inset.filled");
-                    ColumnSwitch("Back, forward and reload on the left", Prefs.NavigationOnLeft,
-                        value => Prefs.NavigationOnLeft = value, "toolbar buttons navigation", !sideLayout);
-                    ColumnSwitch("Shorter tab bar", Prefs.CompactTabStrip, value => Prefs.CompactTabStrip = value,
-                        "compact slim thin height padding toolbar", !sideLayout);
-
-                    void ColumnSwitch(string name, bool on, Action<bool> set, string keywords, bool applies)
+                    if (!sideLayout || query.Length != 0)
                     {
-                        if (applies || query.Length != 0) Toggle(name, on, set, keywords, applies);
+                        Toggle("Back, forward and reload on the left", Prefs.NavigationOnLeft,
+                            value => Prefs.NavigationOnLeft = value, "toolbar buttons navigation", !sideLayout);
+                        Toggle("Shorter tab bar", Prefs.CompactTabStrip, value => Prefs.CompactTabStrip = value,
+                            "compact slim thin height padding toolbar", !sideLayout);
                     }
 
                     AddButtonSettings(Found);
-                    Toggle("Extensions button at the top", Prefs.ExtensionsAtTop, value => Prefs.ExtensionsAtTop = value, "toolbar puzzle");
                     Section("Bookmarks bar", "bookmark");
                     Toggle("Show icons only on the bookmarks bar", Prefs.BookmarksIconsOnly,
                         value => Prefs.BookmarksIconsOnly = value, "favorites toolbar favicons compact", Prefs.ShowBookmarksBar);
@@ -665,7 +622,7 @@ internal sealed partial class WpfSettings : UserControl
                 {
                     if (Found("Leave a new tab when the last tab closes tabs.newAfterLast"))
                         Row("Leave a new tab when the last tab closes", Design.Text(Prefs.NewTabAfterLast ? "On" : "Off", "Muted"));
-                    if (Found("Ctrl+Z reopens a closed tab undo reopen closed tab cmd z restore tabs.undoReopens"))
+                    if (Found("Ctrl+Z reopens a closed tab undo reopen closed tab cmd z restore tabs.undoReopens move folder group selection page undo"))
                         Row("Ctrl+Z reopens a closed tab", Design.Text(Prefs.UndoReopensTab ? "On" : "Off", "Muted"));
                 }
                 Toggle("Swipe back closes a tab a link opened", Prefs.SwipeBackCloses, value => Prefs.SwipeBackCloses = value,
@@ -820,43 +777,22 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Send links to a space", Prefs.SendsLinksToSpaces, on => { Prefs.SendsLinksToSpaces = on; Render(); },
                     "air traffic control open in space routing default space everything else", Prefs.UsesSpaces);
                 if (Prefs.UsesSpaces && Prefs.SendsLinksToSpaces) RoutingSettings(Found);
-                if (Prefs.UsesSpaces)
-                    Toggle("Ask which space for links from other apps", Prefs.AsksSpaceForLinks,
-                        value => Prefs.AsksSpaceForLinks = value, "choose space which space links from other apps panel ask");
                 Section("Pins", "\uE718");
-                Toggle("Use the same tab across spaces", Prefs.PinsSameTab, value => Prefs.PinsSameTab = value);
-                Toggle("Pinned rows", Prefs.ListPins, value => Prefs.ListPins = value);
-                Toggle("Preview pins on hover", Prefs.PinPreviews, value => Prefs.PinPreviews = value,
+                Toggle("Pinned rows", Prefs.ListPins, value => { Prefs.ListPins = value; Render(); },
+                    "arc back to pinned page reset pin favicon go home", Prefs.Layout == TabLayout.Sidebar);
+                Toggle("Preview pins on hover", Prefs.PinPreviews, value => { Prefs.PinPreviews = value; Render(); },
                     "hover card glance peek thumbnail pinned gmail unread calendar arc");
-                Toggle("Peek into folded folders and groups", Prefs.PinFolderPeek, value => Prefs.PinFolderPeek = value,
-                    "arc collapsed preview hover list pinned folder recent tab group");
-                Toggle("Preview every tab on hover", Prefs.TabPreviews, value => Prefs.TabPreviews = value,
-                    "glance thumbnail peek tab previews", Prefs.PinPreviews && Prefs.Layout == TabLayout.Sidebar);
                 Toggle("Listed pins as tiles", Prefs.ListedPinTiles, value => Prefs.ListedPinTiles = value, "zen essentials bare tile", Prefs.ShowsPinRows);
                 Toggle("Folders in pinned rows", Prefs.PinFolders, value => Prefs.PinFolders = value, enabled: Prefs.ShowsPinRows);
                 Button("New folder in pinned rows", "New Folder", () => browser.CreatePinFolder());
                 Button("New live folder from an RSS or Atom feed", "New Live Folder", () => browser.AskForFeed());
-                Toggle("Open pins stay under a folded folder", Prefs.PinFolderKeepsOpen, value => Prefs.PinFolderKeepsOpen = value, enabled: Prefs.ShowsPinRows);
-                Toggle("A pinned row's cross deletes the pin", Prefs.PinCrossDeletes, value => Prefs.PinCrossDeletes = value);
-                Toggle("A slash on a pinned row away from its page", Prefs.PinSlash, value => Prefs.PinSlash = value, "arc pinned row", Prefs.ShowsPinRows);
-                Toggle("Ctrl-click on a pin opens a new tab", Prefs.PinControlNewTab, value => Prefs.PinControlNewTab = value);
                 Toggle("Pins keep their site", Prefs.PinsGoHome || Prefs.PinsPeek,
                     value => Prefs.PinsGoHome = Prefs.PinsPeek = value, "pins.keep home peek different sites");
-                Toggle("Links from pinned tabs open in a new tab", Prefs.PinLinksOpenTabs, value => Prefs.PinLinksOpenTabs = value);
                 Button("Shared pins", "Manage shared pins", browser.ShowSharedPins);
                 Toggle("New tab in a floating field", Prefs.FloatingNewTab, value => { Prefs.FloatingNewTab = value; Render(); },
                     "Ctrl+T float the address field in new tabs Arc");
-                Section("The Ctrl+T field", "\uE721");
-                Toggle("The field in the middle of the window", Prefs.FieldOnWindow, value => Prefs.FieldOnWindow = value,
-                    "floating address center centre split pane");
-                Toggle("A new tab's field higher up", Prefs.NewTabFieldHigh, value => Prefs.NewTabFieldHigh = value,
-                    "empty tab field position higher top theme background picture");
                 Toggle("Recent places in the new tab", Prefs.RecentInNewTab, value => Prefs.RecentInNewTab = value,
                     "history last visited Ctrl+T", Prefs.FloatingNewTab);
-                Toggle("Bookmarks after places you've been", Prefs.BookmarksAfterHistory, value => Prefs.BookmarksAfterHistory = value,
-                    "history order suggestions Ctrl+T Ctrl+L");
-                Toggle("Ctrl+T finds your open tabs", Prefs.FindOpenTabsOnLaunch, value => Prefs.FindOpenTabsOnLaunch = value,
-                    "Arc switch tab pins tab search", Prefs.FloatingNewTab);
                 Toggle("Address bar commands", Prefs.AddressBarCommands, value => Prefs.AddressBarCommands = value);
                 Section("Space options", "square.stack");
                 Choice("When Search opens", Prefs.StartupMode, value => Prefs.StartupMode = value,
@@ -865,19 +801,8 @@ internal sealed partial class WpfSettings : UserControl
                     "merge switch profiles keep spaces together");
                 Toggle("Show a note after updates", Prefs.UpdateNote, value => Prefs.UpdateNote = value,
                     "what's new onboarding update release notes popup news.note");
-                Toggle("Every space side by side", Prefs.SpacesSpread, value => { Prefs.SpacesSpread = value; Render(); },
-                    "spaces all overview spread columns footer", Prefs.UsesSpaces && Prefs.Layout == TabLayout.Sidebar);
-                Toggle("Search's own pages beside the spaces", Prefs.SpacesSpreadPages, value => Prefs.SpacesSpreadPages = value,
-                    "bookmarks history settings downloads archive panels", Prefs.ShowsSpacesSpread && Prefs.Layout == TabLayout.Sidebar);
                 Button("Space color or gradient", "Change appearance", browser.ColorSpace);
                 Button("Space icon", "Change icon", browser.PickSpaceIcon);
-                Toggle("Ctrl+1–9 switch spaces and Ctrl+Alt+1–9 switch tabs", Prefs.SpacesOnControl, value => Prefs.SpacesOnControl = value);
-                Toggle("One button per space", Prefs.SpaceButtons, value => Prefs.SpaceButtons = value);
-                Toggle("Other spaces as dots", Prefs.SpaceDots, value => Prefs.SpaceDots = value, enabled: Prefs.SpaceButtons);
-                Toggle("A + after the last space", Prefs.SpacePlus, value => Prefs.SpacePlus = value, enabled: Prefs.SpaceButtons);
-                Toggle("Spaces of every profile", Prefs.SpaceButtonsEveryProfile, value => Prefs.SpaceButtonsEveryProfile = value);
-                Toggle("Space name above the tabs", Prefs.SpaceHeading, value => Prefs.SpaceHeading = value);
-                Toggle("Wrap spaces at the ends", Prefs.WrapSpaces, value => Prefs.WrapSpaces = value);
                 Button("Use a named space for related tabs", "New space", () => browser.CreateSpace(false));
                 Button("Start signed out with separate cookies", "New space with separate sign-ins", () => browser.CreateSpace(false, true));
                 Section("Import and export", "\uE8B7");
@@ -891,6 +816,12 @@ internal sealed partial class WpfSettings : UserControl
                 Button("Export bookmarks", "Export HTML", browser.ExportBookmarks);
                 Button("Import browsing history", "Import History…", browser.ImportHistory);
                 Button("Export browsing history", "Export History…", browser.ExportHistory);
+                Advanced(category, query, () =>
+                {
+                    AddSpaceSettings(query, Found);
+                    AddPinSettings(query, Found);
+                    AddFieldSettings(query, Found);
+                });
                 break;
             case "Passwords":
                 Section("Passwords and forms", "\uE192");
@@ -939,7 +870,8 @@ internal sealed partial class WpfSettings : UserControl
                         Render();
                     });
                 Section("Privacy and history", "\uEA18");
-                Toggle("Remove tracking parameters from copied addresses", Prefs.StripTracking, value => Prefs.StripTracking = value);
+                Toggle("Remove click trackers from links", Prefs.StripTracking, value => Prefs.StripTracking = value,
+                    "privacy.clickIDs tracking parameters copied addresses campaign fbclid gclid");
                 Toggle("Send Global Privacy Control", Prefs.GlobalPrivacyControl, value => Prefs.GlobalPrivacyControl = value);
                 Toggle("Stop trackers following you between sites", !Prefs.KeepsSignIns, value => Prefs.KeepsSignIns = !value,
                     "private tabs cookies tracking cross-site intelligent tracking prevention itp");
@@ -953,28 +885,13 @@ internal sealed partial class WpfSettings : UserControl
                 break;
             case "Keyboard & Mouse":
                 Section("Touchpad", "\uE815");
-                Toggle("Trackpad taps on back and forward swipes", Prefs.SwipeTaps, value => Prefs.SwipeTaps = value,
-                    "gesture touchpad haptic feedback");
                 Toggle("Hold a swipe to pick from history", Prefs.HoldsSwipeHistory, value => Prefs.HoldsSwipeHistory = value,
                     "gesture trackpad touchpad back forward");
-                Section("Navigation", "\uE765");
-                Toggle("Tab highlights each item on a page", Prefs.TabHighlightsLinks, value => Prefs.TabHighlightsLinks = value,
-                    "mouse and key habits tab key keyboard navigation highlight each item accessibility links focus");
-                Toggle("Scroll with the middle button", Prefs.AutoScroll, value => Prefs.AutoScroll = value,
-                    "mouse and key habits autoscroll middle click wheel");
-                Toggle("Smooth scrolling with a mouse wheel", Prefs.WheelGlides, value => Prefs.WheelGlides = value,
-                    "mouse and key habits wheel smooth notch logitech jumpy choppy");
                 Section("Mouse and trackpad", "\uE962");
                 Toggle("Peek at a link", Prefs.PeekLinks, value => { Prefs.PeekLinks = value; Render(); },
                     "peek at links preview shift click middle click");
                 if (Prefs.PeekLinks || query.Length != 0)
                     Choice("Peek at link modifier", Prefs.PeekModifier, value => Prefs.PeekModifier = value, enabled: Prefs.PeekLinks);
-                Toggle("Zoom with Ctrl and the mouse wheel", Prefs.WheelZoom, value => Prefs.WheelZoom = value);
-                Toggle("Go back with the Backspace key", Prefs.BackspaceGoesBack, value => Prefs.BackspaceGoesBack = value);
-                Toggle("Escape stops a page that is loading", Prefs.EscapeStopsLoading, value => Prefs.EscapeStopsLoading = value);
-                Toggle("Bookmark in the right-click menu", Prefs.BookmarksFromMenu, value => Prefs.BookmarksFromMenu = value,
-                    "bookmark page context menu tabs");
-                Toggle("Keep media keys on a paused tab", Prefs.KeepsMediaKeys, value => Prefs.KeepsMediaKeys = value, "pause play music");
                 Section("From any app", "\uE8A7");
                 Toggle("Open the address field from any app", Prefs.GlobalLauncher, value =>
                 {
@@ -1011,6 +928,7 @@ internal sealed partial class WpfSettings : UserControl
                 AddShortcutEditor(query, Found);
                 Advanced(category, query, () =>
                 {
+                    AddMouseHabits(query, Found);
                     Section("Peek and Split View", "\uE8A9");
                     var peeks = Prefs.PeekLinks || Prefs.PinsPeek;
                     if (peeks || query.Length != 0)
@@ -1468,15 +1386,15 @@ internal sealed partial class WpfSettings : UserControl
     }
 
     private void Row(string title, FrameworkElement control, bool wide = false, bool primary = false, string? subrow = null,
-        (string Symbol, string? Detail)? presentation = null, string? help = null)
+        (string Symbol, string? Detail)? presentation = null, string? help = null, FrameworkElement? below = null)
     {
         if (sectionTitle == null) Section("", sectionIcon);
         BeginSection();
-        rows.Children.Add(BuildRow(title, control, wide, primary, subrow, presentation, help));
+        rows.Children.Add(BuildRow(title, control, wide, primary, subrow, presentation, help, below));
     }
 
     private Grid BuildRow(string title, FrameworkElement control, bool wide, bool primary, string? subrow,
-        (string Symbol, string? Detail)? presentation, string? help)
+        (string Symbol, string? Detail)? presentation, string? help, FrameworkElement? below = null)
     {
         var row = new Grid();
         AutomationProperties.SetAutomationId(row, "SettingsRow");
@@ -1574,6 +1492,13 @@ internal sealed partial class WpfSettings : UserControl
             }
         }
         textAndControl.Children.Add(labels);
+        if (below != null)
+        {
+            below.Margin = new Thickness(0, 8, 0, 0);
+            Grid.SetRow(below, 1);
+            Grid.SetColumn(below, 1);
+            layout.Children.Add(below);
+        }
         if (!control.IsEnabled && !SystemParameters.HighContrast) plate.Opacity = labels.Opacity = .55;
         return row;
     }

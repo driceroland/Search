@@ -1,5 +1,7 @@
 using System.Text;
+using System.Text.Json;
 using System.Windows.Automation;
+using System.Windows.Controls.Primitives;
 using Microsoft.Web.WebView2.Core;
 
 namespace Search.Windows;
@@ -10,51 +12,87 @@ internal static partial class SmokeTest
     {
         ExerciseLocalRasterAssets(token);
         await ExerciseMarkdownHistory(window, token);
+        await ExerciseMarkdownLifecycle(window, token);
+        await ExerciseMarkdownDialogs(window, token);
         var page = window.GetPage(window.Active!);
         var core = page.Core ?? throw new InvalidOperationException("The remote preview needs an initialized WebView2.");
         var enabled = window.Prefs.PreviewMarkdown;
         var requests = 0;
         const string archive = "/outputs/warehouse-access.MD?revision=2";
+        const string markdown = "/outputs/explicit";
+        const string legacy = "/outputs/legacy";
         const string login = "/outputs/login.md";
         const string denied = "/outputs/denied.md";
-        const string raw = "/outputs/raw.markdown";
+        const string tooManyLines = "/outputs/large.md";
+        const string binary = "/outputs/binary.md";
+        const string attachment = "/outputs/attachment.md";
         void Respond(object? sender, CoreWebView2WebResourceRequestedEventArgs args)
         {
             if (args.ResourceContext != CoreWebView2WebResourceContext.Document) return;
             var url = new Uri(args.Request.Uri);
             if (url.GetLeftPart(UriPartial.Authority) != origin) return;
             var path = url.PathAndQuery;
-            if (path is not (archive or login or denied or raw)) return;
+            if (path is not (archive or markdown or legacy or login or denied or tooManyLines or binary or attachment)) return;
             if (path == archive) requests++;
             var content = path switch
             {
                 login => "<title>Sign in</title><pre># Sign in</pre>",
                 denied => "# Access denied",
-                raw => "# Raw Markdown",
+                markdown => "# Explicit",
+                legacy => "# Legacy",
+                tooManyLines => "# Over budget\n" + new string('\n', 50_000),
                 _ => "# Café\n\n[Details](details)\n\n<script>bad()</script>"
             };
             var bytes = Encoding.UTF8.GetBytes(content);
-            var mime = path == login ? "text/html" : "text/plain";
+            var mime = path switch
+            {
+                login => "text/html",
+                markdown or attachment => "text/markdown",
+                legacy or denied => "text/x-markdown",
+                binary => "application/octet-stream",
+                _ => "text/plain"
+            };
             var status = path == denied ? 403 : 200;
+            var disposition = path == attachment ? "\r\nContent-Disposition: attachment; filename=notes.md" : "";
             args.Response = core.Environment.CreateWebResourceResponse(new MemoryStream(bytes, writable: false),
                 status, status == 403 ? "Forbidden" : "OK",
-                $"Content-Type: {mime}; charset=utf-8\r\nContent-Length: {bytes.Length}\r\nCache-Control: no-store");
+                $"Content-Type: {mime}; charset=utf-8\r\nContent-Length: {bytes.Length}\r\nCache-Control: no-store{disposition}");
         }
 
         core.WebResourceRequested += Respond;
         try
         {
+            async Task WaitForHeading(string title)
+            {
+                var until = DateTime.UtcNow.AddSeconds(10);
+                var expected = JsonSerializer.Serialize(title);
+                while (await page.Execute("document.querySelector('main > h1')?.textContent") is not { } actual ||
+                    JsonSerializer.Deserialize<string>(actual) != title)
+                {
+                    Check(DateTime.UtcNow < until, $"Remote Markdown did not display heading {expected} at {page.Source}.");
+                    await Task.Delay(60, token);
+                }
+            }
+
             window.Prefs.PreviewMarkdown = true;
-            page.Navigate(new Uri(origin + archive));
-            await WaitFor(page, archive, token);
-            while (await page.Execute("document.title === 'Café'") != "true") await Task.Delay(60, token);
-            Check(requests == 1 && window.CurrentMarkdown == null && window.Active?.Url == origin + archive,
-                "A remote Markdown preview keeps the query, reads the loaded response once, and never opens a file editor.");
+            const string anchor = "#caf%C3%A9";
+            page.Navigate(new Uri(origin + archive + anchor));
+            await WaitFor(page, archive + anchor, token);
+            await WaitForHeading("Café");
+            Check(requests == 1 && window.CurrentMarkdown == null && window.Active?.Url == origin + archive + anchor,
+                "A remote Markdown preview keeps the query and fragment, reads the loaded response once, and stays read-only.");
             Check(await page.Execute("""
                 document.querySelector('main > h1')?.id === 'café' &&
                 document.querySelector('main a')?.href === location.origin + '/outputs/details' &&
                 document.body.textContent.includes('<script>bad()</script>')
                 """) == "true", "Remote Markdown retains anchors, resolves relative links and displays raw HTML literally.");
+
+            foreach (var (path, title) in new[] { (markdown, "Explicit"), (legacy, "Legacy") })
+            {
+                page.Navigate(new Uri(origin + path));
+                await WaitFor(page, path, token).WaitAsync(TimeSpan.FromSeconds(10), token);
+                await WaitForHeading(title);
+            }
 
             async Task ExpectRaw(string path, string heading)
             {
@@ -65,13 +103,290 @@ internal static partial class SmokeTest
             }
             await ExpectRaw(login, "Sign in");
             await ExpectRaw(denied, "Access denied");
+            page.Navigate(new Uri(origin + tooManyLines));
+            await WaitFor(page, tooManyLines, token);
+            Check(await page.Execute("document.querySelector('pre')?.textContent.startsWith('# Over budget\\n')") == "true",
+                "A remote response above the line budget retains its loaded source.");
+
             window.Prefs.PreviewMarkdown = false;
-            await ExpectRaw(raw, "Raw Markdown");
+            await ExpectRaw(markdown, "Explicit");
+
+            window.Prefs.PreviewMarkdown = true;
+            var asking = window.Prefs.AskToSaveDownloads;
+            window.Prefs.AskToSaveDownloads = true;
+            try
+            {
+                foreach (var path in new[] { binary, attachment })
+                {
+                    var download = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    void Started(object? _, CoreWebView2DownloadStartingEventArgs args)
+                    {
+                        if (args.DownloadOperation.Uri != origin + path) return;
+                        args.Cancel = true;
+                        download.TrySetResult();
+                    }
+                    core.DownloadStarting += Started;
+                    try
+                    {
+                        page.Navigate(new Uri(origin + path));
+                        await download.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+                        Check(window.CurrentMarkdown == null && await page.Execute("!!document.querySelector('main > h1')") != "true",
+                            "Unsupported MIME and explicit attachments stay on the normal download path.");
+                    }
+                    finally { core.DownloadStarting -= Started; }
+                }
+            }
+            finally { window.Prefs.AskToSaveDownloads = asking; }
         }
         finally
         {
             core.WebResourceRequested -= Respond;
             window.Prefs.PreviewMarkdown = enabled;
+        }
+    }
+
+    private static async Task ExerciseMarkdownLifecycle(BrowserWindow window, CancellationToken token)
+    {
+        var previous = window.Active!;
+        var enabled = window.Prefs.PreviewMarkdown;
+        var folder = Directory.CreateTempSubdirectory("search-md-lifecycle-");
+        var first = Path.Combine(folder.FullName, "first.md");
+        var second = Path.Combine(folder.FullName, "second.markdown");
+        var firstUrl = new Uri(first).AbsoluteUri;
+        var secondUrl = new Uri(second).AbsoluteUri;
+        TextBox? draftSource = null;
+
+        async Task<LocalMarkdownView> WaitForEditor()
+        {
+            var until = DateTime.UtcNow.AddSeconds(10);
+            while (window.CurrentMarkdown == null)
+            {
+                Check(DateTime.UtcNow < until, "The local Markdown editor did not open.");
+                await Task.Delay(20, token);
+            }
+            return window.CurrentMarkdown;
+        }
+
+        async Task WaitForTitle(LocalMarkdownView view, string title)
+        {
+            var until = DateTime.UtcNow.AddSeconds(10);
+            while (view.PreviewCore is not { } core ||
+                await core.ExecuteScriptAsync("document.querySelector('main > h1')?.textContent") != $"\"{title}\"")
+            {
+                Check(DateTime.UtcNow < until, $"The local preview did not display {title}.");
+                await Task.Delay(20, token);
+            }
+        }
+
+        try
+        {
+            File.WriteAllText(first, "# First");
+            File.WriteAllText(second, "# Second");
+            window.Prefs.PreviewMarkdown = true;
+
+            var closed = window.OpenTab(firstUrl);
+            window.ExecuteCommand("closeTab");
+            var tab = window.OpenTab(firstUrl);
+            window.Navigate(secondUrl);
+            var view = await WaitForEditor();
+            await WaitForTitle(view, "Second");
+            Check(window.Active == tab && tab.Url == secondUrl && closed.Title != "Second",
+                "Closing or superseding a pending local open keeps the newest file in its own tab.");
+
+            var mode = VisualChildren(view).OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Edit Markdown");
+            var source = VisualChildren(view).OfType<TextBox>().Single(box => AutomationProperties.GetName(box) == "Markdown source");
+            draftSource = source;
+            void Toggle() => mode.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Toggle();
+            var longDraft = "# Large draft\n" + new string('\n', 50_000);
+            source.Text = longDraft;
+            Toggle();
+            await WaitForTitle(view, "Preview paused");
+            Check(view.HasChanges && source.Text == longDraft && File.ReadAllText(second) == "# Second",
+                "Pausing the preview leaves the complete draft and the saved file intact.");
+
+            Toggle();
+            source.Text = "# Superseded";
+            source.Text = "# Latest";
+            Toggle();
+            await WaitForTitle(view, "Latest");
+            Check(view.HasChanges && source.Text == "# Latest", "A later draft replaces pending preview work.");
+
+            var body = string.Concat(Enumerable.Repeat("\n\nA paragraph to give the preview room to scroll.", 100));
+            Toggle();
+            source.Text = "# Scroll draft" + body;
+            Toggle();
+            await WaitForTitle(view, "Scroll draft");
+            var preview = view.PreviewCore!;
+            var before = preview.Source;
+            Check(await preview.ExecuteScriptAsync("window.scrollTo(0, 480); Math.abs(window.scrollY - 480) < 2") == "true",
+                "The local preview fixture must be scrollable before the width changes.");
+            var width = VisualChildren(view).OfType<CheckBox>().Single(box => Equals(box.Content, "Full Width"));
+            width.IsChecked = true;
+            width.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            var scrollDeadline = DateTime.UtcNow.AddSeconds(5);
+            while (preview.Source == before ||
+                await preview.ExecuteScriptAsync("Math.abs(window.scrollY - 480) < 2 && document.querySelector('h1')?.textContent === 'Scroll draft'") != "true")
+            {
+                Check(DateTime.UtcNow < scrollDeadline, "The latest render should restore the document's scroll position.");
+                await Task.Delay(20, token);
+            }
+
+            window.Prefs.PreviewMarkdown = false;
+            window.Select(previous);
+            File.Delete(second);
+            window.Select(tab);
+            await WaitForTitle(view, "Scroll draft");
+            Check(window.CurrentMarkdown == view && view.HasChanges && source.Text == "# Scroll draft" + body,
+                "Switching tabs preserves a dirty draft even after preview is disabled and the source is removed.");
+            File.WriteAllText(second, "# Second");
+            source.Text = "# Second";
+            window.ExecuteCommand("reload");
+            var raw = window.GetPage(tab);
+            await WaitFor(raw, "/second.markdown", token).WaitAsync(TimeSpan.FromSeconds(10), token);
+            Check(window.CurrentMarkdown == null, "Reload applies the disabled Markdown setting.");
+            window.Prefs.PreviewMarkdown = true;
+            window.ExecuteCommand("reload");
+            await WaitForTitle(await WaitForEditor(), "Second");
+            window.ExecuteCommand("closeTab");
+        }
+        finally
+        {
+            if (draftSource != null) draftSource.Text = "# Second";
+            window.Prefs.PreviewMarkdown = enabled;
+            window.Select(previous);
+            File.Delete(first);
+            File.Delete(second);
+            folder.Delete();
+        }
+    }
+
+    private static async Task ExerciseMarkdownDialogs(BrowserWindow window, CancellationToken token)
+    {
+        var previous = window.Active!;
+        var enabled = window.Prefs.PreviewMarkdown;
+        var folder = Directory.CreateTempSubdirectory("search-md-dialogs-");
+        var path = Path.Combine(folder.FullName, "fixtures.md");
+        var copy = Path.Combine(folder.FullName, "copy.md");
+        var address = new Uri(path).AbsoluteUri;
+        var encoding = new UTF8Encoding(true);
+        const string saved = "# Saved\r\n";
+        const string draft = "# Draft\r\n";
+        LocalMarkdownView? view = null;
+        Tab? tab = null;
+        try
+        {
+            File.WriteAllText(path, saved, encoding);
+            window.Prefs.PreviewMarkdown = true;
+            tab = window.OpenTab(address);
+            var until = DateTime.UtcNow.AddSeconds(10);
+            while (window.CurrentMarkdown is null)
+            {
+                Check(DateTime.UtcNow < until, "The disposable Markdown dialog fixture did not open.");
+                await Task.Delay(20, token);
+            }
+            view = window.CurrentMarkdown;
+            await Idle(window, token);
+            var source = VisualChildren(view).OfType<TextBox>().Single(box =>
+                AutomationProperties.GetName(box) == "Markdown source");
+            var buttons = VisualChildren(view).OfType<Button>().ToArray();
+            var edit = buttons.Single(button => AutomationProperties.GetName(button) == "Edit Markdown");
+            var save = buttons.Single(button => Equals(button.Content, "Save"));
+            var saveAs = buttons.Single(button => Equals(button.Content, "Save As…"));
+            void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+            var reviewPrompts = 0;
+            var pickerPrompts = 0;
+            var errors = 0;
+            view.ShowFileMessage = (message, choices, icon) =>
+            {
+                if (choices == MessageBoxButton.YesNoCancel)
+                {
+                    Check(message.StartsWith("Save changes to “fixtures.md”?", StringComparison.Ordinal) &&
+                        icon == MessageBoxImage.Question, "Closing or reloading a draft names the file in the save prompt.");
+                    reviewPrompts++;
+                    return MessageBoxResult.Cancel;
+                }
+                Check(choices == MessageBoxButton.OK && icon == MessageBoxImage.Error &&
+                    message.Contains("The file changed on disk", StringComparison.Ordinal) &&
+                    message.Contains("Your edits are still in the tab", StringComparison.Ordinal),
+                    "A failed save explains the external change and the retained draft.");
+                errors++;
+                return MessageBoxResult.OK;
+            };
+            view.ShowSavePicker = dialog =>
+            {
+                Check(dialog.Title == "Save Markdown As" && dialog.FileName == "fixtures.md" &&
+                    dialog.InitialDirectory == folder.FullName && dialog.AddExtension,
+                    "Save As starts with the active document’s name and folder.");
+                pickerPrompts++;
+                return false;
+            };
+
+            Click(edit);
+            source.Text = draft;
+            Check(source.Focus(), "Editing the note gives the source editor keyboard focus.");
+            foreach (var key in new[] { Key.W, Key.R })
+            {
+                Check(window.RunShortcut(key, ModifierKeys.Control), $"The dirty document handles Ctrl+{key}.");
+                await Idle(window, token);
+                Check(window.Active == tab && window.CurrentMarkdown == view && tab.Url == address &&
+                    source.IsKeyboardFocused && source.Text == draft && view.HasChanges &&
+                    File.ReadAllText(path) == saved, $"Cancel on Ctrl+{key} preserves the same draft, focus and file.");
+            }
+            Check(reviewPrompts == 2, "Close and reload each show one save prompt.");
+
+            Check(AutomationProperties.GetAcceleratorKey(saveAs) == "Ctrl+Shift+S" &&
+                window.RunShortcut(Key.S, ModifierKeys.Control | ModifierKeys.Shift),
+                "The Windows Save As control advertises the active document shortcut.");
+            Click(saveAs);
+            Check(pickerPrompts == 2 && errors == 0 && window.Active == tab && window.CurrentMarkdown == view &&
+                tab.Url == address && view.HasChanges && source.Text == draft &&
+                File.ReadAllText(path) == saved && Directory.GetFiles(folder.FullName).SequenceEqual(new[] { path }),
+                "Cancelling Save As from the shortcut and toolbar preserves the draft and directory.");
+
+            File.WriteAllText(path, "# From another editor\r\n", encoding);
+            Check(window.RunShortcut(Key.S, ModifierKeys.Control) && errors == 1 && view.HasChanges &&
+                source.Text == draft && File.ReadAllText(path) == "# From another editor\r\n",
+                "Ctrl+S keeps a newer external revision intact and leaves the draft available.");
+            view.ShowSavePicker = dialog =>
+            {
+                dialog.FileName = copy;
+                return true;
+            };
+            Click(saveAs);
+            byte[] Bytes(string text) => [.. encoding.GetPreamble(), .. encoding.GetBytes(text)];
+            Check(window.Active == tab && window.CurrentMarkdown == view && tab.Url == new Uri(copy).AbsoluteUri &&
+                !view.HasChanges && File.ReadAllBytes(copy).SequenceEqual(Bytes(draft)) &&
+                File.ReadAllBytes(path).SequenceEqual(Bytes("# From another editor\r\n")),
+                "Save As recovers the complete draft and retargets the tab while preserving the original file.");
+
+            const string keyboardSave = "# Keyboard save\r\n";
+            source.Text = keyboardSave;
+            Check(window.RunShortcut(Key.S, ModifierKeys.Control) && !view.HasChanges &&
+                File.ReadAllBytes(copy).SequenceEqual(Bytes(keyboardSave)),
+                "Ctrl+S saves the exact bytes of the retargeted document.");
+
+            const string final = "# Toolbar save\r\n";
+            source.Text = final;
+            Click(edit);
+            Check(!view.IsEditing && save.IsEnabled, "Preview mode still offers Save for a dirty draft.");
+            Click(save);
+            Check(errors == 1 && !view.HasChanges && File.ReadAllBytes(copy).SequenceEqual(Bytes(final)),
+                "The preview toolbar writes the edited bytes of the retargeted document.");
+        }
+        finally
+        {
+            if (tab != null && window.Active == tab)
+            {
+                if (view != null) view.ShowFileMessage = (_, _, _) => MessageBoxResult.No;
+                window.ExecuteCommand("closeTab");
+            }
+            window.Prefs.PreviewMarkdown = enabled;
+            window.Select(previous);
+            File.Delete(copy);
+            File.Delete(path);
+            folder.Delete();
         }
     }
 

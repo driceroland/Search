@@ -147,6 +147,52 @@ public sealed class MarkdownDocumentTests : IDisposable
         EqualBytes("\uFEFFsource\r\ndraft!", destination);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void SaveAsOverwritesOnlyTheRevisionFromBeforeConfirmation(bool confirm, bool externalWrite)
+    {
+        var path = CreateNote("source");
+        var destination = Path.Combine(folder.FullName, "copy.md");
+        File.WriteAllText(destination, "destination");
+        var file = LocalText.Read(path);
+        var prompts = 0;
+        bool Save() => file.SaveAs(destination, "draft", selected =>
+        {
+            Assert.Equal(destination, selected);
+            prompts++;
+            if (externalWrite) File.WriteAllText(destination, "newer");
+            return confirm;
+        });
+
+        if (externalWrite) Assert.Throws<IOException>(() => Save());
+        else Assert.Equal(confirm, Save());
+        Assert.Equal(1, prompts);
+        EqualBytes("source", path);
+        EqualBytes(externalWrite ? "newer" : confirm ? "draft" : "destination", destination);
+        Assert.Equal(confirm && !externalWrite ? destination : path, file.Path);
+        Assert.Equal(confirm && !externalWrite ? "draft" : "source", file.Text);
+        Assert.Equal(new[] { destination, path }, Directory.GetFiles(folder.FullName).Order().ToArray());
+    }
+
+    [Fact]
+    public void DifferentCasingCannotConfirmAnOverwriteOfTheCurrentSource()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var path = CreateNote();
+        var alias = Path.Combine(folder.FullName, "NOTES #1.MD");
+        if (!File.Exists(alias)) return;
+        var file = LocalText.Read(path);
+        var replacement = Path.Combine(folder.FullName, "replacement.md");
+        File.WriteAllText(replacement, "new version");
+        File.Replace(replacement, path, null);
+        Assert.Throws<IOException>(() => file.SaveAs(alias, "draft", _ =>
+            throw new InvalidOperationException("The same document must use its original revision.")));
+        EqualBytes("new version", path);
+        Assert.Equal(path, file.Path);
+    }
+
     [Fact]
     public void AtomicSavePreservesTheOldOpenDescriptor()
     {
@@ -158,6 +204,47 @@ public sealed class MarkdownDocumentTests : IDisposable
         Assert.Equal("base", reader.ReadToEnd());
         file.Save("base!?");
         EqualBytes("base!?", path);
+    }
+
+    [Fact]
+    public async Task ReplacementKeepsACompleteDocumentVisibleAtTheSamePathOnWindows()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var old = new string('a', 8192);
+        var updated = new string('b', 16384);
+        var path = CreateNote(old);
+        File.SetCreationTimeUtc(path, DateTime.UtcNow.AddDays(-2));
+        var created = File.GetCreationTimeUtc(path);
+        var file = LocalText.Read(path);
+        using var stop = new CancellationTokenSource();
+        using var firstRead = new ManualResetEventSlim();
+        var observed = Task.Run(() =>
+        {
+            try
+            {
+                while (!stop.IsCancellationRequested)
+                {
+                    using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    using var reader = new StreamReader(input);
+                    var text = reader.ReadToEnd();
+                    Assert.True(text == old || text == updated, "A concurrent reader observed partial content.");
+                    firstRead.Set();
+                }
+            }
+            finally { firstRead.Set(); }
+        });
+        try
+        {
+            Assert.True(firstRead.Wait(TimeSpan.FromSeconds(5)));
+            for (var i = 0; i < 40; i++) file.Save(i % 2 == 0 ? updated : old);
+        }
+        finally
+        {
+            stop.Cancel();
+            await observed;
+        }
+        Assert.Equal(created, File.GetCreationTimeUtc(path));
+        Assert.Equal(new[] { path }, Directory.GetFiles(folder.FullName));
     }
 
     [Fact]

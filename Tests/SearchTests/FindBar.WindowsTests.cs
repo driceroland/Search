@@ -122,8 +122,8 @@ internal static partial class SmokeTest
 
             Design.Apply(window, Look.Dark);
             if (!SystemParameters.HighContrast)
-                Check(ColorOf(pill.Background) == Color.FromRgb(28, 28, 28) &&
-                    ColorOf(glyph.Fill) == Color.FromRgb(237, 237, 237) && prompt.Opacity == .3,
+                Check(ColorOf(pill.Background) == Color.FromRgb(25, 25, 25) &&
+                    ColorOf(glyph.Fill) == Color.FromRgb(236, 236, 236) && prompt.Opacity == .3,
                     "The open capsule and selected options use the dark theme.");
             field.Text = "missingword";
             await Until(() => Status().Text == "No matches", "The Find status distinguishes a miss.");

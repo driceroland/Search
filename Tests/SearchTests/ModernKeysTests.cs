@@ -26,6 +26,19 @@ public sealed class ModernKeysTests
     }
 
     [Fact]
+    public void BackspaceReadsBothPreferenceKeysAndWritesTheReleaseKey()
+    {
+        Assert.False(JsonSerializer.Deserialize<Preferences>("{}")!.BackspaceGoesBack);
+        var old = JsonSerializer.Deserialize<Preferences>("""{"BackspaceGoesBack":true}""")!;
+        Assert.True(old.BackspaceGoesBack);
+        using var saved = JsonDocument.Parse(JsonSerializer.Serialize(old));
+        Assert.True(saved.RootElement.GetProperty("keys.backspaceBack").GetBoolean());
+        Assert.False(saved.RootElement.TryGetProperty("BackspaceGoesBack", out _));
+        var both = JsonSerializer.Deserialize<Preferences>("""{"keys.backspaceBack":false,"BackspaceGoesBack":true}""")!;
+        Assert.False(both.BackspaceGoesBack);
+    }
+
+    [Fact]
     public void ShortcutListFollowsTheSwitchAndMatchesActionsAndAliases()
     {
         static string[] Names(bool enabled = true, bool split = true, string? words = null) =>

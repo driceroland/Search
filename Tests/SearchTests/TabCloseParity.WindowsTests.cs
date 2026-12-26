@@ -7,7 +7,7 @@ internal static partial class SmokeTest
         var prefs = app.Prefs;
         var saved = (prefs.NewTabAfterLast, prefs.CloseToPreviousTab, prefs.KeepWindowOpen, prefs.CloseWindowWithPage,
             prefs.UndoReopensTab, prefs.FloatingNewTab, prefs.TabKeyPins, prefs.CloseGroupedTabs, prefs.SleepTabs,
-            prefs.NewTabPosition);
+            prefs.NewTabPosition, prefs.PinFolders, prefs.ListPins);
         prefs.NewTabAfterLast = prefs.SleepTabs = true;
         prefs.CloseToPreviousTab = prefs.KeepWindowOpen = prefs.CloseWindowWithPage = prefs.FloatingNewTab = false;
         prefs.NewTabPosition = NewTabPlacement.End;
@@ -110,6 +110,35 @@ internal static partial class SmokeTest
             await Command(Key.OemCloseBrackets, ModifierKeys.Control | ModifierKeys.Shift);
             Check(window.Active == opener, "Position Next passes over both kinds of pin.");
 
+            prefs.CloseToPreviousTab = true;
+            window.Select(neighbour);
+            window.Select(child);
+            await Command(Key.W);
+            Check(window.Active == neighbour && !space.Tabs.Contains(child), "There is a close before the group move.");
+            using var moveTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            moveTimeout.CancelAfter(TimeSpan.FromSeconds(15));
+            var before = space.Tabs.ToArray();
+            Check(window.ApplyTabGroup(opener, "Work"), "The tab command creates a group.");
+            prior.FocusPage();
+            await Idle(window, token);
+            await PageUndo();
+            await Poll(() => opener.GroupId == null ? opener : null, moveTimeout.Token, "The WebView2 Ctrl+Z should undo the group move.");
+            Check(space.Groups.Count == 0 && space.Tabs.SequenceEqual(before) && !space.Tabs.Contains(child),
+                "Group undo restores the row and consumes the only undo without reopening the earlier close.");
+            await PageUndo();
+            await Idle(window, token);
+            Check(!space.Tabs.Contains(child), "A second Ctrl+Z leaves the earlier close in history.");
+
+            Check(window.ApplyTabGroup(pin, "Work", pinned: true), "The tab command files the pin in a new folder.");
+            prior.FocusPage();
+            await Idle(window, token);
+            await PageUndo();
+            await Poll(() => pin.GroupId == null ? pin : null, moveTimeout.Token, "The WebView2 Ctrl+Z should undo the folder move.");
+            Check(pin.Pinned && !pin.PinnedAsRow && space.Groups.Count == 0 && space.Tabs.SequenceEqual(before),
+                "Undo removes the new folder and restores the pin shape and tab order.");
+            await Command(Key.T, ModifierKeys.Control | ModifierKeys.Shift);
+            Check(window.Active == child, "The earlier tab remains available through Ctrl+Shift+T.");
+
             prefs.KeepWindowOpen = false;
             await Command(Key.W, ModifierKeys.Control | ModifierKeys.Shift);
             Check(window.IsClosed, "The explicit close-window shortcut closes the window.");
@@ -120,7 +149,7 @@ internal static partial class SmokeTest
             app.ClearHistory(profile);
             (prefs.NewTabAfterLast, prefs.CloseToPreviousTab, prefs.KeepWindowOpen, prefs.CloseWindowWithPage,
                 prefs.UndoReopensTab, prefs.FloatingNewTab, prefs.TabKeyPins, prefs.CloseGroupedTabs, prefs.SleepTabs,
-                prefs.NewTabPosition) = saved;
+                prefs.NewTabPosition, prefs.PinFolders, prefs.ListPins) = saved;
         }
     }
 }

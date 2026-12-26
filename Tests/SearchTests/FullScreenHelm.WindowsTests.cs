@@ -123,7 +123,9 @@ internal static partial class SmokeTest
             prefs.LightsInFullScreen = true;
             await Refresh();
             Check(Named("Exit full screen")?.Parent is StackPanel { Orientation: Orientation.Vertical } &&
-                Center(Navigation()[0]).Y > Center(Named("Exit full screen")!).Y, "Optional full-screen lights return above the icon navigation.");
+                Near(Navigation()[0].TranslatePoint(new Point(), window).Y, Metrics.iconLights) &&
+                Near(Navigation()[0].ActualHeight, 26) && Near(Center(Navigation()[1]).Y - Center(Navigation()[0]).Y, 30),
+                "Optional full-screen lights share the 80-point drag band above the stacked navigation controls.");
             prefs.Narrowed = false;
             await Refresh();
             Check(Named("Exit full screen")?.Parent is StackPanel { Orientation: Orientation.Horizontal }, "The titled column restores the horizontal lights.");

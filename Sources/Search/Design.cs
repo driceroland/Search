@@ -11,6 +11,7 @@ internal static class Design
     internal static readonly double IconColumn = Metrics.iconColumn;
     internal const double CardGap = 8;
     internal const double CardRadius = 9.5;
+    internal const double WindowRadius = CardRadius + CardGap;
     // Optical sizes keep the narrow controls legible at the release's point sizes.
     // Older versions of Windows fall back to the static family.
     internal static readonly FontFamily SmallText = new("Segoe UI Variable Small, Segoe UI");
@@ -23,18 +24,40 @@ internal static class Design
         (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
             "AppsUseLightTheme", 1) is 0);
 
+    // The neutral, unthemed dark surfaces in the reference captures are sRGB
+    // 25 and 16. Rounding the AppKit white components directly gave 28 and 19.
+    internal const byte DarkGround = 0x19;
+    internal const byte DarkFrame = 0x10;
+    internal const byte DarkInk = 0xec;
+    internal const byte DarkWash = 0x2c;
+    internal static System.Drawing.Color WebBackground(Look look)
+    {
+        if (SystemParameters.HighContrast)
+        {
+            var color = SystemColors.WindowColor;
+            return System.Drawing.Color.FromArgb(color.R, color.G, color.B);
+        }
+        return IsDark(look)
+            ? System.Drawing.Color.FromArgb(DarkGround, DarkGround, DarkGround)
+            : System.Drawing.Color.White;
+    }
+
     internal static void Apply(FrameworkElement scope, Look look)
     {
         var dark = IsDark(look);
-        Set("Ground", 0xff, 0x1c);
-        Set("Frame", 0xf4, 0x13);
-        Set("Ink", 0x17, 0xed);
+        Set("Ground", 0xff, DarkGround);
+        Set("Frame", 0xf4, DarkFrame);
+        Set("Ink", 0x17, DarkInk);
         Set("Muted", 0x8c, 0x94);
         Set("Faint", 0xd4, 0x52);
-        Set("Hairline", 0xe8, 0x33);
-        Set("Wash", 0xef, 0x2d);
-        Set("Hover", 0xf6, 0x26);
-        Set("Tile", 0xee, 0x24);
+        Set("Hairline", 0xe8, 0x31);
+        Set("FieldEdge", 0xe8, 0x2a);
+        // The one-pixel stage stroke blends at 8% opacity over the page.
+        // On the unthemed dark card this renders as #262626 at 1x.
+        Set("PageEdgeInk", 0x17, 0xbc);
+        Set("Wash", 0xef, DarkWash);
+        Set("Hover", 0xf6, 0x25);
+        Set("Tile", 0xee, 0x22);
 
         void Set(string key, byte light, byte dim)
         {
@@ -50,7 +73,7 @@ internal static class Design
         scope.Resources["Ink"] = SystemColors.WindowTextBrush;
         scope.Resources["Muted"] = SystemColors.WindowTextBrush;
         scope.Resources["Faint"] = SystemColors.WindowTextBrush;
-        scope.Resources["Hairline"] = SystemColors.WindowTextBrush;
+        scope.Resources["Hairline"] = scope.Resources["FieldEdge"] = scope.Resources["PageEdgeInk"] = SystemColors.WindowTextBrush;
         scope.Resources["Wash"] = SystemColors.ControlBrush;
         scope.Resources["Hover"] = SystemColors.ControlBrush;
         scope.Resources["Tile"] = SystemColors.ControlBrush;
@@ -186,11 +209,15 @@ internal static class Design
         if (animate) offset.BeginAnimation(axis, Settle(from, destination, glide));
     }
 
-    internal static DoubleAnimationBase? Settle(double from, double destination, bool glide = false)
+    internal static bool MotionAllowed => SystemParameters.ClientAreaAnimation &&
+        Application.Current is not App { Prefs.InstantMotion: true };
+
+    internal static DoubleAnimationBase? Settle(double from, double destination, bool glide = false, bool? energySaver = null)
     {
-        if (Math.Abs(destination - from) < .01 || !SystemParameters.ClientAreaAnimation ||
-            Application.Current is App { Prefs.InstantMotion: true }) return null;
-        if (System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Offline)
+        if (Math.Abs(destination - from) < .01 || !MotionAllowed) return null;
+        // An unplugged laptop can still run at full power. Read the actual
+        // saver flag at the start of each transition, just as idle sleep does.
+        if (Application.Current is App { Prefs.SavePower: true } && (energySaver ?? SleepResources.Saving))
         {
             return new DoubleAnimation(from, destination, TimeSpan.FromSeconds(.16))
             {

@@ -13,6 +13,7 @@ internal sealed partial class TabPage
         ReleaseDeveloperLite();
         owner.FinishStartup(View);
         owner = window;
+        RefreshGlassCanvas();
     }
 }
 

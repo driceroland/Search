@@ -18,6 +18,17 @@ internal sealed partial class App
 {
     private bool purgeSessionBackup;
 
+    internal Library VisitLibrary(Workspace space) =>
+        Library(space.Profile).HistoryFor(space.SeparateSignIns ? space.Id : null);
+
+    private void SeedLegacySpaceHistories(List<WindowSession> savedSession)
+    {
+        var savedSpaces = savedSession.Concat(RecentlyClosedWindows.Entries.Select(entry => entry.Session))
+            .SelectMany(OneWindow.Members).SelectMany(window => window.Spaces);
+        foreach (var group in savedSpaces.Where(space => space.SeparateSignIns).GroupBy(space => ProfileName(space.Profile)))
+            Library(group.Key).SeedSpaceHistories(group.Select(space => space.Id).Distinct());
+    }
+
     internal void ClearHistorySince(string profile, DateTimeOffset cutoff)
     {
         if (cutoff > DateTimeOffset.UtcNow) return;
@@ -25,11 +36,36 @@ internal sealed partial class App
         var library = Library(profile);
         library.ForgetHistorySince(cutoff);
         ForgetClosedPages(profile, cutoff);
+        ForgetRecentDownloadAddresses(profile, cutoff);
+        SaveHistoryRemoval(profile, forgetSessionBackup: true);
+    }
+
+    internal void ClearSpaceHistory(string profile, Workspace space, DateTimeOffset? cutoff)
+    {
+        if (ProfileName(space.Profile) != profile || cutoff > DateTimeOffset.UtcNow) return;
+        VisitLibrary(space).ForgetVisitsSince(cutoff);
+        if (cutoff is { } since) ForgetRecentDownloadAddresses(profile, since);
+        else
+        {
+            IEnumerable<Guid> spaces = space.SeparateSignIns ? [space.Id] :
+                ProfileSpaces(profile).Where(item => !item.SeparateSignIns).Select(item => item.Id);
+            Prefs.LinkChoices = LinkChooser.Cleared(Prefs.LinkChoices, spaces);
+            TileIcons.Forget(profile);
+            var library = Library(profile);
+            library.LearnedSearches = [];
+            Loot.ForgetAddresses(library.Downloads);
+            Fetches.ForgetAddresses(profile);
+        }
+        SaveHistoryRemoval(profile, forgetSessionBackup: true);
+    }
+
+    private void ForgetRecentDownloadAddresses(string profile, DateTimeOffset cutoff)
+    {
+        var library = Library(profile);
         Loot.ForgetAddresses(library.Downloads, cutoff);
         foreach (var item in Fetches.Listed(profile))
             if (item.Record.At >= cutoff) item.Record = item.Record with { Url = "" };
         Fetches.Refresh(profile);
-        SaveHistoryRemoval(profile, forgetSessionBackup: true);
     }
 
     internal void SaveHistoryRemoval(string profile, bool forgetSessionBackup = false)
@@ -40,18 +76,22 @@ internal sealed partial class App
         Save();
     }
 
-    internal string[] BrowsingDataStores(string profile) => windows
+    private IEnumerable<Workspace> ProfileSpaces(string profile) => windows
         .Where(window => !window.PrivateWindow && !window.Transient && !window.IsClosed)
         .SelectMany(window => window.SpaceRows)
         .Concat(closedWindows.Concat(RecentlyClosedWindows.Entries.Select(entry => entry.Session))
             .SelectMany(OneWindow.Members).SelectMany(window => window.Spaces))
-        .Where(space => ProfileName(space.Profile) == profile)
+        .Where(space => ProfileName(space.Profile) == profile);
+
+    internal string[] BrowsingDataStores(string profile) => ProfileSpaces(profile)
         .Select(space => space.SignInStore(profile)).Prepend(profile).Distinct(StringComparer.Ordinal).ToArray();
 }
 
 internal sealed partial class BrowserWindow
 {
-    private readonly ConditionalWeakTable<Tab, Grid> historyTabs = new();
+    private sealed record HistoryTabSurface(Library History, Grid View);
+    private readonly ConditionalWeakTable<Tab, HistoryTabSurface> historyTabs = new();
+    internal Library VisitLibrary => app.VisitLibrary(browser.Space);
 
     private Tab OpenHistoryTab()
     {
@@ -74,12 +114,18 @@ internal sealed partial class BrowserWindow
         return tab;
     }
 
-    private Grid HistoryTabView(Tab tab) => historyTabs.GetValue(tab, current =>
+    private Grid HistoryTabView(Tab tab)
     {
+        var history = VisitLibrary;
+        if (historyTabs.TryGetValue(tab, out var saved))
+        {
+            if (saved.History == history) return saved.View;
+            historyTabs.Remove(tab);
+        }
         var panel = SidePanel();
         panel.Margin = new Thickness(0, 35, 0, 0);
         var header = new DockPanel { Margin = new Thickness(22, 18, 22, 14) };
-        var close = Design.Button(Symbols.Draw("xmark", "Muted", 11), "Close history", () => CloseTab(current, single: true));
+        var close = Design.Button(Symbols.Draw("xmark", "Muted", 11), "Close history", () => CloseTab(tab, single: true));
         close.MinHeight = close.Width = 22;
         close.Padding = new Thickness(0);
         DockPanel.SetDock(close, Dock.Right);
@@ -96,8 +142,9 @@ internal sealed partial class BrowserWindow
         Design.Use(page, Panel.BackgroundProperty, "Ground");
         page.Children.Add(panel);
         page.SizeChanged += (_, args) => panel.MaxWidth = OwnPageMetrics.listWidth(600, args.NewSize.Width);
+        historyTabs.Add(tab, new(history, page));
         return page;
-    });
+    }
 
     internal async void ImportHistory()
     {
@@ -133,7 +180,7 @@ internal sealed partial class BrowserWindow
             InitialDirectory = app.Fetches.FolderFor(this), FileName = HistoryExport.FileName(name, several)
         };
         if (dialog.ShowDialog(this) != true) return;
-        var visits = library.History.ToArray();
+        var visits = library.HistoryAcrossSpaces().ToArray();
         var path = dialog.FileName;
         try
         {
@@ -176,6 +223,12 @@ internal sealed partial class BrowserWindow
         controls.Children.Add(backButton);
 
         var dates = new StackPanel();
+        var scope = new ComboBox
+        {
+            DisplayMemberPath = nameof(HistoryScope.Name), MinHeight = 28, Margin = new Thickness(0, 0, 0, 5)
+        };
+        AutomationProperties.SetName(scope, "Clear history scope");
+        dates.Children.Add(scope);
         var span = new ComboBox
         {
             ItemsSource = Enum.GetValues<HistorySpan>().Select(History.Title).ToArray(),
@@ -206,16 +259,40 @@ internal sealed partial class BrowserWindow
         var cache = HistoryPill("Clear", "Clear cache", () => _ = ClearSiteKind(signingOut: false));
         AddRow("Cache", Design.Text("Only what was fetched to draw pages", "Muted", 12), cache);
 
+        scope.SelectionChanged += (_, _) => Update();
         span.SelectionChanged += (_, _) => Update();
         date.SelectedDateChanged += (_, _) => Update();
         time.TextChanged += (_, _) => Update();
-        Update();
-        return new ScrollViewer
+        var scroller = new ScrollViewer
         {
-            Content = controls, MaxHeight = 280,
+            Content = controls, MaxHeight = 320,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         };
+        scroller.IsVisibleChanged += (_, _) => { if (scroller.IsVisible) UpdateScopes(); };
+        UpdateScopes();
+        return scroller;
+
+        void UpdateScopes()
+        {
+            var choices = new List<HistoryScope> { new(null, "All Spaces") };
+            if (Prefs.UsesSpaces)
+            {
+                var spaces = SpaceRows.Where(space => App.ProfileName(space.Profile) == profile).ToArray();
+                var apart = spaces.Where(space => space.SeparateSignIns).ToArray();
+                if (apart.Length > 0)
+                {
+                    var shared = spaces.Where(space => !space.SeparateSignIns).ToArray();
+                    if (shared.Length > 0) choices.Add(new(shared[0], string.Join(", ", shared.Select(space => space.Name))));
+                    choices.AddRange(apart.Select(space => new HistoryScope(space, space.Name)));
+                }
+            }
+            var selected = (scope.SelectedItem as HistoryScope)?.Space?.Id;
+            scope.ItemsSource = choices;
+            scope.SelectedItem = choices.FirstOrDefault(choice => choice.Space?.Id == selected) ?? choices[0];
+            scope.Visibility = choices.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            Update();
+        }
 
         void AddRow(string title, TextBlock caption, Button action, FrameworkElement? options = null)
         {
@@ -259,24 +336,30 @@ internal sealed partial class BrowserWindow
             custom.Visibility = choice == HistorySpan.Custom ? Visibility.Visible : Visibility.Collapsed;
             clear.IsEnabled = Choice(out var cutoff);
             if (!clear.IsEnabled) { detail.Text = "Choose a valid date and time in the past."; return; }
-            detail.Text = choice switch
+            var selected = (scope.SelectedItem as HistoryScope);
+            var place = selected?.Space == null ? "" : $" in {selected.Name}";
+            var period = choice switch
             {
-                HistorySpan.All => "Everywhere you have been in this profile",
-                HistorySpan.Custom => $"Pages visited since {cutoff:g}, and their earlier visits",
-                HistorySpan.Today => "Pages visited today, and their earlier visits",
-                HistorySpan.TodayAndYesterday => "Pages visited today and yesterday, and their earlier visits",
-                HistorySpan.LastHour => "Pages visited in the last hour, and their earlier visits",
-                _ => $"Pages visited in the {History.Title(choice).ToLowerInvariant()}, and their earlier visits"
+                HistorySpan.Custom => $"since {cutoff:g}",
+                HistorySpan.Today => "today",
+                HistorySpan.TodayAndYesterday => "today and yesterday",
+                HistorySpan.LastHour => "in the last hour",
+                _ => $"in the {History.Title(choice).ToLowerInvariant()}"
             };
+            detail.Text = choice == HistorySpan.All
+                ? (selected?.Space == null ? "Everywhere you have been" : $"Where you have been{place}")
+                : $"Pages visited{place} {period}, and their earlier visits";
         }
 
-        bool IsCurrent() => !closed && profile == CurrentProfile && library == Library;
+        bool IsCurrent() => !closed && profile == CurrentProfile && library == VisitLibrary;
 
         void Confirm()
         {
             if (!IsCurrent() || !Choice(out var cutoff)) return;
-            if (cutoff != null) app.ClearHistorySince(profile, cutoff.Value);
+            if ((scope.SelectedItem as HistoryScope)?.Space is { } space) app.ClearSpaceHistory(profile, space, cutoff);
+            else if (cutoff != null) app.ClearHistorySince(profile, cutoff.Value);
             else app.ClearHistory(profile);
+            scope.SelectedIndex = 0;
             back();
             Status("History cleared.");
         }
@@ -298,6 +381,8 @@ internal sealed partial class BrowserWindow
             finally { content.IsEnabled = true; }
         }
     }
+
+    private sealed record HistoryScope(Workspace? Space, string Name);
 
     internal Task ClearBrowsingCacheAsync() => ClearBrowsingStoresAsync(CurrentProfile,
         CoreWebView2BrowsingDataKinds.DiskCache | CoreWebView2BrowsingDataKinds.CacheStorage);
@@ -386,7 +471,8 @@ internal sealed partial class BrowserWindow
 
     private void ShowHistoryPanel(DockPanel panel)
     {
-        var library = Library;
+        var library = VisitLibrary;
+        var profileLibrary = Library;
         var profile = CurrentProfile;
         var selection = new HistoryPick();
         var list = new HistoryPageList<Visit>("History visits", item => item.At);
@@ -428,7 +514,7 @@ internal sealed partial class BrowserWindow
         var empty = HistoryResults(panel, list);
         selectionChanged = UpdateSelection;
 
-        bool IsCurrent() => !closed && profile == CurrentProfile && Library == library;
+        bool IsCurrent() => !closed && profile == CurrentProfile && VisitLibrary == library;
         filter.TextChanged += (_, _) =>
         {
             previousOffset = 0;
@@ -582,7 +668,7 @@ internal sealed partial class BrowserWindow
         {
             var address = HistoryAddress(item.Url);
             var row = new HistoryPageRow(item.Key, item.Title.Length == 0 ? address : item.Title, address, item.At,
-                HistoryMark(item.Url, address, profile, library), first, last, mods => Open(item, mods),
+                HistoryMark(item.Url, address, profile, profileLibrary), first, last, mods => Open(item, mods),
                 () => Remove([item.Key]), HistoryFade);
             row.Open.ToolTip = item.Url;
             row.Open.ContextMenu = Design.Menu([

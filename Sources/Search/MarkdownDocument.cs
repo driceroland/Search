@@ -5,6 +5,9 @@ namespace Search.Core;
 
 public static class MarkdownDocument
 {
+    private const int PreviewLineLimit = 50_000;
+    private const string SourceLimitMessage = "The preview limit is 5 MiB or 50,000 lines.";
+
     private static readonly Regex Keywords = new(
         @"\b(?:actor|async|await|break|case|class|const|def|else|enum|false|for|func|function|if|import|in|let|nil|null|return|struct|switch|true|var|while)\b",
         RegexOptions.NonBacktracking);
@@ -30,6 +33,24 @@ public static class MarkdownDocument
             "text/plain" => IsMarkdown(address),
             _ => false
         };
+    }
+
+    internal static void CheckSourceBudget(string text, CancellationToken cancellation)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        if (text.Length > LocalText.Limit || Encoding.UTF8.GetByteCount(text) > LocalText.Limit)
+            throw new InvalidDataException(SourceLimitMessage);
+        if (text.Length < PreviewLineLimit) return;
+
+        var lines = 1;
+        var previous = '\0';
+        foreach (var character in text)
+        {
+            if ((character == '\r' || character == '\n' && previous != '\r') && ++lines > PreviewLineLimit)
+                throw new InvalidDataException(SourceLimitMessage);
+            previous = character;
+        }
+        cancellation.ThrowIfCancellationRequested();
     }
 
     internal static string Code(string? language, string text)

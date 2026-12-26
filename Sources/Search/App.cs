@@ -139,6 +139,8 @@ internal sealed partial class App : Application
                 return;
             }
 
+            var savedSession = store.Read("session", () => new List<WindowSession>());
+            SeedLegacySpaceHistories(savedSession);
             await Filters.Update(Prefs, cacheOnly: true);
             _ = Filters.Update(Prefs, scheduled: true);
             filterTimer.Start();
@@ -147,7 +149,7 @@ internal sealed partial class App : Application
             ConfigureLauncher();
             ConfigureScreenshots();
             var restored = Prefs.RestoreSession
-                ? WindowSession.AtLaunch(store.Read("session", () => new List<WindowSession>()), Prefs).ToList()
+                ? WindowSession.AtLaunch(savedSession, Prefs).ToList()
                 : [];
             var showWindows = initialUrl == null ? !Prefs.LaunchInTray :
                 !((Prefs.OpenLinksInLittle || Prefs.AsksSpaceForLinks && Prefs.UsesSpaces) && (Address.IsBookmark(initialUrl) ||

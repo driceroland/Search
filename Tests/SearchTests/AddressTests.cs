@@ -109,6 +109,8 @@ public sealed class AddressFieldTests
         var shown = "例え.jp:8443" + suffix;
         Assert.Equal("https://" + shown, Address.Displayed(page));
         Assert.Equal("例え.jp", Address.Displayed(page, siteOnly: true));
+        Assert.Equal("https://" + shown, Address.Display(full, full: true));
+        Assert.Equal("例え.jp:8443", Address.Display(full));
         Assert.Equal(shown, Address.Editable(page));
         foreach (var address in new[] { shown, host + ":8443" + suffix })
         {
@@ -116,8 +118,40 @@ public sealed class AddressFieldTests
             Assert.Equal(full, actual.AbsoluteUri);
         }
         Assert.Equal(full, Address.Copied(shown, 0, shown.Length, page));
+        Assert.Equal(full, Address.Copied("https://" + shown, 0, shown.Length + 8, page, fullField: true));
+        Assert.Equal(full, Address.Pasted("  " + shown + "\r\n")?.AbsoluteUri);
+        Assert.Null(Address.Pasted("例え.jp:8443/path?one=1\r\nhttps://else.invalid/"));
+        Assert.Null(Address.Pasted("https://例\u202eえ.jp/"));
         Assert.Equal("http://例え.jp/", Address.Editable(new Uri("http://" + host + "/")));
         Assert.Equal("https://münchen.de/", Address.Displayed(new Uri("https://münchen.de/")));
+    }
+
+    [Fact]
+    public void LocalInternationalPastesAndCredentialStrippedCopiesUseAsciiHosts()
+    {
+        const string suffix = ":8765/%D1%82?q=a%2FB#section";
+        const string expected = "http://xn--mnchen-3ya.local" + suffix;
+        Assert.Equal(expected, Address.Pasted("münchen.local" + suffix)?.AbsoluteUri);
+        var credentials = new Uri("http://name:secret@münchen.local" + suffix);
+        Assert.Equal(expected, Address.ForCopy(credentials));
+        Assert.Equal(expected, Address.Resolve(credentials.OriginalString, SearchEngine.BuiltIn[0]).AbsoluteUri);
+        Assert.Null(Address.Pasted(credentials.OriginalString));
+    }
+
+    [Fact]
+    public void InternationalLinkCleanupKeepsTheOriginalPathAndRemainingQuerySpelling()
+    {
+        const string start = "https://例え.jp:8443/a%2Fb?";
+        const string end = "&utm_source=campaign&keep=a%2Bb&keep=%2F#section";
+        var address = Address.Pasted(start + "%66bclid=click&?part=1" + end)!;
+        Assert.Equal("https://xn--r8jz45g.jp:8443/a%2Fb??part=1" + end,
+            Address.ForCopy(Shield.RemoveClickIdentifiers(address)));
+        Assert.Equal("https://xn--r8jz45g.jp:8443/a%2Fb??part=1&keep=a%2Bb&keep=%2F#section",
+            Address.ForCopy(Shield.CleanLink(address)));
+        var signed = Address.Pasted(start + "gclid=click&%73ignature=abc#section")!;
+        Assert.Same(signed, Shield.CleanLink(signed));
+        Assert.Equal("https://xn--r8jz45g.jp:8443/a%2Fb?#section",
+            Address.ForCopy(Shield.RemoveClickIdentifiers(Address.Pasted(start + "gclid=click&#section")!)));
     }
 
     [Theory]

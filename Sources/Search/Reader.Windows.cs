@@ -18,15 +18,7 @@ internal sealed partial class TabPage
 
     internal Task ToggleReader()
     {
-        if (reading != null)
-        {
-            // Reload the actual document, including its event listeners.
-            var restoreFocus = readerControls?.IsKeyboardFocusWithin == true;
-            ResetReader();
-            Reload();
-            if (restoreFocus) FocusPage();
-            return Task.CompletedTask;
-        }
+        if (reading != null) return reading.Close(readerControls?.IsKeyboardFocusWithin == true);
         if (openingReader != null) return openingReader;
         if (Core is not { IsSuspended: false } core || Source is not { Scheme: "https" or "http" } source ||
             !string.IsNullOrEmpty(source.UserInfo)) return Task.CompletedTask;
@@ -45,8 +37,12 @@ internal sealed partial class TabPage
         {
             if (await session.Open() && session.Current)
             {
+                ReleasePointer();
+                ClearLinkDestination();
                 reading = session;
+                RefreshDusk();
                 RefreshReader();
+                owner.RefreshArticleFind(this);
                 return;
             }
         }
@@ -151,6 +147,7 @@ internal sealed partial class TabPage
             button.Padding = new Thickness(0);
             button.Tag = new CornerRadius(11);
             button.Margin = new Thickness(1, 0, 1, 0);
+            button.SetResourceReference(FrameworkElement.FocusVisualStyleProperty, SystemParameters.FocusVisualStyleKey);
             return button;
         }
 
@@ -164,7 +161,10 @@ internal sealed partial class TabPage
                 row.Children.Insert(looks.Length, rule);
             }
             else if (!prefs.ReaderFollowsLook && row.Children.Contains(rule))
+            {
+                if (looks.Any(item => item.Button.IsKeyboardFocused)) reset.Focus();
                 row.Children.RemoveRange(0, looks.Length + 1);
+            }
             foreach (var (option, button) in looks)
             {
                 var selected = option == look;
@@ -200,8 +200,62 @@ internal sealed partial class TabPage
     private sealed class ReaderSession(TabPage page, CoreWebView2 core, Uri source, string expected, int generation)
     {
         private int context;
+        private double scrollX;
+        private double scrollY;
+        private Task? closing;
         internal bool Attached => !page.disposed && page.readerGeneration == generation;
         internal bool Current => Attached && page.Core == core && core.Source == expected;
+
+        internal Task Close(bool restoreFocus) => closing ??= RestoreDocument(restoreFocus);
+
+        private async Task RestoreDocument(bool restoreFocus)
+        {
+            await Task.Yield();
+            if (!Attached || page.Core != core) return;
+
+            // A reload restores the site's live document. Its viewport is independent
+            // of how far the user scrolled through the reading copy.
+            var address = core.Source;
+            ulong? reload = null;
+            var completed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            core.NavigationStarting += Starting;
+            core.NavigationCompleted += Completed;
+            try
+            {
+                await page.ReloadWithDeveloperMode();
+                if (restoreFocus) page.FocusPage();
+                if (await completed.Task.WaitAsync(TimeSpan.FromSeconds(9)) && page.Core == core &&
+                    page.currentNavigationId == reload && core.Source == address && address == expected)
+                {
+                    var coordinates = JsonSerializer.Serialize(new[] { scrollX, scrollY });
+                    var expectedAddress = JsonSerializer.Serialize(address);
+                    await page.Execute($$"""
+                        if (location.href === {{expectedAddress}} && !document.getElementById('office-reader'))
+                          window.scrollTo({ left: {{coordinates}}[0], top: {{coordinates}}[1], behavior: 'instant' });
+                        """);
+                }
+            }
+            catch (Exception error) when (ReaderError(error)) { }
+            finally
+            {
+                core.NavigationStarting -= Starting;
+                core.NavigationCompleted -= Completed;
+                closing = null;
+            }
+
+            void Starting(object? sender, CoreWebView2NavigationStartingEventArgs args)
+            {
+                if (reload == args.NavigationId) return;
+                if (reload == null && args.NavigationKind == CoreWebView2NavigationKind.Reload && args.Uri == address)
+                    reload = args.NavigationId;
+                else completed.TrySetResult(false);
+            }
+
+            void Completed(object? sender, CoreWebView2NavigationCompletedEventArgs args)
+            {
+                if (reload == args.NavigationId) completed.TrySetResult(args.IsSuccess);
+            }
+        }
 
         private async Task<JsonDocument> Call(string method, object arguments)
         {
@@ -245,29 +299,30 @@ internal sealed partial class TabPage
             var size = Reader.TextSize(prefs.ReaderFontSize);
             var script = PageScripts.Reader(look, size);
             var answer = await Invoke($$"""
-                function(readerTwin, expected, look, size, scale, typography) {
+                function(readerTwin, expected, look, size, scale, typography, browserSheetSelector) {
                   if (location.href !== expected || !document.body) return null;
+                  const position = globalThis.searchReaderOriginalScroll || [window.scrollX, window.scrollY];
                   const outcome = (
                     {{script}}
                   );
                   if (outcome !== 'read') return outcome;
-                  const sheet = document.getElementById('office-reader-sheet');
-                  if (sheet && !sheet.hasAttribute('data-search-windows-type')) {
-                    sheet.append(document.createTextNode(typography));
-                    sheet.setAttribute('data-search-windows-type', '');
-                    for (const table of document.querySelectorAll('#office-reader table')) {
-                      if (table.parentElement.classList.contains('office-wide')) continue;
-                      const wide = document.createElement('div');
-                      wide.className = 'office-wide';
-                      table.before(wide);
-                      wide.append(table);
-                    }
+                  for (const table of document.querySelectorAll('#office-reader table')) {
+                    if (table.parentElement.classList.contains('office-wide')) continue;
+                    const wide = document.createElement('div');
+                    wide.className = 'office-wide';
+                    table.before(wide);
+                    wide.append(table);
                   }
                   ({{ApplyStyle}})(look, size, scale);
-                  return outcome;
+                  globalThis.searchReaderOriginalScroll = position;
+                  return position;
                 }
-                """, prefs.ReadsTwins ? twin : null, expected, LookName(look), size, size / Reader.DefaultSize, Typography);
-            return answer.ValueKind == JsonValueKind.String && answer.GetString() == "read";
+                """, prefs.ReadsTwins ? twin : null, expected, LookName(look), size, size / Reader.DefaultSize,
+                Typography, PageScripts.BrowserSheetSelector);
+            if (answer.ValueKind != JsonValueKind.Array) return false;
+            scrollX = answer[0].GetDouble();
+            scrollY = answer[1].GetDouble();
+            return true;
         }
 
         private async Task<object?> FindTwin()
@@ -400,6 +455,13 @@ internal sealed partial class TabPage
 
 internal sealed partial class BrowserWindow
 {
+    internal void RefreshArticleFind(TabPage page)
+    {
+        if (page != (peek ?? ActivePage) || string.IsNullOrWhiteSpace(findTerm)) return;
+        ResetSearch();
+        _ = FindText();
+    }
+
     internal void RefreshVisibleArticles()
     {
         foreach (var page in web.Values) page.RefreshReader();

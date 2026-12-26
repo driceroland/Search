@@ -66,18 +66,25 @@ internal sealed partial class BrowserWindow : Window
         this.app = app;
         browser = new Browser(session, Prefs);
         browser.Restore(resetPins: !session.MovingTab);
+        browser.SharedPinUsesStore = (space, tab) => !web.TryGetValue(tab.Id, out var page) ||
+            page.RuntimeProfile == space.SignInStore(App.ProfileName(space.Profile));
+        browser.SharedPinDisplaced += SleepDisplacedSharedPin;
+        browser.RefreshSharedPinReuse();
         Title = "Search";
         Icon = IconSource.Window();
-        Width = Math.Clamp(session.Width, 520, Math.Max(520, SystemParameters.WorkArea.Width));
-        Height = Math.Clamp(session.Height, 380, Math.Max(380, SystemParameters.WorkArea.Height));
-        MinWidth = 480;
-        MinHeight = 340;
+        // SceneRoot's minimum for a normal browser. Smaller work areas must still fit the window.
+        var workArea = SystemParameters.WorkArea;
+        MinWidth = Math.Min(640, workArea.Width);
+        MinHeight = Math.Min(420, workArea.Height);
+        Width = Math.Clamp(session.Width, MinWidth, workArea.Width);
+        Height = Math.Clamp(session.Height, MinHeight, workArea.Height);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         RestoreOneWindowPlacement(session);
         if (session.Maximized) WindowState = WindowState.Maximized;
-        windowCorners = new WindowCorners(this, root, 6, 10, Design.IsDark(Prefs.Look));
+        windowCorners = new WindowCorners(this, root, 6, Design.WindowRadius, Design.IsDark(Prefs.Look), customCorners: true);
         FontFamily = new FontFamily("Segoe UI");
         Content = root;
+        SourceInitialized += (_, _) => WatchGlass();
         Design.Use(root, Panel.BackgroundProperty, "Frame");
         Design.Use(this, BackgroundProperty, "Frame");
         Design.Use(this, ForegroundProperty, "Ink");
@@ -185,8 +192,15 @@ internal sealed partial class BrowserWindow : Window
         Closing += OnClosing;
         Closed += OnClosed;
         SystemEvents.UserPreferenceChanged += OnSystemPreferenceChanged;
+        SystemParameters.StaticPropertyChanged += OnContrastChanged;
         Design.Apply(this, Prefs.Look);
         InitFullScreen();
+    }
+
+    private void OnContrastChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(SystemParameters.HighContrast))
+            Dispatcher.InvokeAsync(() => { if (!closed) RefreshPreferences(); });
     }
 
     private void OnSystemPreferenceChanged(object sender, UserPreferenceChangedEventArgs args)
@@ -243,6 +257,7 @@ internal sealed partial class BrowserWindow : Window
         HideHoverCards();
         addressLookup?.Cancel();
         SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
+        SystemParameters.StaticPropertyChanged -= OnContrastChanged;
         sleepTimer.Stop();
         feedTimer.Stop();
         feedRequests.Cancel();
@@ -269,6 +284,7 @@ internal sealed partial class BrowserWindow : Window
 
     internal void RefreshPreferences()
     {
+        browser.RefreshSharedPinReuse();
         Design.Apply(this, Prefs.Look);
         welcome?.RefreshTints();
         if (!Prefs.EnableLocalAutomation) CancelLocalAutomation();
@@ -540,9 +556,10 @@ internal sealed partial class BrowserWindow : Window
             return;
         }
         if (!target.Loading) TidyTitleSaw(target.Tab);
-        if (!browser.Space.Tabs.Contains(target.Tab)) return;
-        if (Prefs.SaveHistory && !target.Tab.Private && target.Tab.Title is { Length: > 0 } title && !target.Loading)
-            app.Library(target.Profile).Retitle(target.Tab.Url, title);
+        var space = browser.Session.Spaces.Find(space => space.Tabs.Contains(target.Tab));
+        if (space != null && Prefs.SaveHistory && !target.Tab.Private && target.Tab.Title is { Length: > 0 } title && !target.Loading)
+            app.VisitLibrary(space).Retitle(target.Tab.Url, title);
+        if (space != browser.Space) return;
         if (nameEditor == null && address?.IsKeyboardFocusWithin != true && findBox?.IsKeyboardFocusWithin != true &&
             overlay.Visibility != Visibility.Visible)
             DrawChrome();
@@ -552,8 +569,9 @@ internal sealed partial class BrowserWindow : Window
 
     internal void RecordVisit(TabPage target)
     {
-        if (Prefs.SaveHistory && !target.IsPeek && !target.Tab.Private)
-            app.Library(target.Profile).Record(target.Tab);
+        if (Prefs.SaveHistory && !target.IsPeek && !target.Tab.Private &&
+            browser.Session.Spaces.Find(space => space.Tabs.Contains(target.Tab)) is { } space)
+            app.VisitLibrary(space).Record(target.Tab);
         if (findTerm is not null && target == (peek ?? ActivePage)) _ = FindText();
         app.Dirty();
     }

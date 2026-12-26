@@ -89,12 +89,8 @@ public static class Markdown
 
         internal Document Parse(string text)
         {
-            cancellation.ThrowIfCancellationRequested();
-            if (Encoding.UTF8.GetByteCount(text) > LocalText.Limit)
-                throw new InvalidDataException("The preview limit is 5 MiB.");
+            MarkdownDocument.CheckSourceBudget(text, cancellation);
             text = LocalText.Normalize(text).Replace("\t", "    ").Replace("\uE000", "").Replace("\uE001", "");
-            if (text.Count(c => c == '\n') >= 50_000)
-                throw new InvalidDataException("The preview limit is 50,000 lines.");
             var lines = text.TrimStart('\uFEFF').Split('\n').ToList();
             try
             {

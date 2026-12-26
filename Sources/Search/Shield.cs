@@ -29,8 +29,11 @@ public static class Shield
         if (address.Scheme is not ("http" or "https") || address.Query.Length < 2) return address;
         var fields = address.Query[1..].Split('&');
         var kept = fields.Where(field => !NavigationClickIds.Contains(QueryName(field))).ToArray();
-        return kept.Length == fields.Length ? address : new UriBuilder(address) { Query = string.Join('&', kept) }.Uri;
+        return kept.Length == fields.Length ? address : WithQuery(address, kept);
     }
+
+    private static Uri WithQuery(Uri address, string[] fields) =>
+        new UriBuilder(address) { Query = fields.Length == 0 ? "" : "?" + string.Join('&', fields) }.Uri;
 
     private static string QueryName(string field) =>
         Uri.UnescapeDataString(field.Split('=', 2)[0].Replace('+', ' '));
@@ -91,7 +94,7 @@ public static class Shield
             return !key.StartsWith("utm_", StringComparison.OrdinalIgnoreCase) && !ClickIds.Contains(key) &&
                 !(share && key.Equals("si", StringComparison.OrdinalIgnoreCase));
         }).ToArray();
-        return clean.Length == fields.Length ? address : new UriBuilder(address) { Query = string.Join('&', clean) }.Uri;
+        return clean.Length == fields.Length ? address : WithQuery(address, clean);
     }
 
     private static bool HostMatches(string host, string domain) => host.Equals(domain, StringComparison.OrdinalIgnoreCase) ||

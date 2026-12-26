@@ -8,7 +8,7 @@ internal static partial class SmokeTest
     {
         var prefs = app.Prefs;
         var saved = (prefs.AlwaysShowAddress, prefs.AddressAbovePage, prefs.AddressBarCommands, prefs.SearchSuggestions,
-            prefs.ReturnTakesTop, prefs.FieldOnWindow, prefs.FloatingNewTab, prefs.InstantMotion);
+            prefs.ReturnTakesTop, prefs.FieldOnWindow, prefs.FloatingNewTab, prefs.InstantMotion, prefs.ShowBookmarksBar);
         var library = window.Library;
         const string query = "zzaddress fixture";
         const string title = "The zzaddress fixture";
@@ -87,6 +87,20 @@ internal static partial class SmokeTest
             var settingsKey = RowLabel(settingsRow, AutomationProperties.GetHelpText(settingsRow));
             Check(settingsKey.TranslatePoint(new Point(), settingsRow).X > settingsRow.ActualWidth / 2,
                 "A command keeps its shortcut at the trailing edge.");
+            prefs.ShowBookmarksBar = false;
+            input.Text = "show bookmarks bar";
+            Check(Array.IndexOf(Labels(), "Show Bookmarks Bar") > 0 && rows.SelectedIndex == -1,
+                "A live menu command appears below the search and waits to be chosen.");
+            input.Text = "> show bookmarks bar";
+            Check(Labels()[0] == "Show Bookmarks Bar" && window.AddressKey(Key.Enter) && prefs.ShowBookmarksBar,
+                "The prefixed palette runs the same bookmarks bar action as the menu.");
+            window.FocusAddress(true);
+            await Idle(window, token);
+            input = AddressEditor(window);
+            rows = Suggestions(window);
+            input.Text = "show bookmarks bar";
+            Check(Labels().Contains("Hide Bookmarks Bar") && !Labels().Contains("Show Bookmarks Bar"),
+                "The live title follows the menu and the previous wording still finds it.");
             input.Text = ">";
             await Idle(window, token);
             var viewport = VisualChildren(rows).OfType<ScrollViewer>().Single();
@@ -130,7 +144,7 @@ internal static partial class SmokeTest
             library.SiteSearches.Remove(keyword);
             library.ForgetHistory([History.Identity(visit)]);
             (prefs.AlwaysShowAddress, prefs.AddressAbovePage, prefs.AddressBarCommands, prefs.SearchSuggestions,
-                prefs.ReturnTakesTop, prefs.FieldOnWindow, prefs.FloatingNewTab, prefs.InstantMotion) = saved;
+                prefs.ReturnTakesTop, prefs.FieldOnWindow, prefs.FloatingNewTab, prefs.InstantMotion, prefs.ShowBookmarksBar) = saved;
             window.RefreshPreferences();
         }
 

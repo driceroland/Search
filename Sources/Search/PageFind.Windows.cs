@@ -12,7 +12,9 @@ internal sealed class PageFindSession(CoreWebView2 core, CoreWebView2Environment
     private const string RendererMotion = """win.matchMedia("(prefers-reduced-motion: reduce)").matches""";
     private static readonly string Install =
         "globalThis.__searchFind = function({query,matchCase,wholeWords,center,reduceMotion,steps,limit,generation}) {\n" +
-        PageFind.Script.Replace(RendererMotion, "reduceMotion || " + RendererMotion, StringComparison.Ordinal) + "\n}; void 0";
+        PageFind.Script.Replace(RendererMotion, "reduceMotion || " + RendererMotion, StringComparison.Ordinal)
+            .Replace("sheet.replaceSync(", $"sheet.replaceSync('{PageScripts.BrowserSheetMarker}' + ", StringComparison.Ordinal) +
+        "\n}; void 0";
     private int? context;
     private CoreWebView2Find? native;
     private long nativeGeneration;

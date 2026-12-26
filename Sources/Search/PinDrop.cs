@@ -103,24 +103,39 @@ public sealed partial class Browser
     {
         if (zone == DropZone.None || !Space.Tabs.Contains(tab) || tab.SharedPinUrl is not null) return false;
         var pin = zone != DropZone.Loose;
+        var groupMove = folder.HasValue || tab.GroupId.HasValue;
         var split = Space.Splits.Find(ids => ids.Contains(tab.Id));
         if (folder != null && (pin && split != null || Space.Groups.Exists(group => group.Id == folder && group.IsLive))) return false;
-        var unit = split is not null && pin
-            ? split.Select(id => Space.Tabs.Single(item => item.Id == id)).ToList()
-            : PinUnit(tab).ToList();
-        if (pin && unit.Any(item => item.Private || item.SharedPinUrl is not null || Address.IsInternal(item.Url))) return false;
-        foreach (var item in unit) Space.Tabs.Remove(item);
-        var candidates = Space.Tabs.Where(item => item.SharedPinUrl is null && (zone switch
+        bool CanPin(Tab item) => !item.Private && item.SharedPinUrl is null && !Address.IsInternal(item.Url) &&
+            (!folder.HasValue || SplitOf(item) == null);
+        var unit = pin || groupMove ? SplitMembers(tab) : PinUnit(tab).ToArray();
+        if (pin && !unit.All(CanPin)) return false;
+
+        var before = groupMove ? MoveScene.Capture(Space) : null;
+        var moving = groupMove ? TabsForMove(tab, item => pin ? CanPin(item) : !item.IsPin)
+            .SelectMany(SplitMembers).Concat(unit).ToHashSet() : unit.ToHashSet();
+        if (pin && !moving.All(CanPin) || moving.Any(item => item.SharedPinUrl != null)) return false;
+        var candidates = Space.Tabs.Where(item => !unit.Contains(item) && item.SharedPinUrl is null && (zone switch
         {
             DropZone.Squares => item.Pinned && (!prefs.ShowsPinRows || !item.PinnedAsRow),
             DropZone.Listed => item.Pinned && item.PinnedAsRow && item.GroupId == folder,
             _ => !item.Pinned && item.GroupId == folder
         })).Where(item => !item.Pinned || PinUnit(item)[0] == item).ToArray();
-        var index = candidates.ElementAtOrDefault(Math.Max(0, slot)) is { } before ? Space.Tabs.IndexOf(before) :
-            candidates.LastOrDefault() is { } end ? Space.Tabs.IndexOf(PinUnit(end)[^1]) + 1 :
+        var next = candidates.Skip(Math.Max(0, slot)).FirstOrDefault(item => !moving.Contains(item));
+        var end = candidates.LastOrDefault(item => !moving.Contains(item));
+        var ordered = groupMove ? Space.Tabs.Where(moving.Contains).ToArray() : unit;
+        var previous = ordered.Select(item => item.GroupId).ToArray();
+        Space.Tabs.RemoveAll(moving.Contains);
+        var index = next != null ? Space.Tabs.IndexOf(next) :
+            end != null ? Space.Tabs.IndexOf(PinUnit(end)[^1]) + 1 :
             pin ? Space.Tabs.FindLastIndex(item => item.IsPin) + 1 : Space.Tabs.Count;
-        foreach (var item in unit) item.SetPin(pin, zone == DropZone.Listed, folder);
-        Space.Tabs.InsertRange(index, unit);
+        foreach (var item in ordered) item.SetPin(pin, zone == DropZone.Listed, folder);
+        Space.Tabs.InsertRange(index, ordered);
+        if (before != null)
+        {
+            RemoveEmptyGroups(previous);
+            RememberTabMove(before);
+        }
         return true;
     }
 }

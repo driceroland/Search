@@ -45,11 +45,13 @@ def javascript(source, name):
     return textwrap.dedent(body).replace("\\\\", "\\")
 
 
-def constant(access, name, script):
+def constant(access, name, script, *, interpolate=False):
     if '"""' in script:
         raise ValueError(f"Unexpected C# raw string delimiter in {name}")
     body = textwrap.indent("\n".join(line.rstrip() for line in script.splitlines()), " " * 8)
-    return f'    {access} const string {name} = """\n{body}\n        """;\n\n'
+    declaration = "static readonly" if interpolate else "const"
+    prefix = "$$" if interpolate else ""
+    return f'    {access} {declaration} string {name} = {prefix}"""\n{body}\n        """;\n\n'
 
 
 def generate(source):
@@ -59,6 +61,10 @@ def generate(source):
     sheets = replace(sheets, "var s = document.getElementById(id);\n  if (!s) {",
                      "var s = all[id];\n  if (!s || s.tagName !== 'STYLE') {")
     sheets = replace(sheets, "s.id = id;", "s.id = id;\n    all[id] = s;")
+
+    # Reader removes author stylesheets on entry but keeps Search's sheets.
+    sheets = replace(sheets, "made.replaceSync(css);",
+                     "made.replaceSync('{{PageScripts.BrowserSheetMarker}}' + css);")
 
     picker = javascript(source, "picker")
     # Windows assembles these constants in Veiling.InSite. The pattern is also
@@ -77,7 +83,7 @@ def generate(source):
     picker = replace(picker, "putBack(p); place(el); }, 700);",
                      "putBack(p); if (live && target === el) place(el); }, 700);")
     return (constant("internal", "Pattern", javascript(source, "pattern"))
-            + constant("private", "Styles", sheets + "\n" + javascript(source, "marks"))
+            + constant("private", "Styles", sheets + "\n" + javascript(source, "marks"), interpolate=True)
             + constant("private", "Controls", picker))
 
 

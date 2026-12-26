@@ -40,7 +40,7 @@ internal sealed partial class BrowserWindow
         label.Opacity = tab.Draft.Length > 0 || SystemParameters.HighContrast ? 1 : .3;
         var resting = Design.Button(label, "New tab field", () => { Select(tab, focus: false); FocusAddress(true); }, "Ground");
         resting.Template = Design.SidebarSelection.Value;
-        Design.Use(resting, Control.BorderBrushProperty, "Hairline");
+        Design.Use(resting, Control.BorderBrushProperty, "FieldEdge");
         if (!SystemParameters.HighContrast)
             resting.Effect = AddressMotion.FieldShadow(tuning?.FieldClarity ?? 0);
         resting.HorizontalAlignment = HorizontalAlignment.Center;

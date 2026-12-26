@@ -43,12 +43,24 @@ internal static partial class SmokeTest
             Check(Pill(first) == null, "A normal page has no reading controls.");
             await first.ToggleReader().WaitAsync(token);
             var originalPill = Pill(first) ?? throw new InvalidOperationException("The article did not show reader controls.");
+            await Idle(window, token);
             var buttons = Buttons(first);
             Check(buttons.Keys.SequenceEqual(["As the window is", "Light", "Dark", "Smaller text",
                 "Reset reading text size", "Larger text", "Exit reading mode"]),
                 "Keyboard traversal starts with the release appearance options and reaches typography and exit.");
             Check(AutomationProperties.GetItemStatus(buttons["As the window is"]) == "Selected",
                 "The active appearance is exposed to accessibility clients.");
+            var pillOrigin = originalPill.TranslatePoint(new Point(), first.View);
+            var buttonCenter = buttons["Light"].TranslatePoint(new Point(12, 11), first.View);
+            Check(Math.Abs(pillOrigin.Y - 14) < 1 &&
+                Math.Abs(first.View.ActualWidth - pillOrigin.X - originalPill.ActualWidth - 14) < 1 &&
+                originalPill.CornerRadius.TopLeft == 15 && originalPill.ActualHeight == 30,
+                "The reader capsule has the release inset, corner radius and height.");
+            Check(Within(first.View.InputHitTest(buttonCenter), buttons["Light"]) &&
+                !Within(first.View.InputHitTest(new Point(pillOrigin.X - 3, buttonCenter.Y)), originalPill),
+                "Native hit testing reaches the appearance button and leaves the adjacent page unobstructed.");
+            Check(SystemParameters.HighContrast || !originalPill.IsMouseOver && originalPill.Opacity == .55,
+                "The idle appearance capsule is faint on the off-screen test window.");
             await Expect(first, """
                 r && !document.documentElement.hasAttribute('data-office-look') &&
                 getComputedStyle(document.body).backgroundColor === 'rgb(28, 28, 28)' &&
@@ -172,6 +184,13 @@ internal static partial class SmokeTest
                 .OfType<Button>().ToDictionary(AutomationProperties.GetName);
 
         static void Press(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));
+
+        static bool Within(IInputElement? hit, DependencyObject parent)
+        {
+            for (var element = hit as Visual; element != null; element = VisualTreeHelper.GetParent(element) as Visual)
+                if (element == parent) return true;
+            return false;
+        }
 
         async Task Expect(TabPage page, string expression, string message)
         {

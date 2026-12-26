@@ -36,6 +36,7 @@ internal sealed partial class TabPage : IDisposable
     private bool pendingRestore;
     private string? pinMode;
     private BitmapSource? lastPreview;
+    private Task? browserCapture;
     private FilterRules? appliedRules;
     private Uri? filteredPage;
 
@@ -69,7 +70,7 @@ internal sealed partial class TabPage : IDisposable
         navigateWhenReady = !popup;
         pendingRestore = tab.ScrollX != 0 || tab.ScrollY != 0;
         control.AllowExternalDrop = false;
-        control.DefaultBackgroundColor = Design.IsDark(app.Prefs.Look) ? System.Drawing.Color.FromArgb(28, 28, 28) : System.Drawing.Color.White;
+        control.DefaultBackgroundColor = Design.WebBackground(app.Prefs.Look);
         control.GotKeyboardFocus += (_, _) => this.owner.PageFocused(this);
         control.MouseDown += (_, _) => this.owner.PageFocused(this);
         control.PreviewMouseWheel += (_, args) =>
@@ -110,6 +111,8 @@ internal sealed partial class TabPage : IDisposable
             if (disposed) return;
             core.IsMuted = heldPeek || Tab.Muted;
             core.ContextMenuRequested += (_, args) => owner.AddBookmarkMenu(this, core, args);
+            core.ContextMenuRequested += (_, args) => AddCleanLinkMenu(core, args);
+            core.ContextMenuRequested += (_, args) => owner.AddAddressMenu(this, core, args);
             HookWebInspector(core);
             ObserveCaptivePortal(core);
             InstallTranslationMenu(core);
@@ -136,9 +139,11 @@ internal sealed partial class TabPage : IDisposable
             ObserveZoom(core);
             core.NavigationStarting += NavigationStarting;
             core.NavigationCompleted += NavigationCompleted;
+            core.FrameNavigationCompleted += (_, _) => { if (DuskShown) UpdateDuskFrames(); };
             core.ContentLoading += (_, args) =>
             {
                 privacyNavigation.DocumentLoaded(args.NavigationId);
+                StartKnownDusk();
                 // WebView2 reports milestones for the main document and has no estimated progress value.
                 if (DocumentLoad?.Navigation == args.NavigationId) SetDocumentLoad((args.NavigationId, .33));
             };
@@ -151,12 +156,15 @@ internal sealed partial class TabPage : IDisposable
                 RefreshInputSettings();
                 appliedRules = null;
                 _ = ApplyCustomFilters();
+                UpdateWebCanvas();
+                RefreshDusk(again: true);
             };
             core.SourceChanged += (_, args) =>
             {
                 RefreshDeveloperMode();
                 if (args.IsNewDocument)
                 {
+                    ResetDusk();
                     iconRevision++;
                     Favicon = null;
                     InvalidatePullRequestDocument();
@@ -170,6 +178,7 @@ internal sealed partial class TabPage : IDisposable
                 else
                 {
                     SyncAddress();
+                    RefreshDusk(again: true);
                     UpdatePullRequestSource();
                     _ = ApplyCustomFilters();
                 }
@@ -211,8 +220,10 @@ internal sealed partial class TabPage : IDisposable
                     Fail("The page stopped responding. Reload it to try again.");
             };
             core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All,
-                CoreWebView2WebResourceRequestSourceKinds.Document);
+                CoreWebView2WebResourceRequestSourceKinds.All);
             core.WebResourceRequested += ResourceRequested;
+            await privacyNavigation.ObserveTLS(core);
+            if (disposed) return;
             await InstallWebMIDI(core);
             if (disposed) return;
             await UpdateDocumentScript();
@@ -234,6 +245,13 @@ internal sealed partial class TabPage : IDisposable
         finally { owner.FinishStartup(View); }
     }
 
+    // A site with an unstyled transparent canvas assumes white behind its black text.
+    // Keep the frame colour for the initial empty view and internal surfaces.
+    private void UpdateWebCanvas() => control.DefaultBackgroundColor =
+        !SystemParameters.HighContrast && Source is { Scheme: "http" or "https" }
+            ? owner.PagesOnGlass ? System.Drawing.Color.Transparent : System.Drawing.Color.White
+            : Design.WebBackground(app.Prefs.Look);
+
     internal void ApplyPreferences(bool refreshScript = true)
     {
         RefreshWebMIDI();
@@ -249,8 +267,7 @@ internal sealed partial class TabPage : IDisposable
             if (!siteIconsEnabled) Favicon = null;
             else if (!Loading && Source is { Scheme: "https" or "http" }) _ = UpdateIcon();
         }
-        control.DefaultBackgroundColor = Design.IsDark(prefs.Look)
-            ? System.Drawing.Color.FromArgb(28, 28, 28) : System.Drawing.Color.White;
+        UpdateWebCanvas();
         core.Profile.PreferredColorScheme = prefs.Look switch
         {
             Look.Dark => CoreWebView2PreferredColorScheme.Dark,
@@ -258,6 +275,7 @@ internal sealed partial class TabPage : IDisposable
             _ => CoreWebView2PreferredColorScheme.Auto
         };
         Tracking.Apply(core.Profile, prefs);
+        RefreshDusk();
         core.Profile.IsPasswordAutosaveEnabled = !Tab.Private && prefs.SavePasswords;
         core.Profile.IsGeneralAutofillEnabled = !Tab.Private && prefs.NativeAutofill;
         core.Settings.AreDevToolsEnabled = prefs.EnableDeveloperTools;
@@ -389,6 +407,7 @@ internal sealed partial class TabPage : IDisposable
             args.Cancel = true;
             return;
         }
+        if (RoutePinNavigation(url, args)) return;
         if (pending == null && !args.IsRedirected && !args.IsUserInitiated &&
             args.NavigationKind == CoreWebView2NavigationKind.NewDocument && owner.FollowsPeek(this, url))
         {
@@ -410,6 +429,7 @@ internal sealed partial class TabPage : IDisposable
         if (PopupGesture.LeavesDocument(url, Source, reload: false, method: null)) Gesture.Clear();
         CancelPermission();
         lastPreview = null;
+        browserCapture = null;
         navigationSite = url;
         currentNavigationId = args.NavigationId;
         Loading = true;
@@ -425,6 +445,7 @@ internal sealed partial class TabPage : IDisposable
     private async void NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs args)
     {
         if (disposed) return;
+        if (pinLinkNavigation?.Id == args.NavigationId) pinLinkNavigation = null;
         if (args.NavigationId == currentNavigationId) Loading = false;
         if (DocumentLoad?.Navigation == args.NavigationId) SetDocumentLoad(null);
         if (!args.IsSuccess) CompletePullRequestNavigation(args.NavigationId, false);
@@ -509,6 +530,9 @@ internal sealed partial class TabPage : IDisposable
         if (disposed || !Uri.TryCreate(args.Request.Uri, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
             return;
         PrivacyNavigation.ApplySignal(args.Request.Headers, app.Prefs.GlobalPrivacyControl || Tab.Private);
+        // A shared or service worker can be routed through any view in its profile.
+        // Its request has no relationship to this tab's first-party address.
+        if (args.RequestedSourceKind != CoreWebView2WebResourceRequestSourceKinds.Document) return;
         if (privacyNavigation.Redirect(args, uri, app.Runtime, app.Prefs, Tab.Private)) return;
         ObserveDownloadRequest(args);
         var firstParty = navigationSite ?? Source;
@@ -575,20 +599,21 @@ internal sealed partial class TabPage : IDisposable
             owner.RememberPopup(Tab, link);
             return;
         }
-        if (!IsPeek && args.IsUserInitiated && !args.WindowFeatures.HasSize && !args.WindowFeatures.HasPosition &&
+        // A scripted child from a pin needs the opener's controller and profile.
+        var linkClick = clicked && Gesture.Link?.AbsoluteUri == link.AbsoluteUri;
+        if (!IsPeek && args.IsUserInitiated && (!Tab.IsPin || linkClick) &&
+            !args.WindowFeatures.HasSize && !args.WindowFeatures.HasPosition &&
             app.RouteLink(link, Tab, defer: true)) return;
         var small = !behind && app.Prefs.PopupWindows && args.WindowFeatures.HasSize;
-        if (!small && Tab.IsPin && args.IsUserInitiated && Tab == owner.Active &&
-            Peek.Route(link, Source, true, app.Prefs.PinsPeek, app.Prefs.PinLinksOpenTabs) == PinWay.Peek)
-        {
-            _ = owner.Dispatcher.BeginInvoke(() => owner.PeekLink(this, Address.WithoutCredentials(link)));
-            return;
-        }
+        var pinPeek = !IsPeek && !owner.LittlePreview && Tab.IsPin && Tab == owner.Active && owner.FrontPeek == null &&
+            args.IsUserInitiated && !behind && !(clicked && Gesture.Held) &&
+            !args.WindowFeatures.HasSize && !args.WindowFeatures.HasPosition &&
+            Peek.Route(link, Source, true, app.Prefs.PinsPeek, app.Prefs.PinLinksOpenTabs) == PinWay.Peek;
 
         // Only a matching link gesture can wait. A scripted child may need
         // its controller immediately for postMessage, form data or an opener.
         if (!IsPeek && !owner.LittlePreview && behind && app.Prefs.LazyTabs && owner.Active == Tab &&
-            link.Scheme is "http" or "https" && Gesture.Link?.AbsoluteUri == link.AbsoluteUri &&
+            link.Scheme is "http" or "https" && linkClick &&
             !args.WindowFeatures.HasSize && !args.WindowFeatures.HasPosition)
         {
             Gesture.Opened(owner.OpenPageLink(Tab, link, false, controlClick: false).Id);
@@ -597,7 +622,7 @@ internal sealed partial class TabPage : IDisposable
         using var deferral = args.GetDeferral();
         try
         {
-            var target = IsPeek ? owner.OpenPeekPopup(this, link, runtimeProfile) : owner.LittlePreview
+            var target = IsPeek || pinPeek ? owner.OpenPeekPopup(this, link, runtimeProfile) : owner.LittlePreview
                 ? owner.OpenLittlePopup(this, link, runtimeProfile) : small
                     ? owner.OpenWebsitePopup(this, link, runtimeProfile, args.WindowFeatures.Width, args.WindowFeatures.Height)
                     : owner.OpenPopup(this, link, runtimeProfile, foreground: !behind);
@@ -689,17 +714,9 @@ internal sealed partial class TabPage : IDisposable
                 if (Gesture.Claim(PopupGesture.Now) is not null) return;
                 owner.FollowControlLink(Tab, opened, kind.GetString() == "frontLink");
             }
-            else if (kind.GetString() == "pinLink" && !IsPeek && Tab == owner.Active &&
+            else if (kind.GetString() == "pinLink" && !IsPeek && Tab.IsPin && Tab == owner.Active &&
                      Uri.TryCreate(value, UriKind.Absolute, out var pinned) && pinned.Scheme is "http" or "https" && pinned.UserInfo.Length == 0)
-            {
-                var way = Tab.IsPin ? Peek.Route(pinned, from, false, app.Prefs.PinsPeek, app.Prefs.PinLinksOpenTabs) : PinWay.Stays;
-                if (way == PinWay.Tab)
-                {
-                    if (!app.RouteLink(pinned, Tab)) owner.OpenTab(pinned.AbsoluteUri, Tab.Private);
-                }
-                else if (way == PinWay.Peek) owner.PeekLink(this, pinned);
-                else owner.Navigate(pinned.AbsoluteUri);
-            }
+                pinLinkClick = (from, pinned, PopupGesture.Now);
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or COMException) { }
     }
@@ -781,8 +798,62 @@ internal sealed partial class TabPage : IDisposable
     internal void RememberPreview(bool overview = false)
     {
         var groupPreview = Tab.GroupId.HasValue && app.Prefs.PinPreviews && app.Prefs.TabPreviews;
-        if ((overview || app.Prefs.Previews(Tab) || groupPreview) && CaptureVisiblePreview(520) is { } preview)
+        if (!overview && !app.Prefs.Previews(Tab) && !groupPreview) return;
+        var preview = CaptureVisiblePreview(520);
+        if (preview != null && (IsPeek || HasPagePixels(preview)))
+        {
             lastPreview = preview;
+            return;
+        }
+        // A composition surface can briefly be blank during a tab change. Keep the
+        // last frame for this document until the browser has a replacement.
+        if (!IsPeek) _ = CaptureBrowserPreview();
+    }
+
+    private static bool HasPagePixels(BitmapSource frame)
+    {
+        // The WPF copy is Pbgra32. Sample a few scan lines without copying the entire bitmap.
+        var pixels = new int[frame.PixelWidth];
+        int? first = null;
+        for (var i = 1; i <= 3; i++)
+        {
+            var line = new Int32Rect(0, frame.PixelHeight * i / 4, frame.PixelWidth, 1);
+            frame.CopyPixels(line, pixels, pixels.Length * sizeof(int), 0);
+            first ??= pixels[0];
+            if (pixels.AsSpan().ContainsAnyExcept(first.Value)) return true;
+        }
+        return false;
+    }
+
+    internal Task CaptureBrowserPreview()
+    {
+        if (disposed || Tab.Private || !visible || !View.IsVisible || Loading || currentNavigationId == 0 ||
+            Core is not { IsSuspended: false } core) return Task.CompletedTask;
+        if (browserCapture is { IsCompleted: false }) return browserCapture;
+        return browserCapture = Capture(core, currentNavigationId, Source, IsPeek, lastPreview);
+    }
+
+    private async Task Capture(CoreWebView2 core, ulong navigation, Uri? source, bool peek, BitmapSource? previous)
+    {
+        try
+        {
+            using var png = new MemoryStream();
+            await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, png);
+            if (disposed || IsPeek != peek || Tab.Private || currentNavigationId != navigation || Source != source ||
+                !ReferenceEquals(previous, lastPreview) ||
+                png.Length == 0) return;
+            png.Position = 0;
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.StreamSource = png;
+            image.DecodePixelWidth = 520;
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.EndInit();
+            image.Freeze();
+            lastPreview = image;
+        }
+        catch (Exception error) when (error is COMException or InvalidOperationException or IOException or
+            NotSupportedException or ArgumentException) { }
     }
 
     private BitmapSource? CaptureVisiblePreview(int maxSide)
@@ -820,8 +891,14 @@ internal sealed partial class TabPage : IDisposable
         try
         {
             using var stream = await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);
-            if (disposed || revision != iconRevision || !app.Prefs.SiteIcons || stream == null || stream.Length == 0) return;
-            Favicon = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            if (disposed || revision != iconRevision || !app.Prefs.SiteIcons || stream == null) return;
+            // WPF exposes a temporary 1×1 image when decoding a non-seekable stream.
+            // Publish the full favicon so its contrast and colour field are measured once from real pixels.
+            using var png = new MemoryStream();
+            await stream.CopyToAsync(png);
+            if (disposed || revision != iconRevision || !app.Prefs.SiteIcons || png.Length == 0) return;
+            png.Position = 0;
+            Favicon = BitmapFrame.Create(png, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
             if (!Tab.Private && !IsPeek && generation == app.TileIcons.Generation(Profile))
                 owner.CacheHomeIcon(this);
             owner.PageChanged(this);

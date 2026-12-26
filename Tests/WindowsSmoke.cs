@@ -56,6 +56,8 @@ internal static partial class SmokeTest
             await ExerciseHistoryCache(app, baseUrl, timeout.Token);
             await ExerciseSleepActivity(app, baseUrl, timeout.Token);
             await ExerciseTabCommands(app, baseUrl, timeout.Token);
+            await ExerciseTabHistory(app, baseUrl, timeout.Token);
+            await ExerciseTabShare(app, baseUrl, timeout.Token);
             await ExerciseShortcutHints(app, timeout.Token);
             await ExerciseBookmarkBar(app, baseUrl, timeout.Token);
             await ExerciseBookmarksVisuals(app, baseUrl, timeout.Token);
@@ -77,6 +79,8 @@ internal static partial class SmokeTest
             await ExerciseSettingsScroll(app, timeout.Token);
             await ExerciseSettingsParity(app, timeout.Token);
             await ExerciseMotionSettings(app, timeout.Token);
+            await ExerciseGlassSettings(app, timeout.Token);
+            await ExerciseGlass(app, baseUrl, timeout.Token);
             await ExerciseTabsSettings(app, timeout.Token);
             await ExerciseAtRest(app, baseUrl, timeout.Token);
             await ExerciseConsumerPrivacy(app, timeout.Token);
@@ -96,6 +100,7 @@ internal static partial class SmokeTest
             await ExerciseSplitControls(app, baseUrl, timeout.Token);
             await ExerciseSplitResize(app, baseUrl, timeout.Token);
             await ExerciseTabSleep(app, baseUrl, timeout.Token);
+            await ExerciseDusk(app, baseUrl, timeout.Token);
             await ExerciseReader(app, baseUrl, timeout.Token);
             await ExerciseReaderControls(app, baseUrl, timeout.Token);
             await ExerciseHideElements(app, baseUrl, timeout.Token);
@@ -169,6 +174,7 @@ internal static partial class SmokeTest
             var privatePage = window.GetPage(privateTab);
             await WaitFor(privatePage, "/private", timeout.Token);
             Check(privatePage.Core?.Profile.IsInPrivateModeEnabled == true, "The private tab uses an InPrivate WebView2 profile.");
+            await privatePage.CaptureBrowserPreview().WaitAsync(timeout.Token);
             Check(privatePage.PreviewImage is null &&
                 !VisualChildren(window.PreviewCard(privateTab)).OfType<Image>().Any(),
                 "A private page is never pictured in a hover card.");
@@ -260,6 +266,7 @@ internal static partial class SmokeTest
                 "PASS tab and pin speaker buttons in both layouts.\n" +
                 "PASS grouped tab recovery, recent windows, inline renaming and address ownership.\n" +
                 "PASS bookmark overflow, folders, sidebar placement, private tabs and split views.\n" +
+                "PASS Glass settings, material changes, page backgrounds and frame restoration.\n" +
                 "PASS history selection and navigation, local Markdown editing and remote Markdown routing.\n" +
                 "PASS Home sites, private icon isolation, themes and background placement.\n" +
                 "PASS keyboard navigation, wheel scrolling, link modifiers and live peek stacks.\n" +
@@ -282,6 +289,7 @@ internal static partial class SmokeTest
                   "PASS Unicode address copying, recent places, bookmark order, open tabs, completions and Enter selection.\n" +
                   "PASS external links, little window sizing, tab reuse, Ctrl+O and Escape.\n" +
                   "PASS Win32 hotkey registration, global address field, foreground behavior, Shift+Enter and little window launch.\n" +
+                "PASS Dusk automatic and forced colours, native dark pages, nested content, pause and private overrides.\n" +
                 "PASS separate space sign-ins, selective cookie sharing and sign-out, saved login proof, verification codes and agent consent over stdio.\n" +
                 "PASS tray Settings, native captions, WebView2 navigation, wheel zoom, manual scroll restoration, ad hiding, download presentation, duplicate protection, pause/resume, private transfers, screenshot watching, unpacked extensions, private cookies, session privacy, reading mode, Markdown, and address commands.");
         }
@@ -338,6 +346,11 @@ internal static partial class SmokeTest
         window.OpenSettings();
         await Idle(window, token);
         VisualChildren(window).OfType<WpfSettings>().Single().SwitchTo("Keyboard & Mouse");
+        await Idle(window, token);
+        var advanced = VisualChildren(window).OfType<Button>().Single(button =>
+            AutomationProperties.GetName(button) == "Advanced Keyboard & Mouse settings");
+        if (AutomationProperties.GetItemStatus(advanced) == "Collapsed")
+            advanced.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Idle(window, token);
         var zoom = VisualChildren(window).OfType<CheckBox>().Single(box =>
             AutomationProperties.GetName(box) == "Zoom with Ctrl and the mouse wheel");
@@ -509,6 +522,8 @@ internal static partial class SmokeTest
                 var markdown = request.StartsWith("GET /remote.md ", StringComparison.Ordinal);
                 var content = Encoding.UTF8.GetBytes(route == "/suggest?q=coffeebean" && !hasCookie ?
                     """["coffeebean",["coffeebean roastery","CoffeeBean","coffeebean roastery"]]""" :
+                    route == "/dusk-dark" ? "<!doctype html><style>html{background:#121212;color:white}</style><p>Night</p>" :
+                    route == "/dusk-light" ? "<!doctype html><p>Day</p><img alt='Photo' src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='>" :
                     route == "/popup-source" ? "<script>window.open('/blocked','_blank')</script>" + html :
                     route == "/pending-source" ? "<script>window.open('/pending','_blank','width=400,height=500')</script>" + html :
                     route == "/allowed-source" ? "<script>window.open('/popup-live','_blank','width=400,height=500')</script>" + html :

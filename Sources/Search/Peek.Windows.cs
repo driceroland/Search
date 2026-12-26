@@ -1,7 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Windows.Automation;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 
@@ -39,9 +38,10 @@ internal sealed partial class BrowserWindow
 
     internal TabPage? OpenPeekPopup(TabPage source, Uri target, string profile)
     {
-        if (source != peek) return null;
+        if (source != peek && (peek != null || source.Tab != Active || !source.Tab.IsPin)) return null;
         var page = new TabPage(this, app, new Tab { Url = target.AbsoluteUri, Private = source.Tab.Private },
             source.Profile, isPeek: true, popup: true, inheritedProfile: profile);
+        if (source.Tab.IsPin) source.PeekedLink = (target.IdnHost, DateTimeOffset.UtcNow);
         PushPeek(source, page);
         return page;
     }
@@ -532,45 +532,47 @@ internal sealed partial class TabPage
 
     private bool heldPeek;
     private bool mutedBeforeHold;
-    private Task? peekCapture;
     internal (string Host, DateTimeOffset At)? PeekedLink { get; set; }
+    private (Uri From, Uri Target, double At)? pinLinkClick;
+    private (ulong Id, Uri From)? pinLinkNavigation;
+
+    private bool RoutePinNavigation(Uri target, CoreWebView2NavigationStartingEventArgs args)
+    {
+        if (!args.IsRedirected)
+        {
+            var click = pinLinkClick;
+            pinLinkClick = null;
+            pinLinkNavigation = null;
+            // Associate only a trusted link's first request with the page where the click happened.
+            // Script, address-bar and history navigations can also raise NavigationStarting.
+            if (pending == null && args.IsUserInitiated && args.NavigationKind == CoreWebView2NavigationKind.NewDocument &&
+                click is { } link && PopupGesture.Now - link.At <= 2 &&
+                target.AbsoluteUri == link.Target.AbsoluteUri && Source?.AbsoluteUri == link.From.AbsoluteUri)
+                pinLinkNavigation = (args.NavigationId, link.From);
+        }
+
+        if (pinLinkNavigation is not { } navigation || navigation.Id != args.NavigationId ||
+            IsPeek || !Tab.IsPin || Tab != owner.Active || target.UserInfo.Length != 0) return false;
+        var way = Peek.Route(target, navigation.From, false, app.Prefs.PinsPeek, app.Prefs.PinLinksOpenTabs);
+        if (way == PinWay.Stays) return false;
+
+        pinLinkNavigation = null;
+        args.Cancel = true;
+        _ = owner.Dispatcher.BeginInvoke(() =>
+        {
+            if (disposed || Tab != owner.Active) return;
+            if (way == PinWay.Peek) owner.PeekLink(this, target);
+            else if (!app.RouteLink(target, Tab)) owner.OpenPageLink(Tab, target, foreground: true, controlClick: false);
+        });
+        return true;
+    }
     internal bool PeekReady => notice.Visibility == Visibility.Visible ||
         !Loading && (currentNavigationId != 0 || popup && initialization?.IsCompletedSuccessfully == true);
 
     internal void RememberPeekPreview()
     {
         if (PreviewImage == null) RememberPreview(overview: true);
-        _ = CapturePeekPreview();
-    }
-
-    internal Task CapturePeekPreview()
-    {
-        if (disposed || Tab.Private || !visible || !View.IsVisible || Loading || currentNavigationId == 0 ||
-            Core is not { IsSuspended: false } core) return Task.CompletedTask;
-        if (peekCapture is { IsCompleted: false }) return peekCapture;
-        return peekCapture = Capture(core, currentNavigationId, Source);
-    }
-
-    private async Task Capture(CoreWebView2 core, ulong navigation, Uri? source)
-    {
-        try
-        {
-            using var png = new MemoryStream();
-            await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, png);
-            if (disposed || !IsPeek || Tab.Private || currentNavigationId != navigation || Source != source ||
-                png.Length == 0) return;
-            png.Position = 0;
-            var image = new BitmapImage();
-            image.BeginInit();
-            image.StreamSource = png;
-            image.DecodePixelWidth = 520;
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.EndInit();
-            image.Freeze();
-            lastPreview = image;
-        }
-        catch (Exception error) when (error is COMException or InvalidOperationException or IOException or
-            NotSupportedException or ArgumentException) { }
+        _ = CaptureBrowserPreview();
     }
 
     internal void HoldPeek(bool hold)

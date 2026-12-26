@@ -111,10 +111,93 @@ public sealed partial class Browser
     private readonly List<ClosedSet> closed = [];
     private ClosedSet? batch;
     private Guid? lastClose;
+    private (MoveScene Before, MoveScene After)? lastTabMove;
 
-    public void ForgetCloseUndo() => lastClose = null;
+    public void ForgetCloseUndo()
+    {
+        lastClose = null;
+        lastTabMove = null;
+    }
+
     public Guid? LastCloseToUndo => prefs.UndoReopensTab && lastClose is Guid id &&
         closed.Any(action => action.Id == id && action.Space == Space && CanReopen(action)) ? id : null;
+
+    private sealed record MoveScene(SplitScene Layout, (TabGroup Group, Guid? Parent)[] Folders)
+    {
+        internal static MoveScene Capture(Workspace space) => new(SplitScene.Capture(space),
+            space.Groups.Select(group => (group, group.ParentId)).ToArray());
+
+        internal bool Matches(Workspace space) => Layout.Active == space.Active && Layout.Matches(space) &&
+            Folders.SequenceEqual(space.Groups.Select(group => (group, group.ParentId)));
+    }
+
+    private void RememberTabMove(MoveScene before)
+    {
+        if (before.Matches(Space)) return;
+        ForgetCloseUndo();
+        ForgetSplitUndo();
+        lastTabMove = (before, MoveScene.Capture(Space));
+        Selection.Clear();
+    }
+
+    public bool UndoTabMove()
+    {
+        if (!prefs.UndoReopensTab || lastTabMove is not { } move || !move.After.Matches(Space)) return false;
+        ForgetCloseUndo();
+        foreach (var state in move.Before.Layout.Row) state.Restore();
+        Space.Tabs = move.Before.Layout.Row.Select(state => state.Tab).ToList();
+        Space.Groups = move.Before.Layout.Groups.Select(state => state.Group).ToList();
+        foreach (var (group, collapsed) in move.Before.Layout.Groups) group.Collapsed = collapsed;
+        foreach (var (group, parent) in move.Before.Folders) group.ParentId = parent;
+        Selection.Clear();
+        return true;
+    }
+
+    private Tab[] TabsForMove(Tab tab, Func<Tab, bool> eligible) =>
+        Space.Tabs.Where(item => (item == tab || Selection.Contains(tab.Id) && Selection.Contains(item.Id)) &&
+            item.Private == tab.Private && eligible(item)).ToArray();
+
+    private void RemoveEmptyGroups(IEnumerable<Guid?> previous)
+    {
+        foreach (var id in previous.OfType<Guid>().Distinct())
+            if (!Space.Tabs.Exists(tab => tab.GroupId == id) && !Space.Groups.Exists(group => group.ParentId == id))
+                Space.Groups.RemoveAll(group => group.Id == id && !group.PinFolder);
+    }
+
+    public bool GroupTabs(Tab tab, string name, bool pinned = false)
+    {
+        bool Eligible(Tab item) => !item.Private && item.SharedPinUrl == null && !Address.IsInternal(item.Url) &&
+            (!pinned || SplitOf(item) == null);
+        if (!Space.Tabs.Contains(tab) || !Eligible(tab)) return false;
+        var tabs = TabsForMove(tab, Eligible).SelectMany(SplitMembers).Distinct().ToHashSet();
+        var moving = Space.Tabs.Where(tabs.Contains).ToArray();
+        if (moving.Any(item => !Eligible(item))) return false;
+        var before = MoveScene.Capture(Space);
+        var previous = moving.Select(item => item.GroupId).ToArray();
+        if (name.Length == 0)
+        {
+            foreach (var item in moving) item.GroupId = null;
+        }
+        else
+        {
+            var group = Space.Groups.Find(item => item.PinFolder == pinned && !item.IsLive &&
+                item.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (group == null) Space.Groups.Add(group = new TabGroup { Name = name, PinFolder = pinned });
+            var entering = moving.Where(item => item.GroupId != group.Id).ToArray();
+            if (entering.Length > 0)
+            {
+                Space.Tabs.RemoveAll(entering.Contains);
+                var last = Space.Tabs.FindLastIndex(item => item.GroupId == group.Id);
+                var index = last >= 0 ? last + 1 : pinned ? Space.Tabs.FindLastIndex(item => item.IsPin) + 1 : Space.Tabs.Count;
+                Space.Tabs.InsertRange(index, entering);
+            }
+            foreach (var item in moving) item.SetPin(pinned, pinned, group.Id);
+            if (pinned) prefs.PinFolders = prefs.ListPins = true;
+        }
+        RemoveEmptyGroups(previous);
+        RememberTabMove(before);
+        return true;
+    }
 
     private bool CanReopen(ClosedSet action) => Session.Spaces.Contains(action.Space) &&
         action.Space.Profile == action.Profile && action.Entries.Count > 0;
@@ -289,6 +372,10 @@ public sealed partial class Browser
         }, kind);
         return going;
     }
+
+    public Tab[] TabsToShare(Tab tab) => Selection.Contains(tab.Id)
+        ? SelectionOrder().Where(item => item.Private == tab.Private && Selection.Contains(item.Id)).ToArray()
+        : [tab];
 
     public string[] AddressesToCopy(Tab? front, Tab? explicitTab = null)
     {

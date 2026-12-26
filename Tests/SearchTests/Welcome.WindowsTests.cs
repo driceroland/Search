@@ -141,10 +141,47 @@ internal static partial class SmokeTest
             if (!SystemParameters.HighContrast)
             {
                 Check(card.Background is SolidColorBrush { Color: var color } && color.R == color.G && color.G == color.B &&
-                    (look == Look.Dark ? color.R < 60 : color.R > 225) &&
+                    color.R == (look == Look.Dark ? 25 : 255) &&
                     !VisualChildren(window).OfType<Border>().Any(b => b.IsVisible && b.Background is GradientBrush &&
                         b.ActualWidth >= window.ActualWidth - 2 && b.ActualHeight >= window.ActualHeight - 2),
                     "A fresh space has neutral colours without a full-window gradient.");
+                var web = Design.WebBackground(look);
+                Check(web.R == color.R && web.G == color.G && web.B == color.B,
+                    "WebView2 starts with the same neutral colour as the page card.");
+                if (look == Look.Dark)
+                {
+                    window.FocusAddress(true);
+                    await Layout();
+                    var outline = VisualChildren(window).OfType<Border>().Single(item =>
+                        AutomationProperties.GetAutomationId(item) == "FloatingAddressField");
+                    var content = (FrameworkElement)window.Content;
+                    var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)content.ActualWidth,
+                        (int)content.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                    bitmap.Render(content);
+                    void Sample(FrameworkElement element, double x, double y, int expected, string surface, int tolerance = 0)
+                    {
+                        var point = element.TranslatePoint(new Point(x, y), content);
+                        var pixel = new byte[4];
+                        bitmap.CopyPixels(new Int32Rect((int)point.X, (int)point.Y, 1, 1), pixel, 4, 0);
+                        Check(pixel[3] == 255 && pixel[0] == pixel[1] && pixel[1] == pixel[2] &&
+                            Math.Abs(pixel[0] - expected) <= tolerance,
+                            $"{surface} expected grey {expected}, rendered {pixel[2]}, {pixel[1]}, {pixel[0]}.");
+                    }
+                    // Unoccupied areas in the dark reference window, away from text and shadows.
+                    Sample(content, 42, content.ActualHeight * .6, 16, "Sidebar");
+                    Sample(content, 112, 66, 37, "Selected tab", 1);
+                    Sample(card, card.ActualWidth / 2, 64, 25, "Page card");
+                    if (VisualTreeHelper.GetDpi(content).DpiScaleX == 1)
+                    {
+                        Sample(card, 0, 100, 38, "Page rim", 1);
+                        Sample(outline, outline.ActualWidth / 2, 0, 42, "Address rim", 1);
+                    }
+                    Sample(outline, outline.ActualWidth * .8, outline.ActualHeight / 2, 25, "Address fill");
+                    Check(outline.BorderBrush is SolidColorBrush { Color.R: 42, Color.G: 42, Color.B: 42 },
+                        "The dark address edge is subtler than other dividers.");
+                    window.RunShortcut(Key.Escape, ModifierKeys.None);
+                    await Layout();
+                }
             }
         }
         window.FocusAddress(true);

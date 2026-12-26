@@ -84,51 +84,79 @@ internal static class IconRaster
 
 internal sealed partial class BrowserWindow
 {
-    private Border PinnedIconPlate(Border badge, bool pinned)
-    {
-        if (pinned && badge.Child is Image) IconRaster.AddPlate(badge, Design.IsDark(Prefs.Look));
-        return badge;
-    }
+    private static readonly Lazy<ControlTemplate> ColouredPin = new(() =>
+        Design.ButtonTemplate(false, "PinColourHover", sidebar: true));
 
-    private void ColourPin(Button button, Tab tab)
+    private bool PinSquareColours => Prefs.PinColours && Prefs.ShowsPinSquares && !top && !icons && !OpeningIcons;
+
+    private void ColourPin(Button button, Border badge)
     {
-        if (!Prefs.PinColours || top || icons || OpeningIcons || !Prefs.ShowsPinSquares) return;
-        button.Opacity = 1;
-        if (Active is not { } current || tab != current && !browser.PinUnit(tab).Contains(current)) return;
         Design.Use(button, Control.BackgroundProperty, "Ground");
         if (SystemParameters.HighContrast)
         {
             button.BorderBrush = SystemColors.HighlightBrush;
             return;
         }
-        var image = Prefs.SiteIcons && tab.PinLetter == null && !Address.IsInternal(tab.Url)
-            ? web.GetValueOrDefault(tab.Id)?.Favicon as BitmapSource : null;
+
+        button.Template = ColouredPin.Value;
+        var image = badge.Child switch
+        {
+            Image mark => mark.Source as BitmapSource,
+            Grid plate => plate.Children.OfType<Image>().FirstOrDefault()?.Source as BitmapSource,
+            _ => null
+        };
+        Brush? field = null;
+        void SizeLayers()
+        {
+            var width = button.ActualWidth;
+            var height = button.ActualHeight;
+            var line = Math.Min(width, height) * 1.5 / 34;
+            if (button.Template.FindName("Edge", button) is not Border edge || line == 0) return;
+            edge.BorderThickness = new Thickness(line);
+            if (field == null) return;
+
+            // Thin the ground inside the rim on hover, using the same full-size field as the edge.
+            var radius = Math.Max(0, edge.CornerRadius.TopLeft - line);
+            var bounds = new RectangleGeometry(new Rect(0, 0, 1, 1));
+            var wash = field is ImageBrush imageField ? new ImageBrush(imageField.ImageSource) { Stretch = Stretch.Fill } : field.Clone();
+            wash.Opacity = field.Opacity * .15;
+            var inside = new DrawingGroup
+            {
+                ClipGeometry = new RectangleGeometry(new Rect(line / width, line / height,
+                    1 - 2 * line / width, 1 - 2 * line / height), radius / width, radius / height),
+                Children = { new GeometryDrawing(wash, null, bounds) }
+            };
+            var drawing = new DrawingGroup
+            {
+                Children = { new GeometryDrawing(button.Background, null, bounds), inside }
+            };
+            button.Resources["PinColourHover"] = new DrawingBrush(drawing);
+        }
+        button.SizeChanged += (_, _) => SizeLayers();
         button.Loaded += async (_, _) =>
         {
-            if (button.Template.FindName("Edge", button) is Border surface)
-            {
-                var scale = Math.Min(button.ActualHeight, button.ActualWidth);
-                surface.BorderThickness = new Thickness(scale * 1.5 / 34);
-            }
-            var brush = image == null ? null : await IconRaster.Border(image);
-            if (!button.IsLoaded) return;
-            var ground = (Brush)button.FindResource("Ground");
-            Brush field;
-            if (brush == null)
+            button.Resources["PinColourHover"] = button.Background;
+            SizeLayers();
+            if (image == null || button.IsVisible) await Paint();
+        };
+        button.IsVisibleChanged += async (_, _) =>
+        {
+            if (image != null && button.IsLoaded && button.IsVisible) await Paint();
+        };
+
+        async Task Paint()
+        {
+            if (field != null) return;
+            var picture = image == null ? null : await IconRaster.Border(image);
+            if (!button.IsLoaded || field != null) return;
+            if (picture == null)
             {
                 field = ((Brush)button.FindResource("Ink")).Clone();
                 field.Opacity = .35;
             }
-            else field = new ImageBrush(brush) { Stretch = Stretch.Fill, Opacity = .65 };
+            else field = new ImageBrush(picture) { Stretch = Stretch.Fill, Opacity = .65 };
             button.BorderBrush = field;
-            // On hover, a little of the same colour field shows through the centre.
-            var wash = field.Clone();
-            wash.Opacity *= .15;
-            var outline = new RectangleGeometry(new Rect(0, 0, 1, 1));
-            var drawing = new DrawingGroup();
-            drawing.Children.Add(new GeometryDrawing(ground, null, outline));
-            drawing.Children.Add(new GeometryDrawing(wash, null, outline));
-            button.Resources["Hover"] = new DrawingBrush(drawing);
-        };
+            SizeLayers();
+        }
     }
 }

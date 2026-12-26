@@ -499,7 +499,14 @@ internal sealed class Fetches(App app) : IDisposable
                     args.Cancel = true;
                     started.TrySetException(new IOException("The download redirected to an unsupported address."));
                 }
-                else if (app.Prefs.GlobalPrivacyControl) args.RequestHeaders.SetHeader("Sec-GPC", "1");
+            };
+            core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All,
+                CoreWebView2WebResourceRequestSourceKinds.Document);
+            core.WebResourceRequested += (_, args) =>
+            {
+                if (Current() && Uri.TryCreate(args.Request.Uri, UriKind.Absolute, out var address) &&
+                    address.Scheme is "http" or "https")
+                    PrivacyNavigation.ApplySignal(args.Request.Headers, app.Prefs.GlobalPrivacyControl);
             };
             core.NavigationCompleted += (_, args) =>
             {

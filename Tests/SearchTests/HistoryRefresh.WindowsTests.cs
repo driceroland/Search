@@ -136,6 +136,7 @@ internal static partial class SmokeTest
             Check(archiveSearch.Text == "shared archive" && HasText(observer, "Nothing matches.") &&
                 otherLibrary.ArchivedTabs.SequenceEqual([otherArchived]),
                 "Clearing Archive in one window leaves the other window's filter and other profiles intact.");
+            await ExerciseSpaceHistory(app, origin, token);
         }
         finally
         {
@@ -184,5 +185,113 @@ internal static partial class SmokeTest
             await Poll(() => FindText(window, text), timeout.Token, $"History refresh did not show '{text}'.");
             await Idle(window, timeout.Token);
         }
+    }
+
+    private static async Task ExerciseSpaceHistory(App app, string origin, CancellationToken token)
+    {
+        Check(app.IsTest && new Uri(origin).IsLoopback, "Space history uses isolated profiles and a loopback origin.");
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(TimeSpan.FromSeconds(35));
+        token = limit.Token;
+        var prefs = app.Prefs;
+        var saved = (prefs.SaveHistory, prefs.UsesSpaces, prefs.MirrorsTabs, prefs.PrivateTabsInSeparateWindow);
+        prefs.SaveHistory = prefs.UsesSpaces = true;
+        prefs.MirrorsTabs = prefs.PrivateTabsInSeparateWindow = false;
+        var profile = "Profile-" + Guid.NewGuid().ToString("N");
+        var shared = new Workspace { Profile = profile, Name = "Shared home" };
+        var alsoShared = new Workspace { Profile = profile, Name = "Shared second" };
+        var apart = new Workspace { Profile = profile, Name = "Independent", SeparateSignIns = true };
+        var window = app.OpenWindow(new WindowSession { SpaceId = shared.Id, Spaces = [shared, alsoShared, apart] });
+        var sharedPage = origin + "/space-history-shared";
+        var independentPage = origin + "/space-history-independent";
+        var privatePage = origin + "/space-history-private";
+        try
+        {
+            await Open(sharedPage);
+            Check(Contains(app.VisitLibrary(shared), sharedPage) && Contains(app.VisitLibrary(alsoShared), sharedPage) &&
+                !Contains(app.VisitLibrary(apart), sharedPage), "The two signed-in spaces share one set of visits.");
+            window.ChangeSpace(apart);
+            await Open(independentPage);
+            await Open(privatePage, isPrivate: true);
+            Check(Contains(app.VisitLibrary(apart), independentPage) && !Contains(app.VisitLibrary(shared), independentPage) &&
+                !Contains(app.VisitLibrary(apart), privatePage) && !Contains(app.VisitLibrary(shared), privatePage),
+                "Only the independent space records its visit and private browsing records no visit.");
+
+            var historyTab = window.OpenTab(Address.History);
+            await Idle(window, token);
+            var historySearch = HistorySearch();
+            historySearch.Text = "space-history-independent";
+            await Idle(window, token);
+            Check(HistoryCount("1 page"), "History shows the independent visit in its own space.");
+            apart.Tabs.Remove(historyTab);
+            alsoShared.Tabs.Add(historyTab);
+            window.ChangeSpace(alsoShared);
+            window.Select(historyTab);
+            await Idle(window, token);
+            HistorySearch().Text = "space-history-independent";
+            await Idle(window, token);
+            Check(HistoryCount("Nothing matches."), "A History tab moved to the shared space no longer shows independent visits.");
+            window.ChangeSpace(apart);
+
+            var library = app.Library(profile);
+            var now = DateTimeOffset.UtcNow;
+            var archived = new Archived(Guid.NewGuid(), sharedPage, "Space history archive", now);
+            library.ArchivedTabs = [archived];
+            app.RecentlyClosedWindows.Remember(new WindowSession
+            {
+                Spaces = [new Workspace { Profile = profile, Tabs = [new Tab { Url = sharedPage }] }]
+            }, profile, now);
+            window.ShowClearHistory();
+            await Idle(window, token);
+            var scope = VisualChildren(window).OfType<ComboBox>().Single(box =>
+                box.IsVisible && AutomationProperties.GetName(box) == "Clear history scope");
+            Check(scope.Items.Count == 3 && scope.SelectedIndex == 0,
+                "History offers All Spaces, the group sharing sign-ins, and the independent space.");
+            scope.SelectedIndex = 2;
+            Invoke(window, "Confirm clear history");
+            await Idle(window, token);
+            Check(!app.VisitLibrary(apart).History.Any() && Contains(library, sharedPage) &&
+                library.ArchivedTabs.SequenceEqual([archived]) && app.RecentlyClosedWindows.All(profile).Count() == 1,
+                "Clearing the independent space keeps the shared history and profile-level Archive and Recently Closed.");
+
+            app.VisitLibrary(apart).ImportHistory([new Visit("Independent again", independentPage, now)]);
+            window.ShowClearHistory();
+            await Idle(window, token);
+            Check(scope.SelectedIndex == 0, "The clear scope returns to All Spaces after confirmation.");
+            scope.SelectedIndex = 1;
+            Invoke(window, "Confirm clear history");
+            await Idle(window, token);
+            Check(!library.History.Any() && Contains(app.VisitLibrary(apart), independentPage) &&
+                library.ArchivedTabs.SequenceEqual([archived]) && app.RecentlyClosedWindows.All(profile).Count() == 1,
+                "Clearing the shared group keeps the independent history and profile-level Archive and Recently Closed.");
+
+            window.ShowClearHistory();
+            await Idle(window, token);
+            Invoke(window, "Confirm clear history");
+            await Idle(window, token);
+            Check(!library.HistoryAcrossSpaces().Any() && !library.ArchivedTabs.Any() && !app.RecentlyClosedWindows.All(profile).Any(),
+                "Clearing All Spaces clears the profile history, Archive and Recently Closed.");
+        }
+        finally
+        {
+            if (!window.IsClosed) window.CloseRequested();
+            app.ClearHistory(profile);
+            (prefs.SaveHistory, prefs.UsesSpaces, prefs.MirrorsTabs, prefs.PrivateTabsInSeparateWindow) = saved;
+        }
+
+        async Task Open(string url, bool isPrivate = false)
+        {
+            var page = window.GetPage(window.OpenTab(url, isPrivate: isPrivate));
+            await WaitFor(page, new Uri(url).AbsolutePath, token);
+            await Idle(window, token);
+        }
+
+        static bool Contains(Library library, string url) => library.History.Any(visit => visit.Url == url);
+
+        TextBox HistorySearch() => VisualChildren(window).OfType<TextBox>().Single(text =>
+            text.IsVisible && AutomationProperties.GetName(text) == "Search history");
+
+        bool HistoryCount(string text) => VisualChildren(window).OfType<TextBlock>()
+            .Any(label => label.IsVisible && label.Text == text);
     }
 }

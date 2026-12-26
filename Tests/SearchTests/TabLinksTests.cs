@@ -161,6 +161,51 @@ internal static partial class SmokeTest
                 "A plain mouse notch starts the spring.");
             await Expect("steps.length > 2 && steps.reduce((sum, step) => sum + step, 0) === 40 && scrollY === 0",
                 "A page may cancel every pixel wheel event and keep its scroll position.");
+
+            using var historyTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            historyTimeout.CancelAfter(TimeSpan.FromSeconds(15));
+            page.Navigate(new Uri(origin + "/keyboard-history"));
+            await WaitFor(page, "/keyboard-history", historyTimeout.Token);
+            window.Activate();
+            page.FocusPage();
+            await Idle(window, token);
+            Check(core.CanGoBack, "The live WebView2 tab has an earlier history entry.");
+
+            async Task SetBackspace(bool enabled)
+            {
+                await page.Execute("""
+                    window.backspaceSetting = undefined;
+                    chrome.webview.addEventListener('message', function receive(event) {
+                      if (event.data?.type !== 'searchInputSettings') return;
+                      window.backspaceSetting = event.data.backspace;
+                      chrome.webview.removeEventListener('message', receive);
+                    });
+                    """);
+                prefs.BackspaceGoesBack = enabled;
+                page.ApplyPreferences();
+                await Expect($"window.backspaceSetting === {enabled.ToString().ToLowerInvariant()}",
+                    "The open page receives the changed Backspace preference.");
+            }
+
+            await SetBackspace(false);
+            await KeyPress("Backspace", "Backspace", 8);
+            await Idle(window, token);
+            Check(core.Source.EndsWith("/keyboard-history", StringComparison.Ordinal), "Backspace stays put while disabled.");
+            await SetBackspace(true);
+            await KeyPress("Backspace", "Backspace", 8);
+            await WaitFor(page, "/keyboard-fixture", historyTimeout.Token);
+            await KeyPress("Backspace", "Backspace", 8, modifiers: 8);
+            await WaitFor(page, "/keyboard-history", historyTimeout.Token);
+
+            await page.Execute("""
+                document.body.insertAdjacentHTML('beforeend', '<input id="field" value="abc"><div id="editor" contenteditable>xyz</div>');
+                field.focus(); field.setSelectionRange(3, 3);
+                """);
+            await KeyPress("Backspace", "Backspace", 8);
+            await Expect("location.pathname === '/keyboard-history' && field.value === 'ab'", "Backspace edits a focused input.");
+            await page.Execute("editor.focus(); getSelection().collapse(editor.firstChild, 3);");
+            await KeyPress("Backspace", "Backspace", 8);
+            await Expect("location.pathname === '/keyboard-history' && editor.textContent === 'xy'", "Backspace edits contenteditable.");
         }
         finally
         {

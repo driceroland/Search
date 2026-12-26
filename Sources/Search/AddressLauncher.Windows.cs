@@ -421,6 +421,7 @@ internal sealed partial class BrowserWindow
     private void ShowFloatingAddress(StackPanel stack, TextBox input, DockPanel editor, Border suggestions)
     {
         var field = AddressMotion.Card(editor, 0, 24, .06, 8);
+        Design.Use(field, Border.BorderBrushProperty, "FieldEdge");
         field.Padding = new Thickness(21, 0, 21, 0);
         field.Height = Omnibox.FieldHeight;
         addressSurface = field;
@@ -649,10 +650,12 @@ internal static class AddressMotion
     // surface. Use ink so the light and dark palettes get opposite glows.
     internal static Border FieldGlow(Preferences prefs)
     {
+        // WPF's blur has a shorter falloff than the layer shadow in Breath.
+        var peak = Design.IsDark(prefs.Look) ? .06 : .05;
         var glow = new Border
         {
             CornerRadius = new CornerRadius(26), IsHitTestVisible = false,
-            Effect = new BlurEffect { Radius = 52 }, Opacity = .05,
+            Effect = new BlurEffect { Radius = 56 }, Opacity = peak,
             RenderTransformOrigin = new Point(.5, .5)
         };
         AutomationProperties.SetAutomationId(glow, "AddressGlow");
@@ -667,7 +670,7 @@ internal static class AddressMotion
             var visible = glow.IsVisible;
             scale.BeginAnimation(ScaleTransform.ScaleXProperty, visible ? Pulse(.97, 1.03) : null);
             scale.BeginAnimation(ScaleTransform.ScaleYProperty, visible ? Pulse(.97, 1.03) : null);
-            glow.BeginAnimation(UIElement.OpacityProperty, visible ? Pulse(.0325, .05) : null);
+            glow.BeginAnimation(UIElement.OpacityProperty, visible ? Pulse(peak * .65, peak) : null);
         };
         return glow;
 

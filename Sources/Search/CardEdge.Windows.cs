@@ -29,8 +29,19 @@ internal sealed class CardEdge : Border
     }
 
     // Home uses a transparent background when the wallpaper continues into the chrome.
-    internal bool HasCard => CornerRadius.TopLeft > 0 && Background is { Opacity: > 0 } &&
-        Background is not SolidColorBrush { Color.A: 0 };
+    internal bool GlassPage
+    {
+        get => glassPage;
+        set
+        {
+            if (glassPage == value) return;
+            glassPage = value;
+            InvalidateArrange();
+        }
+    }
+    private bool glassPage;
+    internal bool HasCard => CornerRadius.TopLeft > 0 && (GlassPage ||
+        Background is { Opacity: > 0 } and not SolidColorBrush { Color.A: 0 });
 
     protected override int VisualChildrenCount => base.VisualChildrenCount + 1;
 

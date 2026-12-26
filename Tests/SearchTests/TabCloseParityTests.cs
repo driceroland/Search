@@ -203,6 +203,93 @@ public sealed class TabCloseParityTests
     }
 
     [Fact]
+    public void PickedGroupMoveTakesPrecedenceOverReopeningTheLastClose()
+    {
+        var first = Page("first");
+        var anchor = Page("anchor");
+        var second = Page("second");
+        var closed = Page("closed");
+        var browser = Make(new(), anchor, first, anchor, second, closed);
+        browser.CloseOne(closed);
+        Assert.NotNull(browser.LastCloseToUndo);
+        browser.Selection.UnionWith([first.Id, second.Id]);
+
+        Assert.True(browser.GroupTabs(second, "Work"));
+        var group = Assert.Single(browser.Space.Groups);
+        Assert.Equal(new[] { anchor, first, second }, browser.Space.Tabs);
+        Assert.Equal(group.Id, first.GroupId);
+        Assert.Equal(group.Id, second.GroupId);
+        Assert.Empty(browser.Selection);
+        Assert.Null(browser.LastCloseToUndo);
+        Assert.True(browser.UndoTabMove());
+
+        Assert.Empty(browser.Space.Groups);
+        Assert.Equal(new[] { first, anchor, second }, browser.Space.Tabs);
+        Assert.Null(first.GroupId);
+        Assert.Null(second.GroupId);
+        Assert.Same(anchor, browser.Active);
+        Assert.False(browser.UndoTabMove());
+        Assert.Null(browser.LastCloseToUndo);
+        Assert.Same(closed, browser.Reopen());
+    }
+
+    [Fact]
+    public void FolderDropRestoresPickedRowsAndASecondCloseWinsOverTheMove()
+    {
+        var front = Page("front");
+        var first = Page("first");
+        var resident = Page("resident");
+        var second = Page("second");
+        var prefs = new Preferences { PinFolders = true, ListPins = true };
+        var browser = Make(prefs, front, first, resident, second, front);
+        var work = browser.NewPinFolder("Work")!;
+        var docs = browser.NewPinFolder("Docs")!;
+        first.SetPin(true, row: true, work.Id);
+        second.SetPin(true, row: true, work.Id);
+        resident.SetPin(true, row: true, docs.Id);
+        browser.Selection.UnionWith([first.Id, second.Id]);
+
+        Assert.True(browser.DropTab(second, DropZone.Listed, 0, docs.Id));
+        Assert.Equal(new[] { first, second, resident, front }, browser.Space.Tabs);
+        Assert.Equal(docs.Id, first.GroupId);
+        Assert.Equal(docs.Id, second.GroupId);
+        prefs.UndoReopensTab = false;
+        Assert.False(browser.UndoTabMove());
+        prefs.UndoReopensTab = true;
+        Assert.True(browser.UndoTabMove());
+        Assert.Equal(new[] { first, resident, second, front }, browser.Space.Tabs);
+        Assert.Equal(work.Id, first.GroupId);
+        Assert.Equal(work.Id, second.GroupId);
+
+        Assert.True(browser.GroupTabs(first, "Fresh", pinned: true));
+        browser.CloseOne(front);
+        Assert.False(browser.UndoTabMove());
+        Assert.NotNull(browser.LastCloseToUndo);
+        Assert.Same(front, browser.Reopen(browser.LastCloseToUndo));
+        Assert.Contains(browser.Space.Groups, item => item.Name == "Fresh" && item.Id == first.GroupId);
+    }
+
+    [Fact]
+    public void TabMoveLeavesEarlierSplitAndInterveningActionsOutOfUndo()
+    {
+        var first = Page("first");
+        var second = Page("second");
+        var third = Page("third");
+        var browser = Make(new(), first, first, second, third);
+        Assert.True(browser.PairTabs(first, second));
+        Assert.True(browser.CanUndoSplitEdit);
+        Assert.True(browser.GroupTabs(third, "Work"));
+        Assert.False(browser.CanUndoSplitEdit);
+        Assert.True(browser.UndoTabMove());
+        Assert.Equal(new[] { first.Id, second.Id }, browser.Space.Panes);
+
+        Assert.True(browser.GroupTabs(third, "Work"));
+        browser.ForgetCloseUndo();
+        Assert.False(browser.UndoTabMove());
+        Assert.NotNull(third.GroupId);
+    }
+
+    [Fact]
     public void ASharedSquareCanBeReachedBeforeItHasAPage()
     {
         var loose = Page("loose");

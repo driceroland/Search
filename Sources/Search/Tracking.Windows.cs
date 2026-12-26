@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Windows;
 using Microsoft.Web.WebView2.Core;
 
 namespace Search.Windows;
@@ -20,6 +21,32 @@ internal static class Tracking
         {
             // Older or managed runtimes can retain their own policy. Keep navigation available.
         }
+    }
+}
+
+internal sealed partial class TabPage
+{
+    private void AddCleanLinkMenu(CoreWebView2 core, CoreWebView2ContextMenuRequestedEventArgs args)
+    {
+        var target = args.ContextMenuTarget;
+        var raw = target.HasLinkUri ? target.LinkUri :
+            target.Kind == CoreWebView2ContextMenuTargetKind.Page && !target.IsEditable ? target.PageUri : null;
+        if (!Uri.TryCreate(raw, UriKind.Absolute, out var link) || link.Scheme is not ("http" or "https")) return;
+
+        var items = args.MenuItems;
+        var after = PageMenuIndex(items, target.HasLinkUri ? "copyLinkLocation" : "reload");
+        var command = core.Environment.CreateContextMenuItem("Copy Clean Link", null, CoreWebView2ContextMenuItemKind.Command);
+        command.CustomItemSelected += (_, _) => owner.Dispatcher.BeginInvoke(() =>
+        {
+            if (disposed || owner.IsClosed) return;
+            try
+            {
+                Clipboard.SetText(Address.ForCopy(Shield.CleanLink(link)));
+                owner.Status("Clean link copied.");
+            }
+            catch (COMException) { owner.Status("The clipboard is busy."); }
+        });
+        items.Insert(after < 0 ? items.Count : after + 1, command);
     }
 }
 

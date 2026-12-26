@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Serialization;
 using PlacesHistory = Search.Core.History;
 
 namespace Search.Core;
@@ -132,14 +133,15 @@ public static partial class History
         return ranked.Where(tab => !tab.IsPin).Take(3).Concat(ranked.Where(tab => tab.IsPin).Take(2));
     }
 
-    public static IEnumerable<(string Label, string Url)> Places(Library library, string typed, bool afterHistory)
+    public static IEnumerable<(string Label, string Url)> Places(Library library, string typed, bool afterHistory,
+        Library? visitLibrary = null)
     {
         var query = typed.Trim();
         if (query.Length == 0) return [];
         var terms = Fuzzy.Words(query);
         var bookmarks = library.Bookmarks.Select(item => (Label: item.Title, item.Url));
         var kept = Direct(bookmarks);
-        var visited = library.HistorySuggestions(query);
+        var visited = (visitLibrary ?? library).HistorySuggestions(query);
         var places = new List<(string Label, string Url)>(3);
         var shown = new HashSet<string>(StringComparer.Ordinal);
 
@@ -295,6 +297,51 @@ public sealed partial class Library
 {
     public event Action? HistoryChanged;
     private PlacesHistory.SearchIndex? searchIndex;
+    private readonly Dictionary<Guid, Library> spaceHistories = [];
+    private bool spaceHistoriesSeeded;
+
+    // Keep each space's visit index and notifications in memory, and only its visits on disk.
+    // The presence of this property, including an empty map, marks the legacy history migration.
+    [JsonPropertyName("SpaceHistory")]
+    public Dictionary<Guid, List<Visit>> SavedSpaceHistory
+    {
+        get => spaceHistories.Where(item => item.Value.History.Count != 0)
+            .ToDictionary(item => item.Key, item => item.Value.SavedHistory);
+        set
+        {
+            spaceHistoriesSeeded = true;
+            spaceHistories.Clear();
+            if (value == null) return;
+            foreach (var (space, visits) in value)
+            {
+                var history = HistoryFor(space);
+                history.SavedHistory = visits;
+                history.LoadHistory();
+            }
+        }
+    }
+
+    public Library HistoryFor(Guid? space)
+    {
+        if (space is not { } id) return this;
+        if (!spaceHistories.TryGetValue(id, out var history)) spaceHistories[id] = history = new();
+        return history;
+    }
+
+    public IEnumerable<Visit> HistoryAcrossSpaces() =>
+        History.Concat(spaceHistories.Values.SelectMany(history => history.History));
+
+    public void SeedSpaceHistories(IEnumerable<Guid> spaces)
+    {
+        if (spaceHistoriesSeeded) return;
+        spaceHistoriesSeeded = true;
+        foreach (var space in spaces) HistoryFor(space).ImportHistory(History);
+    }
+
+    public void ForgetSpaceHistory(Guid space)
+    {
+        if (spaceHistories.TryGetValue(space, out var history)) history.ForgetVisitsSince(null);
+    }
 
     internal List<(string Label, string Url)> HistorySuggestions(string query)
     {
@@ -430,8 +477,13 @@ public sealed partial class Library
     public int ForgetHistorySince(DateTimeOffset? cutoff)
     {
         ClearArchive(cutoff);
-        return RemoveHistory(item => cutoff == null || item.At >= cutoff.Value);
+        var removed = ForgetVisitsSince(cutoff);
+        foreach (var history in spaceHistories.Values.ToArray()) removed += history.ForgetVisitsSince(cutoff);
+        return removed;
     }
+
+    public int ForgetVisitsSince(DateTimeOffset? cutoff) =>
+        RemoveHistory(item => cutoff == null || item.At >= cutoff.Value);
 
     private int RemoveHistory(Predicate<Visit> remove)
     {

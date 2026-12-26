@@ -92,7 +92,6 @@ internal sealed partial class TabPage
           function install() {
             {{NavigationKeys}}
             {{HistoryKeys}}
-            {{SplitSizeUndoKey}}
           }
           document.addEventListener('DOMContentLoaded', install, {once:true});
         })();
@@ -119,15 +118,15 @@ internal sealed partial class TabPage
         _ = owner.Dispatcher.BeginInvoke(() =>
         {
             if (disposed || !visible || revision != inputRevision || Source != from || pointerLocked || picking ||
-                !control.IsKeyboardFocusWithin || !owner.AcceptsPageKeys(this)) return;
+                !owner.AcceptsPageKeys(this)) return;
             var key = fields[2];
-            if (key == "undoSplitSize") { owner.UndoSplitChange(); return; }
             if (key is "back" or "forward")
             {
+                // The active WebView can receive a trusted key while its native controller owns focus.
                 if (app.Prefs.BackspaceGoesBack) _ = owner.StepPage(key == "back", this);
                 return;
             }
-            if (ModernKeys.ForKey(key, app.Prefs.SingleKeyNavigation) is { } binding)
+            if (control.IsKeyboardFocusWithin && ModernKeys.ForKey(key, app.Prefs.SingleKeyNavigation) is { } binding)
                 owner.ExecuteCommand(binding.Command);
         });
     }

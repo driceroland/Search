@@ -9,6 +9,8 @@ public sealed class AddressCommandTests
     [InlineData("  Preferences ", "preferences")]
     [InlineData("private TAB", "private")]
     [InlineData("open blank tab", null)]
+    [InlineData("show back history", null)]
+    [InlineData("show forward history", null)]
     [InlineData("boost", null)]
     [InlineData("css", null)]
     [InlineData("settings for gmail", null)]
@@ -74,6 +76,31 @@ public sealed class AddressCommandTests
     }
 
     [Fact]
+    public void LiveMenuTitlesKeepTheirCanonicalWordsWithoutOutrankingVisibleMatches()
+    {
+        var commands = new (string Id, string Title, string Keywords)[]
+        {
+            ("bookmarks.bar", "Hide Bookmarks Bar", "Show Bookmarks Bar"),
+            ("bookmarks", "Show Bookmarks", ""),
+            ("spaces.2", "Design Studio", "Space 2"),
+            ("reopen", "Reopen 3 Closed Tabs", "Reopen closed tab")
+        };
+        string[] List(string text) => AddressCommands.Listed(text, commands, item => item.Title, item => item.Id,
+            keywords: item => item.Keywords).Select(item => item.Title).ToArray();
+        Assert.Equal(["Show Bookmarks", "Hide Bookmarks Bar"], List("show bookm"));
+        Assert.Equal(["Design Studio"], List("space 2"));
+        Assert.Equal(["Design Studio"], List("stud des"));
+        Assert.Equal(["Reopen 3 Closed Tabs"], List("reopen closed tab"));
+
+        var words = Fuzzy.Words("show bookm");
+        Assert.True(AddressCommands.MenuRank(words, "Show Bookmarks", "bookmarks", "") >
+            AddressCommands.MenuRank(words, "Hide Bookmarks Bar", "bookmarks.bar", "Show Bookmarks Bar"));
+        Assert.True(AddressCommands.RepresentsAlias("spaces.new", AddressCommands.Exact("new space")?.Id));
+        Assert.Null(AddressCommands.Exact("hide bookmarks bar"));
+        Assert.Null(AddressCommands.Exact("Design Studio"));
+    }
+
+    [Fact]
     public void ExtensionActionsMatchNameAndButtonLabelAndSkipDisabledOrMissingButtons()
     {
         var entries = new Dictionary<string, ExtensionEntry>
@@ -127,5 +154,18 @@ public sealed class AddressCommandTests
         Assert.True(AddressCommands.MatchesMenuTitle("el hide", "Hide an element"));
         Assert.True(AddressCommands.MatchesMenuTitle("appear", "Appearance Settings"));
         Assert.False(AddressCommands.MatchesMenuTitle("appear.example", "Appearance Settings"));
+    }
+
+    [Theory]
+    [InlineData("hist bac", AddressCommands.BackHistory)]
+    [InlineData("forward history", AddressCommands.ForwardHistory)]
+    public void TabHistoryCommandsAreDiscoverableAsMenuSuggestions(string typed, string expected)
+    {
+        var commands = new[]
+        {
+            (Id: AddressCommands.BackHistory, Title: "Show Back History"),
+            (Id: AddressCommands.ForwardHistory, Title: "Show Forward History"),
+        };
+        Assert.Equal(expected, Assert.Single(AddressCommands.Listed(typed, commands, item => item.Title, item => item.Id)).Id);
     }
 }

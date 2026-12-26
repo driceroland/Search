@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Windows.Automation;
+using System.Windows.Media.Animation;
 
 namespace Search.Windows;
 
@@ -24,6 +25,21 @@ internal static partial class SmokeTest
             prefs.AnimatesDownloads = prefs.SnappySpaces = prefs.InstantMotion = prefs.ScrollbarsFade = prefs.UsesSpaces = false;
             prefs.SavePower = true;
             prefs.SleepAfterMinutes = 30;
+            if (SystemParameters.ClientAreaAnimation)
+            {
+                foreach (var glide in new[] { false, true })
+                {
+                    Check(Design.Settle(2, 8, glide, energySaver: true) is DoubleAnimation shortMove &&
+                        shortMove.Duration.TimeSpan == TimeSpan.FromMilliseconds(160) &&
+                        shortMove.EasingFunction is QuadraticEase { EasingMode: EasingMode.EaseOut } &&
+                        Design.Settle(2, 8, glide, energySaver: false) is DoubleAnimationUsingKeyFrames,
+                        "Energy Saver exchanges both spring curves for a short ease-out.");
+                    prefs.SavePower = false;
+                    Check(Design.Settle(2, 8, glide, energySaver: true) is DoubleAnimationUsingKeyFrames,
+                        "Disabling power saving keeps the spring even while Windows saves power.");
+                    prefs.SavePower = true;
+                }
+            }
             window.ShowSettingsCategory("Appearance");
             await Idle(window, token);
             var view = VisualChildren(window).OfType<WpfSettings>().Single();
@@ -93,7 +109,8 @@ internal static partial class SmokeTest
             await Idle(window, token);
             window.RememberDownloadPress(new Point(120, 110));
             window.BeginDownloadMotion(true, "motion.txt");
-            Check(!FindIndicator.Animates(prefs) && !window.HasDownloadFlight &&
+            Check(Design.Settle(2, 8, energySaver: true) == null && Design.Settle(2, 8, glide: true, energySaver: false) == null &&
+                !FindIndicator.Animates(prefs) && !window.HasDownloadFlight &&
                 ById<CheckBox>(downloads) is { IsChecked: true, IsEnabled: true } &&
                 ById<CheckBox>(snappy) is { IsChecked: true, IsEnabled: true },
                 "Reduce animations suppresses motion and keeps the individual choices editable and saved.");

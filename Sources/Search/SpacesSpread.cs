@@ -45,15 +45,9 @@ public sealed partial class Browser
     // creating a WebView. The destination's selected row is mapped by pin URL.
     public Tab? SharedTabInSpread(Workspace destination, string url)
     {
-        var local = destination.Tabs.Find(tab => !tab.Private && tab.SharedPinUrl == url);
-        if (!prefs.PinsSameTab || destination == Space) return local;
-        var incoming = Session.Spaces.Where(space => space != destination && space.SharesStore(destination))
-            .SelectMany(space => space.Tabs.Where(tab => !tab.Private && tab.SharedPinUrl == url)
-                .Select(tab => (Space: space, Tab: tab)))
-            .OrderByDescending(entry => entry.Space == Space).ThenByDescending(entry => entry.Tab.LastUsed)
-            .FirstOrDefault();
-        return incoming.Tab != null && (incoming.Space == Space || local == null || incoming.Tab.LastUsed > local.LastUsed)
-            ? incoming.Tab : local;
+        var local = SharedPinIn(destination, url);
+        if (!ReusesSharedPins || destination == Space || destination.SeparateSignIns) return local;
+        return ReusableSharedPin(destination, url, local, SharedPinOwner(destination), Space)?.Tab ?? local;
     }
 
     public bool MoveSpaceInSpread(Workspace source, Workspace target)

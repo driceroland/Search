@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using System.Windows.Automation;
 
 namespace Search.Windows;
@@ -124,12 +127,20 @@ internal static partial class SmokeTest
             })()
             """);
         // The DOM can be ready before WebView2 has presented its first frame to WPF.
+        Check(window.IsVisible && !window.IsTucked && window.WindowState != WindowState.Minimized,
+            "The pinned page has a visible browser window for composition.");
         for (var n = 0; n < 60; n++)
         {
             page.RememberPreview();
             if (page.PreviewImage is { } preview && HasGradient(preview)) break;
             await Task.Delay(35, token);
         }
+        Check(page.PreviewImage is { } rendered && HasGradient(rendered),
+            "The pinned page presented its gradient before switching tabs.");
+        var composed = page.PreviewImage;
+        await page.CaptureBrowserPreview().WaitAsync(TimeSpan.FromSeconds(5), token);
+        Check(page.PreviewImage is { } native && native != composed && HasGradient(native),
+            "WebView2 can supply the pin preview without a WPF composition frame.");
         foreach (var action in new[] { "mousePressed", "mouseReleased" })
             await page.Core!.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",
                 $$"""{"type":"{{action}}","x":25,"y":25,"button":"left","clickCount":1}""").WaitAsync(token);
@@ -147,6 +158,8 @@ internal static partial class SmokeTest
         Check(HasGradient(bitmap), "The preview contains the rendered page gradient.");
         static bool HasGradient(System.Windows.Media.Imaging.BitmapSource image)
         {
+            if (image.Format != PixelFormats.Pbgra32)
+                image = new System.Windows.Media.Imaging.FormatConvertedBitmap(image, PixelFormats.Pbgra32, null, 0);
             var row = new byte[image.PixelWidth * 4];
             image.CopyPixels(new Int32Rect(0, image.PixelHeight / 2, image.PixelWidth, 1), row, row.Length, 0);
             return Enumerable.Range(0, image.PixelWidth).Where(i => row[i * 4 + 3] != 0)
@@ -157,8 +170,13 @@ internal static partial class SmokeTest
             "A live preview contains a scaled WebView2 picture and unread count.");
         await ExerciseTabSpeaker(window, live, token);
         await ExercisePinSpeaker(window, page, token);
-        await page.Suspend().WaitAsync(token);
-        Check(page.Core!.IsSuspended, "The background fixture was suspended.");
+        Check(window.Active?.LinkOpener == home.Id &&
+            await window.PutToSleep(home, manual: true).WaitAsync(token) == "the page on screen came from it" &&
+            !page.Core!.IsSuspended, "A visible child keeps its pinned opener awake.");
+        window.Select(pin);
+        await Idle(window, token);
+        var reason = await window.PutToSleep(home, manual: true).WaitAsync(token);
+        Check(page.Core!.IsSuspended, $"The background fixture was suspended. Reason {reason}.");
         var asleep = window.PreviewCard(home);
         Check(page.Core.IsSuspended && VisualChildren(asleep).OfType<Image>().Any() &&
             VisualChildren(asleep).OfType<TextBlock>().Any(label => label.Text.Contains("Asleep")),
@@ -187,5 +205,207 @@ internal static partial class SmokeTest
         var square = VisualChildren(window).OfType<Button>().Single(button => button.Content is DockPanel &&
             AutomationProperties.GetName(button) == home.Label && button.Tag is CornerRadius radius && radius.TopLeft > 10);
         Check(Math.Abs(square.Height - 34) < .1, "The native square uses the measured height and rounded corner preference.");
+        await ExercisePinRouting(app, token);
+    }
+
+    private static async Task ExercisePinRouting(App app, CancellationToken token)
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(45));
+        var ct = timeout.Token;
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var origin = $"http://127.0.0.1:{port}";
+        var away = $"http://localhost:{port}/pin-away";
+        var server = ServePinLinks(listener, away, ct);
+        var prefs = app.Prefs;
+        var previous = (prefs.PinsGoHome, prefs.PinsPeek, prefs.PinLinksOpenTabs);
+        (prefs.PinsGoHome, prefs.PinsPeek, prefs.PinLinksOpenTabs) = (true, true, false);
+        var home = origin + "/pin-home";
+        var pin = new Tab { Pinned = true, Url = home, PinHome = home };
+        var workspace = new Workspace { Tabs = [pin, new Tab()], ActiveId = pin.Id };
+        var window = app.OpenWindow(new WindowSession { Spaces = [workspace] }, show: false);
+        window.ShowActivated = false;
+        window.Show();
+        try
+        {
+            var page = window.GetPage(pin);
+            await WaitFor(page, home, ct);
+            await Click("<a href='/pin-near'>Same site</a>");
+            await WaitFor(page, "/pin-near", ct);
+            Check(await page.Execute("document.referrer") == $"\"{home}\"" && window.FrontPeek == null,
+                "A same-site click stays in the pin and keeps its native referrer.");
+
+            await Click("<a href='/pin-hop'>Redirect chain</a>");
+            await WaitUntil(() => window.FrontPeek != null, "The cross-site HTTP redirect opens a peek.");
+            await WaitFor(window.FrontPeek!, away, ct);
+            Check(page.Source?.AbsoluteUri == origin + "/pin-near" && window.Active == pin,
+                "Two HTTP redirects leave the pin on the page where the link was clicked.");
+            window.RunShortcut(Key.Escape, ModifierKeys.None);
+
+            const string blank = "<a href='/pin-hop' target='_blank'>New window</a>";
+            await Click(blank);
+            await WaitUntil(() => window.FrontPeek != null, "A target-blank link in a pin opens a peek.");
+            await WaitFor(window.FrontPeek!, away, ct);
+            Check(window.Active == pin, "A target-blank redirect keeps the active pin.");
+            window.RunShortcut(Key.Escape, ModifierKeys.None);
+
+            const string popup = "<button onclick=\"window.pinChild = window.open('/pin-hop', '_blank')\">Scripted popup</button>";
+            await Click(popup);
+            await WaitUntil(() => window.FrontPeek != null, "A trusted scripted popup opens a peek.");
+            await WaitFor(window.FrontPeek!, away, ct);
+            Check(await page.Execute("Boolean(window.pinChild && !window.pinChild.closed)") == "true" &&
+                await window.FrontPeek!.Execute("Boolean(window.opener)") == "true",
+                "A scripted peek retains both the opener and the child window after redirecting.");
+            window.RunShortcut(Key.Escape, ModifierKeys.None);
+
+            prefs.PinLinksOpenTabs = true;
+            window.RefreshPreferences();
+            await Click(popup);
+            await WaitUntil(() => window.Active != pin, "New tabs take priority over peeks for scripted popups.");
+            var tab = window.Active!;
+            var child = window.GetPage(tab);
+            await WaitFor(child, away, ct);
+            Check(window.FrontPeek == null && !tab.IsPin && tab.GroupId == null &&
+                await child.Execute("Boolean(window.opener)") == "true",
+                "The redirected scripted child is a loose tab and retains its opener.");
+
+            window.Select(pin);
+            await Click(blank);
+            await WaitUntil(() => window.Active != pin, "New tabs take priority over peeks for target-blank links.");
+            await WaitFor(window.GetPage(window.Active!), away, ct);
+            Check(window.FrontPeek == null, "A target-blank link follows its redirect in the new tab.");
+
+            window.Select(pin);
+            await Click("<a href='/login'>Sign in</a>");
+            await WaitFor(page, "/login", ct);
+            Check(window.Active == pin && window.FrontPeek == null, "A sign-in link stays in the pin.");
+            await Click("<a href='#details'>Fragment</a>");
+            await WaitFor(page, "/login#details", ct);
+            Check(window.Active == pin, "A fragment link stays in the pin.");
+            await Click("<a href='/oauth/start'>Auth redirect</a>");
+            await WaitUntil(() => window.Active != pin, "A link redirected from authentication to an article opens a tab.");
+            await WaitFor(window.GetPage(window.Active!), "/pin-near", ct);
+            Check(page.Source?.AbsolutePath == "/login" && window.FrontPeek == null,
+                "The article redirect leaves the pin on the sign-in page.");
+
+            window.Select(pin);
+            window.Navigate(origin + "/pin-hop");
+            await WaitFor(page, away, ct);
+            Check(window.Active == pin && window.FrontPeek == null, "An address-bar redirect stays in the pin.");
+            var restored = new Browser(window.Capture(), prefs);
+            restored.Restore();
+            Check(restored.Active?.Url == home, "Restoring an away pin with keep-site on starts at home.");
+            Check(window.RunShortcut(Key.W, ModifierKeys.Control), "Ctrl+W handles an open pin.");
+            await Idle(window, ct);
+            Check(pin.PutDown && pin.Url == home,
+                "Closing an away pin with keep-site on puts it down at home.");
+            window.Select(pin);
+            page = window.GetPage(pin);
+            await WaitFor(page, home, ct);
+            await page.Execute("location.assign('/pin-hop')").WaitAsync(ct);
+            await WaitFor(page, away, ct);
+            Check(window.Active == pin && window.FrontPeek == null, "A script-only redirect stays in the pin.");
+            window.Navigate(home);
+            await WaitFor(page, home, ct);
+
+            (prefs.PinsGoHome, prefs.PinsPeek) = (false, false);
+            window.RefreshPreferences();
+            await Click("<a href='/pin-near'>Same-site article</a>");
+            await WaitUntil(() => window.Active != pin, "New-tab links still work with keep-site off.");
+            await WaitFor(window.GetPage(window.Active!), "/pin-near", ct);
+            Check(page.Source?.AbsoluteUri == home, "A new loose tab leaves the pin on its original page.");
+            window.Select(pin);
+            prefs.PinLinksOpenTabs = false;
+            window.RefreshPreferences();
+            await Click("<a href='/pin-hop'>Redirect with both settings off</a>");
+            await WaitFor(page, away, ct);
+            Check(window.Active == pin && window.FrontPeek == null, "With both settings off, redirects stay in the pin.");
+            restored = new Browser(window.Capture(), prefs);
+            restored.Restore();
+            Check(restored.Active?.Url == away, "Restoring a pin with keep-site off remembers the page it reached.");
+            Check(window.RunShortcut(Key.W, ModifierKeys.Control), "Ctrl+W handles a pin with keep-site off.");
+            await Idle(window, ct);
+            Check(pin.PutDown && pin.Url == away,
+                "Closing a pin with keep-site off remembers the page it reached.");
+            window.Select(pin);
+            await WaitFor(window.GetPage(pin), away, ct);
+
+            async Task Click(string markup)
+            {
+                var html = System.Text.Json.JsonSerializer.Serialize(markup);
+                await page.Execute($$"""
+                    (() => {
+                        document.getElementById('pin-routing')?.remove();
+                        const fixture = document.createElement('div');
+                        fixture.id = 'pin-routing';
+                        fixture.style.cssText = 'position:fixed;inset:0;z-index:9999';
+                        fixture.innerHTML = {{html}};
+                        fixture.firstElementChild.style.cssText = 'display:block;width:100%;height:100%;background:white';
+                        document.body.appendChild(fixture);
+                    })()
+                    """).WaitAsync(ct);
+                await Idle(window, ct);
+                foreach (var action in new[] { "mousePressed", "mouseReleased" })
+                    await page.Core!.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",
+                        $$"""{"type":"{{action}}","x":25,"y":25,"button":"left","clickCount":1}""").WaitAsync(ct);
+            }
+
+            async Task WaitUntil(Func<bool> condition, string behavior)
+            {
+                for (var n = 0; n < 100 && !condition(); n++) await Task.Delay(50, ct);
+                Check(condition(), behavior);
+            }
+        }
+        finally
+        {
+            if (!window.IsClosed) window.CloseRequested();
+            (prefs.PinsGoHome, prefs.PinsPeek, prefs.PinLinksOpenTabs) = previous;
+            await timeout.CancelAsync();
+            await server;
+        }
+    }
+
+    private static async Task ServePinLinks(TcpListener listener, string away, CancellationToken token)
+    {
+        var clients = new List<Task>();
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                var client = await listener.AcceptTcpClientAsync(token).ConfigureAwait(false);
+                clients.RemoveAll(task => task.IsCompletedSuccessfully);
+                clients.Add(ServeLink(client));
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally { await Task.WhenAll(clients).ConfigureAwait(false); }
+
+        async Task ServeLink(TcpClient client)
+        {
+            using (client)
+            try
+            {
+                using var stream = client.GetStream();
+                using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+                var request = await reader.ReadLineAsync(token).ConfigureAwait(false);
+                if (request?.StartsWith("GET ", StringComparison.Ordinal) != true) return;
+                while (await reader.ReadLineAsync(token).ConfigureAwait(false) is { Length: > 0 }) { }
+                var redirect = request.Split(' ', 3)[1] switch
+                {
+                    "/pin-hop" => "/pin-hop-again",
+                    "/pin-hop-again" => away,
+                    "/oauth/start" => "/pin-near",
+                    _ => null
+                };
+                const string html = "<!doctype html><title>Pin routing</title><body>Pin routing fixture";
+                var response = redirect == null
+                    ? $"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {html.Length}\r\nConnection: close\r\n\r\n{html}"
+                    : $"HTTP/1.1 302 Found\r\nLocation: {redirect}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                await stream.WriteAsync(Encoding.ASCII.GetBytes(response), token).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is IOException or OperationCanceledException) { }
+        }
     }
 }

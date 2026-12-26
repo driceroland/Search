@@ -11,6 +11,7 @@ internal static partial class SmokeTest
             throw new InvalidOperationException("Scrollbar tests require a loopback test profile.");
 
         var saved = app.Prefs.ScrollbarsFade;
+        var motion = app.Prefs.InstantMotion;
         var window = app.OpenWindow(new WindowSession { Width = 1040, Height = 730 });
         var viewer = new ScrollViewer
         {
@@ -89,6 +90,17 @@ internal static partial class SmokeTest
                             bar.getBoundingClientRect().top >= scrollerTop).length === 2;
                 })()
                 """, "A nested WebView2 scroller should show horizontal and vertical overlay thumbs.", token);
+            app.Prefs.InstantMotion = true;
+            await SetFade(true);
+            Check(await page.Execute("""
+                [window,frames[0]].every(w => w[Symbol.for('Search.fadeScrollbars')]?.instant)
+                """) == "true", "Reduce animations changes both live documents without a reload.");
+            viewer.ScrollToVerticalOffset(155);
+            await WaitNative(() => NativeThumb()?.Opacity == 1, "The thumb still appears with reduced motion.");
+            await WaitNative(() => NativeThumb() is { Opacity: 0, HasAnimatedProperties: false },
+                "Reduced motion removes the thumb directly after the idle delay.");
+            viewer.ScrollToVerticalOffset(145);
+            await WaitNative(() => viewer.VerticalOffset == 145, "The reduced-motion viewer still scrolls.");
             await page.Execute("window.scrollTo(0, 42); window.scrollbarOffset = scrollY");
 
             await SetFade(false);
@@ -118,6 +130,7 @@ internal static partial class SmokeTest
             nativeWindow.Close();
             if (!window.IsClosed) window.CloseRequested();
             app.Prefs.ScrollbarsFade = saved;
+            app.Prefs.InstantMotion = motion;
             await app.ApplyScrollbarPreference();
         }
 

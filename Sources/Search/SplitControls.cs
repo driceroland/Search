@@ -82,11 +82,30 @@ internal sealed partial class BrowserWindow
             splitCapsules[tab.Id] = capsule;
             host.Children.Add(capsule);
         }
-        if (!Prefs.DrawPageCard(top, barHidden, fullScreen)) return host;
         var card = new CardEdge { Child = host, Tag = tab.Id };
-        Design.Use(card, Border.BackgroundProperty, "Ground");
-        card.SetCard(Design.CardRadius, softShadow: true);
+        PaintSplitCard(card, Prefs.DrawPageCard(top, barHidden, fullScreen));
         return card;
+    }
+
+    private void PaintSplitCard(CardEdge pane, bool rounded)
+    {
+        PaintPageGround(pane);
+        pane.SetCard(rounded ? Design.CardRadius : 0, softShadow: rounded);
+    }
+
+    // Full screen and folding rebuild the header without replacing the live panes.
+    private void UpdateSplitCards(bool rounded)
+    {
+        if (splitCanvas == null) return;
+        foreach (var child in splitCanvas.Children)
+        {
+            if (child is CardEdge pane) PaintSplitCard(pane, rounded);
+            else if (child is GridSplitter divider)
+            {
+                if (rounded) divider.ClearValue(Control.BorderBrushProperty);
+                else Design.Use(divider, Control.BorderBrushProperty, "Hairline");
+            }
+        }
     }
 
     internal void HoverSplitPane(Tab? tab)
@@ -217,6 +236,8 @@ internal sealed partial class BrowserWindow
         close.Margin = new Thickness(6, 0, 0, 0);
         var back = ActionButton(Symbols.Draw("chevron.left", size: 14), "Back", () => StepPane(tab, back: true), Dock.Left);
         var forward = ActionButton(Symbols.Draw("chevron.right", size: 14), "Forward", () => StepPane(tab, back: false), Dock.Left);
+        HookHistoryButton(back, back: true, pane: tab);
+        HookHistoryButton(forward, back: false, pane: tab);
         var reload = ActionButton(Symbols.Draw("arrow.clockwise", size: 14), "Reload", () => PressReload(tab), Dock.Left);
         reload.Margin = new Thickness(0, 0, 6, 0);
         ContextMenuService.SetShowOnDisabled(reload, true);
@@ -557,20 +578,4 @@ internal sealed partial class BrowserWindow
         }
         return template;
     }
-}
-
-internal sealed partial class TabPage
-{
-    internal const string SplitSizeUndoKey = """
-        listen('keydown', e => {
-          if (!e.isTrusted || e.defaultPrevented || e.isComposing || e.repeat || !e.ctrlKey ||
-              e.shiftKey || e.altKey || e.metaKey || e.key.toLowerCase() !== 'z' || document.designMode === 'on' ||
-              e.composedPath().some(el => el.isContentEditable ||
-                /^(INPUT|TEXTAREA|SELECT|IFRAME)$/.test(el.tagName ?? '') || el.getAttribute?.('role') === 'textbox')) return;
-          const revision = input.revision;
-          setTimeout(() => {
-            if (!e.defaultPrevented && input.revision === revision) postCommand({key: 'undoSplitSize', revision});
-          }, 0);
-        }, false);
-        """;
 }

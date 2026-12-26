@@ -119,6 +119,7 @@ internal static partial class SmokeTest
                 MockField().Margin.Top == 72, "The preview follows right-sidebar placement and the upper field offset.");
             prefs.Layout = TabLayout.AcrossTop;
             window.RefreshPreferences();
+            window.MinWidth = 480; // Simulate a constrained work area.
             window.Width = 480;
             await Layout();
             var menu = Control<Button>("Home background");

@@ -7,6 +7,7 @@ internal static partial class SmokeTest
     private static async Task ExerciseBookmarkBar(App app, string origin, CancellationToken token)
     {
         var prefs = app.Prefs;
+        var handoff = prefs.OffersOtherBrowsers;
         var before = (prefs.Layout, prefs.Sidebar, prefs.ShowBookmarksBar, prefs.BookmarksInSidebar,
             prefs.BookmarksIconsOnly, prefs.BookmarksNewTabOnly, prefs.AlwaysShowAddress, prefs.AddressAbovePage,
             prefs.BookmarksFromMenu, prefs.PrivateTabsInSeparateWindow, prefs.HideSidebarUntilHover);
@@ -89,6 +90,29 @@ internal static partial class SmokeTest
             prefs.BookmarksNewTabOnly = false;
             prefs.Sidebar = SidebarState.Full;
             await Layout();
+            window.TestBrowsers = [new("Windows test", @"X:\TestBrowser.exe")];
+            prefs.OffersOtherBrowsers = true;
+            MenuItem? BrowserChoice(Button target)
+            {
+                var menu = target.ContextMenu!;
+                menu.RaiseEvent(new RoutedEventArgs(ContextMenu.OpenedEvent, menu));
+                return menu.Items.OfType<MenuItem>().SingleOrDefault(item => item.Header?.ToString() == "Open in Another Browser")?
+                    .Items.OfType<MenuItem>().Single();
+            }
+            Button ForTab(Tab tab) => VisualChildren(window).OfType<Button>().Single(button =>
+                button.IsVisible && AutomationProperties.GetName(button) == tab.Label);
+            var browser = BrowserChoice(ForTab(first))!;
+            browser.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Check(window.TestBrowserRequest?.ArgumentList.Single() == first.Url, "A tab offers its own web address.");
+            var fromBookmark = BrowserChoice(Find("Saved article 1")!)!;
+            prefs.OffersOtherBrowsers = false;
+            fromBookmark.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Check(window.TestBrowserRequest?.ArgumentList.Single() == first.Url &&
+                BrowserChoice(Find("Saved article 1")!) == null, "A stale browser action respects the current preference.");
+            prefs.OffersOtherBrowsers = true;
+            BrowserChoice(Find("Saved article 1")!)!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Check(window.TestBrowserRequest?.ArgumentList.Single() == origin + "/link-1",
+                "The bookmark menu offers the saved address independently of the visible tab.");
             Menu("Reading", "Open all in tab group");
             await Idle(window, token);
             var group = space.Groups.Single(row => row.Name == "Reading");
@@ -102,9 +126,15 @@ internal static partial class SmokeTest
             await Idle(window, token);
             Check(window.Active is { Private: true } && window.Active.Url == origin + "/link-2",
                 "The bookmark opens in a foreground private tab.");
+            // The local fixture serves the same document title on every route.
+            window.Active!.Name = "Private handoff fixture";
+            await Layout();
+            Check(BrowserChoice(Find("Saved article 1")!) == null && BrowserChoice(ForTab(window.Active!)) == null,
+                "The same bookmark and the current tab omit browser handoff in private browsing.");
         }
         finally
         {
+            prefs.OffersOtherBrowsers = handoff;
             if (!window.IsClosed) window.CloseRequested();
             app.ClearHistory(profile);
             (prefs.Layout, prefs.Sidebar, prefs.ShowBookmarksBar, prefs.BookmarksInSidebar,

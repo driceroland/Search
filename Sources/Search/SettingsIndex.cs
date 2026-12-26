@@ -1,4 +1,5 @@
 using System.Windows.Automation;
+using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 
 namespace Search.Windows;
@@ -108,8 +109,8 @@ internal sealed partial class WpfSettings
                 ? (name == "SettingsCaption" ? SystemColors.WindowTextBrush : SystemColors.WindowBrush) :
                 new SolidColorBrush(Color.FromRgb(value, value, value));
         }
-        Tone("SettingsRail", 0xf8, 0x23);
-        Tone("SettingsIcon", 0xef, 0x2d);
+        Tone("SettingsRail", 0xf8, 0x22);
+        Tone("SettingsIcon", 0xef, Design.DarkWash);
         Tone("SettingsCaption", 0x6f, 0x9f);
         Tone("Tile", 0xee, 0x30);
     }
@@ -161,7 +162,7 @@ internal sealed partial class WpfSettings
         {
             var titled = group.Title.Length != 0;
             var widePanel = group.Advanced && (page == "Tabs" && group.Title is TabMarksTitle or TabClickTitle or TabCloseTitle ||
-                page == "Appearance" && group.Title is MotionTitle or InspectorTitle);
+                page == "Appearance" && group.Title is MotionTitle or InspectorTitle or ColumnTitle);
             var title = group.Title;
             if (searching) title = titled && page != group.Title ? $"{page}  ›  {group.Title}" : page;
             var caption = Caption(title, group.Icon);
@@ -219,6 +220,9 @@ internal sealed partial class WpfSettings
                     row = groupRows.OfType<Grid>().FirstOrDefault(item => AutomationProperties.GetName(item) == group.Title);
                 if (row == null && group.Title == "Window" && target.FirstRow is "Close button on every tab" or "Close button in the middle of the icon")
                     row = groupRows.OfType<Grid>().FirstOrDefault(item => AutomationProperties.GetName(item) == "Tabs");
+                if (row == null && page == "Appearance" && group.Title == "Window" &&
+                    target.FirstRow is GlassPagesTitle or GlassStyleTitle or GlassClearTitle)
+                    row = groupRows.OfType<Grid>().FirstOrDefault(item => AutomationProperties.GetName(item) == GlassTitle);
                 Reveal(row, block, card);
             }
         }
@@ -695,6 +699,22 @@ internal sealed partial class WpfSettings
         _ => "Tabs"
     };
 
+    private void AddExtensionPosition(Func<string, bool> found)
+    {
+        const string title = "Extensions button at the top";
+        const string detail = "Beside back, forward and reload, leaving the sidebar's bottom row to the spaces";
+        const string words = "extensions.atTop puzzle toolbar footer bottom address bar sidebar";
+        if (!found($"{title} {detail} {words}")) return;
+        var needs = !Prefs.AlwaysShowAddress || Prefs.Layout != TabLayout.Sidebar || Prefs.Toolbar
+            ? "Only with Always show the address bar on and Address bar position set to Sidebar"
+            : Prefs.IconColumn || Prefs.ButtonsAtTop || Prefs.HideExtensionsButton
+                ? "Only with titles in the column, Buttons at the top off and the extensions button shown"
+                : null;
+        var toggle = TabLineToggle(new("extensions.atTop", title, Prefs.ExtensionsAtTop,
+            value => Prefs.ExtensionsAtTop = value, words, needs));
+        Row(title, toggle, presentation: ("puzzlepiece.extension", needs ?? detail));
+    }
+
     private void AddButtonSettings(Func<string, bool> found)
     {
         Section("Buttons", "sidebar.left");
@@ -717,7 +737,7 @@ internal sealed partial class WpfSettings
             {
                 var check = Design.Tick(choice.Title, choice.On, 12.5);
                 check.Margin = new Thickness(0, 2, 14, 2);
-                check.Click += (_, _) => { choice.Set(check.IsChecked == true); Changed(); if (id == "helm.shown") Render(); };
+                check.Click += (_, _) => { choice.Set(check.IsChecked == true); Changed(); if (id == "helm.shown" || choice.Title == "Extensions") Render(); };
                 panel.Children.Add(check);
             }
             Row(name, panel, wide: true);
@@ -731,6 +751,8 @@ internal sealed partial class WpfSettings
     private const string SelfSavingSleepTitle = "Sleep pages that save by themselves, like Google Docs";
 
     private const string InspectorTitle = "Web Inspector";
+    private const string ColumnTitle = "The column";
+    private const string SpotifyRowTitle = "Spotify row";
     private const string MotionTitle = "Motion";
     private const string EnergySaverTitle = "Save power in Energy Saver";
     private const string DownloadMotionTitle = "Animate downloads";
@@ -739,6 +761,335 @@ internal sealed partial class WpfSettings
 
     private sealed record TabSettingLine(string Key, string Title, bool Value, Action<bool> Set,
         string Words, string? Needs = null, string? More = null);
+
+    private const string GlassTitle = "Glass";
+    private const string GlassPagesTitle = "Pages on the glass";
+    private const string GlassStyleTitle = "Glass style";
+    private const string GlassClearTitle = "Transparency";
+    private const string GlassGrainTitle = "Grain";
+    private const string GlassOff = "Only with Glass on, in Appearance › Window";
+
+    private void AddGlassSettings(string query, Func<string, bool> found)
+    {
+        var (icon, detail) = RowPresentation(GlassTitle);
+        var showGlass = found($"{GlassTitle} {detail} window.glass translucent transparent blur frosted vibrancy see through arc zen {Explanation(GlassTitle)}");
+        var pages = new TabSettingLine("window.glass.pages", GlassPagesTitle, Prefs.GlassPages,
+            value => Prefs.GlassPages = value, "glass transparent see through page background extension",
+            Prefs.Glass ? null : GlassOff);
+        if (showGlass)
+        {
+            var toggle = Design.Toggle(GlassTitle, Prefs.Glass);
+            AutomationProperties.SetAutomationId(toggle, "window.glass");
+            AutomationProperties.SetHelpText(toggle, detail ?? "");
+            toggle.Click += (_, _) =>
+            {
+                Prefs.Glass = toggle.IsChecked == true;
+                Changed();
+                Render();
+            };
+            Row(GlassTitle, toggle, presentation: (icon, detail), below: Prefs.Glass ? TabLine(pages) : null);
+        }
+        if (query.Length != 0 && (!showGlass || !Prefs.Glass))
+        {
+            var (pagesIcon, pagesDetail) = RowPresentation(GlassPagesTitle);
+            if (found($"{pages.Title} {pagesDetail} {pages.Key} {pages.Words} {Explanation(GlassPagesTitle)}"))
+                Row(pages.Title, TabLineToggle(pages), presentation: (pagesIcon, pages.Needs ?? pagesDetail));
+        }
+
+        var (styleIcon, styleDetail) = RowPresentation(GlassStyleTitle);
+        if ((Prefs.Glass || query.Length != 0) && found($"{GlassStyleTitle} {styleDetail} window.glass.style frosted liquid blur rim"))
+        {
+            var control = Design.Segmented(GlassStyleTitle, "Frosted", "Liquid", Prefs.GlassStyle == GlassStyle.Liquid, liquid =>
+            {
+                Prefs.GlassStyle = liquid ? GlassStyle.Liquid : GlassStyle.Frosted;
+                Changed();
+            });
+            control.IsEnabled = Prefs.Glass;
+            AutomationProperties.SetAutomationId(control, "window.glass.style");
+            AutomationProperties.SetHelpText(control, (Prefs.Glass ? styleDetail : GlassOff) ?? "");
+            Row(GlassStyleTitle, control, presentation: (styleIcon, Prefs.Glass ? styleDetail : GlassOff));
+        }
+        AddGlassAmount(grain: false, query, found);
+    }
+
+    private void AddGlassAmount(bool grain, string query, Func<string, bool> found)
+    {
+        var title = grain ? GlassGrainTitle : GlassClearTitle;
+        var key = grain ? "window.glass.grain" : "window.glass.clear";
+        var words = grain ? "noise texture speckle" : "tint opacity transparent";
+        var (icon, detail) = RowPresentation(title);
+        var needs = !Prefs.Glass ? GlassOff : Prefs.UsesSpaces ? "With spaces on, open Color… in the space's menu" : null;
+        if ((needs != null && query.Length == 0) || !found($"{title} {detail} {key} {words}")) return;
+        var slider = GlassSlider(title, key, grain ? Prefs.GlassGrain : Prefs.GlassClear, value =>
+        {
+            if (grain) Prefs.GlassGrain = value;
+            else Prefs.GlassClear = value;
+            UpdateGlassAmounts(app);
+            message.Text = "Saved";
+        });
+        slider.Width = 160;
+        slider.IsEnabled = needs == null;
+        AutomationProperties.SetHelpText(slider, needs ?? detail ?? "");
+        Row(title, slider, presentation: (icon, needs ?? detail));
+    }
+
+    internal static Slider GlassSlider(string title, string key, double value, Action<double> change)
+    {
+        var slider = new Slider { Maximum = 1, Value = value, SmallChange = .01, LargeChange = .1, IsMoveToPointEnabled = true };
+        // Keep the native Slider track, commands, focus and automation peer.
+        if (!SystemParameters.HighContrast)
+        {
+            var template = new ControlTemplate(typeof(Slider));
+            var area = new FrameworkElementFactory(typeof(Grid));
+            area.SetValue(Panel.BackgroundProperty, Brushes.Transparent);
+            area.SetValue(FrameworkElement.HeightProperty, 22d);
+            var rail = new FrameworkElementFactory(typeof(Border));
+            rail.SetValue(FrameworkElement.HeightProperty, 4d);
+            rail.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
+            rail.SetValue(UIElement.OpacityProperty, .18);
+            rail.SetResourceReference(Border.BackgroundProperty, "Ink");
+            area.AppendChild(rail);
+            area.AppendChild(new FrameworkElementFactory(typeof(GlassTrack), "PART_Track"));
+            template.VisualTree = area;
+            slider.Template = template;
+            slider.IsEnabledChanged += (_, _) => slider.Opacity = slider.IsEnabled ? 1 : .45;
+        }
+        AutomationProperties.SetName(slider, title);
+        AutomationProperties.SetAutomationId(slider, key);
+        slider.ValueChanged += (_, args) => change(args.NewValue);
+        return slider;
+    }
+
+    private sealed class GlassTrack : Track
+    {
+        public GlassTrack()
+        {
+            var thumb = new FrameworkElementFactory(typeof(Border));
+            thumb.SetValue(Border.CornerRadiusProperty, new CornerRadius(7));
+            thumb.SetValue(Border.BackgroundProperty, Brushes.White);
+            thumb.SetValue(Border.BorderBrushProperty, new SolidColorBrush(Color.FromArgb(38, 0, 0, 0)));
+            thumb.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            Thumb = new Thumb
+            {
+                Width = 14, Height = 14, Focusable = false,
+                Template = new ControlTemplate(typeof(Thumb)) { VisualTree = thumb }
+            };
+            var progress = new FrameworkElementFactory(typeof(Border));
+            progress.SetValue(FrameworkElement.HeightProperty, 4d);
+            progress.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, -7, 0));
+            progress.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
+            progress.SetResourceReference(Border.BackgroundProperty, "Ink");
+            DecreaseRepeatButton = new RepeatButton
+            {
+                Focusable = false, Command = Slider.DecreaseLarge,
+                Template = new ControlTemplate(typeof(RepeatButton)) { VisualTree = progress }
+            };
+            IncreaseRepeatButton = new RepeatButton
+            {
+                Focusable = false, Command = Slider.IncreaseLarge, Opacity = 0
+            };
+        }
+    }
+
+    internal static void UpdateGlassAmounts(App app)
+    {
+        foreach (var window in app.Windows.OfType<BrowserWindow>()) window.RefreshGlassAppearance();
+        app.Dirty();
+    }
+
+    private void AddPinSettings(string query, Func<string, bool> found)
+    {
+        var rows = Prefs.ShowsPinRows ? null : "Only with Pinned rows on";
+        AddSwitchPanel("pins.clicks", "Clicks on pins", query, found,
+        [
+            new("pins.slash", "A slash on a pinned row away from its page", Prefs.PinSlash,
+                value => Prefs.PinSlash = value, "arc slash pinned row pinned url away wandered indicator separator", rows),
+            new("pins.commandNewTab", "Ctrl-click on a pin opens a new tab", Prefs.PinControlNewTab,
+                value => Prefs.PinControlNewTab = value, "ctrl click pinned arc selection multi select",
+                More: "Ctrl-click a pin to open its site in a new tab. If the pin is away from home, keep that page as a loose tab and return the pin home."),
+            new("pins.linksNewTab", "Links from pinned tabs open in a new tab", Prefs.PinLinksOpenTabs,
+                value => Prefs.PinLinksOpenTabs = value, "pinned folder links new tab arc pin stays open links"),
+            new("pins.crossDeletes", "A pinned row's cross deletes the pin", Prefs.PinCrossDeletes,
+                value => Prefs.PinCrossDeletes = value, "remove pin delete pin unpin minus cross close pin pinned row arc")
+        ]);
+        const string peek = "Peek into folded folders and groups";
+        var previews = Prefs.Layout != TabLayout.Sidebar ? "Only with the tabs down a side" :
+            !Prefs.PinPreviews ? "Only with Preview pins on hover on" : null;
+        AddSwitchPanel("pins.folderPeek", peek, query, found,
+        [
+            new("tabs.preview", "Preview every tab on hover", Prefs.TabPreviews,
+                value => Prefs.TabPreviews = value, "glance thumbnail peek tab previews chrome hover card", previews),
+            new("pins.folderKeepsOpen", "Open pins stay under a folded folder", Prefs.PinFolderKeepsOpen,
+                value => Prefs.PinFolderKeepsOpen = value, "arc folder collapsed open loaded awake visible keep pinned folder tabs", rows)
+        ], () => TabLineToggle(new("pins.folderPeek", peek, Prefs.PinFolderPeek,
+            value => Prefs.PinFolderPeek = value, "")), "arc collapsed preview hover list pinned folder recent tab group");
+    }
+
+    private void AddFieldSettings(string query, Func<string, bool> found)
+    {
+        AddSwitchPanel("field.extras", "The Ctrl+T field", query, found,
+        [
+            new("field.window", "The field in the middle of the window", Prefs.FieldOnWindow,
+                value => Prefs.FieldOnWindow = value, "floating address center centre split pane command bar position Ctrl+L"),
+            new("newtab.high", "A new tab's field higher up", Prefs.NewTabFieldHigh,
+                value => Prefs.NewTabFieldHigh = value, "empty tab field position higher top theme background picture"),
+            new("field.bookmarksAfter", "Bookmarks after places you've been", Prefs.BookmarksAfterHistory,
+                value => Prefs.BookmarksAfterHistory = value, "history order suggestions Ctrl+T Ctrl+L"),
+            new("newtab.arc", "Ctrl+T finds your open tabs", Prefs.FindOpenTabsOnLaunch,
+                value => Prefs.FindOpenTabsOnLaunch = value, "Arc switch tab pins tab search",
+                Prefs.FloatingNewTab ? null : "Only with the new tab in a floating field")
+        ]);
+    }
+
+    private void AddMouseHabits(string query, Func<string, bool> found)
+    {
+        AddSwitchPanel("mouse.habits", "Mouse and key habits", query, found,
+        [
+            new("keys.backspaceBack", "Backspace goes back", Prefs.BackspaceGoesBack,
+                value => Prefs.BackspaceGoesBack = value, "delete key back previous page go back shift history keyboard",
+                More: "Backspace goes back a page and Shift+Backspace goes forward when you aren’t editing text."),
+            new("keys.tabLinks", "Tab highlights each item on a page", Prefs.TabHighlightsLinks,
+                value => Prefs.TabHighlightsLinks = value, "tab key keyboard navigation highlight each item accessibility links focus"),
+            new("keys.escapeStops", "Escape stops a page that is loading", Prefs.EscapeStopsLoading,
+                value => Prefs.EscapeStopsLoading = value, "esc stop loading cancel keyboard"),
+            new("media.keepKeys", "Keep media keys on a paused tab", Prefs.KeepsMediaKeys,
+                value => Prefs.KeepsMediaKeys = value, "pause play music audio"),
+            new("swipe.taps", "Trackpad taps on back and forward swipes", Prefs.SwipeTaps,
+                value => Prefs.SwipeTaps = value, "gesture touchpad haptic feedback"),
+            new("autoscroll", "Scroll with the middle button", Prefs.AutoScroll,
+                value => Prefs.AutoScroll = value, "autoscroll middle click wheel"),
+            new("wheel.smooth", "Smooth scrolling with a mouse wheel", Prefs.WheelGlides,
+                value => Prefs.WheelGlides = value, "wheel smooth notch logitech jumpy choppy"),
+            new("wheel.zoom", "Zoom with Ctrl and the mouse wheel", Prefs.WheelZoom,
+                value => Prefs.WheelZoom = value, "scroll bigger smaller ctrl")
+        ]);
+        AddSwitchPanel("bookmarks.fromMenu", "In the right-click menu", query, found,
+        [
+            new("menu.bookmark", "Bookmark", Prefs.BookmarksFromMenu,
+                value => Prefs.BookmarksFromMenu = value, "bookmark page context menu tabs favorite save page"),
+            new("menu.goToSelection", "Go to selected address", Prefs.GoToSelection,
+                value => Prefs.GoToSelection = value, "open address selected text selection url domain",
+                More: "Go to opens an address in selected text in a new tab."),
+            new("menu.otherBrowsers", "Open in another browser", Prefs.OffersOtherBrowsers,
+                value => Prefs.OffersOtherBrowsers = value, "chrome edge firefox hand off open link tab bookmark",
+                More: "Send just the web address to the browser you pick. Private tabs never offer this command.")
+        ], words: "right click context menu");
+    }
+
+    private void AddSpaceSettings(string query, Func<string, bool> found)
+    {
+        var spaces = Prefs.UsesSpaces ? null : "Only with Spaces on";
+        var buttons = spaces ?? (Prefs.SpaceButtons ? null : "Only with One button per space on");
+        var spread = spaces ?? (Prefs.SpacesSpread ? null : "Only with Every space side by side on");
+        AddSwitchPanel("spaces.extras", "More for spaces", query, found,
+        [
+            new("spaces.commandNumbers", "Ctrl+1–9 switch spaces and Ctrl+Alt+1–9 switch tabs", Prefs.SpacesOnControl,
+                value => { Prefs.SpacesOnControl = value; Render(); }, "arc command control numbers digits shortcut keys switch spaces swap",
+                More: "Swap the number shortcuts for spaces and tabs. Shortcuts you assigned to individual spaces stay the same."),
+            new("spaces.buttons", "One button per space", Prefs.SpaceButtons,
+                value => { Prefs.SpaceButtons = value; Render(); }, "arc spaces buttons icons switcher dot footer bottom", spaces,
+                "When the buttons no longer fit, the spaces menu keeps every space within reach."),
+            new("spaces.dots", "Other spaces as dots", Prefs.SpaceDots,
+                value => Prefs.SpaceDots = value, "zen dots spaces buttons small compact footer", buttons),
+            new("spaces.plus", "A + after the last space", Prefs.SpacePlus,
+                value => Prefs.SpacePlus = value, "plus + new space add button hide spaces footer", buttons),
+            new("spaces.everyProfile", "Spaces of every profile", Prefs.SpaceButtonsEveryProfile,
+                value => Prefs.SpaceButtonsEveryProfile = value, "space buttons profiles switcher", buttons),
+            new("spaces.heading", "Space name above the tabs", Prefs.SpaceHeading,
+                value => Prefs.SpaceHeading = value, "arc spaces name title heading header label", spaces),
+            new("spaces.wrap", "Wrap spaces at the ends", Prefs.WrapSpaces,
+                value => Prefs.WrapSpaces = value, "spaces wrap loop cycle round ends circular ring", spaces),
+            new("spaces.spread", "Every space side by side", Prefs.SpacesSpread,
+                value => { Prefs.SpacesSpread = value; Render(); }, "spaces all overview expand spread columns panels footer bottom", spaces),
+            new("spaces.spreadPages", "Search's own pages beside the spaces", Prefs.SpacesSpreadPages,
+                value => Prefs.SpacesSpreadPages = value, "spaces side by side tray bookmarks history settings downloads archive panel spread", spread),
+            new("links.ask", "Ask which space for links from other apps", Prefs.AsksSpaceForLinks,
+                value => Prefs.AsksSpaceForLinks = value, "choose space which space links from other apps panel ask", spaces),
+            new("pins.sameTab", "Use the same tab across spaces", Prefs.PinsSameTab,
+                value => Prefs.PinsSameTab = value, "shared pins video playback scroll", spaces)
+        ]);
+    }
+
+    private void AddColumnSettings(string query, Func<string, bool> found)
+    {
+        var sideLayout = Prefs.Layout == TabLayout.Sidebar;
+        var sideTitles = sideLayout && Prefs.Sidebar != SidebarState.Icons;
+        var manualFold = sideLayout && !Prefs.HideSidebarUntilHover;
+        var navCount = (Prefs.ShowBack ? 1 : 0) + (Prefs.ShowForward ? 1 : 0) + (Prefs.ShowReload ? 1 : 0);
+        var column = sideLayout ? null : "Only with the tabs down a side";
+        var titles = sideTitles ? null : "Only with titles in the column";
+        var fold = manualFold ? null : "Only with the tabs down a side and automatic hiding off";
+        var spotify = titles ?? (Prefs.ShowsSpotifyPlayer ? null : "Only with Spotify in the sidebar on");
+        const string spotifyKey = "sidebar.spotify.style";
+        var showPanel = AddSwitchPanel("window.column", ColumnTitle, query, found,
+        [
+            new("sidebar.slides", "Slide the column in and out", Prefs.SlidesColumn, value => Prefs.SlidesColumn = value,
+                "animation animate smooth slide sidebar arc motion", column),
+            new("sidebar.foldIcons", "Ctrl+S makes the column icons only", Prefs.FoldToIcons,
+                value => { Prefs.FoldToIcons = value; Render(); }, "collapse compact favicons hide sidebar", fold),
+            new("sidebar.icons.pills", "Opened icons as one pill per tab", Prefs.OpenedIconPills, value => Prefs.OpenedIconPills = value,
+                "pill icons only hover titles close button speaker", fold ?? (Prefs.FoldToIcons ? null : "Only with Ctrl+S makes the column icons only on")),
+            new("sidebar.foldStays", "Only Ctrl+S brings the folded column back", Prefs.FoldStaysPut, value => Prefs.FoldStaysPut = value,
+                "edge hover peek auto show sidebar shortcut arc", fold),
+            new("fold.saysOpenedBehind", "Say when a link opens behind the folded column", Prefs.SaysOpenedBehind,
+                value => Prefs.SaysOpenedBehind = value, "opened in a new tab notice toast background tab ctrl click folded hidden sidebar arc"),
+            new("layout.cardsFullScreen", "Keep the card in full screen", Prefs.CardsInFullScreen, value => Prefs.CardsInFullScreen = value,
+                "fullscreen rounded margin zen arc", column ?? (Prefs.PageCard ? null : "Only with The page as a card on")),
+            new("sidebar.floating", "Float the hidden column as a card", Prefs.FloatingColumn, value => Prefs.FloatingColumn = value,
+                "floating island sidebar edge to edge rounded folded", column ?? (Prefs.PageCard ? "Only with Edge to edge selected" : null)),
+            new("window.squareFolded", "Square window corners with the column folded away", Prefs.SquareFolded, value => Prefs.SquareFolded = value,
+                "corner radius rounded edge to edge edgeless hide sidebar", column),
+            new("window.lightsFullScreen", "Window buttons beside the tabs in full screen", Prefs.LightsInFullScreen,
+                value => Prefs.LightsInFullScreen = value, "traffic lights buttons window controls fullscreen exit"),
+            new("window.menuBarOver", "Menu bar over the page in full screen", Prefs.MenuBarOverPage,
+                value => Prefs.MenuBarOverPage = value, "fullscreen overlay hover reveal move push"),
+            new("sidebar.doorsUp", "Buttons at the top", Prefs.ButtonsAtTop, value => { Prefs.ButtonsAtTop = value; Render(); },
+                "toolbar sidebar downloads extensions bookmarks footer bottom", titles),
+            new("sidebar.evenHelm", "Space out back, forward and reload", Prefs.EvenNavigation, value => Prefs.EvenNavigation = value,
+                "sidebar narrow evenly spacing equal center navigation", titles ??
+                (Prefs.Toolbar || navCount < 2 ? "Only with two or more navigation buttons in the column" : null)),
+            new("sidebar.still", "Move the window by its top only", Prefs.ColumnStill, value => Prefs.ColumnStill = value,
+                "sidebar drag background title bar"),
+            new("sidebar.arc", "Arc-style sidebar", Prefs.ArcSidebar, value => Prefs.ArcSidebar = value,
+                "arc sidebar layout favorites pins folders look cards", titles),
+            new("extensions.atAddress", "Extensions at the address", Prefs.ExtensionsAtAddress, value => Prefs.ExtensionsAtAddress = value,
+                "pinned extension rows grid toolbar", sideLayout && !Prefs.IconColumn && Prefs.AlwaysShowAddress && !Prefs.Toolbar
+                    ? null : "Only with the address bar in the column"),
+            new("sidebar.foldButton", "Sidebar button", Prefs.ShowSidebarButton, value => Prefs.ShowSidebarButton = value,
+                "show hide fold collapse toggle toolbar safari arc", titles),
+            new("sidebar.narrowIcons", "Narrow to icons", Prefs.NarrowsToIcons, value =>
+            {
+                Prefs.NarrowsToIcons = value;
+                if (!value) Prefs.Narrowed = false;
+                Render();
+            }, "sidebar resize column strip collapse compact favicons", titles),
+            new("sidebar.narrowIcons.helm", "Back, forward and reload in the strip", Prefs.StripNavigation, value => Prefs.StripNavigation = value,
+                "sidebar narrow icons navigation buttons refresh", titles ??
+                (!Prefs.NarrowsToIcons || Prefs.Toolbar || navCount == 0 ? "Only with Narrow to icons on and a navigation button in the column" : null)),
+            new("sidebar.spotify", "Spotify in the sidebar", Prefs.ShowsSpotifyPlayer, value => { Prefs.ShowsSpotifyPlayer = value; Render(); },
+                "sidebar music song now playing player pause play audio", titles)
+        ], lastLine: spotify == null ? () => LabeledSettingLine(SpotifyRowTitle, SpotifyPicker()) : null);
+
+        var (icon, detail) = RowPresentation(SpotifyRowTitle);
+        if (query.Length != 0 && (!showPanel || spotify != null) &&
+            found($"{SpotifyRowTitle} {spotifyKey} {detail} compact thin album art cover artist song"))
+            Row(SpotifyRowTitle, SpotifyPicker(), presentation: (icon, spotify ?? detail));
+
+        Button SpotifyPicker()
+        {
+            var picker = Picker(SpotifyRowTitle, Label(Prefs.SpotifyRowStyle), Enum.GetValues<SpotifyRowStyle>()
+                .Select<SpotifyRowStyle, (string, Action?)>(style => (Label(style), () =>
+                {
+                    Prefs.SpotifyRowStyle = style;
+                    Changed();
+                    Render();
+                })));
+            picker.IsEnabled = spotify == null;
+            AutomationProperties.SetAutomationId(picker, spotifyKey);
+            AutomationProperties.SetHelpText(picker, spotify ?? RowPresentation(SpotifyRowTitle).Detail ?? "");
+            return picker;
+        }
+    }
 
     private void AddMotionSettings(string query, Func<string, bool> found)
     {
@@ -826,8 +1177,8 @@ internal sealed partial class WpfSettings
         ]);
     }
 
-    private void AddSwitchPanel(string key, string title, string query, Func<string, bool> found,
-        IReadOnlyList<TabSettingLine> lines, Func<FrameworkElement>? choices = null, string words = "")
+    private bool AddSwitchPanel(string key, string title, string query, Func<string, bool> found,
+        IReadOnlyList<TabSettingLine> lines, Func<FrameworkElement>? choices = null, string words = "", Func<FrameworkElement>? lastLine = null)
     {
         var (icon, detail) = RowPresentation(title);
         if (choices == null) Section(title, icon);
@@ -839,13 +1190,18 @@ internal sealed partial class WpfSettings
             if (choices != null) panel.Children.Add(choices());
             foreach (var line in lines.Where(line => line.Needs == null))
             {
-                var item = TabLine(line);
+                AddLine(TabLine(line));
+            }
+            if (lastLine != null) AddLine(lastLine());
+            Row(title, panel, wide: true);
+
+            void AddLine(FrameworkElement item)
+            {
                 if (panel.Children.Count > 0) item.Margin = new Thickness(0, 8, 0, 0);
                 panel.Children.Add(item);
             }
-            Row(title, panel, wide: true);
         }
-        if (query.Length == 0) return;
+        if (query.Length == 0) return showPanel;
         foreach (var line in lines)
         {
             var (symbol, summary) = RowPresentation(line.Title);
@@ -853,14 +1209,16 @@ internal sealed partial class WpfSettings
             if ((showPanel && line.Needs == null) || !found($"{line.Title} {summary} {line.Key} {line.Words} {more}")) continue;
             Row(line.Title, TabLineToggle(line), presentation: (symbol, line.Needs ?? summary), help: line.More);
         }
+        return showPanel;
     }
 
-    private FrameworkElement TabLine(TabSettingLine line)
+    private FrameworkElement TabLine(TabSettingLine line) => LabeledSettingLine(line.Title, TabLineToggle(line));
+
+    private FrameworkElement LabeledSettingLine(string title, FrameworkElement control)
     {
-        var (_, detail) = RowPresentation(line.Title);
-        var label = Design.Text(line.Title, "Ink", 12);
+        var (_, detail) = RowPresentation(title);
+        var label = Design.Text(title, "Ink", 12);
         label.TextWrapping = TextWrapping.Wrap;
-        var control = TabLineToggle(line);
         control.Margin = new Thickness(10, 0, 0, 0);
         DockPanel.SetDock(control, Dock.Right);
         var panel = new DockPanel { MinHeight = 18, ToolTip = detail };
@@ -882,6 +1240,8 @@ internal sealed partial class WpfSettings
 
     private static string? Explanation(string name) => name switch
     {
+        GlassTitle => "Glass takes the space's color. With Spaces on, adjust Transparency and Grain in the space's menu under Color…. Glass is off in full screen.",
+        GlassPagesTitle => "Glass shows through where a site or an extension's styles leave the background clear. Most sites draw their own background and look the same.",
         Scrollbars.Title => "Show a thin bar over the page as it scrolls. It fades away when you stop.",
         "Keep selected sites awake" => "Kept pages stay loaded when idle. You can mark their icons with a ring in Tabs settings. You can still close them yourself.",
         "Email links open in" => "An email link opens a new message in your chosen webmail. Search fills in the recipient, subject and message when the link includes them.",
@@ -894,7 +1254,7 @@ internal sealed partial class WpfSettings
         "Warn before downloading a file again" => "If the file is still downloading, Search shows it in Downloads. The extra warning is skipped in private tabs and when you choose where to save each file.",
         "Open Downloads" => "Open Downloads in its own tab, in a card by the downloads button or in the side panel beside your page.",
         "Home background" => "The background appears on blank tabs. A picture you choose is stored locally so you can keep browsing after moving the original.",
-        "Darken pages that stay light" => "This helps with pages that stay bright when you switch to dark mode. You can also turn it off for an individual site.",
+        "Darken pages that stay light" => "While Search is dark, light pages use darker versions of their own colors. Ctrl+Shift+D changes this for the current site. Ctrl+Alt+Shift+D pauses darkening everywhere until you resume it or quit.",
         "Chrome's colors in the Web Inspector" => "This changes the colors of the developer tools. Turn it off to use the original palette.",
         "Keep the Web Inspector dark" => "When this is off, the developer tools follow Appearance.",
         "Tabs" => "Icons only gives each tab a tile in a narrow column. Rest the pointer over a tile to see the title without widening the column.",
@@ -1010,9 +1370,11 @@ internal sealed partial class WpfSettings
         "Block ads and trackers" => "You can pause blocking for a particular site if a page stops working.",
         "Stop trackers following you between sites" => "This limits cross-site tracking. Some sites may ask you to sign in again.",
         "Let sites ask to read a MIDI keyboard" => "A secure site can ask to read notes from a MIDI keyboard after you interact with the page.",
-        "Send Global Privacy Control" => "Ask websites not to sell or share your information. Websites decide how they respond to the signal.",
-        "Try HTTPS first" => "Try an encrypted connection when you enter a site address without a protocol.",
-        "Go back with the Backspace key" => "In a text field, Backspace still deletes text.",
+        "Send Global Privacy Control" => "Ask websites not to sell or share your information. Private tabs always send this signal. Websites decide how they respond.",
+        "Try HTTPS first" => "Try an encrypted connection for eligible HTTP links and addresses. On a connection failure, Search can retry once over HTTP. Local addresses open as requested.",
+        "Remove click trackers from links" => "Remove advertising click IDs before opening a page. Campaign tags stay in the loaded address. The setting also cleans copied links. Private tabs always remove click IDs.",
+        "Backspace goes back" => "Use Backspace to go back and Shift+Backspace to go forward. Text fields and editors keep their usual behavior. Holding Ctrl, Alt or the Windows key leaves navigation alone.",
+        "Ctrl+Z reopens a closed tab" => "Right after a close or a move to a folder or group, Ctrl+Z undoes that action. A page that handles undo itself keeps the shortcut. Clicking or typing ends the opportunity.",
         "Single-key navigation" => "Text fields and forms keep their usual keys.",
         "Peek at a link" => "Escape dismisses the preview. Use Open in Tab to keep the page.",
         "Alt-click a link opens it in Split View" => "Hold Alt while clicking a link to open the destination beside the current page.",
@@ -1054,6 +1416,11 @@ internal sealed partial class WpfSettings
         SnappySpacesTitle => ("\uE8AB", "Quicker spring when changing spaces by click or key; swipes stay as they are"),
         ReduceMotionTitle => ("\uE916", "Switching tabs, spaces and panels happens at once, without sliding or fading"),
         Scrollbars.Title => ("\uE8CB", "Thin bars over the page that come up only as it scrolls, even with a mouse"),
+        GlassTitle => ("square.on.square.intersection.dashed", "What is behind the window shows through the tabs and the frame, blurred"),
+        GlassPagesTitle => ("doc.on.doc", "Pages leave out the ground they draw under themselves"),
+        GlassStyleTitle => ("drop", "Frosted, or Liquid with a lighter blur and rim on Windows"),
+        GlassClearTitle => ("circle.lefthalf.filled", "From the space's color on the glass to clear glass"),
+        GlassGrainTitle => ("circle.dotted", "A fine speckle over the glass"),
         "Back, forward and reload on the left" => ("\uE72B", null),
         "Shorter tab bar" => ("\uE8FD", null),
         "Appearance" => ("circle.lefthalf.filled", "Light, dark, or whatever Windows is doing. Pages follow it too"),
@@ -1065,13 +1432,27 @@ internal sealed partial class WpfSettings
         "Loading line along the page's top" => ("slider.horizontal.below.rectangle", "A thin line shows how far a page has loaded"),
         "Set Up Like Arc" => ("wand.and.stars", "Tabs on the left, spaces, pinned rows, and Arc's habits, like closing tabs after 12 hours"),
         "Bring Arc's spaces and pins over" => ("square.and.arrow.down", "Import your spaces, pinned tabs and folders from Arc"),
+        "More for spaces" => ("rectangle.3.group", "Ctrl+1–9, a button per space, asking where links go, and the same tab across spaces"),
+        "Ctrl+1–9 switch spaces and Ctrl+Alt+1–9 switch tabs" => ("command", "Swap the number shortcuts for tabs and spaces"),
+        "One button per space" => ("square.stack", "Every space beside the bookmarks, one click away"),
+        "Other spaces as dots" => ("circle.grid.2x1", "Only the current space shows its icon"),
+        "A + after the last space" => ("plus", "Make a new space from the row of buttons"),
+        "Spaces of every profile" => ("person.2", "Include spaces from your other profiles"),
+        "Space name above the tabs" => ("text.alignleft", "The space's icon and name, as Arc shows it"),
+        "Wrap spaces at the ends" => ("arrow.triangle.2.circlepath", "Past the last space comes the first, and before the first the last"),
+        "Every space side by side" => ("rectangle.split.3x1", "A button at the foot of the sidebar that lays out every space's tabs"),
+        "Search's own pages beside the spaces" => ("sidebar.left", "Bookmarks, Downloads, Settings, History and Archive in place of the panels"),
+        "Ask which space for links from other apps" => ("questionmark.square.dashed", "Choose the space before the link loads"),
+        "Use the same tab across spaces" => ("pin", "A pin kept in every space keeps its page in spaces that share sign-ins"),
         "Spaces" => ("square.3.layers.3d", "Separate sets of tabs, switched with " + (Prefs.SpacesOnControl ? "Ctrl+1–9" : "Ctrl+Alt+1–9") + " or a swipe"),
         "Send links to a space" => ("\uE71C", "Links to sites you choose open in their space, with its sign-ins"),
         "Pins keep their site" => ("\uE718", "Links elsewhere open over the pin, and Ctrl+W takes it back home"),
-        EnergySaverTitle => ("\uE8BE", "Shorter download animations and earlier sleep for idle tabs while Windows saves power"),
+        EnergySaverTitle => ("\uE8BE", "Shorter transitions and earlier sleep for idle tabs while Windows saves power"),
         "Chrome's colors in the Web Inspector" => ("\uE790", "Use the DevTools palette for the toolbar and code"),
         "Keep the Web Inspector dark" => ("\uE708", "Keep the tools dark even while Search is light"),
         "Tabs" => ("sidebar.left", "Across the top of the window, down a side as a column, or as icons only"),
+        ColumnTitle => ("sidebar.left", "How it folds and slides, its buttons, and the card in full screen"),
+        SpotifyRowTitle => ("rectangle.portrait", "Thin, or taller with the song’s album cover and two lines"),
         "The page as a card" => ("rectangle.inset.filled", "A little room around the page, with rounded corners"),
         "Window buttons beside the tabs in full screen" => ("\uE740", "Keep the traffic lights beside your tabs"),
         "Menu bar over the page in full screen" => ("\uE737", "Keep the page still when you reveal the menu at the top"),
@@ -1094,6 +1475,11 @@ internal sealed partial class WpfSettings
         "Address width" => ("\uE8D2", null),
         "The floating video" => ("\uE714", null),
         TabMarksTitle => ("\uE8EF", "Sleeping tabs, shortcut numbers, memory on hover, tidy titles and GitHub pull requests"),
+        "Clicks on pins" => ("\uE718", "Ctrl-click opens a tab, and links from a pin open beside it"),
+        "Peek into folded folders and groups" => ("\uE8B7", "Rest the pointer on a folded folder or tab group for a list of its pages"),
+        "The Ctrl+T field" => ("\uE721", "Position, bookmarks and open tabs"),
+        "Mouse and key habits" => ("\uE962", "Backspace, swipe taps, middle-button scrolling and the mouse wheel"),
+        "In the right-click menu" => ("\uE8A1", "Bookmark, go to a selected address or open a link, tab or bookmark in another browser"),
         TabClickTitle => ("\uE962", "Rename tabs, copy selected addresses, or maximize from beside the tabs"),
         TabSleepTitle => ("\uE708", "A resting tab lets its page go and comes back where you left it"),
         SelfSavingSleepTitle => ("\uE8A5", "Docs, Sheets and Slides can sleep even with something typed in them"),
@@ -1142,6 +1528,7 @@ internal sealed partial class WpfSettings
         "Profiles" => ("person.2", "Spaces with their own sign-ins, history and bookmarks"),
         "Profiles in one window" => ("\uE77B", "Switch profiles with the spaces while keeping their data separate"),
         "Show a note after updates" => ("\uE946", "See what changed when you open a new version"),
+        "Remove click trackers from links" => ("\uE72E", "Leave advertising click IDs out of page addresses"),
         "Try HTTPS first" => ("\uE72E", "Try a secure connection when opening a web address"),
         "Notice Wi-Fi sign-ins" => ("\uE701", "Offer the sign-in page when Windows detects a captive portal"),
         "Let sites ask to read a MIDI keyboard" => ("\uE8D6", "Allow input requests after a click or keypress"),

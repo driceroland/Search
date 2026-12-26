@@ -8,12 +8,20 @@ internal static partial class SmokeTest
     {
         var prefs = app.Prefs;
         var look = prefs.Look;
-        var layout = (prefs.Layout, prefs.AlwaysShowAddress, prefs.AddressAbovePage);
+        var darkenPages = prefs.DarkenPages;
+        var layout = (prefs.Layout, prefs.Sidebar, prefs.AlwaysShowAddress, prefs.AddressAbovePage);
         var peeks = (prefs.PeekLinks, prefs.PinsPeek);
+        var pinPrefs = (prefs.ListPins, prefs.PinSlash, prefs.PinControlNewTab, prefs.PinLinksOpenTabs,
+            prefs.PinCrossDeletes, prefs.PinFolderPeek, prefs.PinFolderKeepsOpen, prefs.TabPreviews, prefs.PinPreviews);
+        var menuPrefs = (prefs.GoToSelection, prefs.OffersOtherBrowsers, prefs.BackspaceGoesBack);
+        var fieldPrefs = (prefs.FloatingNewTab, prefs.FieldOnWindow, prefs.NewTabFieldHigh,
+            prefs.BookmarksAfterHistory, prefs.FindOpenTabsOnLaunch);
         var bookmarks = (prefs.ShowBookmarksBar, prefs.BookmarksInSidebar);
+        var extensionPosition = (prefs.ButtonsAtTop, prefs.HideExtensionsButton, prefs.ExtensionsAtTop);
         var savedKeys = prefs.Shortcuts.ToArray();
-        var buttons = (prefs.ShowReload, prefs.HideBookmarksButton);
-        var column = (prefs.HideSidebarUntilHover, prefs.FoldToIcons, prefs.PageCard);
+        var buttons = (prefs.ShowBack, prefs.ShowForward, prefs.ShowReload, prefs.HideBookmarksButton);
+        var column = (prefs.HideSidebarUntilHover, prefs.FoldToIcons, prefs.PageCard,
+            prefs.NarrowsToIcons, prefs.Narrowed, prefs.ShowsSpotifyPlayer);
         var window = app.OpenWindow(new WindowSession { Width = 1280, Height = 680 }, show: false);
         window.ShowActivated = window.ShowInTaskbar = false;
         window.WindowStartupLocation = WindowStartupLocation.Manual;
@@ -47,7 +55,7 @@ internal static partial class SmokeTest
                 VisualChildren(card).OfType<Grid>().Count(row => AutomationProperties.GetAutomationId(row) == "SettingsRow") > 1,
                 "Adjacent settings share a rounded card, and their icons sit in 26-point tiles.");
 
-            foreach (var (mode, shade) in new[] { (Look.Light, (byte)0xff), (Look.Dark, (byte)0x1c) })
+            foreach (var (mode, shade) in new[] { (Look.Light, (byte)0xff), (Look.Dark, (byte)0x19) })
             {
                 prefs.Look = mode;
                 view.Refresh();
@@ -64,7 +72,19 @@ internal static partial class SmokeTest
             prefs.Layout = TabLayout.Sidebar;
             prefs.HideSidebarUntilHover = prefs.FoldToIcons = false;
             prefs.PageCard = true;
+            prefs.DarkenPages = false;
             view.SwitchTo("Appearance");
+            const string dusk = "Darken pages that stay light";
+            Check(Shows(dusk), "Dark appearance offers Dusk.");
+            prefs.Look = Look.Light;
+            view.Refresh();
+            Check(!Shows(dusk), "Light appearance hides Dusk when it is off.");
+            prefs.DarkenPages = true;
+            view.Refresh();
+            Check(Shows(dusk), "A user who switched to light can still turn Dusk off.");
+            prefs.DarkenPages = darkenPages;
+            prefs.Look = Look.Dark;
+            view.Refresh();
             Check(!Shows("Show icons only on the bookmarks bar"), "Bookmark extras are folded when Appearance first opens.");
             var aboutTabs = Named<Button>("More about Tabs");
             var help = (string)aboutTabs.ToolTip;
@@ -112,9 +132,22 @@ internal static partial class SmokeTest
             const string foldIcons = "Ctrl+S makes the column icons only";
             const string pills = "Opened icons as one pill per tab";
             const string stayHidden = "Only Ctrl+S brings the folded column back";
-            Check(Shows("THE COLUMN") && Shows(foldIcons) && Shows(stayHidden) && !Shows(pills) &&
+            prefs.Sidebar = SidebarState.Full;
+            prefs.Narrowed = prefs.NarrowsToIcons = prefs.ShowsSpotifyPlayer = false;
+            prefs.AlwaysShowAddress = prefs.ShowBack = prefs.ShowReload = true;
+            prefs.AddressAbovePage = prefs.ShowForward = false;
+            view.Refresh();
+            await Idle(window, token);
+            Check(Shows("The column") && Shows(foldIcons) && Shows(stayHidden) && !Shows(pills) &&
                 Shows("Keep the card in full screen") && !Shows("Float the hidden column as a card"),
                 "Advanced Appearance reflects sidebar folding and page card dependencies.");
+            Check(VisualChildren(WithId<StackPanel>("window.column")).OfType<CheckBox>()
+                .Select(AutomationProperties.GetAutomationId).SequenceEqual([
+                    "sidebar.slides", "sidebar.foldIcons", "sidebar.foldStays", "fold.saysOpenedBehind",
+                    "layout.cardsFullScreen", "window.squareFolded", "window.lightsFullScreen", "window.menuBarOver",
+                    "sidebar.doorsUp", "sidebar.evenHelm", "sidebar.still", "sidebar.arc", "extensions.atAddress",
+                    "sidebar.foldButton", "sidebar.narrowIcons", "sidebar.spotify"]),
+                "The column contains the applicable switches in release order.");
             async Task Switch(string name)
             {
                 var toggle = Named<CheckBox>(name);
@@ -127,8 +160,27 @@ internal static partial class SmokeTest
             await Switch(autoHide);
             Check(prefs.HideSidebarUntilHover && !Shows(foldIcons) && !Shows(stayHidden) && !Shows(pills),
                 "Automatic hiding removes all three manual folding choices.");
+            search.Text = "sidebar.icons.pills";
+            await WaitForSettingsSearch(window, view, search.Text, token);
+            var dimmed = WithId<CheckBox>("sidebar.icons.pills");
+            Check(!dimmed.IsEnabled && AutomationProperties.GetHelpText(dimmed).Contains("automatic hiding off"),
+                "An unavailable column choice stays searchable with its requirement.");
+            Named<Button>("Open Appearance at The column").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Idle(window, token);
+            Check(search.Text.Length == 0 && WithId<StackPanel>("window.column").IsVisible && !Shows(pills),
+                "A dependent search result opens The column inside Advanced Appearance.");
             await Switch(autoHide);
             Check(Named<CheckBox>(foldIcons).IsChecked == true, "Returning to manual folding keeps the previous choice.");
+            Named<Button>("Edge to edge").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Idle(window, token);
+            Check(Shows("Float the hidden column as a card") && !Shows("Keep the card in full screen"),
+                "Switching the page layout immediately swaps the applicable card choices.");
+            await Switch("Spotify in the sidebar");
+            Check(VisualChildren(WithId<StackPanel>("window.column")).OfType<Button>()
+                .Any(button => AutomationProperties.GetAutomationId(button) == "sidebar.spotify.style" && button.IsEnabled),
+                "Turning on Spotify adds its row picker inside The column.");
+            await Switch("Narrow to icons");
+            Check(WithId<CheckBox>("sidebar.narrowIcons.helm").IsEnabled, "Narrowing reveals strip navigation.");
             prefs.Layout = TabLayout.AcrossTop;
             view.Refresh();
             await Idle(window, token);
@@ -148,17 +200,80 @@ internal static partial class SmokeTest
                 tick.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             }
             await Idle(window, token);
-            Check(prefs.ShowReload != buttons.ShowReload && prefs.HideBookmarksButton != buttons.HideBookmarksButton,
+            Check(!prefs.ShowReload && prefs.HideBookmarksButton != buttons.HideBookmarksButton,
                 "The navigation and footer checkboxes change the live browser preferences.");
+            Check(!Shows("Space out back, forward and reload") && Shows("Back, forward and reload in the strip"),
+                "With one navigation button left, only strip navigation applies.");
+            await Switch("Back");
+            Check(!Shows("Back, forward and reload in the strip"), "With no navigation buttons left, both choices are hidden.");
+            await Switch("Back");
 
             prefs.Layout = TabLayout.Sidebar;
             prefs.AlwaysShowAddress = true;
             prefs.AddressAbovePage = false;
             view.Refresh();
+            prefs.ButtonsAtTop = prefs.HideExtensionsButton = false;
+            prefs.Narrowed = false;
+            view.Refresh();
+            await Idle(window, token);
+            Check(WithId<CheckBox>("extensions.atTop").IsEnabled, "An address in a titled column offers a separate Extensions button.");
+            await Switch("Extensions button at the top");
+            await Switch("Buttons at the top");
+            Check(!WithId<CheckBox>("extensions.atTop").IsEnabled && prefs.ExtensionsAtTop != extensionPosition.ExtensionsAtTop,
+                "Moving all buttons up dims the individual option and preserves its choice.");
+            await Switch("Buttons at the top");
             Check(!Shows("A toolbar on each page in Split View"), "Pane toolbars require the address bar above the page.");
             prefs.AddressAbovePage = true;
             view.Refresh();
+            Check(!WithId<CheckBox>("extensions.atTop").IsEnabled &&
+                AutomationProperties.GetHelpText(WithId<CheckBox>("extensions.atTop")).Contains("Address bar position"),
+                "Moving the address above the page explains why the top Extensions button is unavailable.");
             Check(Named<CheckBox>("A toolbar on each page in Split View").IsEnabled, "The toolbar option appears when it can apply.");
+            Check(!Shows("Extensions at the address") && !Shows("Back, forward and reload in the strip"),
+                "Moving the address above the page removes the column extension and navigation choices.");
+
+            prefs.ListPins = prefs.PinPreviews = true;
+            prefs.FloatingNewTab = false;
+            view.SwitchTo("Spaces & Pins");
+            await Idle(window, token);
+            var advanced = Named<Button>("Advanced Spaces & Pins settings");
+            if (Status(advanced) == "Collapsed") advanced.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Idle(window, token);
+            Check(VisualChildren(WithId<StackPanel>("field.extras")).OfType<CheckBox>().Count() == 3,
+                "The field group omits open-tab selection without a floating field.");
+            Check(VisualChildren(WithId<StackPanel>("pins.clicks")).OfType<CheckBox>()
+                .Select(AutomationProperties.GetAutomationId).SequenceEqual(
+                ["pins.slash", "pins.commandNewTab", "pins.linksNewTab", "pins.crossDeletes"]),
+                "The four actions in Clicks on pins keep their release order.");
+            await Switch("A slash on a pinned row away from its page");
+            await Switch("Ctrl-click on a pin opens a new tab");
+            await Switch("Links from pinned tabs open in a new tab");
+            await Switch("A pinned row's cross deletes the pin");
+            await Switch("Peek into folded folders and groups");
+            await Switch("Open pins stay under a folded folder");
+            await Switch("Preview every tab on hover");
+            Check(prefs.PinSlash != pinPrefs.PinSlash && prefs.PinControlNewTab != pinPrefs.PinControlNewTab &&
+                prefs.PinLinksOpenTabs != pinPrefs.PinLinksOpenTabs && prefs.PinCrossDeletes != pinPrefs.PinCrossDeletes &&
+                prefs.PinFolderPeek != pinPrefs.PinFolderPeek && prefs.PinFolderKeepsOpen != pinPrefs.PinFolderKeepsOpen &&
+                prefs.TabPreviews != pinPrefs.TabPreviews, "The pin click and folded list controls save independently.");
+            await Switch("Pinned rows");
+            Check(VisualChildren(WithId<StackPanel>("pins.clicks")).OfType<CheckBox>().Count() == 3 &&
+                !Shows("Open pins stay under a folded folder"), "Turning off rows hides row-specific options.");
+            search.Text = "newtab.arc";
+            await WaitForSettingsSearch(window, view, search.Text, token);
+            Check(!WithId<CheckBox>("newtab.arc").IsEnabled, "Search explains why open-tab selection is unavailable.");
+            search.Clear();
+            await Idle(window, token);
+            await Switch("New tab in a floating field");
+            await Switch("The field in the middle of the window");
+            await Switch("A new tab's field higher up");
+            await Switch("Bookmarks after places you've been");
+            await Switch("Ctrl+T finds your open tabs");
+            Check(prefs.FloatingNewTab && prefs.FieldOnWindow != fieldPrefs.FieldOnWindow &&
+                prefs.NewTabFieldHigh != fieldPrefs.NewTabFieldHigh &&
+                prefs.BookmarksAfterHistory != fieldPrefs.BookmarksAfterHistory &&
+                prefs.FindOpenTabsOnLaunch != fieldPrefs.FindOpenTabsOnLaunch,
+                "All four Ctrl+T switches update the matching preference.");
 
             prefs.PeekLinks = prefs.PinsPeek = false;
             search.Text = "mission control";
@@ -171,6 +286,20 @@ internal static partial class SmokeTest
             view.Refresh();
             Check(Named<CheckBox>("Mission Control for peeks").IsEnabled && Named<CheckBox>("Peek stays with its tab").IsEnabled,
                 "Pin peeks also enable the two dependent controls.");
+
+            Check(VisualChildren(WithId<StackPanel>("mouse.habits")).OfType<CheckBox>().Count() == 8 &&
+                VisualChildren(WithId<StackPanel>("bookmarks.fromMenu")).OfType<CheckBox>()
+                    .Select(AutomationProperties.GetName).SequenceEqual(["Bookmark", "Go to selected address", "Open in another browser"]),
+                "The keyboard and mouse panel groups eight habits and the three contextual actions.");
+            await Switch("Go to selected address");
+            await Switch("Open in another browser");
+            await Switch("Backspace goes back");
+            Check(prefs.GoToSelection != menuPrefs.GoToSelection && prefs.OffersOtherBrowsers != menuPrefs.OffersOtherBrowsers &&
+                prefs.BackspaceGoesBack != menuPrefs.BackspaceGoesBack, "Context menu and Backspace controls change independently.");
+            search.Text = "Firefox";
+            await WaitForSettingsSearch(window, view, search.Text, token);
+            Check(WithId<CheckBox>("menu.otherBrowsers").IsChecked == prefs.OffersOtherBrowsers,
+                "Searching by browser name finds the live menu choice.");
 
             search.Text = "clear cache";
             await WaitForSettingsSearch(window, view, search.Text, token);
@@ -215,11 +344,19 @@ internal static partial class SmokeTest
         {
             window.CloseRequested();
             prefs.Look = look;
-            (prefs.Layout, prefs.AlwaysShowAddress, prefs.AddressAbovePage) = layout;
+            prefs.DarkenPages = darkenPages;
+            (prefs.Layout, prefs.Sidebar, prefs.AlwaysShowAddress, prefs.AddressAbovePage) = layout;
             (prefs.PeekLinks, prefs.PinsPeek) = peeks;
+            (prefs.ListPins, prefs.PinSlash, prefs.PinControlNewTab, prefs.PinLinksOpenTabs,
+                prefs.PinCrossDeletes, prefs.PinFolderPeek, prefs.PinFolderKeepsOpen, prefs.TabPreviews, prefs.PinPreviews) = pinPrefs;
+            (prefs.GoToSelection, prefs.OffersOtherBrowsers, prefs.BackspaceGoesBack) = menuPrefs;
+            (prefs.FloatingNewTab, prefs.FieldOnWindow, prefs.NewTabFieldHigh,
+                prefs.BookmarksAfterHistory, prefs.FindOpenTabsOnLaunch) = fieldPrefs;
             (prefs.ShowBookmarksBar, prefs.BookmarksInSidebar) = bookmarks;
-            (prefs.ShowReload, prefs.HideBookmarksButton) = buttons;
-            (prefs.HideSidebarUntilHover, prefs.FoldToIcons, prefs.PageCard) = column;
+            (prefs.ButtonsAtTop, prefs.HideExtensionsButton, prefs.ExtensionsAtTop) = extensionPosition;
+            (prefs.ShowBack, prefs.ShowForward, prefs.ShowReload, prefs.HideBookmarksButton) = buttons;
+            (prefs.HideSidebarUntilHover, prefs.FoldToIcons, prefs.PageCard,
+                prefs.NarrowsToIcons, prefs.Narrowed, prefs.ShowsSpotifyPlayer) = column;
             prefs.Shortcuts.Clear();
             foreach (var (command, key) in savedKeys) prefs.Shortcuts[command] = key;
             app.PreferencesChanged();

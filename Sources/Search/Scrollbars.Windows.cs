@@ -225,7 +225,8 @@ internal sealed class ScrollbarAdorner : Adorner, IDisposable
     {
         if (bar.IsMouseCaptureWithin) return;
         bar.IsHitTestVisible = false;
-        bar.BeginAnimation(OpacityProperty, new DoubleAnimation(0, Fade));
+        bar.BeginAnimation(OpacityProperty, Design.MotionAllowed ? new DoubleAnimation(bar.Opacity, 0, Fade) : null);
+        bar.Opacity = 0;
     }
 
     private static ScrollBar Bar(Orientation orientation)
@@ -279,6 +280,7 @@ internal sealed class WebScrollbars
     private readonly HashSet<CoreWebView2Frame> frames = [];
     private string? registration;
     private bool installed;
+    private bool instant;
 
     internal WebScrollbars(CoreWebView2 core, Func<bool> enabled)
     {
@@ -297,15 +299,16 @@ internal sealed class WebScrollbars
         try
         {
             var on = enabled();
-            if (on && registration is null)
-            {
-                registration = await core.AddScriptToExecuteOnDocumentCreatedAsync(Install);
-                installed = true;
-            }
-            if (!on && registration is { } id)
+            if (registration is { } id && (!on || instant != !Design.MotionAllowed))
             {
                 core.RemoveScriptToExecuteOnDocumentCreated(id);
                 registration = null;
+            }
+            if (on && registration is null)
+            {
+                instant = !Design.MotionAllowed;
+                registration = await core.AddScriptToExecuteOnDocumentCreatedAsync(Install);
+                installed = true;
             }
             if (!installed) return;
             await UpdateDocuments(on ? Install : Remove);
@@ -346,14 +349,19 @@ internal sealed class WebScrollbars
     // The overlay handles presentation and thumb dragging. Chromium still owns
     // scrolling, including wheel, touch, keyboard, anchoring and scroll events.
     // This document script receives no WebView message channel or host objects.
-    private static readonly string Install = $$"""
+    private string Install => instant ? StaticThumbs : FadingThumbs;
+    private static readonly string StaticThumbs = Script(true);
+    private static readonly string FadingThumbs = Script(false);
+    private static string Script(bool instant) => $$"""
         (() => {
             const key = Symbol.for('Search.fadeScrollbars');
-            if (globalThis[key] || document.contentType !== 'text/html') return;
+            if (document.contentType !== 'text/html') return;
+            const instant = {{(instant ? "true" : "false")}};
+            if (globalThis[key]) { globalThis[key].instant = instant; return; }
 
             const lifetime = new AbortController();
             const sheet = new CSSStyleSheet();
-            sheet.replaceSync('* { scrollbar-width: none !important; scrollbar-gutter: auto !important; }');
+            sheet.replaceSync('{{PageScripts.BrowserSheetMarker}} * { scrollbar-width: none !important; scrollbar-gutter: auto !important; }');
             document.adoptedStyleSheets.push(sheet);
 
             const host = document.createElement('div');
@@ -467,6 +475,7 @@ internal sealed class WebScrollbars
                 stopFade(entry);
                 entry.timer = setTimeout(() => {
                     if (entry.vertical.drag || entry.horizontal.drag) return;
+                    if (globalThis[key]?.instant) { discard(entry.target, entry); return; }
                     entry.fade = [entry.vertical, entry.horizontal].map(thumb =>
                         thumb.node.animate({opacity: [1, 0]}, {duration: {{Scrollbars.FadeMilliseconds}}, fill: 'forwards'}));
                     entry.fade[0].onfinish = () => discard(entry.target, entry);
@@ -511,6 +520,7 @@ internal sealed class WebScrollbars
                 if (index >= 0) document.adoptedStyleSheets.splice(index, 1);
                 delete globalThis[key];
             };
+            globalThis[key].instant = instant;
         })()
         """;
 }

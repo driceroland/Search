@@ -14,7 +14,7 @@
     <Compile Include="AgentBanner.cs;AgentControl.Windows.cs;PasswordProof.Windows.cs;Passwords.cs;MessageCodeTarget.Windows.cs" />
     <Compile Include="SharedSignIns.Windows.cs;SharedSignInsSettings.cs" />
     <Compile Include="Spaces.cs;Pins.cs;FolderPeek.cs;PinPreview.cs;SideIcons.cs;PinFolderViews.cs" />
-    <Compile Include="App.cs;Browser.cs;BrowserPanels.cs;DefaultBrowser.cs;Design.cs;DownloadsFloat.cs;DownloadsPanel.cs;Extensions.cs;Fetching.cs;GlobalUsings.cs;ImportPanel.cs;KeptScroll.cs;Launcher.cs;Lights.cs;WindowCorners.cs;LocalMarkdownView.cs;Omnibox.cs;PageScripts.cs;RemoteMarkdown.cs;Screenshots.cs;Settings.cs;Shortcuts.cs;Side.cs;TabBar.cs;Tab.cs" />
+    <Compile Include="App.cs;Browser.cs;BrowserPanels.cs;DefaultBrowser.cs;Design.cs;Glass.cs;Dusk.cs;DownloadsFloat.cs;DownloadsPanel.cs;Extensions.cs;Fetching.cs;GlobalUsings.cs;ImportPanel.cs;KeptScroll.cs;Launcher.cs;Lights.cs;WindowCorners.cs;LocalMarkdownView.cs;Omnibox.cs;PageScripts.cs;RemoteMarkdown.cs;Screenshots.cs;Settings.cs;Shortcuts.cs;Side.cs;TabBar.cs;Tab.cs" />
     <Compile Include="../../Icon/IconSource.cs" Link="IconSource.cs" />
     <Compile Include="../../Tests/WindowsSmoke.cs" Link="WindowsSmoke.cs" />
     <Compile Include="ShieldSettings.cs;Windows.cs;SpaceRouteSettings.cs" />
@@ -26,7 +26,7 @@
     <Compile Include="Browser.Capture.cs" />
     <Compile Include="CaptureChoices.cs" />
     <Compile Include="ExtensionsUI.cs;SidePanel.cs" />
-    <Compile Include="Browser.TabCommands.cs" />
+    <Compile Include="Browser.TabCommands.cs;Browser.TabHistory.Windows.cs;Sharing.cs" />
     <Compile Include="Tab.Markdown.cs" />
     <Compile Include="AutoScroll.cs;ModernKeys.Windows.cs;WheelGlide.Windows.cs" />
     <Compile Include="PageFind.Windows.cs;Find.cs;FindIndicator.cs;Webmail.Views.cs" />
@@ -56,7 +56,7 @@
     <Compile Include="HomeGrid.Windows.cs;HomeTheme.Windows.cs;HomeTiles.Windows.cs;Icons.cs" />
     <Compile Include="ThemesPage.cs;ScrollKept.cs" />
     <Compile Include="Peek.Windows.cs;PeekMission.cs" />
-    <Compile Include="BookmarksBar.cs;BookmarksFile.cs;MediaKeys.Windows.cs;LocalMarkdownPreview.cs" />
+    <Compile Include="BookmarksBar.cs;BookmarksFile.cs;OtherBrowsers.cs;MediaKeys.Windows.cs;LocalMarkdownPreview.cs" />
     <Compile Include="History.Views.cs;Player.Views.cs;Spotify.Windows.cs" />
     <Compile Include="VideoKeys.cs;NativePiP.cs" />
     <Compile Include="../../Tests/WindowsRoutingSmoke.cs" Link="WindowsRoutingSmoke.cs" />

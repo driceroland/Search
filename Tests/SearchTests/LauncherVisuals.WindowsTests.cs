@@ -106,7 +106,7 @@ internal static partial class SmokeTest
                 var light = field.Background;
                 prefs.Look = Look.Dark;
                 launcher.RefreshLook();
-                Check(field.Background is SolidColorBrush { Color.R: 28 } && field.Background != light &&
+                Check(field.Background is SolidColorBrush { Color.R: 25 } && field.Background != light &&
                     field.Effect is DropShadowEffect { BlurRadius: 24, ShadowDepth: 8 } &&
                     list.Effect is DropShadowEffect { BlurRadius: 20, ShadowDepth: 6 },
                     "Launcher surfaces follow the active theme and draw separate shadows.");

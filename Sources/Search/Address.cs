@@ -72,13 +72,21 @@ public static partial class Address
         if (Keyword.Match(text, keywords) is { } keyword &&
             SearchEngine.Expand(keyword.Template, keyword.Words) is { } site) return site;
         if (Uri.TryCreate(text, UriKind.Absolute, out var credentials) &&
-            credentials.Scheme is "http" or "https" && credentials.UserInfo.Length > 0)
-            return WithoutCredentials(credentials);
+            credentials.Scheme is "http" or "https" && credentials.UserInfo.Length > 0 &&
+            Canonical(WithoutCredentials(credentials), out var safe))
+            return safe;
         return text.Length == 0 ? new Uri(Blank) : engine.Search(text);
     }
 
     public static Uri WithoutCredentials(Uri url) =>
         url.UserInfo.Length == 0 ? url : new UriBuilder(url) { UserName = "", Password = "" }.Uri;
+
+    public static Uri? Pasted(string value)
+    {
+        var text = value.Trim();
+        return !DirectionAndControl().IsMatch(text) && TryNavigate(text, out var address) &&
+            address.Scheme is "http" or "https" ? address : null;
+    }
 
     public static Uri Reachable(Uri url)
     {
@@ -123,10 +131,8 @@ public static partial class Address
         try { host = guessed.IdnHost.TrimEnd('.'); }
         catch (UriFormatException) { return false; }
         if (IsLocal(host))
-        {
-            url = new UriBuilder(guessed) { Scheme = "http", Port = guessed.IsDefaultPort ? -1 : guessed.Port }.Uri;
-            return true;
-        }
+            return Canonical(new UriBuilder(guessed) { Scheme = "http", Port = guessed.IsDefaultPort ? -1 : guessed.Port }.Uri,
+                out url);
         if (IPAddress.TryParse(host.Trim('[', ']'), out _))
         {
             url = guessed;
@@ -151,7 +157,7 @@ public static partial class Address
         var host = InternationalDomain.ToAscii(input.Host);
         if (host == null)
         {
-            if (InternationalDomain.CanCheckDisplay) return false;
+            if (InternationalDomain.CanConvert) return false;
             try { host = new IdnMapping { UseStd3AsciiRules = true }.GetAscii(input.Host); }
             catch (ArgumentException) { return false; }
         }
@@ -161,12 +167,11 @@ public static partial class Address
 
     public static string Displayed(Uri link, bool siteOnly = false)
     {
-        link = WithoutCredentials(link);
-        if (link.Scheme is not ("http" or "https")) return Clean(link.AbsoluteUri);
+        if (link.Scheme is not ("http" or "https")) return Clean(ForCopy(link));
         var ascii = link.IdnHost;
         var host = InternationalDomain.Displayed(ascii) ?? ascii;
         if (siteOnly) return host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? host[4..] : host;
-        var full = new UriBuilder(link) { Host = ascii }.Uri.AbsoluteUri;
+        var full = ForCopy(link);
         if (host == ascii) return Clean(full);
         var start = link.Scheme.Length + 3;
         if (!full.AsSpan(start).StartsWith(ascii, StringComparison.OrdinalIgnoreCase)) return Clean(full);
@@ -181,8 +186,7 @@ public static partial class Address
         var shorter = shown[(page.Scheme.Length + 3)..];
         if (page.PathAndQuery == "/" && page.Fragment.Length == 0) shorter = shorter.TrimEnd('/');
         if (!TryNavigate(shorter, out var destination)) return shown;
-        return destination.AbsoluteUri == new UriBuilder(WithoutCredentials(page)) { Host = page.IdnHost }.Uri.AbsoluteUri
-            ? shorter : shown;
+        return destination.AbsoluteUri == ForCopy(page) ? shorter : shown;
     }
 
     public static string Pretty(string url)
@@ -196,8 +200,14 @@ public static partial class Address
     {
         if (page is not { Scheme: "https" or "http" } || start != 0 || length != text.Length ||
             text != (fullField ? Displayed(page) : Editable(page))) return null;
-        var original = new UriBuilder(WithoutCredentials(page)) { Host = page.IdnHost }.Uri.AbsoluteUri;
+        var original = ForCopy(page);
         return original == text ? null : original;
+    }
+
+    public static string ForCopy(Uri address)
+    {
+        var safe = WithoutCredentials(address);
+        return safe.Scheme is "http" or "https" ? new UriBuilder(safe) { Host = safe.IdnHost }.Uri.AbsoluteUri : safe.AbsoluteUri;
     }
 
     private static bool IsLocal(string host)
@@ -228,7 +238,9 @@ public static partial class Address
             return "";
         if (uri.IsFile)
             return Clean(uri.LocalPath);
-        var host = uri.IdnHost;
+        if (full && uri.Scheme is "http" or "https") return Displayed(uri);
+        var ascii = uri.IdnHost;
+        var host = InternationalDomain.Displayed(ascii) ?? ascii;
         var site = uri.IsDefaultPort ? host : $"{host}:{uri.Port}";
         return Clean(full ? uri.Scheme + "://" + site + uri.PathAndQuery + uri.Fragment :
             uri.Scheme == "http" ? "http://" + site : site);

@@ -19,12 +19,12 @@ internal static class Veiling
         }
         """;
 
-    private const string Styles = """
+    private static readonly string Styles = $$"""
         if (!window.__officeSheet) window.__officeSheet = function (id, css) {
           var all = window.__officeSheets || (window.__officeSheets = {});
           try {
             var made = all[id] || (all[id] = new CSSStyleSheet());
-            made.replaceSync(css);
+            made.replaceSync('{{PageScripts.BrowserSheetMarker}}' + css);
             var adopted = document.adoptedStyleSheets;
             if (adopted.indexOf(made) < 0) document.adoptedStyleSheets = adopted.concat([made]);
             return;

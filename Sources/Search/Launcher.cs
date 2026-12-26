@@ -33,7 +33,8 @@ internal sealed partial class App
         if (!Prefs.GlobalLauncher || LauncherKey.Parse(Prefs.LauncherShortcut) == null ||
             Launcher.StandsAside(windows.Any(window => window.IsActive && window.IsVisible &&
                 window.WindowState != WindowState.Minimized), Prefs)) return;
-        var field = new Launcher(this, NextRegularWindow()?.CurrentProfile ?? "Default", launcherDraft);
+        var owner = NextRegularWindow();
+        var field = new Launcher(this, owner?.CurrentProfile ?? "Default", launcherDraft, owner?.VisitLibrary);
         GlobalField = field;
         field.Closed += (_, _) =>
         {
@@ -73,6 +74,7 @@ internal sealed class Launcher : Window
     private const double ScreenInset = .18;
     private readonly App app;
     private readonly string profile;
+    private readonly Library? visitLibrary;
     private readonly nint previous;
     private readonly uint previousProcess;
     private readonly ListBox rows = new()
@@ -114,10 +116,11 @@ internal sealed class Launcher : Window
         return (width, (work.Width - width - MarginSize * 2) / 2, top, Math.Min(338, room));
     }
 
-    internal Launcher(App app, string profile, string draft)
+    internal Launcher(App app, string profile, string draft, Library? visitLibrary = null)
     {
         this.app = app;
         this.profile = profile;
+        this.visitLibrary = visitLibrary;
         previous = GetForegroundWindow();
         GetWindowThreadProcessId(previous, out previousProcess);
         Title = "Search";
@@ -310,7 +313,7 @@ internal sealed class Launcher : Window
                 app.SelectLaunchedTab(window, tab);
             }), url: tab.Url);
         }
-        var places = Library.Offers(typed, app.Prefs.BookmarksAfterHistory).ToList();
+        var places = History.Places(Library, typed, app.Prefs.BookmarksAfterHistory, visitLibrary).ToList();
         if (exact == null && !deleting)
             ending = History.Completion(typed, places.Select(place => (place.Url, Library.Bookmarks.Any(item => item.Url == place.Url))));
         foreach (var place in places)

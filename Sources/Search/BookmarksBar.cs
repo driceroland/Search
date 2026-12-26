@@ -359,6 +359,7 @@ internal sealed partial class BrowserWindow
                 ("", null),
                 ("Remove bookmark", ForCurrent(() => { if (library.RemoveBookmark(site)) BookmarksChanged(); }))
             ]));
+            AddBrowserMenu(menu, null, () => BookmarkIsCurrent(library, node) ? site.Url : null, 4);
             var split = (MenuItem)menu.Items[2];
             split.IsEnabled = CanOpenBookmarkSplit;
             menu.Opened += (_, _) => split.IsEnabled = CanOpenBookmarkSplit;

@@ -745,7 +745,8 @@ internal sealed partial class BrowserWindow
                 _ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => _ = PasteIntoLittle());
                 return true;
             case "closeTab": case "closeWindow": case "quit": case "back": case "forward": case "copy":
-            case "tabs.copyMarkdown": case "edit.copyCleanLink": case "reload": case "reloadOrigin":
+            case "file.share": case "tabs.copyMarkdown": case "edit.copyCleanLink": case "reload": case "reloadOrigin":
+            case "view.dusk": case "view.duskPause":
             case "bookmark": case "reader": case "print": case "zoomIn": case "zoomOut": case "zoomReset":
                 return false;
             default:

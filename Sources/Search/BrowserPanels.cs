@@ -256,11 +256,35 @@ internal sealed partial class BrowserWindow
         DismissOverlay();
         var site = Site(target, uri);
         var panel = new StackPanel { Margin = new Thickness(8) };
-        var url = Design.Text(uri.GetLeftPart(UriPartial.Authority), "Ink", 15);
+        var host = uri.IdnHost.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? uri.IdnHost[4..] : uri.IdnHost;
+        var url = Design.Text(host, "Ink", 13);
+        url.FontWeight = FontWeights.SemiBold;
         url.ToolTip = uri.AbsoluteUri;
         panel.Children.Add(url);
         panel.Children.Add(Design.Text(uri.Scheme == "https" ? "HTTPS connection" : "Connection is not encrypted", "Muted", 12));
+        void Command(string title, string id, Action invoke)
+        {
+            var key = Prefs.Shortcuts.GetValueOrDefault(id, Shortcuts.First(s => s.Id == id).Default);
+            var button = Design.Button(title, title, () =>
+            {
+                DismissOverlay();
+                if (target.Source == uri && !target.IsDisposed) invoke();
+            });
+            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            button.Height = 24;
+            button.Padding = new Thickness(0);
+            var row = new DockPanel();
+            var hint = Design.Text(key, "Muted", 13);
+            DockPanel.SetDock(hint, Dock.Right);
+            row.Children.Add(hint);
+            row.Children.Add(Design.Text(title, "Ink", 13));
+            button.Content = row;
+            panel.Children.Add(button);
+        }
+        Command("Copy Address", "copy", () => CopyAddress(uri.AbsoluteUri));
+        if (ShareAddress(target.Tab) != null) Command("Share…", "file.share", () => ShareTabs([target.Tab]));
         panel.Children.Add(Design.Line());
+        Command("Print…", "print", () => target.Core?.ShowPrintUI(CoreWebView2PrintDialogKind.System));
         AddZoomControls(panel, target);
         var ownShield = new CheckBox { Content = "Block ads and trackers", IsChecked = site?.BlockAds ?? Prefs.Shield };
         if (Shield.Paused(Prefs.PausedShieldSites, uri.IdnHost))
@@ -280,6 +304,29 @@ internal sealed partial class BrowserWindow
         panel.Children.Add(ownShield);
         AddAutoplayChoice(panel, target, uri);
         AddFloatChoice(panel, target, uri);
+        if (target.CanDusk)
+        {
+            const string label = "Darken This Site";
+            var row = new DockPanel { Height = 24 };
+            var toggle = Design.Toggle(label, target.DuskShown);
+            DockPanel.SetDock(toggle, Dock.Right);
+            row.Children.Add(toggle);
+            var key = Prefs.Shortcuts.GetValueOrDefault("view.dusk", Shortcuts.First(s => s.Id == "view.dusk").Default);
+            if (key.Length > 0)
+            {
+                var hint = Design.Text(key, "Muted", 13);
+                hint.Margin = new Thickness(0, 0, 8, 0);
+                DockPanel.SetDock(hint, Dock.Right);
+                row.Children.Add(hint);
+            }
+            row.Children.Add(Design.Text(label, "Ink", 13));
+            toggle.Click += (_, _) =>
+            {
+                if (target.Source == uri && target.CanDusk && toggle.IsChecked != target.DuskShown) target.ToggleDusk();
+                else toggle.IsChecked = target.DuskShown;
+            };
+            panel.Children.Add(row);
+        }
         AddKeepAwake(panel, target);
         AddDeveloperModeChoice(panel, target, uri);
         panel.Children.Add(Design.Button("Copy clean address", "Copy clean address", () => CopyAddress(target.Tab.Url, true)));

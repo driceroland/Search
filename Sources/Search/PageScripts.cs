@@ -5,6 +5,10 @@ namespace Search.Windows;
 
 internal static class PageScripts
 {
+    // Keep this no-op rule first so Reader can recognize the sheet across WebView2 worlds.
+    internal const string BrowserSheetSelector = "[data-office-browser-sheet]";
+    internal const string BrowserSheetMarker = BrowserSheetSelector + " {}";
+
     internal static string DocumentStart(Preferences prefs, Library library, string privateHost,
         SitePreferences? privateSite, string channel, bool peekWindow = false, bool privateBrowsing = false)
     {
@@ -15,10 +19,9 @@ internal static class PageScripts
         {
             channel, sites = siteMap.ToDictionary(entry => entry.Key, entry => new
             {
-                shield = entry.Value.BlockAds, dark = entry.Value.Darken
+                shield = entry.Value.BlockAds
             }),
             shield = prefs.Shield, paused = prefs.PausedShieldSites, slots = Shield.Cosmetics,
-            dark = prefs.DarkenPages && Design.IsDark(prefs.Look),
             peek = prefs.PeekLinks, modifier = LinkModifier(prefs.PeekModifier), peekWindow,
             split = !peekWindow && prefs.AltClickSplits,
             globalPrivacyControl = prefs.GlobalPrivacyControl || privateBrowsing
@@ -31,7 +34,8 @@ internal static class PageScripts
         LinkPeekKey.Alt => "altKey", LinkPeekKey.Control => "ctrlKey", _ => "shiftKey"
     };
 
-    private static readonly string StartWithScroll = Start.Replace("__SEARCH_KEPT_SCROLL__", KeptScroll.Script, StringComparison.Ordinal)
+    private static readonly string StartWithScroll = Start.Replace("__SEARCH_BROWSER_SHEET__", BrowserSheetMarker, StringComparison.Ordinal)
+        .Replace("__SEARCH_KEPT_SCROLL__", KeptScroll.Script, StringComparison.Ordinal)
         .Replace("__SEARCH_POPUP_GESTURE__", PopupGestureRelay.Script, StringComparison.Ordinal);
 
     private const string Start = """
@@ -48,6 +52,7 @@ internal static class PageScripts
           __SEARCH_KEPT_SCROLL__
           const site = Object.hasOwn(config.sites, host) ? config.sites[host] : {};
           const sheet = new CSSStyleSheet();
+          sheet.insertRule('__SEARCH_BROWSER_SHEET__');
           const hide = selector => {
             try { sheet.insertRule(selector + '{display:none!important}', sheet.cssRules.length); } catch { }
           };
@@ -63,17 +68,6 @@ internal static class PageScripts
             if (matches('cnn.com')) hide('.ad-slot-header__wrapper');
             if (matches('albumoftheyear.org')) hide('.headerAd, .homePageAdSquare');
             if (matches('soundcloud.com')) hide('.bannerAd');
-          }
-          if ((site.dark ?? config.dark) && matchMedia('(prefers-color-scheme: dark)').matches) {
-            const darken = () => {
-              const sample = [document.body, document.documentElement].find(el => el &&
-                !['rgba(0, 0, 0, 0)', 'transparent'].includes(getComputedStyle(el).backgroundColor));
-              const color = (sample && getComputedStyle(sample).backgroundColor.match(/[\d.]+/g)) || [255, 255, 255];
-              if (Number(color[0]) + Number(color[1]) + Number(color[2]) < 440) return;
-              sheet.insertRule('html{background:white!important;filter:invert(.88) hue-rotate(180deg)!important}');
-              sheet.insertRule('img,video,canvas,iframe,svg{filter:invert(1) hue-rotate(180deg)!important}');
-            };
-            addEventListener('DOMContentLoaded', darken, { once: true });
           }
           document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
           const send = chrome.webview.postMessage.bind(chrome.webview);
@@ -121,12 +115,13 @@ internal static class PageScripts
           addEventListener('click', event => {
             if (pinMode === 'off' || !event.isTrusted || event.defaultPrevented || event.button !== 0 ||
                 event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
-            const link = event.composedPath().find(part => part instanceof HTMLAnchorElement);
-            if (!link || link.hasAttribute('download') || !/^https?:/.test(link.href) ||
-                link.username || link.password || !['', '_self', '_top', '_parent'].includes(link.target.toLowerCase())) return;
-            if (pinMode === 'peek' && link.hostname === location.hostname) return;
+            const link = event.composedPath().find(part => part instanceof HTMLAnchorElement || part instanceof HTMLAreaElement);
+            if (!link || link.hasAttribute('download') || !/^https?:/.test(link.href) || link.username || link.password) return;
+            const target = link.target || document.querySelector('base[target]')?.target || '_self';
+            if (!['_self', '_top', '_parent'].includes(target.toLowerCase())) return;
             if (link.href.split('#')[0] === location.href.split('#')[0]) return;
-            event.preventDefault();
+            // Let WebView2 start the link with its original referrer and request. The host
+            // ties the first request and any HTTP redirects to this click's navigation ID.
             send({ channel: config.channel, kind: 'pinLink', value: link.href });
           });
           addEventListener('click', event => {

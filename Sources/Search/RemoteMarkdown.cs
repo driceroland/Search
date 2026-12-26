@@ -7,41 +7,68 @@ namespace Search.Windows;
 
 internal static class RemoteMarkdown
 {
-    private sealed class Response
+    private sealed class Navigation(Uri address, ulong id)
     {
-        internal Uri? Address;
+        internal readonly Uri Address = address;
+        internal readonly ulong Id = id;
         internal string? Mime;
-        internal long Length;
+        internal long Length = -1;
+        internal bool Attachment;
+        internal bool Ready;
+        internal CancellationTokenSource? Render;
     }
 
-    private static readonly ConditionalWeakTable<TabPage, Response> Responses = new();
+    private sealed class Observation
+    {
+        internal Navigation? Current;
+    }
+
+    private static readonly ConditionalWeakTable<TabPage, Observation> Responses = new();
+
+    private static string ResponseUrl(Uri address) =>
+        address.GetComponents(UriComponents.SchemeAndServer | UriComponents.PathAndQuery, UriFormat.UriEscaped);
+
+    private static bool SameResponse(Uri first, Uri second) =>
+        ResponseUrl(first) == ResponseUrl(second);
 
     internal static string? ContentType(TabPage page, Uri address) =>
-        Responses.TryGetValue(page, out var response) && response.Address == address ? response.Mime : null;
+        Responses.TryGetValue(page, out var observation) && observation.Current is { } response &&
+        SameResponse(response.Address, address) ? response.Mime : null;
 
     // Keep only the main navigation's metadata. The bytes are read from the document WebView2
     // already loaded, so a redirect or an authenticated export never needs a second request.
     internal static void Observe(TabPage page, CoreWebView2 core)
     {
-        var response = Responses.GetOrCreateValue(page);
+        var observation = Responses.GetOrCreateValue(page);
         core.NavigationStarting += (_, args) =>
         {
-            Uri.TryCreate(args.Uri, UriKind.Absolute, out response.Address);
-            response.Mime = null;
-            response.Length = -1;
+            observation.Current?.Render?.Cancel();
+            observation.Current = Uri.TryCreate(args.Uri, UriKind.Absolute, out var address)
+                ? new Navigation(address, args.NavigationId) : null;
+        };
+        core.NavigationCompleted += (_, args) =>
+        {
+            if (observation.Current is { } response && response.Id == args.NavigationId)
+                response.Ready = args.IsSuccess;
         };
         core.WebResourceResponseReceived += (_, args) =>
         {
-            if (page.IsDisposed || response.Address is null || response.Mime != null) return;
+            if (page.IsDisposed || observation.Current is not { Ready: false, Mime: null } response) return;
             try
             {
-                if (!Uri.TryCreate(args.Request.Uri, UriKind.Absolute, out var url) || url != response.Address ||
+                if (!Uri.TryCreate(args.Request.Uri, UriKind.Absolute, out var url) || !SameResponse(response.Address, url) ||
                     args.Response.StatusCode is < 200 or >= 300) return;
+                var requestHeaders = args.Request.Headers;
+                if (requestHeaders.Contains("Sec-Fetch-Dest") &&
+                    requestHeaders.GetHeader("Sec-Fetch-Dest") != "document") return;
                 var headers = args.Response.Headers;
                 if (headers.Contains("Content-Type"))
                     response.Mime = headers.GetHeader("Content-Type").Split(';', 2)[0].Trim().ToLowerInvariant();
                 if (headers.Contains("Content-Length") && long.TryParse(headers.GetHeader("Content-Length"), out var length))
                     response.Length = length;
+                if (headers.Contains("Content-Disposition"))
+                    response.Attachment = headers.GetHeader("Content-Disposition").Split(';', 2)[0].Trim()
+                        .Equals("attachment", StringComparison.OrdinalIgnoreCase);
             }
             catch (Exception error) when (error is COMException or InvalidOperationException) { }
         };
@@ -49,40 +76,47 @@ internal static class RemoteMarkdown
 
     internal static async Task Display(TabPage page, Uri address, bool dark, int statusCode = 200)
     {
-        if (address.Scheme is not ("https" or "http") || statusCode is < 200 or >= 300) return;
-        var observed = Responses.TryGetValue(page, out var response) && response.Address == address;
-        var mime = observed ? response!.Mime : null;
-        if (mime != null && !MarkdownDocument.AcceptsResponse(address, mime, statusCode, response!.Length))
+        if (page.IsDisposed || address.Scheme is not ("https" or "http") || statusCode is < 200 or >= 300 ||
+            !Responses.TryGetValue(page, out var observation) ||
+            observation.Current is not { Ready: true, Attachment: false, Render: null } response ||
+            !SameResponse(response.Address, address) || response.Length > LocalText.Limit ||
+            response.Mime != null && !MarkdownDocument.AcceptsResponse(address, response.Mime, statusCode, response.Length))
             return;
-
-        var token = JsonSerializer.Serialize(Guid.NewGuid().ToString("N"));
-        var expected = JsonSerializer.Serialize(new UriBuilder(address) { Fragment = "" }.Uri.AbsoluteUri);
-        var raw = await page.Execute($$"""
-            (() => {
-                const url = new URL(location.href);
-                url.hash = '';
-                const type = document.contentType.toLowerCase();
-                const mime = {{JsonSerializer.Serialize(mime)}};
-                if (url.href !== {{expected}} || (mime && mime !== type)) return null;
-                if (type !== 'text/markdown' && type !== 'text/x-markdown' &&
-                    !(type === 'text/plain' && {{JsonSerializer.Serialize(MarkdownDocument.IsMarkdown(address))}})) return null;
-                const text = document.body?.querySelector(':scope > pre');
-                if (!text || text.textContent.length > {{LocalText.Limit}}) return null;
-                text.searchMarkdownToken = {{token}};
-                return text.textContent;
-            })()
-            """);
-        if (raw is null or "null") return;
+        using var render = new CancellationTokenSource();
+        response.Render = render;
+        var cancellation = render.Token;
+        var documentToken = JsonSerializer.Serialize(Guid.NewGuid().ToString("N"));
+        var expected = JsonSerializer.Serialize(ResponseUrl(address));
         try
         {
-            if (JsonSerializer.Deserialize<string>(raw) is not { } source) return;
-            var fragment = await Task.Run(() => MarkdownDocument.RenderFragment(source, address));
+            var raw = await page.Execute($$"""
+                (() => {
+                    const url = new URL(location.href);
+                    url.hash = '';
+                    const type = document.contentType.toLowerCase();
+                    const mime = {{JsonSerializer.Serialize(response.Mime)}};
+                    if (url.href !== new URL({{expected}}).href || (mime && mime !== type)) return null;
+                    if (type !== 'text/markdown' && type !== 'text/x-markdown' &&
+                        !(type === 'text/plain' && {{JsonSerializer.Serialize(MarkdownDocument.IsMarkdown(address))}})) return null;
+                    const pre = document.body?.querySelector(':scope > pre');
+                    const text = pre?.textContent;
+                    if (text == null || text.length > {{LocalText.Limit}}) return null;
+                    pre.searchMarkdownToken = {{documentToken}};
+                    return text;
+                })()
+                """);
+            cancellation.ThrowIfCancellationRequested();
+            if (page.IsDisposed || raw is null or "null") return;
+            var fragment = await Task.Run(() => JsonSerializer.Deserialize<string>(raw) is { } source
+                ? MarkdownDocument.RenderFragment(source, address, cancellation) : null, cancellation);
+            cancellation.ThrowIfCancellationRequested();
+            if (page.IsDisposed || fragment == null) return;
             await page.Execute($$"""
                 (() => {
                     const pre = document.body?.querySelector(':scope > pre');
                     const url = new URL(location.href);
                     url.hash = '';
-                    if (url.href !== {{expected}} || pre?.searchMarkdownToken !== {{token}}) return;
+                    if (url.href !== new URL({{expected}}).href || pre?.searchMarkdownToken !== {{documentToken}}) return;
                     const style = document.createElement('style');
                     style.textContent = {{JsonSerializer.Serialize(MarkdownDocument.Style)}};
                     document.head.append(style);
@@ -92,7 +126,8 @@ internal static class RemoteMarkdown
                     const main = document.createElement('main');
                     main.append(template.content);
                     pre.replaceWith(main);
-                    document.title = main.querySelector('h1')?.textContent || {{JsonSerializer.Serialize(Path.GetFileName(address.AbsolutePath))}};
+                    document.title = main.querySelector('h1')?.textContent ||
+                        {{JsonSerializer.Serialize(Uri.UnescapeDataString(Path.GetFileName(address.AbsolutePath)))}};
                     const hash = location.hash.slice(1);
                     if (hash) {
                         try { document.getElementById(decodeURIComponent(hash))?.scrollIntoView(); }
@@ -101,6 +136,7 @@ internal static class RemoteMarkdown
                 })()
                 """);
         }
-        catch (Exception error) when (error is JsonException or InvalidDataException) { }
+        catch (Exception error) when (error is JsonException or InvalidDataException or OperationCanceledException) { }
+        finally { response.Render = null; }
     }
 }

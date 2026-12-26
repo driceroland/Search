@@ -49,10 +49,14 @@ public sealed class AddressTests
 
     [Theory]
     [InlineData("https://gοοgle.com", "xn--ggle-0nda.com")]
-    [InlineData("https://münchen.de", "xn--mnchen-3ya.de")]
     [InlineData("http://example.test:8080/hidden", "http://example.test:8080")]
     public void CompactAddressShowsAnUnambiguousHost(string input, string expected) =>
         Assert.Equal(expected, Address.Display(input));
+
+    [Fact]
+    public void CompactAddressShowsAValidatedInternationalNameWhenAvailable() =>
+        Assert.Equal(InternationalDomain.CanCheckDisplay ? "münchen.de" : "xn--mnchen-3ya.de",
+            Address.Display("https://münchen.de"));
 
     [Fact]
     public void FullAddressOmitsCredentialsAndDirectionalControls() =>

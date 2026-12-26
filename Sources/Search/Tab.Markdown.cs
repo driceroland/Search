@@ -4,6 +4,11 @@ using System.Text.Json;
 
 namespace Search.Windows;
 
+internal sealed partial class TabPage
+{
+    internal ulong MarkdownNavigationId => currentNavigationId;
+}
+
 internal sealed partial class BrowserWindow
 {
     // WebView2 keeps its own live history. When a native document replaces the page, keep
@@ -45,6 +50,12 @@ internal sealed partial class BrowserWindow
         !closed && generation == state.Generation && markdownStates.TryGetValue(tab, out var current) && current == state &&
         browser.Session.Spaces.Any(space => space.Tabs.Contains(tab));
 
+    private bool ReviewMarkdownTransition(Tab tab, MarkdownState state)
+    {
+        var generation = state.Generation;
+        return CanCloseDocument(tab) && StillHere(tab, state, generation);
+    }
+
     private FrameworkElement? MarkdownSurface(Tab tab)
     {
         if (documents.TryGetValue(tab.Id, out var current)) return current;
@@ -75,7 +86,7 @@ internal sealed partial class BrowserWindow
             if (Active == tab) DrawChrome();
             var file = await Task.Run(() => LocalText.Read(address.LocalPath));
             if (!StillHere(tab, state, generation) || state.Document != address) return;
-            var view = new LocalMarkdownView(this, app, file, address.Fragment);
+            var view = new LocalMarkdownView(this, app, tab, file, address.Fragment);
             view.PreviewMouseDown += (_, _) => FocusPane(tab);
             view.GotKeyboardFocus += (_, _) => FocusPane(tab);
             documents.Add(tab.Id, view);
@@ -141,8 +152,9 @@ internal sealed partial class BrowserWindow
         var tab = page.Tab;
         var state = MarkdownFor(tab);
         var generation = ++state.Generation;
+        var navigation = page.MarkdownNavigationId;
         var history = await Snapshot(page);
-        if (!StillHere(tab, state, generation) || page.IsDisposed) return;
+        if (!StillHere(tab, state, generation) || page.IsDisposed || page.MarkdownNavigationId != navigation) return;
         foreach (var address in history.Back) state.Back.Push(address);
         if (history.Current == target)
         {
@@ -173,7 +185,7 @@ internal sealed partial class BrowserWindow
                 DismissOverlay();
                 return ReloadMarkdown();
             }
-            if (!CanCloseDocument(tab)) return true;
+            if (!ReviewMarkdownTransition(tab, state)) return true;
             state.Back.Push(state.Document ?? previous);
             LeaveMarkdown(tab, state);
         }
@@ -186,7 +198,8 @@ internal sealed partial class BrowserWindow
         if (Active is not { } tab || !Uri.TryCreate(tab.Url, UriKind.Absolute, out var address)) return false;
         if (markdownStates.TryGetValue(tab, out var state) && state.Document != null)
         {
-            if (CanCloseDocument(tab)) ReplaceSurface(tab, state, state.Document);
+            if (ReviewMarkdownTransition(tab, state) && state.Document is { } document)
+                ReplaceSurface(tab, state, document);
             return true;
         }
         if (!AcceptsMarkdown(address) || ActivePage is not { } page) return false;
@@ -206,16 +219,17 @@ internal sealed partial class BrowserWindow
             if (back) page!.Back(); else page!.Forward();
             return;
         }
-        if (page?.IsPeek == true || Active is not { } tab ||
+        if (page?.IsPeek == true || (page?.Tab ?? Active) is not { } tab ||
             !markdownStates.TryGetValue(tab, out var state) || !state.Steps(back).TryPeek(out var destination) ||
-            !CanCloseDocument(tab)) return;
+            !ReviewMarkdownTransition(tab, state)) return;
 
         var generation = ++state.Generation;
         var away = state.Steps(!back);
         if (page != null)
         {
+            var navigation = page.MarkdownNavigationId;
             var history = await Snapshot(page);
-            if (!StillHere(tab, state, generation) || page.IsDisposed) return;
+            if (!StillHere(tab, state, generation) || page.IsDisposed || page.MarkdownNavigationId != navigation) return;
             foreach (var address in back ? history.Forward : history.Back) away.Push(address);
             if (history.Current != null) away.Push(history.Current);
         }

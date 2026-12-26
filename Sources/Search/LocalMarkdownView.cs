@@ -11,6 +11,7 @@ internal sealed class LocalMarkdownView : DockPanel, IDisposable
 {
     private readonly BrowserWindow owner;
     private readonly App app;
+    private readonly Tab tab;
     private readonly TextBox editor;
     private readonly WebView2CompositionControl preview = new() { AllowExternalDrop = false };
     private readonly ColumnDefinition sourceColumn = new() { Width = new GridLength(0) };
@@ -28,23 +29,36 @@ internal sealed class LocalMarkdownView : DockPanel, IDisposable
     private readonly Button mode;
     private readonly Button save;
     private string fragment;
-    private LocalText file;
+    private readonly LocalText file;
     private Task? start;
     private string? rendered;
     private LocalMarkdownPreview? current;
     private CancellationTokenSource? render;
     private readonly SemaphoreSlim renderer = new(1, 1);
+    private Uri? renderedFile;
     private double restoreOffset;
+    private ulong? previewNavigation;
     private bool renderedDark;
     private bool renderedWide;
     private bool disposed;
+    internal Func<SaveFileDialog, bool> ShowSavePicker { get; set; }
+    internal Func<string, MessageBoxButton, MessageBoxImage, MessageBoxResult> ShowFileMessage { get; set; }
 
-    internal LocalMarkdownView(BrowserWindow owner, App app, LocalText file, string fragment = "")
+    internal LocalMarkdownView(BrowserWindow owner, App app, Tab tab, LocalText file, string fragment = "")
     {
         this.owner = owner;
         this.app = app;
+        this.tab = tab;
         this.file = file;
         this.fragment = fragment;
+        ShowSavePicker = dialog => dialog.ShowDialog(owner) == true;
+        ShowFileMessage = (message, buttons, icon) => MessageBox.Show(owner, message, "Search",
+            buttons, icon, buttons switch
+            {
+                MessageBoxButton.YesNoCancel => MessageBoxResult.Yes,
+                MessageBoxButton.YesNo => MessageBoxResult.No,
+                _ => MessageBoxResult.OK
+            });
         Design.Use(this, BackgroundProperty, "Ground");
 
         var header = new DockPanel { Margin = new Thickness(10, 4, 10, 4) };
@@ -52,6 +66,8 @@ internal sealed class LocalMarkdownView : DockPanel, IDisposable
         Children.Add(header);
         save = Design.Button("Save", "Save Markdown (Ctrl+S)", () => Save());
         var saveAs = Design.Button("Save As…", "Save Markdown As (Ctrl+Shift+S)", () => SaveAs());
+        AutomationProperties.SetAcceleratorKey(save, "Ctrl+S");
+        AutomationProperties.SetAcceleratorKey(saveAs, "Ctrl+Shift+S");
         mode = Design.Button("Edit", "Edit Markdown", ToggleEditor);
         Design.Use(fullWidth, Control.ForegroundProperty, "Ink");
         fullWidth.Click += async (_, _) => await ShowPreview();
@@ -108,6 +124,7 @@ internal sealed class LocalMarkdownView : DockPanel, IDisposable
             if (IsEditing && (args.NewSize.Width >= 720) != (args.PreviousSize.Width >= 720)) LayoutEditor();
         };
         Loaded += async (_, _) => await ShowPreview();
+        Unloaded += (_, _) => render?.Cancel();
     }
 
     internal CoreWebView2? PreviewCore => disposed ? null : preview.CoreWebView2;
@@ -144,44 +161,52 @@ internal sealed class LocalMarkdownView : DockPanel, IDisposable
     internal bool ConfirmClose()
     {
         if (!HasChanges) return true;
-        var answer = MessageBox.Show(owner, $"Save changes to {Path.GetFileName(file.Path)}?", "Search",
-            MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Yes);
+        var answer = ShowFileMessage($"Save changes to “{Path.GetFileName(file.Path)}”?\n\nYour edits haven’t been written to {file.Path}.",
+            MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         return answer == MessageBoxResult.No || answer == MessageBoxResult.Yes && Save();
     }
 
     internal bool SaveAs()
     {
+        if (disposed) return false;
         var dialog = new SaveFileDialog
         {
             Title = "Save Markdown As", FileName = Path.GetFileName(file.Path),
             InitialDirectory = Path.GetDirectoryName(file.Path), DefaultExt = ".md", AddExtension = true,
-            Filter = "Markdown files (*.md, *.markdown)|*.md;*.markdown", OverwritePrompt = true
+            Filter = "Markdown files (*.md, *.markdown)|*.md;*.markdown", OverwritePrompt = false
         };
-        return dialog.ShowDialog(owner) == true && SaveTo(dialog.FileName);
+        return ShowSavePicker(dialog) && SaveTo(dialog.FileName);
     }
 
     internal bool Save() => SaveTo(file.Path);
 
     internal bool SaveTo(string destination)
     {
+        if (disposed) return false;
         try
         {
             var oldPath = file.Path;
-            file.SaveAs(destination, editor.Text);
+            if (!file.SaveAs(destination, editor.Text, path =>
+                ShowFileMessage($"Replace the existing file “{Path.GetFileName(path)}”?\n\n{path}",
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)) return false;
             if (file.Path != oldPath)
             {
                 owner.SavedMarkdownAs(this, file.Path);
                 notice.ToolTip = file.Path;
+                fragment = "";
                 rendered = null;
-                if (PreviewVisible) _ = ShowPreview();
+                if (IsLoaded && PreviewVisible) _ = ShowPreview();
             }
             SaveStateChanged();
             owner.Status("Markdown saved.");
             return true;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or
+            ArgumentException or NotSupportedException)
         {
             notice.Text = error.Message;
+            ShowFileMessage($"Couldn’t save “{Path.GetFileName(destination)}”.\n\n{error.Message}\n\nYour edits are still in the tab.",
+                MessageBoxButton.OK, MessageBoxImage.Error);
             return false;
         }
     }
@@ -247,14 +272,19 @@ internal sealed class LocalMarkdownView : DockPanel, IDisposable
             }
             finally { renderer.Release(); }
             token.ThrowIfCancellationRequested();
-            if (current != null && restoreOffset == 0)
+            var position = renderedFile == fileAddress ? restoreOffset : 0;
+            if (renderedFile == fileAddress && position == 0 && current is { } displayed)
             {
-                var offset = await core.ExecuteScriptAsync("window.scrollY");
+                var displayedOrigin = JsonSerializer.Serialize(displayed.Address.GetLeftPart(UriPartial.Authority));
+                var offset = await core.ExecuteScriptAsync($"location.origin === {displayedOrigin} ? window.scrollY : null");
                 token.ThrowIfCancellationRequested();
                 if (double.TryParse(offset, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture,
-                    out var position) && double.IsFinite(position) && position > 0) restoreOffset = position;
+                    out var scroll) && double.IsFinite(scroll) && scroll > 0) position = scroll;
             }
             current = document;
+            previewNavigation = null;
+            restoreOffset = position;
+            renderedFile = fileAddress;
             core.Navigate(current.Address.AbsoluteUri + fragment);
             fragment = "";
             rendered = text;
@@ -264,6 +294,7 @@ internal sealed class LocalMarkdownView : DockPanel, IDisposable
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or ArgumentException or COMException)
         {
+            if (start?.IsFaulted == true) start = null;
             if (!disposed && !token.IsCancellationRequested) notice.Text = "Couldn't show Markdown preview. " + error.Message;
         }
         finally
@@ -298,16 +329,30 @@ internal sealed class LocalMarkdownView : DockPanel, IDisposable
         };
         core.NavigationStarting += (_, args) =>
         {
-            if (Uri.TryCreate(args.Uri, UriKind.Absolute, out var url) && current?.IsDocument(url) == true) return;
+            if (Uri.TryCreate(args.Uri, UriKind.Absolute, out var url) && current?.IsDocument(url) == true)
+            {
+                // Every rendered snapshot has a new origin. WebView2 marks host Navigate calls as user initiated.
+                if (restoreOffset > 0 && previewNavigation == null) previewNavigation = args.NavigationId;
+                return;
+            }
             args.Cancel = true;
             if (args.IsUserInitiated) FollowLink(args.Uri);
         };
         core.NavigationCompleted += async (_, args) =>
         {
-            if (disposed || !args.IsSuccess || restoreOffset <= 0 || current?.Address.AbsoluteUri != core.Source) return;
+            if (disposed || previewNavigation != args.NavigationId) return;
+            previewNavigation = null;
             var position = restoreOffset;
             restoreOffset = 0;
-            try { await core.ExecuteScriptAsync($"window.scrollTo(0, {JsonSerializer.Serialize(position)})"); }
+            if (!args.IsSuccess || position <= 0 || current is not { } document ||
+                !Uri.TryCreate(core.Source, UriKind.Absolute, out var source) || !document.IsDocument(source)) return;
+            try
+            {
+                await core.ExecuteScriptAsync($$"""
+                    if (location.origin === {{JsonSerializer.Serialize(document.Address.GetLeftPart(UriPartial.Authority))}})
+                        window.scrollTo(0, {{JsonSerializer.Serialize(position)}});
+                    """);
+            }
             catch (Exception error) when (error is InvalidOperationException or COMException) { }
         };
         core.NewWindowRequested += (_, args) =>
@@ -322,10 +367,12 @@ internal sealed class LocalMarkdownView : DockPanel, IDisposable
         if (!Uri.TryCreate(href, UriKind.Absolute, out var target)) return;
         if (target.IsFile) return;
         target = current?.Link(target) ?? target;
-        var isPrivate = owner.Active?.Private == true;
-        if (target.Scheme == "mailto") _ = Dispatcher.BeginInvoke(() => owner.FollowEmailLink(target, isPrivate));
-        else if (MarkdownDocument.IsLink(target))
-            _ = Dispatcher.BeginInvoke(() => owner.OpenTab(target.AbsoluteUri, isPrivate: isPrivate));
+        _ = Dispatcher.BeginInvoke(() =>
+        {
+            if (disposed) return;
+            if (target.Scheme == "mailto") owner.FollowEmailLink(target, tab.Private);
+            else if (MarkdownDocument.IsLink(target)) owner.OpenTab(target.AbsoluteUri, isPrivate: tab.Private);
+        });
     }
 
     public void Dispose()

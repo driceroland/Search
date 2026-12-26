@@ -29,6 +29,10 @@ internal static partial class SmokeTest
             var settings = VisualChildren(window).OfType<WpfSettings>().Single();
             settings.SwitchTo("Spaces & Pins");
             await Idle(window, token);
+            VisualChildren(settings).OfType<Button>().Single(button =>
+                AutomationProperties.GetName(button) == "Advanced Spaces & Pins settings")
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Idle(window, token);
             var toggle = VisualChildren(settings).OfType<CheckBox>().Single(box =>
                 AutomationProperties.GetName(box) == "Ask which space for links from other apps");
             Check(toggle.IsEnabled && toggle.IsChecked == false, "Asking is independent of site routing.");

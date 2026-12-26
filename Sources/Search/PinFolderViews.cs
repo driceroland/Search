@@ -153,7 +153,7 @@ internal sealed partial class BrowserWindow
             arrow.Margin = compact ? new Thickness(2, 0, 0, 0) : folder ? new Thickness(0, 0, 6, 0) : new Thickness(8, 0, 0, 0);
             DockPanel.SetDock(arrow, !compact && folder ? Dock.Left : Dock.Right);
             line.Children.Add(arrow);
-            if (ReferenceEquals(animatingSection, group) && SystemParameters.ClientAreaAnimation)
+            if (ReferenceEquals(animatingSection, group) && Design.MotionAllowed)
                 heading.Loaded += AnimateDisclosure;
 
             void AnimateDisclosure(object sender, RoutedEventArgs args)

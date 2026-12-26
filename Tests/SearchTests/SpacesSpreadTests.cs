@@ -41,12 +41,12 @@ public sealed class SpacesSpreadTests
     public void SharedPinPreviewPredictsTheLivePinWithoutMutatingEitherSpace()
     {
         const string url = "https://example.com/pin";
-        var live = new Tab { SharedPinUrl = url, Url = url + "/live" };
+        var live = new Tab { SharedPinUrl = url, Url = url + "/live", Waiting = false };
         var parked = new Tab { SharedPinUrl = url, Url = url };
         var current = new Workspace { Tabs = [live], ActiveId = live.Id };
         var next = new Workspace { Tabs = [parked], ActiveId = parked.Id };
         var separate = new Workspace { Profile = "Work" };
-        var browser = MakeBrowser(current, [next, separate], new Preferences { PinsSameTab = true });
+        var browser = MakeBrowser(current, [next, separate], new Preferences { UsesSpaces = true, PinsSameTab = true });
 
         Assert.Same(live, browser.SharedTabInSpread(next, url));
         Assert.Null(browser.SharedTabInSpread(separate, url));

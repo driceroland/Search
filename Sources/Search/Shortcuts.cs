@@ -44,6 +44,8 @@ internal sealed partial class BrowserWindow
         new("reopen", "Reopen closed tab", Key.T, Ctrl | Shift, "Ctrl+Shift+T"),
         new("back", "Back", Key.OemOpenBrackets, Ctrl, "Ctrl+["),
         new("forward", "Forward", Key.OemCloseBrackets, Ctrl, "Ctrl+]"),
+        new(AddressCommands.BackHistory, "Show Back History", Key.None, ModifierKeys.None, ""),
+        new(AddressCommands.ForwardHistory, "Show Forward History", Key.None, ModifierKeys.None, ""),
         new("previousTabBracket", "Previous tab by position", Key.OemOpenBrackets, Ctrl | Shift, "Ctrl+Shift+["),
         new("nextTabBracket", "Next tab by position", Key.OemCloseBrackets, Ctrl | Shift, "Ctrl+Shift+]"),
         new("layout", "Move tabs to the side or top", Key.S, Ctrl | Shift, "Ctrl+Shift+S"),
@@ -51,6 +53,8 @@ internal sealed partial class BrowserWindow
         new("bookmark", "Bookmark this page", Key.B, Ctrl | Shift, "Ctrl+Shift+B"),
         new("bookmarks", "Show bookmarks", Key.B, Ctrl | Alt, "Ctrl+Alt+B"),
         new("reader", "Reading mode", Key.R, Ctrl | Shift, "Ctrl+Shift+R"),
+        new("view.dusk", "Darken This Site", Key.D, Ctrl | Shift, "Ctrl+Shift+D"),
+        new("view.duskPause", "Pause Darkening", Key.D, Ctrl | Shift | Alt, "Ctrl+Alt+Shift+D"),
         new("pip", "Float video", Key.P, Ctrl | Shift, "Ctrl+Shift+P"),
         new("hide", "Hide Elements…", Key.H, Ctrl | Shift, "Ctrl+Shift+H"),
         new("hidden", "Show hidden elements", Key.U, Ctrl | Shift, "Ctrl+Shift+U"),
@@ -65,6 +69,7 @@ internal sealed partial class BrowserWindow
         new("edit.findNext", "Find next", Key.G, Ctrl, "Ctrl+G"),
         new("edit.findPrevious", "Find previous", Key.G, Ctrl | Shift, "Ctrl+Shift+G"),
         new("duplicate", "Duplicate tab", Key.D, Ctrl, "Ctrl+D"),
+        new("file.share", "Share…", Key.None, ModifierKeys.None, ""),
         new("copy", "Copy address", Key.C, Ctrl | Shift, "Ctrl+Shift+C"),
         new("tabs.copyMarkdown", "Copy as Markdown Link", Key.None, ModifierKeys.None, ""),
         new("edit.copyCleanLink", "Copy clean link", Key.C, Ctrl | Shift | Alt, "Ctrl+Alt+Shift+C"),
@@ -162,7 +167,7 @@ internal sealed partial class BrowserWindow
         if (HandlePageFullScreenKey(key, mods)) return true;
         if (key == Key.Escape && CancelPageCapture()) return true;
         if (key == Key.Z && mods == Ctrl && (peek ?? ActivePage)?.UndoPicking() == true) return true;
-        if (key == Key.Z && mods == Ctrl && Prefs.UndoReopensTab && (TakeSplitUndo() || TakeCloseUndo())) return true;
+        if (key == Key.Z && mods == Ctrl && TakeCloseUndo()) return true;
         if (key == Key.Escape && mods == ModifierKeys.None && CancelSplitResize()) return true;
         if (nameEditor?.IsKeyboardFocusWithin == true && key is Key.Escape or Key.Enter) return false;
         if (key == Key.Escape && EscapeHomeSite()) return true;
@@ -223,13 +228,15 @@ internal sealed partial class BrowserWindow
         foreach (var shortcut in Shortcuts)
         {
             if (!MatchesShortcut(shortcut, key, mods)) continue;
+            if (shortcut.Id is "view.dusk" or "view.duskPause" && !Prefs.DarkenPages) return false;
             if (shortcut.Id is "nextTab" or "previousTab")
             {
                 CycleRecent(shortcut.Id == "nextTab" ? 1 : -1);
                 if (!mods.HasFlag(Ctrl)) AcceptSwitcher();
                 return true;
             }
-            if (LittlePreview && TakeLittleShortcut(shortcut.Id)) return true;
+            if (LittlePreview && shortcut.Id is not (AddressCommands.BackHistory or AddressCommands.ForwardHistory) &&
+                TakeLittleShortcut(shortcut.Id)) return true;
             if (shortcut.Id.StartsWith("spaces.", StringComparison.Ordinal) &&
                 int.TryParse(shortcut.Id.AsSpan(7), out var number))
             {
@@ -303,6 +310,9 @@ internal sealed partial class BrowserWindow
             case "previousTabBracket": CycleTab(-1); break;
             case "back": _ = StepPage(true, target); break;
             case "forward": _ = StepPage(false, target); break;
+            case AddressCommands.BackHistory: case AddressCommands.ForwardHistory:
+                _ = ShowTabHistory(id == AddressCommands.BackHistory);
+                break;
             case "layout": Prefs.Layout = top ? TabLayout.Sidebar : TabLayout.AcrossTop; app.PreferencesChanged(); break;
             case "sidebar": Fold(); break;
             case "bookmark": BookmarkPage(); break;
@@ -314,6 +324,12 @@ internal sealed partial class BrowserWindow
             case "tabs.sleep": SleepFront(); break;
             case "history.archive": ShowArchive(); break;
             case "view.reader": case "reader": if (target is not null) _ = target.ToggleReader(); break;
+            case "view.dusk": target?.ToggleDusk(); break;
+            case "view.duskPause":
+                if (!Prefs.DarkenPages) break;
+                app.PauseDusk();
+                Status(app.DuskPaused ? "Pages as their sites made them" : "Light pages darkened again");
+                break;
             case "view.float": case "pip": if (target is not null) _ = target.PictureInPicture(); break;
             case "hide": CancelPageCapture(); if (target is not null) _ = target.PickElement(); break;
             case "hidden": ShowHidden(); break;
@@ -331,6 +347,9 @@ internal sealed partial class BrowserWindow
             case "view.sitePanel": WebPanelCommands().FirstOrDefault().Item2?.Invoke(); break;
             case "spaces.spread": if (Prefs.ShowsSpacesSpread && !PrivateWindow && !top) ShowSpacesSpread(); break;
             case "duplicate": if (Active is { } original) OpenTab(original.Url, original.Private); break;
+            case "file.share":
+                if ((target?.Tab ?? Active) is { } shareTab) ShareTabs([shareTab]);
+                break;
             case "copy": CopyTabAddresses(); break;
             case "tabs.copyMarkdown": CopyMarkdownLink(target?.Tab); break;
             case "edit.copyCleanLink": CopyTabAddresses(target?.Tab, true); break;
@@ -622,6 +641,9 @@ internal sealed partial class BrowserWindow
             }),
             ("Add page to Split View", () => SplitWithNewPage(tab)),
             ("Copy address", () => CopyTabAddresses(tab)),
+            ("Share…", ShareAddress(tab) != null || browser.Selection.Contains(tab.Id) &&
+                browser.TabsToShare(tab).Any(item => ShareAddress(item) != null)
+                ? () => ShareTabs(browser.TabsToShare(tab)) : null),
             ("Copy as Markdown Link", () => CopyMarkdownLink(tab)),
             ("Copy clean address", () => CopyTabAddresses(tab, true)),
             ("", null),
@@ -645,6 +667,7 @@ internal sealed partial class BrowserWindow
             inPanel.Click += (_, _) => ShowWebPanel(tab);
             menu.Items.Add(inPanel);
         }
+        AddBrowserMenu(menu, tab, () => tab.Url, 1);
         if (Prefs.BookmarksFromMenu && Address.IsBookmark(tab.Url))
         {
             var bookmark = new MenuItem { Header = BookmarkCommand(tab) };
@@ -692,17 +715,7 @@ internal sealed partial class BrowserWindow
             return;
         }
         var name = AskText(pinned ? "Pin folder" : "Tab group", browser.Space.Groups.Find(group => group.Id == tab.GroupId)?.Name ?? "");
-        if (name is null) return;
-        if (name.Length == 0) tab.GroupId = null;
-        else
-        {
-            var group = browser.Space.Groups.Find(item => item.PinFolder == pinned && !item.IsLive && item.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-            if (group is null) browser.Space.Groups.Add(group = new TabGroup { Name = name, PinFolder = pinned });
-            tab.SetPin(pinned, pinned, group.Id);
-            if (pinned) Prefs.PinFolders = Prefs.ListPins = true;
-        }
-        Draw();
-        app.Dirty();
+        if (name is not null) ApplyTabGroup(tab, name, pinned);
     }
 
     private void ShowMainMenu(FrameworkElement anchor)
@@ -717,10 +730,12 @@ internal sealed partial class BrowserWindow
             ("Switch tab…", OpenSwitcher),
             ("Previous Visited Tab", () => ExecuteCommand("tabs.visitedBack")),
             ("Next Visited Tab", () => ExecuteCommand("tabs.visitedForward")),
+            .. HistoryMenuCommands(),
             .. (Prefs.CloseAfterHours != 0 ? new (string, Action?)[] { ("Archived Tabs…", ShowArchive) } : []),
             ("Spaces and profiles", () => ShowSpaces(anchor)),
             ("", null),
             ("Site card", ShowSiteCard),
+            ("Share…", ShareAddress(peek?.Tab ?? Active) != null ? () => ExecuteCommand("file.share") : null),
             .. (!PrivateWindow && !Transient && ActivePage is { Tab.Private: false, Source.Scheme: "https" }
                 ? new (string, Action?)[] {
                     ("Fill saved login", FillSavedLoginForCurrentTab),
@@ -728,6 +743,11 @@ internal sealed partial class BrowserWindow
             ("Find on page", OpenFind),
             .. ReloadMenuCommands(CanReloadPages(), CanReloadPages(fromOrigin: true)),
             ("Reading mode", () => ExecuteCommand("reader")),
+            .. (Prefs.DarkenPages ? new (string, Action?)[] {
+                (((peek ?? ActivePage)?.DuskShown == true ? "✓  " : "") + "Darken This Site",
+                    (peek ?? ActivePage)?.CanDusk == true ? () => ExecuteCommand("view.dusk") : null),
+                ((app.DuskPaused ? "✓  " : "") + "Pause Darkening", () => ExecuteCommand("view.duskPause"))
+            } : []),
             ("Translate Page", TranslatePage),
             ("Float video", () => ExecuteCommand("pip")),
             ("Hide an element", () => ExecuteCommand("hide")),
@@ -847,7 +867,7 @@ internal sealed partial class BrowserWindow
         if (AskText(separateProfile ? "New profile space" : separateSignIns ? "New space with separate sign-ins" : "New space", "") is not { Length: > 0 } name) return;
         Prefs.UsesSpaces = true;
         if (separateProfile) { app.OpenProfileSpace(this, name); return; }
-        browser.NewSpace(name, false).SeparateSignIns = separateSignIns;
+        browser.NewSpace(name, separateProfile: false, separateSignIns: separateSignIns);
         CloseAllPeeks();
         Draw();
         app.Dirty();
@@ -889,6 +909,8 @@ internal sealed partial class BrowserWindow
                 MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         if (browser.Session.Spaces.Count < 2) { app.DeleteOneWindowProfile(this); return; }
         if (!space.Tabs.All(CanCloseDocument)) return;
+        var next = browser.Session.Spaces.First(row => row != space);
+        browser.HandOffSharedPinsBeforeRemoving(space);
         foreach (var tab in space.Tabs)
         {
             RemoveDocument(tab);
@@ -896,9 +918,15 @@ internal sealed partial class BrowserWindow
             privateSites.Remove(tab.Id);
             tab.Popups.Close();
         }
+        ChangeSpace(next);
         browser.Session.Spaces.Remove(space);
         app.Fetches.ForgetFolder(space.Id);
-        ChangeSpace(browser.Session.Spaces[0]);
+        app.SpacesChanged();
+        if (space.SeparateSignIns)
+        {
+            app.Library(space.Profile).ForgetSpaceHistory(space.Id);
+            app.SaveHistoryRemoval(space.Profile);
+        }
     }
 
     private async void SavePdf()
