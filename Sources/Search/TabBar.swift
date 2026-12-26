@@ -1763,6 +1763,13 @@ struct Carried: ViewModifier {
                                 escaped = true
                             } : nil, end: callOff)
                         }
+                        // A loose row's carry pauses while the hand is over
+                        // the page (#1733), not for the rest of the gesture.
+                        // Returning to the column resumes the same drag.
+                        if overPage, !guided, vertical, place != nil, let browser,
+                           value.location.x >= -10, value.location.x <= browser.prefs.columnWidth - 10 {
+                            overPage = false
+                        }
                         if !overPage || guided { travel = vertical ? value.translation.height : value.translation.width }
                         // Asked every move, so the block it left lets go
                         // of it as soon as it is elsewhere.
@@ -1770,6 +1777,9 @@ struct Carried: ViewModifier {
                         if !guided, !overPage, vertical, let browser, value.location.x < -10 || value.location.x > browser.prefs.columnWidth - 10 {
                             overPage = true
                             travel = Carried.leading(of: index, in: steps) - start
+                            // The loose-row ghost is not a landing place on
+                            // the page; don't leave it over the original row.
+                            if place != nil { _ = land?(nil) }
                         }
                         var splitting = false
                         if let browser, let tab, browser.prefs.splitView {
@@ -1795,7 +1805,7 @@ struct Carried: ViewModifier {
                         // A split actually shown (over a tab, or over the
                         // page from the top row) still takes the drag.
                         if splitting, TabMerge.shared.shown != nil || TabDrag.shared.preview != nil {
-                            if let showPlace { showPlace(index) }
+                            if (!overPage || place == nil), let showPlace { showPlace(index) }
                             return
                         }
                         if splitting, !vertical { return }
@@ -1928,16 +1938,18 @@ struct Carried: ViewModifier {
             }
     }
 
-    /// Placed by its parent (place): at its place, or held, at its place
-    /// when it was picked up plus the hand's travel. Otherwise in a stack:
-    /// moved by what it has travelled, less the ground its new place has
-    /// given it, read from where it is drawn.
+    /// Placed by its parent (place): keep the layout at that place and
+    /// move only the drawing to the hand. A held row's top guide outside the
+    /// stack enlarged the stack and moved every other row, particularly
+    /// when the first pin's ghost opened above it. Otherwise in a stack,
+    /// move by its travel less the ground its new place has given it.
     @ViewBuilder
     private func placed(_ content: Content) -> some View {
         if let place {
-            labeled(content).alignmentGuide(.top) { [held, origin, travel, drawsPreview] _ in
-                -(held && !drawsPreview ? (origin ?? place) + travel : place)
-            }
+            let shift = held && !drawsPreview ? (origin ?? place) + travel - place : 0
+            labeled(content)
+                .offset(y: shift)
+                .alignmentGuide(.top) { _ in -place }
         } else {
             tracked(content)
         }
