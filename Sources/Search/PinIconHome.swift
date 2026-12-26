@@ -9,6 +9,14 @@ import SwiftUI
 // and only while there is somewhere to go back to. Under the pointer the
 // icon becomes a back arrow, to say so.
 
+extension Tab {
+    /// A pin, square or row, away from the page it was pinned at.
+    var awayFromPin: Bool {
+        guard pin != nil, let home, let address else { return false }
+        return !Browser.samePage(home, address)
+    }
+}
+
 struct PinIconHome: ViewModifier {
     let browser: Browser
     @ObservedObject var tab: Tab
@@ -19,8 +27,7 @@ struct PinIconHome: ViewModifier {
 
     /// A pinned row away from its page.
     static func wandered(_ tab: Tab) -> Bool {
-        guard tab.pin != nil, tab.listed, let home = tab.home, let address = tab.address else { return false }
-        return !Browser.samePage(home, address)
+        tab.listed && tab.awayFromPin
     }
 
     /// The icon clicked: the pin picked if it wasn't the tab on screen, and

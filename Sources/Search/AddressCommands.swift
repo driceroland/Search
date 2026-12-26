@@ -201,6 +201,7 @@ enum AddressCommand: Equatable {
         if Command.styles.contains(id), !prefs.sitesStyles || browser.active?.shy == true { return false }
         if id == "view.sitePanel", !prefs.sitesInPanel { return false }
         if id == "tabs.pinRow", !prefs.showsPinRows { return false }
+        if id == "tabs.pinHome", browser.active?.awayFromPin != true { return false }
         if id == "tabs.sleep", browser.activeSplit != nil { return false }
         if id == "tabs.backHistory", browser.active?.pages(back: true).isEmpty != false { return false }
         if id == "tabs.forwardHistory", browser.active?.pages(back: false).isEmpty != false { return false }

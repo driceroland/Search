@@ -491,6 +491,9 @@ struct SearchApp: App {
                         if !(rows && tab.listed) {
                             Button("Change Letter") { browser.editLetter(tab) }
                         }
+                        Button("Back to Pinned Page") { browser.goHome(tab) }
+                            .shortcut("tabs.pinHome")
+                            .disabled(!tab.awayFromPin)
                         Button("Unpin Tab") { browser.unpin(tab) }
                             .shortcut(rows && tab.listed ? "tabs.pinRow" : "tabs.pin")
                     }
