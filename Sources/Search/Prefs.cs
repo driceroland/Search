@@ -146,6 +146,9 @@ public sealed class Preferences
     public double ReaderFontSize { get; set; } = 20;
     public bool BackspaceGoesBack { get; set; }
     public bool GlobalLauncher { get; set; }
+    public string? LauncherShortcut { get; set; }
+    public bool LauncherInSearch { get; set; }
+    public bool LauncherLittle { get; set; }
     public bool OpenLinksInLittle { get; set; }
     public bool LinksFindTabs { get; set; }
     public LittleFrame? LastLittleFrame { get; set; }

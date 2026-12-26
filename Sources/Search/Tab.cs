@@ -224,7 +224,11 @@ internal sealed class TabPage : IDisposable
     internal void FocusPage()
     {
         if (!disposed && control.IsVisible)
-            _ = control.Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { if (!disposed) control.Focus(); });
+            _ = control.Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+            {
+                if (!disposed && control.IsVisible && owner.IsActive && app.GlobalField == null &&
+                    (IsPeek || owner.Active == Tab)) control.Focus();
+            });
     }
 
     internal void Navigate(Uri url)

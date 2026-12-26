@@ -18,7 +18,7 @@ internal static partial class SmokeTest
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(50));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(75));
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
         var baseUrl = $"http://127.0.0.1:{port}";
         var server = Serve(listener, timeout.Token);
@@ -142,6 +142,7 @@ internal static partial class SmokeTest
             await ExerciseAddressLineLaunch(window, app, baseUrl, timeout.Token);
             await ExerciseSuggestedPlaces(window, app, baseUrl, timeout.Token);
             await ExerciseLittleWindows(window, app, baseUrl, timeout.Token);
+            await ExerciseLauncher(window, app, baseUrl, timeout.Token);
             File.WriteAllText(Path.Combine(app.DataPath, "smoke-test.txt"), "PASS space transfer, gradients, space buttons, shared pins and profiles.\n" +
                 "PASS pin shortcuts, live page retention, trusted link clicks and closing pinned pages.\n" +
                 "PASS folded folder choices, unread counts, private and sleeping WebView2 previews.\n" +
@@ -155,6 +156,7 @@ internal static partial class SmokeTest
                   "PASS independent floating Ctrl+L and click settings, Ctrl+T draft recovery and separate tab submission.\n" +
                   "PASS Unicode address copying, recent places, bookmark order, open tabs, completions and Enter selection.\n" +
                   "PASS external links, little window sizing, tab reuse, Ctrl+O and Escape.\n" +
+                  "PASS Win32 hotkey registration, global address field, foreground behavior, Shift+Enter and little window launch.\n" +
                 "PASS tray Settings, native captions, WebView2 navigation, wheel zoom, manual scroll restoration, ad hiding, download presentation, duplicate protection, pause/resume, private transfers, screenshot watching, unpacked extensions, private cookies, session privacy, reading mode, Markdown, and address commands.");
         }
         finally

@@ -10,10 +10,10 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
-| Swift application, build, and plugin files | 10 | 115 | 351 | 11 | 26.3% | 2.1% |
-| Swift regression and test support files | 34 | 31 | 458 | 10 | 12.4% | 6.5% |
-| All v1.0.30 Swift files | 44 | 146 | 809 | 21 | 19.0% | 4.4% |
-| v1.0.30 Settings index | 56 | 95 | 126 | 14 | 54.5% | 20.2% |
+| Swift application, build, and plugin files | 11 | 114 | 351 | 11 | 26.3% | 2.3% |
+| Swift regression and test support files | 36 | 30 | 457 | 10 | 12.6% | 6.9% |
+| All v1.0.30 Swift files | 47 | 144 | 808 | 21 | 19.1% | 4.7% |
+| v1.0.30 Settings index | 60 | 93 | 124 | 14 | 55.2% | 21.7% |
 | User-facing features | 9 | 31 | 9 | 1 | 81.6% | 18.4% |
 
 ## Swift file coverage by target
@@ -27,7 +27,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Sources/DevToolsFull | 0 | 0 | 158 | 0 | 0.0% | 0.0% |
 | Sources/DevToolsLite | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Sources/DevToolsShared | 0 | 0 | 9 | 0 | 0.0% | 0.0% |
-| Sources/Search | 10 | 113 | 179 | 11 | 40.7% | 3.3% |
+| Sources/Search | 11 | 112 | 179 | 11 | 40.7% | 3.6% |
 | Sources/SearchPluginAPI | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests | 0 | 0 | 4 | 0 | 0.0% | 0.0% |
 | Tests/AddressRegression | 0 | 1 | 0 | 0 | 100.0% | 0.0% |
@@ -37,7 +37,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Tests/RegistrableRegression | 1 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Tests/RelaunchProbe | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests/ScrollPlain | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
-| Tests/SearchTests | 33 | 29 | 449 | 10 | 12.1% | 6.5% |
+| Tests/SearchTests | 35 | 28 | 448 | 10 | 12.3% | 6.8% |
 | scripts | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 
 ## User-facing features
@@ -104,7 +104,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | browsing | 8 | 8 | 20 | 0 | 44.4% | 22.2% |
 | extensions | 0 | 0 | 1 | 1 | 0.0% | 0.0% |
 | general | 8 | 9 | 2 | 3 | 89.5% | 42.1% |
-| keyboard | 1 | 8 | 16 | 0 | 36.0% | 4.0% |
+| keyboard | 5 | 6 | 14 | 0 | 44.0% | 20.0% |
 | passwords | 0 | 6 | 3 | 3 | 66.7% | 0.0% |
 | privacy | 0 | 7 | 4 | 0 | 63.6% | 0.0% |
 | spaces | 18 | 20 | 7 | 0 | 84.4% | 40.0% |
@@ -375,10 +375,10 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Zoom with ⌘ and the mouse wheel | keyboard | `wheel.zoom` | Partial | 0% | WindowsSmoke.cs enables the setting through Keyboard & Mouse and verifies the WebView2 zoom factor and input filtering. Physical precision touchpad behavior still needs coverage. |
 | In the right-click menu | keyboard | `bookmarks.fromMenu` | Open | 0% | — |
 | Hold a swipe to pick from history | keyboard | `swipe.history` | Open | 0% | — |
-| Open the address field from any app | keyboard | `launcher.on` | Partial | 0% | Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work. |
-| Key | keyboard | `launcher.key` | Partial | 0% | Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work. |
-| Also with Search in front | keyboard | `launcher.inSearch` | Open | 0% | — |
-| Open in a small window | keyboard | `launcher.little` | Open | 0% | — |
+| Open the address field from any app | keyboard | `launcher.on` | Verified | 100% | LauncherTests.cs checks opt-in defaults, real Windows key registration and the separate launcher window, second-press toggle, drafts and selections. |
+| Key | keyboard | `launcher.key` | Verified | 100% | HotKey.cs and LauncherTests.cs check the suggested gesture, invalid and reserved combinations, Windows modifier mapping and clearing the saved key. |
+| Also with Search in front | keyboard | `launcher.inSearch` | Verified | 100% | LauncherTests.cs checks the foreground policy on and off, saved choice and opening above an active WebView2 window. |
+| Open in a small window | keyboard | `launcher.little` | Verified | 100% | LauncherTests.cs uses the option with Search in front and opens a loopback page in its own preview. |
 | Updates | about | `updates.version` | Partial | 0% | Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work. |
 | Install updates on its own | about | `updates.auto` | Open | 0% | — |
 | Show when an update is ready | about | `updates.notice` | Open | 0% | — |
@@ -703,7 +703,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/HomeGrid.swift](Sources/Search/HomeGrid.swift) | Partial | 0% | Blank-tab color, gradients, images and bookmark tiles. The preset library and full home settings remain. |
 | [Sources/Search/HomeTheme.swift](Sources/Search/HomeTheme.swift) | Partial | 0% | Blank-tab color, gradients, images and bookmark tiles. The preset library and full home settings remain. |
 | [Sources/Search/HomeTiles.swift](Sources/Search/HomeTiles.swift) | Partial | 0% | Blank-tab color, gradients, images and bookmark tiles. The preset library and full home settings remain. |
-| [Sources/Search/HotKey.swift](Sources/Search/HotKey.swift) | Partial | 0% | Configurable WPF shortcuts and an opt-in Win32 launcher. The full command and binding set remains open. |
+| [Sources/Search/HotKey.swift](Sources/Search/HotKey.swift) | Verified | 100% | HotKey.cs owns the Win32 registration, modifier mapping, message hook and release. LauncherTests.cs checks key parsing, registration, conflicts, release and re-registration. |
 | [Sources/Search/ICloudStandIn.swift](Sources/Search/ICloudStandIn.swift) | macOS only | — | Apple-specific appearance, account, device or Safari integration. |
 | [Sources/Search/ICloudSync.swift](Sources/Search/ICloudSync.swift) | macOS only | — | Apple-specific appearance, account, device or Safari integration. |
 | [Sources/Search/IPhoneAsk.swift](Sources/Search/IPhoneAsk.swift) | Open | 0% | — |
@@ -728,7 +728,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/KeptScroll.swift](Sources/Search/KeptScroll.swift) | Verified | 100% | KeptScroll.cs uses the released document-start behavior in WebView2. WindowsSmoke.cs checks persisted manual restores, existing scroll positions, fresh loads, and automatic mode. |
 | [Sources/Search/KeyLayout.swift](Sources/Search/KeyLayout.swift) | Partial | 0% | Configurable WPF shortcuts and an opt-in Win32 launcher. The full command and binding set remains open. |
 | [Sources/Search/Keyword.swift](Sources/Search/Keyword.swift) | Verified | 100% | Keyword.cs and KeywordAddressTests.cs cover scheme completion, single placeholders outside the authority, duplicate words and case-insensitive matching. ReturnTakesTopTests.cs opens a keyword destination in WebView2. |
-| [Sources/Search/Launcher.swift](Sources/Search/Launcher.swift) | Partial | 0% | Configurable WPF shortcuts and an opt-in Win32 launcher. The full command and binding set remains open. |
+| [Sources/Search/Launcher.swift](Sources/Search/Launcher.swift) | Partial | 0% | Launcher.cs provides a separate global field with drafts, open tabs, commands, history, completion, Shift+Enter and transient windows. Exact multi-monitor placement and full command coverage remain. |
 | [Sources/Search/Lights.swift](Sources/Search/Lights.swift) | Partial | 0% | Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing. |
 | [Sources/Search/LinkChooser.swift](Sources/Search/LinkChooser.swift) | Open | 0% | — |
 | [Sources/Search/LinkChooserPanel.swift](Sources/Search/LinkChooserPanel.swift) | Open | 0% | — |
@@ -1060,7 +1060,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/ExtensionsAtTopTests.swift](Tests/SearchTests/ExtensionsAtTopTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/FaviconMemoryTests.swift](Tests/SearchTests/FaviconMemoryTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/FetchEntryTests.swift](Tests/SearchTests/FetchEntryTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/FieldFinishTests.swift](Tests/SearchTests/FieldFinishTests.swift) | Partial | 0% | FieldFinishTests.cs checks completion destinations and host rewrites. ReturnTakesTopTests.cs checks Tab. The standalone launcher still needs these behaviors. |
+| [Tests/SearchTests/FieldFinishTests.swift](Tests/SearchTests/FieldFinishTests.swift) | Verified | 100% | FieldFinishTests.cs checks completion matches, canonical destinations and host exclusions. LauncherTests.cs checks the original www destination and Shift+Enter with and without a separate engine. |
 | [Tests/SearchTests/FileChoiceTests.swift](Tests/SearchTests/FileChoiceTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/FileReadRootTests.swift](Tests/SearchTests/FileReadRootTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/FilterResponsesTests.swift](Tests/SearchTests/FilterResponsesTests.swift) | Partial | 0% | `FilterResponsesTests.cs` and `WindowsFilterSmoke.cs` exercise conditional and direct rules, local MIME types, Fetch methods, XHR, site exceptions and pauses. Conflicting responses still need an end-to-end check. |
@@ -1142,7 +1142,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/KeywordAddressTests.swift](Tests/SearchTests/KeywordAddressTests.swift) | Verified | 100% | KeywordAddressTests.cs checks implicit HTTPS, existing schemes, empty input and invalid templates. |
 | [Tests/SearchTests/LastTabNewTabTests.swift](Tests/SearchTests/LastTabNewTabTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/LaunchFocusTests.swift](Tests/SearchTests/LaunchFocusTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/LauncherTests.swift](Tests/SearchTests/LauncherTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/LauncherTests.swift](Tests/SearchTests/LauncherTests.swift) | Verified | 100% | LauncherTests.cs exercises the Windows equivalents of registration, shortcut persistence, reserved keys, foreground options, focus return policy, and Enter selection in a native launcher. |
 | [Tests/SearchTests/LightsTests.swift](Tests/SearchTests/LightsTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/LikeArcTests.swift](Tests/SearchTests/LikeArcTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/LinkChooserTests.swift](Tests/SearchTests/LinkChooserTests.swift) | Open | 0% | — |

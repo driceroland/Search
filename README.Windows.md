@@ -12,6 +12,8 @@ Search stores Windows browser data in `%LOCALAPPDATA%\Search` by default. Launch
 
 On a fresh install, web links from other apps open in a small window. Press **Escape** to close it or **Ctrl+O** to open its address in Search. This reloads the URL in the regular window. Existing Windows profiles keep opening links in tabs. Change this under **Browsing** and enable **Go to a tab that has the page** to reuse matching pages.
 
+To open the address field over another app, turn on **Open the address field from any app** under **Keyboard & Mouse**, then choose a **Launcher key**. Search suggests **Ctrl+Shift+Space**. Escape dismisses the field. Enter opens a page or selects its existing tab, and Shift+Enter uses your alternate engine if set. **Also with Search in front** keeps the shortcut active in the browser. **Open in a small window** also enables it there.
+
 ## Build and test
 
 Install the .NET 8 SDK and WebView2 Evergreen Runtime. Open `Search.Windows.sln` in Visual Studio or run the commands below from the repository root.

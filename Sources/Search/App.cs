@@ -20,7 +20,6 @@ internal sealed partial class App : Application
     private readonly DispatcherTimer filterTimer = new() { Interval = TimeSpan.FromHours(1) };
     private CoreWebView2Environment? environment;
     private Forms.NotifyIcon? tray;
-    private Launcher? launcher;
     private Screenshots? screenshots;
     private bool exiting;
     private BrowserWindow? front;
@@ -41,6 +40,9 @@ internal sealed partial class App : Application
         this.initialUrl = initialUrl;
         IsTest = test;
         Prefs = store.Read("preferences", Preferences.FreshInstall);
+        if (Prefs.GlobalLauncher && Prefs.LauncherShortcut == null) Prefs.LauncherShortcut = "Ctrl+Alt+Space";
+        if (LauncherKey.Parse(Prefs.LauncherShortcut) == null && Prefs.LauncherShortcut != null)
+            Prefs.LauncherShortcut = "";
         Filters = new FilterService(DataPath);
         Filters.Changed += () =>
         {
@@ -207,6 +209,8 @@ internal sealed partial class App : Application
         var window = new BrowserWindow(this, session ?? new WindowSession());
         windows.Add(window);
         window.Activated += (_, _) => front = window;
+        window.Activated += (_, _) => Dispatcher.BeginInvoke(ConfigureLauncher);
+        window.Deactivated += (_, _) => Dispatcher.BeginInvoke(ConfigureLauncher);
         front = window;
         if (show) window.Show();
         return window;
@@ -298,18 +302,6 @@ internal sealed partial class App : Application
         Dirty();
     }
 
-    private void ConfigureLauncher()
-    {
-        if (IsTest || launcher is null && !Prefs.GlobalLauncher) return;
-        launcher ??= new Launcher(() =>
-        {
-            var window = ShowFront();
-            window.OpenTab(isPrivate: window.Active?.Private == true, focus: true);
-        });
-        if (!launcher.Update(Prefs.GlobalLauncher))
-            front?.Status("Windows couldn't register Ctrl+Alt+Space. It may already be in use.");
-    }
-
     internal void Dirty()
     {
         if (exiting || IsTest)
@@ -392,7 +384,7 @@ internal sealed partial class App : Application
         stop.Cancel();
         filterTimer.Stop();
         Filters.Dispose();
-        launcher?.Dispose();
+        launcherKey?.Dispose();
         screenshots?.Dispose();
         Fetches.Dispose();
         if (tray is not null)

@@ -198,11 +198,11 @@
     ],
     "Sources/Search/Launcher.swift": [
       "Partial",
-      "Configurable WPF shortcuts and an opt-in Win32 launcher. The full command and binding set remains open."
+      "Launcher.cs provides a separate global field with drafts, open tabs, commands, history, completion, Shift+Enter and transient windows. Exact multi-monitor placement and full command coverage remain."
     ],
     "Sources/Search/HotKey.swift": [
-      "Partial",
-      "Configurable WPF shortcuts and an opt-in Win32 launcher. The full command and binding set remains open."
+      "Verified",
+      "HotKey.cs owns the Win32 registration, modifier mapping, message hook and release. LauncherTests.cs checks key parsing, registration, conflicts, release and re-registration."
     ],
     "Sources/Search/KeyLayout.swift": [
       "Partial",
@@ -817,8 +817,8 @@
       "BookmarksAfterHistoryTests.cs checks order, reservation and deduplication. ReturnTakesTopTests.cs checks the searchable control and saved preference."
     ],
     "Tests/SearchTests/FieldFinishTests.swift": [
-      "Partial",
-      "FieldFinishTests.cs checks completion destinations and host rewrites. ReturnTakesTopTests.cs checks Tab. The standalone launcher still needs these behaviors."
+      "Verified",
+      "FieldFinishTests.cs checks completion matches, canonical destinations and host exclusions. LauncherTests.cs checks the original www destination and Shift+Enter with and without a separate engine."
     ],
     "Tests/SearchTests/ReturnTakesTopTests.swift": [
       "Verified",
@@ -847,6 +847,10 @@
     "Tests/SearchTests/LittleLinksDefaultTests.swift": [
       "Verified",
       "LittleLinksDefaultTests.cs verifies small windows for fresh profiles, tabs for existing profiles and both explicit choices across serialization."
+    ],
+    "Tests/SearchTests/LauncherTests.swift": [
+      "Verified",
+      "LauncherTests.cs exercises the Windows equivalents of registration, shortcut persistence, reserved keys, foreground options, focus return policy, and Enter selection in a native launcher."
     ]
   },
   "settings": {
@@ -1279,12 +1283,12 @@
       "`WindowsTabsSmoke.cs` verifies both Escape policies with an in-flight WebView2 request."
     ],
     "launcher.on": [
-      "Partial",
-      "Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work."
+      "Verified",
+      "LauncherTests.cs checks opt-in defaults, real Windows key registration and the separate launcher window, second-press toggle, drafts and selections."
     ],
     "launcher.key": [
-      "Partial",
-      "Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work."
+      "Verified",
+      "HotKey.cs and LauncherTests.cs check the suggested gesture, invalid and reserved combinations, Windows modifier mapping and clearing the saved key."
     ],
     "devtools": [
       "Partial",
@@ -1509,6 +1513,14 @@
     "links.little.tabs": [
       "Verified",
       "LittleWindowFrameTests.cs checks reuse in both preview and regular windows and a second preview with reuse off."
+    ],
+    "launcher.inSearch": [
+      "Verified",
+      "LauncherTests.cs checks the foreground policy on and off, saved choice and opening above an active WebView2 window."
+    ],
+    "launcher.little": [
+      "Verified",
+      "LauncherTests.cs uses the option with Search in front and opens a loopback page in its own preview."
     ]
   },
   "features": {

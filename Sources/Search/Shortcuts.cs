@@ -175,7 +175,7 @@ internal sealed partial class BrowserWindow
         return false;
     }
 
-    private void ExecuteCommand(string id)
+    internal void ExecuteCommand(string id)
     {
         if (closed) return;
         var target = peek ?? ActivePage;

@@ -405,7 +405,35 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Zoom with Ctrl and the mouse wheel", Prefs.WheelZoom, value => Prefs.WheelZoom = value);
                 Toggle("Go back with the Backspace key", Prefs.BackspaceGoesBack, value => Prefs.BackspaceGoesBack = value);
                 Toggle("Escape stops a page that is loading", Prefs.EscapeStopsLoading, value => Prefs.EscapeStopsLoading = value);
-                Toggle("Open a new tab from anywhere with Ctrl+Alt+Space", Prefs.GlobalLauncher, value => Prefs.GlobalLauncher = value);
+                Toggle("Open the address field from any app", Prefs.GlobalLauncher, value =>
+                {
+                    Prefs.GlobalLauncher = value;
+                    Prefs.LauncherShortcut ??= "";
+                    Render();
+                }, "launcher global hotkey shortcut");
+                if (Found("Launcher key hotkey global shortcut from any app"))
+                {
+                    var current = Prefs.LauncherShortcut;
+                    var change = Design.Button(Design.Text(string.IsNullOrEmpty(current) ? "Choose shortcut…" : current), "Launcher key", () =>
+                    {
+                        if (browser.AskText("Launcher shortcut (clear to remove)", string.IsNullOrEmpty(current)
+                            ? LauncherKey.Suggested : current)?.Trim() is not { } value) return;
+                        if (value.Length > 0 && LauncherKey.Parse(value) == null)
+                        {
+                            message.Text = "Choose a shortcut such as Ctrl+Shift+Space.";
+                            return;
+                        }
+                        Prefs.LauncherShortcut = value;
+                        Changed();
+                        Render();
+                    }, "Tile");
+                    change.IsEnabled = Prefs.GlobalLauncher;
+                    Row("Launcher key", change);
+                }
+                Toggle("Also with Search in front", Prefs.LauncherInSearch, value => Prefs.LauncherInSearch = value,
+                    "launcher hotkey global shortcut", Prefs.GlobalLauncher);
+                Toggle("Open in a small window", Prefs.LauncherLittle, value => Prefs.LauncherLittle = value,
+                    "launcher little window quick look", Prefs.GlobalLauncher);
                 foreach (var shortcut in browser.Shortcuts)
                 {
                     if (!Found(shortcut.Title + " shortcut " + shortcut.Default)) continue;
