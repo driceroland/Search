@@ -261,41 +261,12 @@ internal sealed partial class BrowserWindow
         };
         panel.Children.Add(ownShield);
         AddAutoplayChoice(panel, target, uri);
-        var awake = new CheckBox { Content = "Keep this site awake", IsChecked = target.Tab.Awake, Margin = new Thickness(0, 8, 0, 6) };
-        Design.Use(awake, Control.ForegroundProperty, "Ink");
-        awake.Click += (_, _) => { target.Tab.Awake = awake.IsChecked == true; app.Dirty(); };
-        panel.Children.Add(awake);
+        AddKeepAwake(panel, target);
         panel.Children.Add(Design.Button("Copy clean address", "Copy clean address", () => CopyAddress(target.Tab.Url, true)));
         panel.Children.Add(Design.Button("Hidden elements", "Hidden elements", ShowHidden));
         AddSiteStyleButton(panel, target);
         if (target.Tab.Popups.Requests.Count > 0) PopupChoices(panel, target);
         ShowCard(panel, addressAnchor, 320);
-    }
-
-    private void ShowHidden()
-    {
-        if ((peek ?? ActivePage) is not { Source: { } uri } target || Site(target, uri) is not { } site) return;
-        DismissOverlay();
-        var panel = new StackPanel { Margin = new Thickness(5) };
-        panel.Children.Add(Design.Text("Hidden on " + uri.IdnHost, "Ink", 15));
-        panel.Children.Add(Design.Line());
-        if (site.Hidden.Count == 0) panel.Children.Add(Design.Text("No hidden elements", "Muted"));
-        foreach (var selector in site.Hidden.ToArray())
-        {
-            var row = new DockPanel();
-            var remove = Design.Button("Restore", "Restore hidden element", () =>
-            {
-                site.Hidden.Remove(selector);
-                app.Dirty();
-                target.Reload();
-                ShowHidden();
-            });
-            DockPanel.SetDock(remove, Dock.Right);
-            row.Children.Add(remove);
-            row.Children.Add(Design.Text(selector, "Muted", 12));
-            panel.Children.Add(row);
-        }
-        ShowCard(new ScrollViewer { Content = panel, MaxHeight = 350 }, addressAnchor, 365);
     }
 
     internal async Task<CoreWebView2Profile?> BrowserProfile()

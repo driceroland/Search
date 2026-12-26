@@ -20,9 +20,9 @@ internal sealed partial class BrowserWindow
     private FoldGesture.Pointer? lastFoldPoint;
     private bool WatchFoldEdge => FoldGesture.EdgeWatched(!top, Prefs.HideSidebarUntilHover, Prefs.FoldStaysPut, hiddenRevealed);
 
-    private async void TrackFoldPointer(Point location)
+    private void TrackFoldPointer(Point location)
     {
-        if (closed || !IsActive || top || !barHidden || !WatchFoldEdge || little || Mouse.LeftButton == MouseButtonState.Pressed)
+        if (closed || !IsActive || top || !WatchEdge || Mouse.LeftButton == MouseButtonState.Pressed)
         {
             lastFoldPoint = null;
             return;
@@ -36,19 +36,14 @@ internal sealed partial class BrowserWindow
         var edge = FoldGesture.AgainstScreenEdge(PointToScreen(new Point()).X, PointToScreen(new Point(ActualWidth, 0)).X,
             screen.Left, screen.Right, right);
         if (!FoldGesture.Reveal(previous, current, new(ActualWidth, ActualHeight), right, edge)) return;
-        hiddenRevealed = true;
-        lastFoldPoint = null;
-        DrawChrome();
-        await Task.Delay(450);
-        if (closed || !hiddenRevealed || sidebar.IsMouseOver || chrome.IsMouseCaptured ||
-            overlay.Visibility == Visibility.Visible || folderPopup != null) return;
-        hiddenRevealed = false;
-        DrawChrome();
+        ReachEdge(right ? location.X > ActualWidth : location.X < 0);
     }
 
     private void DrawChrome()
     {
         if (closed) return;
+        var wasVisible = wasColumnVisible == true;
+        edgeColumn.Child = null;
         if (tabScroller is not null) tabScroll = top ? tabScroller.HorizontalOffset : tabScroller.VerticalOffset;
         ResetShortcutRows();
         chrome.Children.Clear();
@@ -60,9 +55,11 @@ internal sealed partial class BrowserWindow
         addressAnchor = null;
         maximizeButton = null;
         top = Prefs.Layout == TabLayout.AcrossTop;
-        icons = !top && (draggingWidth == null ? Prefs.IconColumn : DraggedStrip);
-        barHidden = little ||
-            (Prefs.Sidebar == SidebarState.Hidden || !top && Prefs.HideSidebarUntilHover) && !hiddenRevealed;
+        if (!Prefs.HideSidebarUntilHover || top || Prefs.Sidebar == SidebarState.Hidden) dockedOverride = false;
+        if (!WantsEdgeColumn) hiddenRevealed = false;
+        icons = !top && !OpeningIcons && (draggingWidth == null ? Prefs.IconColumn : DraggedStrip);
+        barHidden = little || RestingFolded;
+        UpdateFoldCorners();
         renderTopBar = top && !barHidden;
         var ground = Prefs.DrawPageCard(top, barHidden, fullScreen) ? "Frame" : "Ground";
         Design.Use(chrome, Panel.BackgroundProperty, ground);
@@ -81,7 +78,15 @@ internal sealed partial class BrowserWindow
         chrome.Children.Add(scene);
         scene.ColumnDefinitions.Clear();
         var sideWidth = LiveColumnWidth;
-        if (!top && !barHidden)
+        if (OpeningIcons)
+        {
+            var space = new GridLength(Design.IconColumn + 4);
+            var rest = new GridLength(1, GridUnitType.Star);
+            scene.ColumnDefinitions.Add(new ColumnDefinition { Width = Prefs.SidebarOnRight ? rest : space });
+            scene.ColumnDefinitions.Add(new ColumnDefinition { Width = Prefs.SidebarOnRight ? space : rest });
+            Grid.SetColumn(page, Prefs.SidebarOnRight ? 0 : 1);
+        }
+        else if (!top && !barHidden)
         {
             var left = !Prefs.SidebarOnRight;
             scene.ColumnDefinitions.Add(new ColumnDefinition { Width = left ? new GridLength(icons ? Design.IconColumn : sideWidth) : new GridLength(1, GridUnitType.Star) });
@@ -141,7 +146,7 @@ internal sealed partial class BrowserWindow
             Grid.SetColumn(page, 0);
         }
         scene.Children.Add(page);
-        if (barHidden && WatchFoldEdge && !little)
+        if (WatchEdge)
         {
             var reveal = new Border { Background = Brushes.Transparent, ToolTip = "Show tabs" };
             if (top) { reveal.Height = 5; reveal.VerticalAlignment = VerticalAlignment.Top; }
@@ -150,11 +155,8 @@ internal sealed partial class BrowserWindow
                 reveal.Width = FoldGesture.Edge;
                 reveal.HorizontalAlignment = Prefs.SidebarOnRight ? HorizontalAlignment.Right : HorizontalAlignment.Left;
             }
-            reveal.MouseEnter += (_, _) =>
-            {
-                hiddenRevealed = true;
-                DrawChrome();
-            };
+            reveal.MouseEnter += (_, _) => ReachEdge(false);
+            Grid.SetColumnSpan(reveal, Math.Max(1, scene.ColumnDefinitions.Count));
             scene.Children.Add(reveal);
         }
 
@@ -196,6 +198,7 @@ internal sealed partial class BrowserWindow
             var littleHeader = MakeTopStrip();
             chrome.Children.Add(littleHeader);
         }
+        PresentFold(wasVisible);
         PaintHomeChrome();
         RestoreHints();
     }
@@ -380,7 +383,7 @@ internal sealed partial class BrowserWindow
                 if (newTab && !Prefs.DoubleClickTitleBar) LaunchNewTab(); else ToggleMaximize();
                 args.Handled = true;
             }
-            else if (args.LeftButton == MouseButtonState.Pressed)
+            else if (args.LeftButton == MouseButtonState.Pressed && (!newTab || top || !Prefs.ColumnStill))
             {
                 try { if (!fullScreen) DragMove(); }
                 catch (InvalidOperationException) { }
@@ -726,9 +729,11 @@ internal sealed partial class BrowserWindow
             }
             label.Margin = new Thickness(7, 0, 2, 0);
             row.Children.Add(label);
+            WatchTabMemory(row, label, tab);
         }
         var button = Design.Button(row, tab.Label, () => PickTab(tab), selected ? "Wash" : pinned && !listedTile ? "Tile" : null);
         shortcutRows[tab.Id] = button;
+        MarkKeptAwake(button, tab, selected);
         if (pinned && !selected && PinLooksAsleep(tab)) button.Opacity = .55;
         button.HorizontalContentAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         button.Padding = compact ? new Thickness(4) : new Thickness(inGroup ? 13 : 7, 1, 2, 1);

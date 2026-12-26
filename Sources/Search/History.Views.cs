@@ -189,6 +189,7 @@ internal sealed partial class BrowserWindow
         DockPanel.SetDock(recent, Dock.Top);
         panel.Children.Add(recent);
         AddRecentlyClosed(recent);
+        AddArchive(recent);
         var tools = new WrapPanel { Margin = new Thickness(5, 2, 5, 5) };
         DockPanel.SetDock(tools, Dock.Bottom);
         panel.Children.Add(tools);

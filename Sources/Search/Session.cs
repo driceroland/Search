@@ -2,17 +2,15 @@ using System.Text.Json.Serialization;
 
 namespace Search.Core;
 
-public sealed class Tab
+public sealed partial class Tab
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Url { get; set; } = Address.Blank;
     public string? Title { get; set; }
-    public string? Name { get; set; }
     [JsonIgnore] public bool Private { get; set; }
     [JsonIgnore] public string Draft { get; set; } = "";
     [JsonIgnore] public BlockedPopups Popups { get; } = new();
     [JsonIgnore] public Guid? OpenedFrom { get; set; }
-    public bool Pinned { get; set; }
     public bool PinnedAsRow { get; set; }
     public string? PinHome { get; set; }
     public string? PinLetter { get; set; }
@@ -21,8 +19,6 @@ public sealed class Tab
     [JsonIgnore] public bool PutDown { get; set; }
     [JsonIgnore] public string? PutAwayAt { get; set; }
     [JsonIgnore] public bool Waiting { get; set; } = true;
-    public string? SharedPinUrl { get; set; }
-    public Guid? GroupId { get; set; }
     public bool Awake { get; set; }
     [JsonIgnore] public double? Zoom { get; set; }
     // Older Windows sessions stored the current zoom on the tab. Consume it

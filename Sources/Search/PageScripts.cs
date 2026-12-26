@@ -15,7 +15,7 @@ internal static class PageScripts
         {
             channel, sites = siteMap.ToDictionary(entry => entry.Key, entry => new
             {
-                shield = entry.Value.BlockAds, dark = entry.Value.Darken, hidden = entry.Value.Hidden
+                shield = entry.Value.BlockAds, dark = entry.Value.Darken
             }),
             shield = prefs.Shield, paused = prefs.PausedShieldSites, slots = Shield.Cosmetics,
             dark = prefs.DarkenPages && Design.IsDark(prefs.Look),
@@ -63,7 +63,6 @@ internal static class PageScripts
             if (matches('albumoftheyear.org')) hide('.headerAd, .homePageAdSquare');
             if (matches('soundcloud.com')) hide('.bannerAd');
           }
-          for (const selector of site.hidden ?? []) hide(selector);
           if ((site.dark ?? config.dark) && matchMedia('(prefers-color-scheme: dark)').matches) {
             const darken = () => {
               const sample = [document.body, document.documentElement].find(el => el &&
@@ -141,65 +140,6 @@ internal static class PageScripts
           }, true);
         })()
         """;
-
-    internal static string Picker(string channel) => PickerScript.Replace("__SEARCH_CHANNEL__", JsonSerializer.Serialize(channel), StringComparison.Ordinal);
-
-    private const string PickerScript = """
-        (() => {
-          if (typeof window.__searchStopPicker === 'function') { window.__searchStopPicker(); return; }
-          const cue = new CSSStyleSheet();
-          cue.replaceSync('html,body,body *{cursor:crosshair!important} [data-search-picker]{outline:2px solid #68aaff!important;outline-offset:-2px!important}');
-          document.adoptedStyleSheets = [...document.adoptedStyleSheets, cue];
-          let current;
-          function hover(event) {
-            current?.removeAttribute('data-search-picker');
-            current = event.target instanceof Element ? event.target : null;
-            current?.setAttribute('data-search-picker', '');
-          }
-          function stop() {
-            current?.removeAttribute('data-search-picker');
-            document.adoptedStyleSheets = document.adoptedStyleSheets.filter(item => item !== cue);
-            removeEventListener('pointerover', hover, true);
-            removeEventListener('click', choose, true);
-            removeEventListener('keydown', key, true);
-            delete window.__searchStopPicker;
-          }
-          function key(event) {
-            if (event.key === 'Escape') { event.preventDefault(); stop(); }
-          }
-          function choose(event) {
-            if (!event.isTrusted || !(event.target instanceof Element) || [document.body,document.documentElement].includes(event.target)) return;
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            const parts = [];
-            for (let el = event.target; el && el !== document.body; el = el.parentElement) {
-              if (el.id && document.querySelectorAll('#' + CSS.escape(el.id)).length === 1) {
-                parts.unshift('#' + CSS.escape(el.id)); break;
-              }
-              const tag = CSS.escape(el.localName);
-              const similar = Array.from(el.parentElement?.children ?? []).filter(child => child.localName === el.localName);
-              parts.unshift(tag + (similar.length > 1 ? ':nth-of-type(' + (similar.indexOf(el) + 1) + ')' : ''));
-            }
-            const value = parts.join(' > ');
-            stop();
-            if (value) chrome.webview.postMessage({channel: __SEARCH_CHANNEL__, kind: 'hide', value});
-          }
-          window.__searchStopPicker = stop;
-          addEventListener('pointerover', hover, true);
-          addEventListener('click', choose, true);
-          addEventListener('keydown', key, true);
-        })()
-        """;
-
-    internal static string HideNow(string selector) => """
-        (() => {
-          const sheet = new CSSStyleSheet();
-          try { sheet.insertRule(__SELECTOR__ + '{display:none!important}'); }
-          catch { return false; }
-          document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-          return true;
-        })()
-        """.Replace("__SELECTOR__", JsonSerializer.Serialize(selector), StringComparison.Ordinal);
 
     internal const string PictureInPicture = """
         (async () => {

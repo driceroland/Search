@@ -22,7 +22,7 @@ function present(wrap, title, from, sheet) {
   line.className = 'office-from';
   line.textContent = from;
   wrap.id = 'office-reader';
-  document.body.innerHTML = '';
+  document.body.replaceChildren();
   (document.head || document.documentElement).appendChild(style);
   wrap.insertBefore(line, wrap.firstChild);
   wrap.insertBefore(top, wrap.firstChild);
@@ -83,7 +83,42 @@ function best() {
 }
 
 // Already an article: going back can bring one as it was left.
-if (document.getElementById('office-reader')) return 'read';
+if (document.getElementById('office-reader') && document.getElementById('office-reader-sheet')) return 'read';
+
+// An optional publication from the same origin. Search passes the output
+// of Markdown.Page as data in an isolated WebView2 world. A raw Markdown
+// response may already have been rendered by Search's document preview.
+if (typeof readerTwin === 'object' && readerTwin) {
+  const article = document.createElement('div');
+  if (readerTwin.preview) {
+    const main = document.querySelector('body > main');
+    if (!main) return 'none';
+    for (const child of main.childNodes) article.append(child.cloneNode(true));
+    const first = article.querySelector('h1');
+    if (first?.textContent.trim() === readerTwin.title) first.remove();
+  } else {
+    const template = document.createElement('template');
+    template.innerHTML = readerTwin.html;
+    // A Markdown image must not make the article probe contact other sites.
+    // Preserve the alternative text as a link the reader can choose to open.
+    for (const picture of template.content.querySelectorAll('img')) {
+      try {
+        const url = new URL(picture.getAttribute('src'), location.href);
+        if (url.username || url.password || !/^https?:$/.test(url.protocol)) { picture.remove(); continue; }
+        if (url.origin !== location.origin) {
+          const link = document.createElement('a');
+          link.href = url.href;
+          link.textContent = picture.alt || url.host;
+          link.rel = 'noreferrer';
+          picture.replaceWith(link);
+        }
+      } catch { picture.remove(); }
+    }
+    article.append(template.content);
+  }
+  present(article, readerTwin.title, readerTwin.from, sheet);
+  return 'read';
+}
 
 var article = best();
 if (!article) return 'none';

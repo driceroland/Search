@@ -177,6 +177,9 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Preview Markdown files", Prefs.PreviewMarkdown, value => Prefs.PreviewMarkdown = value);
                 break;
             case "Appearance":
+                Toggle("Save power in Energy Saver", Prefs.SavePower, value => Prefs.SavePower = value,
+                    "motion light low power mode battery sleep sooner");
+                Toggle("Reduce animations", Prefs.InstantMotion, value => Prefs.InstantMotion = value, "motion instant");
                 Choice("Look", Prefs.Look, value => Prefs.Look = value);
                 if (Found("Tab placement top left right icons only")) AddPlacementCards();
                 Toggle("Back, forward and reload on the left", Prefs.NavigationOnLeft, value => Prefs.NavigationOnLeft = value,
@@ -185,6 +188,14 @@ internal sealed partial class WpfSettings : UserControl
                     "compact slim thin height padding toolbar", Prefs.Layout == TabLayout.AcrossTop);
                 Toggle("Hide the column until the pointer reaches the edge", Prefs.HideSidebarUntilHover, value => Prefs.HideSidebarUntilHover = value);
                 Toggle("Ctrl+S makes the column icons only", Prefs.FoldToIcons, value => Prefs.FoldToIcons = value);
+                Toggle("Slide the column in and out", Prefs.SlidesColumn, value => Prefs.SlidesColumn = value,
+                    "smooth slide sidebar motion animate", Prefs.Layout == TabLayout.Sidebar);
+                Toggle("Float the hidden column as a card", Prefs.FloatingColumn, value => Prefs.FloatingColumn = value,
+                    "sidebar edge rounded", Prefs.Layout == TabLayout.Sidebar && !Prefs.PageCard);
+                Toggle("Square window corners with the column folded away", Prefs.SquareFolded, value => Prefs.SquareFolded = value,
+                    "sidebar window edge", Prefs.Layout == TabLayout.Sidebar);
+                Toggle("Move the window by its top only", Prefs.ColumnStill, value => Prefs.ColumnStill = value,
+                    "sidebar drag background title bar");
                 Toggle("Say when a link opens behind the folded column", Prefs.SaysOpenedBehind,
                     value => Prefs.SaysOpenedBehind = value, "background new tab notice");
                 Toggle("Only Ctrl+S brings the folded column back", Prefs.FoldStaysPut, value => Prefs.FoldStaysPut = value,
@@ -300,10 +311,6 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Ctrl+Tab goes to a link opened behind", Prefs.SwitcherBehindFirst,
                     value => Prefs.SwitcherBehindFirst = value, "tab switcher background most recent");
                 Toggle("The Ctrl+Tab switcher leaves out pinned tabs", Prefs.SwitcherLeavesOutPins, value => Prefs.SwitcherLeavesOutPins = value);
-                Toggle("Drop a tab onto another to split them", Prefs.SplitsOnDrop,
-                    value => { Prefs.SplitsOnDrop = value; Render(); }, "drag split view");
-                Toggle("Splits side by side in the column", Prefs.SplitsSideBySide, value => Prefs.SplitsSideBySide = value,
-                    "split view tab row", Prefs.SplitsOnDrop && Prefs.Layout == TabLayout.Sidebar);
                 if (query.Length > 0 && Found("Keys in the tab switcher ctrl tab close reload mute keep"))
                     Row("Keys in the tab switcher", Design.Text("Ctrl+W, Ctrl+R, Ctrl+M, Ctrl+O", "Muted"));
                 Choice("Pins counted by Next Tab, Previous Tab and number shortcuts", Prefs.TabKeyPins, value => Prefs.TabKeyPins = value);
@@ -313,13 +320,11 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Number shortcuts always stay on the tab", Prefs.TabNumberStays, value => Prefs.TabNumberStays = value,
                     "Ctrl 1 toggle pin number again goes back");
                 Toggle("Show the address on the tab you're on", Prefs.ShowAddressOnActiveTab, value => Prefs.ShowAddressOnActiveTab = value);
-                Toggle("Let background tabs sleep", Prefs.SleepTabs, value => Prefs.SleepTabs = value);
-                Edit("Sleep after this many minutes", Prefs.SleepAfterMinutes.ToString(CultureInfo.InvariantCulture),
-                    value => SetNumber(value, 1, 1440, number => Prefs.SleepAfterMinutes = (int)number));
-                Edit("Close inactive tabs after hours (0 keeps them)", Prefs.CloseAfterHours.ToString(CultureInfo.InvariantCulture),
-                    value => SetNumber(value, 0, 720, number => Prefs.CloseAfterHours = (int)number));
+                AddSleepSettings(query, Found, Toggle);
                 break;
             case "Browsing":
+                Toggle("Move and resize with Hide Elements", Prefs.HidingShapes, value => Prefs.HidingShapes = value,
+                    "hide elements move resize drag size position zap arc boost");
                 if (query.Length > 0 && Found("Show where links go status bar hover"))
                     Row("Show where links go", Design.Text("At the bottom of the page", "Muted"));
                 Choice("Auto-play", Prefs.Autoplay, value => Prefs.Autoplay = value, "autoplay sound videos");
@@ -385,6 +390,9 @@ internal sealed partial class WpfSettings : UserControl
                     "screen shot clipboard", enabled: Prefs.CapturesPages);
                 Toggle("Center matches when finding", Prefs.FindCenters, value => Prefs.FindCenters = value,
                     "find ctrl f center middle scroll animation");
+                Toggle("Reading mode follows light and dark", Prefs.ReaderFollowsLook, value => Prefs.ReaderFollowsLook = value);
+                Toggle("Read the site's own Markdown", Prefs.ReadsTwins, value => Prefs.ReadsTwins = value,
+                    "reading mode original article twin");
                 Edit("Reading mode text size", Prefs.ReaderFontSize.ToString(CultureInfo.InvariantCulture),
                     value => SetNumber(value, 12, 32, number => Prefs.ReaderFontSize = number));
                 if (Found("Page zoom default size scale")) PageZoomSetting();
@@ -529,6 +537,10 @@ internal sealed partial class WpfSettings : UserControl
                     "mouse and key habits wheel smooth notch logitech jumpy choppy");
                 Toggle("Controls over a page in Split View", Prefs.SplitControls, value => Prefs.SplitControls = value,
                     "split hover actions");
+                Toggle("Drop a tab onto another to split them", Prefs.SplitsOnDrop,
+                    value => { Prefs.SplitsOnDrop = value; Render(); }, "drag split view");
+                Toggle("Splits side by side in the column", Prefs.SplitsSideBySide, value => Prefs.SplitsSideBySide = value,
+                    "split view tab row", Prefs.SplitsOnDrop && Prefs.Layout == TabLayout.Sidebar);
                 Toggle("Alt-click a link opens it in Split View", Prefs.AltClickSplits, value => Prefs.AltClickSplits = value,
                     "option click split side by side");
                 Toggle("Zoom with Ctrl and the mouse wheel", Prefs.WheelZoom, value => Prefs.WheelZoom = value);

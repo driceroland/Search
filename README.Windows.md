@@ -35,6 +35,12 @@ The C# files are beside the corresponding Swift files in `Sources/Search`. The a
 
 ## Tabs and filtering
 
+Press **Ctrl+S** to fold the sidebar. Move the pointer to the edge to see tabs over the page. Under **Appearance**, you can limit the reveal to the keyboard, show a rounded card, choose square corners while folded, or enable sliding. Windows animation preferences and **Reduce animations** affect the transition.
+
+Choose **Put Tab to Sleep** in a tab menu or assign it a shortcut. Adjust idle time, exceptions, memory on hover and automatic closing in **Tabs**. Search keeps pages awake for active transfers and unsaved edits. Sleeping uses WebView2 suspension. **Archived Tabs** holds up to 500 recent automatically closed pages per profile for 30 days. Clearing history also clears matching archive entries.
+
+Press **Ctrl+Shift+H** and select an element to hide it. Alt-click matches similar elements. Use **Ctrl+Z** to undo and **Ctrl+Shift+U** to review hidden elements. Enable **Move and resize with Hide Elements** in **Browsing** to reposition page elements. Private pages apply regular saved rules and keep new picks only for the current document.
+
 Middle-click or Ctrl-click a link to open it in the background. With the column folded, click **Opened in a new tab** to go straight to it. **Appearance** lets you turn off that notice. Enable **Load background tabs when you go to them** in **Tabs** to wait until selection before loading ordinary links. Ctrl+Shift-click opens in front. Hover over a link to see its destination in the page corner.
 
 Drag a split divider to set the width of each page. Search remembers those widths. Under **Appearance**, put the address bar above the page and keep it visible to enable **A toolbar on each page in Split View**. Search Settings for **Controls over a page in Split View** to enable the move, separate and close buttons on hover. **Splits side by side in the column** puts the pages on one row.
@@ -110,6 +116,8 @@ Press **Ctrl+Y** to search history and reopen closed tabs or windows. Use Ctrl a
 **Import History** can read multiple files together, including Chromium History databases, Firefox and Zen places.sqlite, Safari and Orion history databases, and JSON or ZIP exports. For browser databases, Search keeps up to 3,000 recent visits across the selected files.
 
 ## Media and Markdown
+
+Press **Ctrl+Shift+R** for reading mode. Use its controls for text size and appearance. **Read the site's own Markdown** in **Browsing** allows Search to request a same-origin Markdown version when you enter reading mode. If no suitable copy is available, Search uses the article on the page.
 
 **Appearance** controls the background player and the optional Spotify row. **Browsing** includes autoplay choices and video shortcuts. Space toggles playback and the arrow keys seek five seconds on supported media. WebView2 can still decline autoplay. **Keyboard & Mouse** can keep media keys on a paused tab. Desktop tests use real HTML media and a simulated Spotify session. Physical media keys and a live Spotify session need separate testing.
 

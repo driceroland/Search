@@ -137,17 +137,8 @@ internal sealed partial class BrowserWindow : Window
             lastFoldPoint = null;
         };
         Deactivated += (_, _) => lastFoldPoint = null;
-        sidebar.MouseLeave += async (_, _) =>
-        {
-            if (!hiddenRevealed) return;
-            await Task.Delay(180);
-            if (!closed && hiddenRevealed && !sidebar.IsMouseOver && !chrome.IsMouseCaptured &&
-                overlay.Visibility != Visibility.Visible && folderPopup is null)
-            {
-                hiddenRevealed = false;
-                DrawChrome();
-            }
-        };
+        SetupEdgeColumn();
+        SetupSleep();
         sleepTimer.Tick += async (_, _) => await SleepOldTabs();
         Loaded += (_, _) =>
         {
@@ -285,7 +276,7 @@ internal sealed partial class BrowserWindow : Window
 
     private void AnnounceBehind(Tab tab)
     {
-        if (barHidden && !little && !WebsitePopup && Prefs.SaysOpenedBehind && tab != Active)
+        if (barHidden && !OverPage && !little && !WebsitePopup && Prefs.SaysOpenedBehind && tab != Active)
             ShowStatus("Opened in a new tab", tab.Id);
     }
 
@@ -658,30 +649,6 @@ internal sealed partial class BrowserWindow : Window
         if (string.IsNullOrWhiteSpace(source)) return null;
         try { return (Color)ColorConverter.ConvertFromString(source); }
         catch (FormatException) { return null; }
-    }
-
-    private async Task SleepOldTabs()
-    {
-        if (closed) return;
-        var days = TimeSpan.FromHours(Math.Clamp(Prefs.CloseAfterHours, 0, 720));
-        if (days > TimeSpan.Zero)
-        {
-            foreach (var tab in browser.Space.Tabs.Where(tab => !Address.IsInternal(tab.Url) && !tab.Pinned && tab.SharedPinUrl is null &&
-                         !tab.Awake && tab.GroupId is null && !browser.Space.Panes.Contains(tab.Id) &&
-                         DateTimeOffset.UtcNow - tab.LastUsed >= days).ToArray())
-                if (!web.TryGetValue(tab.Id, out var playing) || !playing.InPicture && playing.Core?.IsDocumentPlayingAudio != true)
-                    CloseTab(tab, single: true);
-        }
-        if (!Prefs.SleepTabs) return;
-        foreach (var target in web.Values.ToArray())
-        {
-            if (browser.Space.Panes.Contains(target.Tab.Id) || target.Tab.Awake ||
-                target.Tab.IsPin && browser.Space.Tabs.Contains(target.Tab) ||
-                !target.LeftLongEnough(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(Math.Clamp(Prefs.SleepAfterMinutes, 1, 1440))))
-                continue;
-            try { await target.Suspend(); }
-            catch (InvalidOperationException) { }
-        }
     }
 
     internal void OpenSettings() => OpenSettingsTab();

@@ -1,0 +1,103 @@
+using System.Windows.Automation;
+using System.Windows.Shell;
+
+namespace Search.Windows;
+
+internal static partial class SmokeTest
+{
+    private static async Task ExerciseFoldedColumn(App app, string origin, CancellationToken token)
+    {
+        var p = app.Prefs;
+        var before = (p.Sidebar, p.Layout, p.PageCard, p.FloatingColumn, p.SquareFolded, p.SlidesColumn,
+            p.FoldStaysPut, p.HideSidebarUntilHover, p.InstantMotion, p.SidebarOnRight, p.FoldToIcons, p.Narrowed);
+        p.Layout = TabLayout.Sidebar;
+        p.Sidebar = SidebarState.Hidden;
+        p.SquareFolded = true;
+        p.SlidesColumn = p.HideSidebarUntilHover = p.FoldStaysPut = p.Narrowed = false;
+        var tab = new Tab { Url = origin + "/fold" };
+        var space = new Workspace { Tabs = [tab], ActiveId = tab.Id, Profile = "Profile-" + Guid.NewGuid().ToString("N") };
+        var window = app.OpenWindow(new WindowSession { SpaceId = space.Id, Spaces = [space] });
+        try
+        {
+            var view = window.GetPage(tab);
+            await WaitFor(view, "/fold", token);
+
+            async Task<Rect> Bounds()
+            {
+                await Idle(window, token);
+                return new Rect(view.View.TranslatePoint(new Point(), window), view.View.RenderSize);
+            }
+            Border Card() => VisualChildren(window).OfType<Border>().Single(item =>
+                AutomationProperties.GetAutomationId(item) == "FoldedColumn");
+
+            foreach (var right in new[] { false, true })
+            foreach (var cards in new[] { false, true })
+            {
+                p.PageCard = cards;
+                p.SidebarOnRight = right;
+                p.FloatingColumn = !cards;
+                window.RefreshPreferences();
+                var bounds = await Bounds();
+                Check(window.HasSquareCorners && WindowChrome.GetWindowChrome(window)!.CornerRadius.TopLeft == 0,
+                    "The folded window has square corners by request.");
+                window.ShowEdgeColumn(true);
+                Check(bounds == await Bounds() && window.IsFloatingColumn && Card().CornerRadius.TopLeft > 0,
+                    "A card revealed over the page does not move or resize it.");
+                Check((Card().TranslatePoint(new Point(), window).X > window.ActualWidth * .4) == right,
+                    "The card opens at the chosen side.");
+                window.ShowEdgeColumn(false);
+                Check(!window.IsFloatingColumn && bounds == await Bounds(), "Leaving the card restores the edge.");
+            }
+            p.PageCard = p.FloatingColumn = false;
+            p.SidebarOnRight = false;
+            window.RefreshPreferences();
+            window.ShowEdgeColumn(true);
+            Check(Card().CornerRadius.TopLeft == 0 && Card().Margin.Left == 0, "Edge to edge can stay flush.");
+            window.ShowEdgeColumn(false);
+            window.ExecuteCommand("sidebar");
+            Check(!window.HasSquareCorners && p.Sidebar == SidebarState.Full, "Ctrl+S restores normal corners.");
+            p.FoldToIcons = true;
+            window.ExecuteCommand("sidebar");
+            var strip = await Bounds();
+            Check(p.Sidebar == SidebarState.Icons && strip.Left > 0, "Icon mode leaves the page beside the tiles.");
+            window.ShowEdgeColumn(true);
+            Check(strip == await Bounds() && Card().ActualWidth > strip.Left, "Titles open over the page beside icons.");
+            window.ShowEdgeColumn(false);
+            p.FoldStaysPut = true;
+            window.RefreshPreferences();
+            window.ShowEdgeColumn(true);
+            Check(!window.IsFloatingColumn && strip == await Bounds(), "Manual-only icons ignore edge hover.");
+
+            p.FoldStaysPut = p.FoldToIcons = false;
+            p.Layout = TabLayout.AcrossTop;
+            p.Sidebar = SidebarState.Hidden;
+            window.RefreshPreferences();
+            var top = await Bounds();
+            window.ShowEdgeColumn(true);
+            Check(top == await Bounds() && Card().ActualWidth > window.ActualWidth * .9, "The hidden strip overlays the page.");
+            window.ShowEdgeColumn(false);
+            p.Layout = TabLayout.Sidebar;
+            p.SlidesColumn = true;
+            p.InstantMotion = false;
+            window.RefreshPreferences();
+            window.ShowEdgeColumn(true);
+            window.ShowEdgeColumn(false);
+            window.ShowEdgeColumn(true);
+            await Task.Delay(320, token);
+            Check(window.IsFloatingColumn && Card().IsHitTestVisible && Card().Opacity == 1,
+                "Reopening cancels a previous slide-out.");
+            p.InstantMotion = true;
+            window.ShowEdgeColumn(false);
+            Check(!window.IsFloatingColumn && !VisualChildren(window).OfType<Border>().Any(item =>
+                AutomationProperties.GetAutomationId(item) == "FoldedColumn"), "Reduce animations is immediate.");
+        }
+        finally
+        {
+            if (!window.IsClosed) window.CloseRequested();
+            app.ClearHistory(space.Profile);
+            (p.Sidebar, p.Layout, p.PageCard, p.FloatingColumn, p.SquareFolded, p.SlidesColumn,
+                p.FoldStaysPut, p.HideSidebarUntilHover, p.InstantMotion, p.SidebarOnRight, p.FoldToIcons, p.Narrowed) = before;
+            app.PreferencesChanged();
+        }
+    }
+}

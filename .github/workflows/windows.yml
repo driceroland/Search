@@ -62,6 +62,7 @@ jobs:
           python scripts/windows_bindings.py --check
           python scripts/windows_regressions.py --check
           python scripts/windows_tables.py --check
+          python scripts/windows_curtain.py --check
           python scripts/windows_parity.py --check
       - shell: pwsh
         run: ./Tests/test-windows.ps1

@@ -14,6 +14,7 @@ internal sealed partial class BrowserWindow
     protected override void OnSourceInitialized(EventArgs args)
     {
         base.OnSourceInitialized(args);
+        UpdateFoldCorners();
         if (PresentationSource.FromVisual(this) is HwndSource source)
         {
             source.AddHook(CaptionMessages);

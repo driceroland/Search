@@ -172,7 +172,8 @@ internal sealed class Fetches(App app) : IDisposable
         else path = Loot.AvailablePath(DefaultFolder, name, ReservedPath);
 
         var transfer = new Transfer(operation, profile, isPrivate, space, owner, request, name, automatic,
-            new Download(Path.GetFileName(path), address, path, "Downloading", DateTimeOffset.UtcNow));
+            new Download(Path.GetFileName(path), address, path, "Downloading", DateTimeOffset.UtcNow))
+            { SourceTab = source.Tab.Id };
         PrepareFile(transfer, args);
         transfers.Insert(0, transfer);
         completed.Remove(profile);
@@ -616,6 +617,7 @@ internal sealed class Transfer(CoreWebView2DownloadOperation operation, string p
     private readonly Stopwatch time = Stopwatch.StartNew();
     private readonly DownloadMeter meter = new();
     private DateTimeOffset spotlightUntil;
+    internal Guid SourceTab { get; init; }
     internal DownloadFile? File { get; set; }
 
     internal CoreWebView2DownloadOperation Operation { get; set; } = operation;

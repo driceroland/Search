@@ -37,6 +37,8 @@ internal sealed partial class BrowserWindow
         new("tabs.rename", "Rename tab", Key.None, ModifierKeys.None, ""),
         new("tabs.visitedBack", "Previous Visited Tab", Key.None, ModifierKeys.None, ""),
         new("tabs.visitedForward", "Next Visited Tab", Key.None, ModifierKeys.None, ""),
+        new("tabs.sleep", "Put Tab to Sleep", Key.None, ModifierKeys.None, ""),
+        new("history.archive", "Archived Tabs…", Key.None, ModifierKeys.None, ""),
         new("bookmarks.bar", "Show bookmarks bar", Key.None, ModifierKeys.None, ""),
         new("bookmarks.all", "Bookmark all tabs", Key.None, ModifierKeys.None, ""),
         new("reopen", "Reopen closed tab", Key.T, Ctrl | Shift, "Ctrl+Shift+T"),
@@ -119,6 +121,7 @@ internal sealed partial class BrowserWindow
         if (SwitcherKey(key, mods)) return true;
         if (HandlePageFullScreenKey(key, mods)) return true;
         if (key == Key.Escape && CancelPageCapture()) return true;
+        if (key == Key.Z && mods == Ctrl && (peek ?? ActivePage)?.UndoPicking() == true) return true;
         if (nameEditor?.IsKeyboardFocusWithin == true && key is Key.Escape or Key.Enter) return false;
         if (key == Key.Escape && EscapeHomeSite()) return true;
         if (key == Key.S && mods == (Ctrl | Shift) && CurrentMarkdown is { } preview)
@@ -270,7 +273,9 @@ internal sealed partial class BrowserWindow
             case "history": ShowLibrary(LibraryPage.History); break;
             case "download": ShowDownloads(); break;
             case "toggleDownloadsPanel": ShowDownloadsSidePanel(toggle: true); break;
-            case "reader": if (target is not null) _ = target.ToggleReader(); break;
+            case "tabs.sleep": SleepFront(); break;
+            case "history.archive": ShowArchive(); break;
+            case "view.reader": case "reader": if (target is not null) _ = target.ToggleReader(); break;
             case "pip": if (target is not null) _ = target.PictureInPicture(); break;
             case "hide": CancelPageCapture(); if (target is not null) _ = target.PickElement(); break;
             case "hidden": ShowHidden(); break;
@@ -294,7 +299,7 @@ internal sealed partial class BrowserWindow
             case "paneRight": MovePane(1); break;
             case "site": ShowSiteCard(); break;
             case "fullscreen": ToggleFullScreen(); break;
-            case "developer": if (Prefs.EnableDeveloperTools) target?.Core?.OpenDevToolsWindow(); break;
+            case "developer": if (Prefs.EnableDeveloperTools) target?.OpenSleepProtectedDevTools(); break;
             case "extensions": ShowExtensions(null); break;
             case "openFile": if (LittlePreview) KeepLittlePage(); else OpenFile(); break;
             case "print": (target?.Core ?? CurrentMarkdown?.PreviewCore)?.ShowPrintUI(CoreWebView2PrintDialogKind.System); break;
@@ -319,7 +324,8 @@ internal sealed partial class BrowserWindow
     {
         if (!top && Prefs.HideSidebarUntilHover && Prefs.Sidebar != SidebarState.Hidden)
         {
-            hiddenRevealed = !hiddenRevealed;
+            hiddenRevealed = false;
+            dockedOverride = !dockedOverride;
             DrawChrome();
             return;
         }
@@ -432,7 +438,12 @@ internal sealed partial class BrowserWindow
             ("Move to new window", () => MoveToWindow(tab)),
             ("Group tab…", () => GroupTab(tab)),
             (tab.Muted ? "Unmute tab" : "Mute tab", () => ToggleMute(tab)),
-            (tab.Awake ? "Let this tab sleep" : "Keep this tab awake", () => { tab.Awake = !tab.Awake; app.Dirty(); }),
+            ("Put Tab to Sleep", () => SleepByHand(tab)),
+            (tab.Awake || Prefs.KeepsAwake(tab) ? "Let this site sleep" : "Keep this site awake", () =>
+            {
+                Prefs.KeepAwake(tab, !(tab.Awake || Prefs.KeepsAwake(tab)));
+                app.PreferencesChanged();
+            }),
             ("Add page to Split View", () => SplitWithNewPage(tab)),
             ("Copy address", () => CopyTabAddresses(tab)),
             ("Copy clean address", () => CopyTabAddresses(tab, true)),
@@ -532,6 +543,7 @@ internal sealed partial class BrowserWindow
             ("Switch tab…", OpenSwitcher),
             ("Previous Visited Tab", () => ExecuteCommand("tabs.visitedBack")),
             ("Next Visited Tab", () => ExecuteCommand("tabs.visitedForward")),
+            .. (Prefs.CloseAfterHours != 0 ? new (string, Action?)[] { ("Archived Tabs…", ShowArchive) } : []),
             ("Spaces and profiles", () => ShowSpaces(anchor)),
             ("", null),
             ("Site card", ShowSiteCard),
@@ -549,7 +561,7 @@ internal sealed partial class BrowserWindow
             ("Little window", ToggleLittle),
             ("Full screen", ToggleFullScreen),
             ("Tabs down the side / across the top", () => ExecuteCommand("layout")),
-            (FoldCommands.foldTitle(!top, Prefs.Sidebar == SidebarState.Hidden || !top && Prefs.HideSidebarUntilHover && !hiddenRevealed,
+            (FoldCommands.foldTitle(!top, RestingFolded,
                 !top && (Prefs.FoldToIcons || Prefs.NarrowStrip) && !Prefs.HideSidebarUntilHover, icons), Fold),
             ("", null),
             ("Bookmark this page", BookmarkPage),

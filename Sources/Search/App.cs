@@ -348,6 +348,7 @@ internal sealed partial class App : Application
         {
             store.Write("preferences", Prefs);
             SaveSiteStyles();
+            SaveHiddenElements();
             if (RecentlyClosedWindows.Dirty)
             {
                 store.Write("closed-windows", RecentlyClosedWindows, keepBackup: !RecentlyClosedWindows.PurgeBackup);

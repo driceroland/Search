@@ -31,6 +31,9 @@
     <Compile Include="LinkChooserPanel.cs;Tracking.Windows.cs" />
     <Compile Include="InWindowFullScreen.cs;FullScreenReturn.cs;FullScreenLights.cs;Tab.Zoom.Windows.cs;TabShortcutHint.cs" />
     <Compile Include="StatusLine.cs" />
+    <Compile Include="Fold.Windows.cs" />
+    <Compile Include="Sleep.Windows.cs;Closing.Windows.cs;Archive.Windows.cs;TabMemory.cs;Reader.Windows.cs" />
+    <Compile Include="Curtain.Windows.cs;Hidden.Windows.cs" />
     <Compile Include="TabSwitcher.Windows.cs" />
     <Compile Include="SplitControls.cs;SplitTabItem.cs;SiteStyles.Windows.cs;UserScripts.Windows.cs" />
     <Compile Include="HomeGrid.Windows.cs;HomeTheme.Windows.cs;HomeTiles.Windows.cs" />
@@ -44,6 +47,12 @@
     <Compile Include="../../Tests/SearchTests/FloatingAddressCommandTests.cs" Link="FloatingAddressCommandTests.cs" />
     <Compile Include="../../Tests/SearchTests/AddressLineLaunchTests.cs" Link="AddressLineLaunchTests.cs" />
     <Compile Include="../../Tests/SearchTests/ReturnTakesTopTests.cs" Link="ReturnTakesTopTests.cs" />
+    <Compile Include="../../Tests/SearchTests/FoldIconsEdgeTests.cs" Link="FoldIconsEdgeTests.cs" />
+    <Compile Include="../../Tests/SearchTests/VeilingTabSwitchTests.cs" Link="VeilingTabSwitchTests.cs" />
+    <Compile Include="../../Tests/SearchTests/PrivateVeilTests.cs" Link="PrivateVeilTests.cs" />
+    <Compile Include="../../Tests/SearchTests/HidePatternTests.cs" Link="HidePatternTests.cs" />
+    <Compile Include="../../Tests/SearchTests/ReaderGuessTests.cs" Link="ReaderGuessTests.cs" />
+    <Compile Include="../../Tests/SearchTests/SleepFrontTests.cs" Link="SleepFrontTests.cs" />
     <Compile Include="../../Tests/SearchTests/OpenedBehindNoticeTests.cs" Link="OpenedBehindNoticeTests.cs" />
     <Compile Include="../../Tests/SearchTests/UserScripts.WindowsTests.cs" Link="UserScripts.WindowsTests.cs" />
     <Compile Include="../../Tests/SearchTests/SiteStyles.WindowsTests.cs" Link="SiteStyles.WindowsTests.cs" />

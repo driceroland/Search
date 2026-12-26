@@ -31,7 +31,6 @@ internal sealed partial class TabPage : IDisposable
     private ulong currentNavigationId;
     private bool disposed;
     private bool visible = true;
-    private bool reader;
     private bool picking;
     private bool navigateWhenReady;
     private bool pendingRestore;
@@ -105,6 +104,8 @@ internal sealed partial class TabPage : IDisposable
             owner.AddBookmarkMenu(this, core);
             core.IsDocumentPlayingAudioChanged += (_, _) => { if (!disposed) Tab.PlayingAudio = core.IsDocumentPlayingAudio; };
             if (!IsPeek) core.FrameCreated += MediaFrameCreated;
+            if (!IsPeek) await InstallSleepGuard(core);
+            if (disposed) return;
             core.IsMutedChanged += (_, _) => { if (!disposed) Tab.Muted = core.IsMuted; };
             RemoteMarkdown.Observe(this, core);
             ObserveZoom(core);
@@ -176,6 +177,9 @@ internal sealed partial class TabPage : IDisposable
             if (disposed) return;
             await InstallPageCustomizations();
             if (disposed) return;
+            await InstallHiddenElements();
+            if (disposed) return;
+            if (disposed) return;
             ApplyPreferences(refreshScript: false);
             if (navigateWhenReady && Uri.TryCreate(Tab.Url, UriKind.Absolute, out var uri))
                 Go(pending ?? uri);
@@ -216,6 +220,7 @@ internal sealed partial class TabPage : IDisposable
             _ = UpdateDocumentScript();
             _ = ApplyCustomFilters();
         }
+        RefreshReader();
     }
 
     internal async Task UpdateDocumentScript()
@@ -249,21 +254,18 @@ internal sealed partial class TabPage : IDisposable
     internal void SetVisible(bool show)
     {
         if (owner.PageFillsScreen(this)) show = true;
+        if (visible && !show) Tab.LeftScreen = DateTimeOffset.UtcNow;
         visible = show;
         if (!show) ClearLinkDestination();
         if (!show) StopWheelGlide();
         if (show && !IsPeek) PutAwayPlayer();
         if (!show || owner.Active != Tab) ReleasePointer();
         if (!show || !IsPeek && owner.Active != Tab) CancelPermission();
+        if (!show || !IsPeek && owner.Active != Tab) CancelPicker();
         if (show) UpdatePinMode();
         control.Visibility = show ? Visibility.Visible : Visibility.Hidden;
-        if (show && Core is { IsSuspended: true } core)
-        {
-            core.Resume();
-            RefreshMediaSettings();
-            RefreshInputSettings();
-            _ = ApplyCustomFilters();
-        }
+        if (show) WakeIfNeeded();
+        if (show) RefreshReader();
     }
 
     internal void UpdatePinMode()
@@ -352,8 +354,8 @@ internal sealed partial class TabPage : IDisposable
         navigationSite = url;
         currentNavigationId = args.NavigationId;
         Loading = true;
-        picking = false;
-        reader = false;
+        CancelPicker();
+        ResetReader();
         notice.Visibility = Visibility.Collapsed;
         if (app.Prefs.GlobalPrivacyControl && url.Scheme is "http" or "https")
             args.RequestHeaders.SetHeader("Sec-GPC", "1");
@@ -563,7 +565,7 @@ internal sealed partial class TabPage : IDisposable
         return true;
     }
 
-    private async void Message(object? sender, CoreWebView2WebMessageReceivedEventArgs args)
+    private void Message(object? sender, CoreWebView2WebMessageReceivedEventArgs args)
     {
         if (disposed || !Uri.TryCreate(args.Source, UriKind.Absolute, out var from) ||
             !FormRelay.SameOrigin(from, Source) ||
@@ -623,19 +625,6 @@ internal sealed partial class TabPage : IDisposable
                 else if (way == PinWay.Peek) owner.PeekLink(this, pinned);
                 else owner.Navigate(pinned.AbsoluteUri);
             }
-            else if (kind.GetString() == "hide" && picking && value.Length is > 0 and < 1024 &&
-                !value.Any(ch => ch is '{' or '}' or ';' or '\n' or '\r'))
-            {
-                picking = false;
-                await Execute(PageScripts.HideNow(value));
-                if (!disposed && owner.Site(this, from, create: true) is { } site && !site.Hidden.Contains(value, StringComparer.Ordinal))
-                {
-                    site.Hidden.Add(value);
-                    app.Dirty();
-                    await UpdateDocumentScript();
-                    owner.Status("Hidden on this site.");
-                }
-            }
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or COMException) { }
     }
@@ -669,62 +658,12 @@ internal sealed partial class TabPage : IDisposable
         catch (Exception error) when (error is InvalidOperationException or COMException) { return null; }
     }
 
-    internal async Task PickElement()
-    {
-        if (Source?.Scheme is not ("http" or "https")) return;
-        picking = !picking;
-        await Execute(PageScripts.Picker(channel));
-        if (picking) owner.Status("Click the element to hide. Press Esc to cancel.");
-        FocusPage();
-    }
-
-    internal bool CancelPicker()
-    {
-        if (!picking) return false;
-        picking = false;
-        _ = Execute("window.__searchStopPicker?.()");
-        return true;
-    }
-
-    internal async Task ToggleReader()
-    {
-        if (reader) { Reload(); return; }
-        var result = await Execute(PageScripts.Reader(app.Prefs.Look, app.Prefs.ReaderFontSize));
-        reader = result == "\"read\"";
-        if (!reader) owner.Status("Search couldn't find an article on this page.");
-    }
-
     internal bool TryWheelZoom(int delta, ModifierKeys modifiers, bool phased)
     {
         if (Core is null || BrowserWindow.WheelFactor(delta, modifiers, phased, app.Prefs.WheelZoom) is not { } factor)
             return false;
         ZoomBy(factor);
         return true;
-    }
-
-    internal async Task Suspend()
-    {
-        if (Core is not { IsSuspended: false, IsDocumentPlayingAudio: false } core || Loading || visible || InPicture) return;
-        var scroll = await Execute("[window.scrollX, window.scrollY]");
-        if (disposed || visible || InPicture) return;
-        try
-        {
-            if (scroll is not null && JsonSerializer.Deserialize<double[]>(scroll) is { Length: 2 } position)
-            {
-                Tab.ScrollX = position[0];
-                Tab.ScrollY = position[1];
-                if (!Tab.Private) app.Dirty();
-            }
-        }
-        catch (JsonException) { }
-        await core.TrySuspendAsync();
-        if (!disposed && core.IsSuspended && !IsPeek)
-        {
-            PutAwayPlayer();
-            app.ForgetMediaKeys(this);
-        }
-        if (!disposed && visible && core.IsSuspended) core.Resume();
-        else if (!disposed) owner.PageChanged(this);
     }
 
     internal void Back() { if (Core?.CanGoBack == true) Core.GoBack(); }
@@ -821,6 +760,7 @@ internal sealed partial class TabPage : IDisposable
     {
         if (disposed) return;
         owner.ForgetFullScreen(this);
+        ResetReader();
         disposed = true;
         ClearLinkDestination();
         StopWheelGlide();

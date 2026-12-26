@@ -69,6 +69,11 @@ public sealed partial class Preferences
     public bool FoldToIcons { get; set; }
     public bool SaysOpenedBehind { get; set; } = true;
     public bool FoldStaysPut { get; set; }
+    public bool FloatingColumn { get; set; }
+    public bool SquareFolded { get; set; }
+    public bool SlidesColumn { get; set; }
+    public bool ColumnStill { get; set; }
+    public bool InstantMotion { get; set; }
     public bool ShowSidebarButton { get; set; }
     public bool ExtensionsAtTop { get; set; }
     public bool ExtensionsAtAddress { get; set; }
@@ -181,7 +186,7 @@ public sealed partial class Preferences
     public bool FloatingNewTab { get; set; }
     public bool CloseGroupedTabs { get; set; }
     public bool CloseToPreviousTab { get; set; } = true;
-    public bool DimSleepingTabs { get; set; } = true;
+    public bool DimSleepingTabs { get; set; }
     public int CloseAfterHours { get; set; }
     public bool LaunchInTray { get; set; }
     public bool ConfirmQuit { get; set; }
@@ -237,7 +242,7 @@ public sealed partial class Preferences
     public int SleepAfterMinutes { get; set; } = 30;
     public double DefaultZoom { get; set; } = 1;
     public bool WheelZoom { get; set; }
-    public double ReaderFontSize { get; set; } = 20;
+    public double ReaderFontSize { get; set; } = 18;
     public bool BackspaceGoesBack { get; set; }
     public bool GlobalLauncher { get; set; }
     public string? LauncherShortcut { get; set; }

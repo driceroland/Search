@@ -437,8 +437,11 @@ public sealed partial class Library
         return RemoveHistory(item => keys.Contains(item.Key) || item.Title.Length == 0 && orphaned.Contains(item.Key));
     }
 
-    public int ForgetHistorySince(DateTimeOffset? cutoff) =>
-        RemoveHistory(item => cutoff == null || item.At >= cutoff.Value);
+    public int ForgetHistorySince(DateTimeOffset? cutoff)
+    {
+        ClearArchive(cutoff);
+        return RemoveHistory(item => cutoff == null || item.At >= cutoff.Value);
+    }
 
     private int RemoveHistory(Predicate<Visit> remove)
     {

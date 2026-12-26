@@ -4,6 +4,14 @@ public static class Fold
 {
     public const double Edge = 6;
     public const double Overshoot = 48;
+    public const int DwellMilliseconds = 50;
+    public const int GraceMilliseconds = 65;
+    public static bool Floats(bool folded, bool fillsScreen, bool cards, bool sidebar, bool floating) =>
+        folded && !fillsScreen && (cards || sidebar && floating);
+
+    public static TimeSpan Duration(bool opening, bool slides, bool instant, bool systemReducesMotion) =>
+        !slides || instant ? TimeSpan.Zero :
+        TimeSpan.FromMilliseconds(systemReducesMotion ? 200 : opening ? 260 : 220);
     public readonly record struct Pointer(double X, double Y);
     public readonly record struct Bounds(double Width, double Height);
 
