@@ -59,12 +59,20 @@ internal static partial class SmokeTest
         try
         {
             await Layout();
-            var names = new[] { "Minimize", "Maximize", "Close", "Fold or show tabs (Ctrl+S)", "Back (Ctrl+[)",
+            var names = new[] { "Close", "Minimize", "Maximize", "Fold or show tabs (Ctrl+S)", "Back (Ctrl+[)",
                 "Forward (Ctrl+])", "Reload (Ctrl+R)" };
             var controls = names.Select(name => Centre(Find(name))).ToArray();
             Check(controls.All(point => Math.Abs(point.Y - controls[0].Y) < 1) &&
                 controls.Zip(controls.Skip(1)).All(pair => pair.First.X < pair.Second.X),
                 "Caption, fold and navigation share one ordered horizontal row.");
+            Check(Math.Abs(controls[0].X - 26) < 1 && Math.Abs(controls[0].Y - 26) < 1 &&
+                Math.Abs(controls[1].X - 49) < 1 && Math.Abs(controls[2].X - 72) < 1,
+                "The three traffic lights match the 52-point Search title band.");
+            var lights = (TrafficLights)Find("Close").Parent;
+            lights.SetSnapHover(true);
+            Check(lights.Colored && lights.Revealed && lights.Children.OfType<TrafficLightButton>().Select(b => b.Kind)
+                .SequenceEqual([LightKind.Close, LightKind.Minimize, LightKind.Zoom]), "Snap hover lights the group in Mac order.");
+            lights.SetSnapHover(false);
 
             var tiles = pins.Select(tab => Bounds(Find(tab.Label))).ToArray();
             Check(Math.Abs(tiles[0].Left - 9) < 1 && Math.Abs(tiles[1].Left - tiles[0].Right - 4) < 1 &&
@@ -98,14 +106,17 @@ internal static partial class SmokeTest
             window.RefreshPreferences();
             await Layout();
             Check(Centre(Find("Minimize")).X > window.ActualWidth / 2 &&
-                Centre(Find("Minimize")).X < Centre(Find("Close")).X,
-                "Moving the sidebar to the right preserves Windows caption order.");
+                Centre(Find("Minimize")).X > Centre(Find("Close")).X,
+                "Moving the sidebar to the right preserves traffic light order.");
             prefs.Sidebar = SidebarState.Icons;
             window.RefreshPreferences();
             await Layout();
+            await Task.Delay(300, token);
             var minimize = Centre(Find("Minimize"));
             var close = Centre(Find("Close"));
-            Check(Math.Abs(minimize.X - close.X) < 1 && minimize.Y < close.Y, "The icon strip keeps vertical Windows captions.");
+            Check(Math.Abs(minimize.X - close.X) < 1 && Math.Abs(close.Y - 22) < 1 &&
+                Math.Abs(minimize.Y - 45) < 1 && Math.Abs(Centre(Find("Maximize")).Y - 68) < 1,
+                "The narrow strip stacks the lights vertically with the close button at the top.");
         }
         finally
         {

@@ -22,7 +22,8 @@ internal sealed partial class BrowserWindow : Window
     private readonly Grid stageSurface = new();
     private readonly ProgressBar loadingLine = new();
     private readonly Grid accessory = new();
-    private readonly Border stageCard = new();
+    private readonly CardEdge stageCard = new();
+    private readonly DockPanel cardBody = new();
     private readonly Grid overlay = new();
     private readonly Grid downloadEdge = new()
     {
@@ -117,6 +118,8 @@ internal sealed partial class BrowserWindow : Window
         PreviewMouseDown += (_, args) => { if (!OnTileControl(args.OriginalSource)) HideHoverCards(); };
         LocationChanged += (_, _) => HideHoverCards();
         stageSurface.Children.Add(stage);
+        cardBody.Children.Add(stageSurface);
+        stageCard.Child = cardBody;
         EnableMarkdownDrop();
         loadingLine.Height = 2;
         loadingLine.VerticalAlignment = VerticalAlignment.Top;
@@ -263,12 +266,14 @@ internal sealed partial class BrowserWindow : Window
     internal void RefreshPreferences()
     {
         Design.Apply(this, Prefs.Look);
+        if (!Prefs.EnableLocalAutomation) CancelLocalAutomation();
         RefreshDeveloperLite();
         foreach (var target in web.Values) target.ApplyPreferences();
         foreach (var document in documents.Values) document.UpdateAppearance();
         foreach (var target in peekStacks.Values.SelectMany(stack => stack)) target.ApplyPreferences();
         if (peek != null) DetachPeek();
         Draw();
+        RefreshFullScreenMenuBar();
     }
 
     internal Guid? AnnouncedTab { get; private set; }

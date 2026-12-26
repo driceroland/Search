@@ -598,12 +598,18 @@ internal sealed partial class BrowserWindow
             ("Clear History…", ShowClearHistory),
             ("Downloads", ShowDownloads),
             ("Extensions", () => ExecuteCommand("extensions")),
+            .. (CanStartLocalAutomation ? new (string, Action?)[] {
+                ("Run local test plan…", ChooseLocalAutomationPlan) } : []),
+            .. (IsLocalAutomationRunning ? new (string, Action?)[] {
+                ("Stop local test plan", CancelLocalAutomation) } : []),
             ("Developer tools", () => ExecuteCommand("developer")),
             .. (CanUseDeveloperLite ? new (string, Action?)[] {
                 ("Device Toolbar", ToggleDeviceToolbar), ("Lighthouse", ToggleLighthouse) } : []),
             .. (Prefs.EnableDeveloperTools ? new (string, Action?)[] {
                 ("Web Inspector", ToggleWebInspector), ("Show web console", ShowWebConsole),
                 ("Inspect element", InspectWebElement) } : []),
+            .. (app.Updates.ShouldShowNotice ? new (string, Action?)[] {
+                ("Search update…", () => ShowSettingsCategory("About")) } : []),
             ("Settings", OpenSettings),
             ("What's New…", OpenWhatsNew),
             ("Send Feedback", WriteFeedback),

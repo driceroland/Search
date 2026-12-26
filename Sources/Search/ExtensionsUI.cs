@@ -51,7 +51,7 @@ internal sealed partial class BrowserWindow
             !Prefs.ButtonsAtTop && available >= 28);
     }
 
-    private Button ExtensionButton() => ToolButton("\uEA86", "Extensions (Ctrl+Alt+E)", ShowExtensions);
+    private Button ExtensionButton() => ToolButton("puzzlepiece.extension", "Extensions (Ctrl+Alt+E)", ShowExtensions);
 
     private IEnumerable<Button> PinnedExtensions()
     {
@@ -62,7 +62,7 @@ internal sealed partial class BrowserWindow
         {
             var entry = library.ExtensionPages[id];
             if (!entry.Enabled) continue;
-            var button = ToolButton("\uEA86", "Open " + entry.Name, anchor => OpenExtension(id, entry, anchor));
+            var button = ToolButton("puzzlepiece.extension", "Open " + entry.Name, anchor => OpenExtension(id, entry, anchor));
             button.Content = Design.Text(entry.Name.Length == 0 ? "+" : System.Globalization.StringInfo.GetNextTextElement(entry.Name),
                 "Ink", 13);
             button.Width = 27;

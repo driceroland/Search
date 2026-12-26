@@ -9,7 +9,7 @@ internal static class Design
 {
     internal static readonly double IconColumn = Metrics.iconColumn;
     internal const double CardGap = 8;
-    internal const double CardRadius = 11;
+    internal const double CardRadius = 9.5;
     internal static readonly FontFamily Symbols = new("Segoe MDL2 Assets");
     private static readonly Lazy<ControlTemplate> StandardButton = new(() => ButtonTemplate(false));
     private static readonly Lazy<ControlTemplate> CloseButton = new(() => ButtonTemplate(true));

@@ -128,6 +128,8 @@ internal static partial class SmokeTest
             await Idle(window, token);
             Check(window.WindowHasPageCard && Control("Exit full screen")?.Parent is StackPanel { Orientation: Orientation.Horizontal },
                 "The optional full-screen card and caption buttons are visible.");
+            Check(Control("Minimize") is { IsEnabled: false } && Control("Exit full screen") is TrafficLightButton { Kind: LightKind.Restore },
+                "Full screen dims yellow and gives green the inward corners.");
             prefs.Sidebar = SidebarState.Icons;
             window.RefreshPreferences();
             await Idle(window, token);

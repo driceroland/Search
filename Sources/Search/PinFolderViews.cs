@@ -106,20 +106,20 @@ internal sealed partial class BrowserWindow
     private DockPanel PinFolderHeading(TabGroup folder)
     {
         var heading = new DockPanel();
-        var arrow = Design.Icon(folder.Collapsed ? "\uE76C" : "\uE70D", "Muted", 8.5);
+        var arrow = Symbols.Draw(folder.Collapsed ? "chevron.right" : "chevron.down", "Ink", 10);
         arrow.Width = 10;
         arrow.Margin = new Thickness(0, 0, 5, 0);
         heading.Children.Add(arrow);
 
-        var icon = Design.Icon("\uE8B7", "Muted", 14);
+        var icon = Symbols.Draw("folder", "Ink", 16);
         icon.Width = 16;
         icon.Margin = new Thickness(0, 0, 7, 0);
         if (!SystemParameters.HighContrast && folder.FolderColour is int index &&
             ParseColor(SpacePalette.Colour(index)) is { } color)
-            icon.Foreground = new SolidColorBrush(color);
+            icon.Resources["Ink"] = new SolidColorBrush(color);
         heading.Children.Add(icon);
 
-        var label = Design.Text(folder.Name, "Muted", Prefs.RoomyTabs ? 14 : 12.5);
+        var label = Design.Text(folder.Name, "Ink", Prefs.RoomyTabs ? 14 : 13);
         label.FontWeight = FontWeights.Medium;
         heading.Children.Add(label);
         return heading;

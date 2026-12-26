@@ -27,7 +27,7 @@ internal sealed partial class BrowserWindow
     {
         if (websitePanel is not { } panel) return false;
         websitePanel = null;
-        page.Children.Remove(panel.View);
+        if (panel.View.Parent is Panel parent) parent.Children.Remove(panel.View);
         panel.Dispose();
         return true;
     }
@@ -124,7 +124,8 @@ internal sealed partial class BrowserWindow
         var card = Prefs.DrawPageCard(top, barHidden, fullScreen);
         panel.Arrange(onLeft, card, beside, beside && Prefs.PanelToolbar);
         DockPanel.SetDock(panel.View, onLeft ? Dock.Left : Dock.Right);
-        page.Children.Add(panel.View);
+        if (beside) page.Children.Add(panel.View);
+        else cardBody.Children.Insert(cardBody.Children.Count - 1, panel.View);
     }
 
     private void OpenPanelLink(WebsitePanel panel, Uri address, bool promote = false)
@@ -255,10 +256,13 @@ internal sealed partial class BrowserWindow
         {
             onLeft = left;
             DockPanel.SetDock(grip, left ? Dock.Right : Dock.Left);
-            var gutter = asCard ? Design.CardGap : 0;
-            card.Margin = new Thickness(left ? gutter : 0, asCard && !beside ? gutter : 0, left ? 0 : gutter, gutter);
-            card.BorderThickness = asCard ? new Thickness(1) : left ? new Thickness(0, 0, 1, 0) : new Thickness(1, 0, 0, 0);
-            card.CornerRadius = new CornerRadius(asCard ? Design.CardRadius : 0);
+            // Inside the page, the outer card already supplies the inset and clip.
+            // A separate panel beside the toolbar needs its own matching edge.
+            var separate = asCard && beside;
+            var gutter = separate ? Design.CardGap : 0;
+            card.Margin = new Thickness(left ? gutter : 0, gutter, left ? 0 : gutter, gutter);
+            card.BorderThickness = separate ? new Thickness(1) : left ? new Thickness(0, 0, 1, 0) : new Thickness(1, 0, 0, 0);
+            card.CornerRadius = new CornerRadius(separate ? Design.CardRadius : 0);
             toolbar.Height = heading.Height = beside ? Toolbar.RowHeight(owner.Prefs, owner.fullScreen, owner.barHidden, asCard) : 34;
             toolbar.Visibility = withToolbar ? Visibility.Visible : Visibility.Collapsed;
             heading.Visibility = withToolbar ? Visibility.Collapsed : Visibility.Visible;
@@ -314,6 +318,8 @@ internal sealed partial class BrowserWindow
                 core.Settings.AreBrowserAcceleratorKeysEnabled = false;
                 core.Settings.AreDevToolsEnabled = app.Prefs.EnableDeveloperTools;
                 await app.AttachScrollbars(core);
+                if (disposed) return;
+                await app.AttachWebTyping(core);
                 if (disposed) return;
                 await WebMIDIWindows.HideNative(core);
                 if (disposed) return;

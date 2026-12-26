@@ -53,6 +53,9 @@ internal static partial class SmokeTest
             await ExerciseBookmarkBar(app, baseUrl, timeout.Token);
             await ExerciseHomeTiles(app, baseUrl, timeout.Token);
             await ExerciseSidebarVisuals(app, timeout.Token);
+            ExerciseCardEdge();
+            ExerciseSymbols();
+            ExerciseRestingLights();
             await ExerciseSettingsScroll(app, timeout.Token);
             await ExerciseAltClick(app, baseUrl, timeout.Token);
             await ExerciseOpenedBehind(app, baseUrl, timeout.Token);
@@ -62,6 +65,7 @@ internal static partial class SmokeTest
             await ExerciseFind(window, baseUrl, timeout.Token);
             await ExercisePageCapture(app, baseUrl, timeout.Token);
             await ExerciseFullScreen(app, baseUrl, timeout.Token);
+            await ExerciseMenuBarOverPage(app, baseUrl, timeout.Token);
             await ExerciseSplitControls(app, baseUrl, timeout.Token);
             await ExerciseTabSleep(app, baseUrl, timeout.Token);
             await ExerciseReader(app, baseUrl, timeout.Token);
@@ -88,6 +92,10 @@ internal static partial class SmokeTest
             await ExerciseWebInspector(app, baseUrl, timeout.Token);
             await ExerciseDeveloperLite(app, baseUrl, timeout.Token);
             await ExerciseExtensionSiteAccess(app, baseUrl, timeout.Token);
+            await ExerciseUpdater();
+            await ExerciseWebTyping(app, baseUrl, timeout.Token);
+            await ExerciseStrongPasswords(app, timeout.Token);
+            await ExerciseLocalAutomation(app, timeout.Token);
             await ExerciseWebMIDI(app, baseUrl, timeout.Token);
             await CheckOptInSettings(timeout.Token);
             await ExerciseWhatsNew(app, baseUrl, timeout.Token);

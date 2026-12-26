@@ -25,6 +25,12 @@ internal static partial class SmokeTest
             ("live pages", "Move the page to the window you're using"),
             ("site access", "Where an extension runs"),
             ("SOCKS5", "Proxy"),
+            ("fullscreen overlay", "Menu bar over the page in full screen"),
+            ("spelling", "Correct spelling as you type"),
+            ("inline predictions", "Show inline predictions"),
+            ("generate new password", "Suggest strong passwords"),
+            ("updates.auto", "Windows updates"),
+            ("bench", "Allow local test plans"),
             ("web inspector dark", "Keep the Web Inspector dark"),
             ("120 Hz", FrameRate.Title),
             ("captive portal", "Notice Wi-Fi sign-ins"),
@@ -170,7 +176,13 @@ internal static partial class SmokeTest
             var navigation = (StackPanel)back.Parent;
             var strip = (DockPanel)navigation.Parent;
             Check(DockPanel.GetDock(navigation) == (compact ? Dock.Left : Dock.Right), "Navigation follows toolbar placement.");
-            Check(strip.Margin.Top + strip.Margin.Bottom == (compact ? 2 : 11), "The short tab bar removes nine pixels of padding.");
+            var caption = strip.Children.OfType<TrafficLights>().Single();
+            var red = (TrafficLightButton)caption.Children[0];
+            var center = red.TranslatePoint(new Point(red.ActualWidth / 2, red.ActualHeight / 2), strip);
+            Check(strip.ActualHeight == (compact ? 36 : 52) &&
+                Math.Abs(center.X + strip.Margin.Left - 26) < .6 &&
+                Math.Abs(center.Y - strip.ActualHeight / 2) < .6,
+                "The 36 and 52 point tab bars keep the close light centered at x = 26.");
         }
         app.Prefs.Layout = TabLayout.Sidebar;
         var group = space.Groups.Single(item => item.Id == active.GroupId);

@@ -68,6 +68,60 @@ internal sealed partial class App
 
 internal sealed class ScrollbarAdorner : Adorner, IDisposable
 {
+    // The title column is only 52 points wide when folded. An inset system
+    // scrollbar would squeeze its 32-point tiles and truncate the folders.
+    private static readonly Lazy<ControlTemplate> Column = new(() => (ControlTemplate)XamlReader.Parse("""
+        <ControlTemplate TargetType="ScrollViewer"
+          xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+          xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+          <Grid Background="{TemplateBinding Background}">
+            <ScrollContentPresenter x:Name="PART_ScrollContentPresenter"
+              Margin="{TemplateBinding Padding}" Content="{TemplateBinding Content}"
+              ContentTemplate="{TemplateBinding ContentTemplate}" CanContentScroll="{TemplateBinding CanContentScroll}" />
+            <ScrollBar x:Name="PART_VerticalScrollBar" Orientation="Vertical" HorizontalAlignment="Right"
+              Width="6" MinWidth="0" MaxWidth="6" Minimum="0" Maximum="{TemplateBinding ScrollableHeight}"
+              ViewportSize="{TemplateBinding ViewportHeight}" Value="{TemplateBinding VerticalOffset}"
+              Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}">
+              <ScrollBar.Template>
+                <ControlTemplate TargetType="ScrollBar">
+                  <ControlTemplate.Resources>
+                    <Style TargetType="RepeatButton">
+                      <Setter Property="Focusable" Value="False" />
+                      <Setter Property="Template">
+                        <Setter.Value><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent" /></ControlTemplate></Setter.Value>
+                      </Setter>
+                    </Style>
+                  </ControlTemplate.Resources>
+                  <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="Vertical">
+                    <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" /></Track.DecreaseRepeatButton>
+                    <Track.Thumb>
+                      <Thumb MinWidth="0" MaxWidth="6">
+                        <Thumb.Template>
+                          <ControlTemplate TargetType="Thumb">
+                            <Border x:Name="ThumbSurface" Margin="1,0" Background="{DynamicResource Muted}" CornerRadius="2" Opacity=".45" />
+                            <ControlTemplate.Triggers>
+                              <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ThumbSurface" Property="Opacity" Value=".85" />
+                              </Trigger>
+                            </ControlTemplate.Triggers>
+                          </ControlTemplate>
+                        </Thumb.Template>
+                      </Thumb>
+                    </Track.Thumb>
+                    <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" /></Track.IncreaseRepeatButton>
+                  </Track>
+                </ControlTemplate>
+              </ScrollBar.Template>
+            </ScrollBar>
+          </Grid>
+        </ControlTemplate>
+        """));
+
+    internal static void UseColumnRail(ScrollViewer viewer)
+    {
+        if (!SystemParameters.HighContrast) viewer.Template = Column.Value;
+    }
+
     private static readonly Duration Fade = TimeSpan.FromMilliseconds(Scrollbars.FadeMilliseconds);
     private static readonly ControlTemplate Rail = (ControlTemplate)XamlReader.Parse("""
         <ControlTemplate TargetType="ScrollBar"

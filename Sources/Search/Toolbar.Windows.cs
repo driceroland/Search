@@ -108,7 +108,7 @@ internal sealed partial class BrowserWindow
             row.Children.Add(child);
         }
         if (Toolbar.KeepsFoldDoor(Prefs, barHidden))
-            Add(Design.Button(Design.Icon("\uE8A0"), "Fold or show tabs (Ctrl+S)", Fold),
+            Add(Design.Button(Symbols.Draw(Prefs.SidebarOnRight ? "sidebar.right" : "sidebar.left", size: 14), "Fold or show tabs (Ctrl+S)", Fold),
                 Prefs.SidebarOnRight ? Dock.Right : Dock.Left);
         var navigation = MakeNav(false);
         if (navigation.Children.Count > 0) Add(navigation, Dock.Left);
@@ -121,8 +121,7 @@ internal sealed partial class BrowserWindow
         var strip = new Border
         {
             Child = row, BorderThickness = new Thickness(0, 0, 0, 1),
-            Height = Toolbar.RowHeight(Prefs, fullScreen, barHidden, card),
-            CornerRadius = card ? new CornerRadius(Design.CardRadius, Design.CardRadius, 0, 0) : new CornerRadius()
+            Height = Toolbar.RowHeight(Prefs, fullScreen, barHidden, card)
         };
         AutomationProperties.SetAutomationId(strip, "PageToolbar");
         Design.Use(strip, Border.BackgroundProperty, "Ground");

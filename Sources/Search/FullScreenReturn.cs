@@ -21,10 +21,11 @@ internal sealed partial class BrowserWindow
 
     private void InitFullScreen()
     {
+        InitFullScreenMenuBar();
         fullScreenTimer.Tick += FullScreenTimerTick;
         PreviewMouseMove += (_, args) =>
         {
-            if (fullScreenVideo == null && (fullScreen || fullScreenPage != null))
+            if (fullScreenVideo == null && fullScreenPage != null)
                 RevealFullScreenExit(args.GetPosition(this));
         };
         Activated += (_, _) =>
@@ -80,6 +81,7 @@ internal sealed partial class BrowserWindow
 
     private void CloseFullScreen()
     {
+        CloseFullScreenMenuBar();
         ResetFullScreenEscape();
         fullScreenTimer.Tick -= FullScreenTimerTick;
         if (fullScreenPage != null) EndPageFullScreen(requestExit: false);
@@ -101,6 +103,7 @@ internal sealed partial class BrowserWindow
         WindowStyle = WindowStyle.None;
         CoverMonitor(this, screen);
         DrawChrome();
+        RefreshFullScreenMenuBar();
         if (fullScreenPage == null && (!Prefs.LightsInFullScreen || barHidden)) ShowFullScreenMessage();
     }
 
@@ -120,6 +123,7 @@ internal sealed partial class BrowserWindow
         WindowState = frame.State;
         savedFullScreenFrame = null;
         DrawChrome();
+        RefreshFullScreenMenuBar();
     }
 
     [DllImport("user32.dll", EntryPoint = "SetWindowPos")]

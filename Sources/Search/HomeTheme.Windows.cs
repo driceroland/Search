@@ -75,7 +75,7 @@ internal sealed partial class BrowserWindow
         tint.Opacity = HomeBackground.ChromeTint;
         sidebar.Background = tint;
         foreach (var strip in chrome.Children.OfType<DockPanel>()) strip.Background = tint;
-        foreach (var bar in page.Children.OfType<Panel>().Where(panel => DockPanel.GetDock(panel) == Dock.Top))
+        foreach (var bar in cardBody.Children.OfType<Panel>().Where(panel => DockPanel.GetDock(panel) == Dock.Top))
             bar.Background = tint;
     }
 

@@ -5,30 +5,6 @@ namespace Search.Windows;
 
 internal sealed partial class BrowserWindow
 {
-    // Keep the same Windows caption buttons and stack them in the icon strip.
-    // The middle button exits full screen without changing the saved zoom state.
-    private StackPanel MakeFullScreenControls(bool vertical)
-    {
-        var buttons = new StackPanel
-        {
-            Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal,
-            HorizontalAlignment = vertical ? HorizontalAlignment.Center : HorizontalAlignment.Left
-        };
-        if (!Prefs.LightsInFullScreen) return buttons;
-        void Add(string glyph, string name, Action run, bool close = false)
-        {
-            var button = Design.Button(Design.Icon(glyph, "Muted", 9.5), name, run, close: close);
-            button.Width = 29;
-            button.MinHeight = vertical ? 23 : 26;
-            button.Padding = new Thickness(0);
-            buttons.Children.Add(button);
-        }
-        Add("\uE921", "Minimize", () => SystemCommands.MinimizeWindow(this));
-        Add("\uE923", "Exit full screen", ToggleFullScreen);
-        Add("\uE8BB", "Close", () => SystemCommands.CloseWindow(this), true);
-        return buttons;
-    }
-
     private readonly FullScreenEscape escapeSequence = new();
     private readonly DispatcherTimer fullScreenTimer = new();
     private Border? fullScreenMessage;

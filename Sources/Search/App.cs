@@ -152,6 +152,7 @@ internal sealed partial class App : Application
                     Prefs.EmailLinks != Webmail.WindowsDefault && MailDraft.IsMailto(initialUrl)));
             if (RestoreOneWindowSessions(restored, showWindows) == null) OpenWindow(show: showWindows);
             StartFolderSync();
+            StartUpdates();
             Activated += (_, _) => ScheduleFolderSync();
             if (initialUrl is not null)
                 OpenExternal(initialUrl);
@@ -414,6 +415,12 @@ internal sealed partial class App : Application
         menu.Items.Add("New window", null, (_, _) => OpenWindow());
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Settings", null, (_, _) => ShowFront().OpenSettings());
+        var update = menu.Items.Add("Update Search", null, (_, _) => ShowFront().ShowSettingsCategory("About"));
+        menu.Opening += (_, _) =>
+        {
+            update.Visible = Updates.ShouldShowNotice;
+            update.Text = Updates.State.Stage == UpdateStage.Ready ? "Update ready" : "Update available";
+        };
         menu.Items.Add("Bookmarks", null, (_, _) => ShowFront().ShowLibrary(LibraryPage.Bookmarks));
         menu.Items.Add("History", null, (_, _) => ShowFront().ShowLibrary(LibraryPage.History));
         menu.Items.Add("Downloads", null, (_, _) => ShowFront().ShowDownloads());
@@ -444,6 +451,7 @@ internal sealed partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        StopUpdates();
         StopFolderSync();
         StopCaptivePortal();
         stop.Cancel();

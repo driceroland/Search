@@ -1,6 +1,6 @@
 # Search 1.0.30 for Windows
 
-Search for Windows uses a native C# and WPF frame with the Microsoft Edge WebView2 Evergreen Runtime. The port uses macOS release `v1.0.30` (`da77e742`) for feature and visual reference. Windows minimize, maximize, and close commands sit in the tab strip and stack vertically in the icons-only sidebar.
+Search for Windows uses a native C# and WPF frame with the Microsoft Edge WebView2 Evergreen Runtime. The port uses macOS release `v1.0.30` (`da77e742`) for feature and visual reference. The red, yellow and green lights close, minimize and maximize or restore the window. They turn vertically with the icons-only sidebar. Hover over the green light on Windows 11 for Snap Layouts. In full screen, green exits full screen and yellow is disabled.
 
 Drag the sidebar edge inward past 96 pixels to switch to icons. Pull it out 24 pixels to restore titles, press **Ctrl+S** to recover the previous width, or double-click the edge to reset it. Under **Appearance**, you can disable narrowing, add navigation to the narrow strip, or choose **Icons only** to keep navigation visible. The active icon's close button appears after half a second. You can put it in the center for immediate access or add corner buttons to background tabs. Pins are excluded.
 
@@ -9,6 +9,31 @@ Drag the sidebar edge inward past 96 pixels to switch to icons. Pull it out 24 p
 Extract the Windows archive and open `Search.exe`. The x64 and ARM64 archives include the .NET runtime. Install the [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download) if Windows does not already have it. The app supports Windows 10 version 2004 or later and Windows 11.
 
 Right-click **Search** in the Windows notification area and choose **Settings**. The settings open in a browser tab with the same categories available through **Ctrl+,**. The tray menu also opens windows, private tabs, bookmarks, history, and downloads. **Exit Search** closes the tray application.
+
+In **Appearance**, **Menu bar over the page in full screen** lets the command strip slide over the page when you move to the top edge. With the option off, Search makes room above the page for the commands. A website playing full-screen video keeps its own controls.
+
+In **Browsing**, **Correct spelling as you type** controls whether editors can use automatic corrections. **Show inline predictions** opens the Windows typing settings. The available suggestions depend on Windows, the keyboard and the page.
+
+In **Passwords**, turn on **Suggest strong passwords**, then right-click an eligible empty new-password field on an HTTPS registration form. Search offers a generated password for that form. WebView2 handles saving and filling passwords.
+
+**About → Updates** reports which update service is available for this installation. A packaged installation can use the Microsoft Store or check a configured App Installer source. The portable ZIP has no automatic update feed. Download a new archive to update a portable installation.
+
+**About → Allow local test plans** lets you review and run a JSON file in a temporary WebView2 profile. Each plan requires approval. The two built-in pages are isolated from your tabs and accounts. For example, save this as `navigation.json` and choose **Review plan…**.
+
+```json
+{
+  "steps": [
+    {"op":"open","fixture":"first"},
+    {"op":"assertTitle","title":"First test page"},
+    {"op":"open","fixture":"second"},
+    {"op":"wait","ms":200},
+    {"op":"back"},
+    {"op":"assertUrl","url":"search-test://fixtures/first"},
+    {"op":"forward"},
+    {"op":"assertTitle","title":"Second test page"}
+  ]
+}
+```
 
 Under **Spaces & Pins**, turn on **Profiles in one window** to switch between profiles with the space controls. Each profile keeps its own WebView2 storage and its pages stay open while you switch. Turning the option off separates the windows again.
 

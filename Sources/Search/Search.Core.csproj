@@ -10,6 +10,7 @@
     <Compile Include="Pinless.cs;Inspector.cs;FrameRate.cs;CaptivePortal.cs;HTTPSFirst.cs;HTTPSGuess.cs;Sync.cs;SyncMerge.cs" />
     <Compile Include="Twins.cs;Proxy.cs;ExtensionSiteAccess.cs;ExtensionSitePatterns.cs" />
     <Compile Include="../DevToolsShared/DeviceToolbar.cs;../DevToolsShared/Lighthouse.cs" />
+    <Compile Include="MenuBarOverPage.cs;Typing.cs;StrongPasswords.cs;Updater.cs;LocalAutomation.cs" />
     <Compile Include="WebMIDI.cs" />
     <Compile Include="OptIn.cs;WhatsNew.cs" />
     <Compile Include="Dialogs.generated.cs;FullScreenTitle.generated.cs" />

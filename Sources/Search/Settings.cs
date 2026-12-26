@@ -25,9 +25,9 @@ internal sealed partial class WpfSettings : UserControl
     private static readonly (string Name, string Icon)[] Categories =
     [
         (WhatsNewPage, "\uE734"),
-        ("General", "\uE713"), ("Appearance", "\uE790"), ("Themes", "\uE91B"), ("Tabs", "\uE7C3"),
+        ("General", "gearshape"), ("Appearance", "\uE790"), ("Themes", "\uE91B"), ("Tabs", "\uE7C3"),
         ("Browsing", "\uE71B"), ("Spaces & Pins", "\uECA5"), ("Passwords", "\uE192"), ("Privacy", "\uEA18"),
-        ("Extensions", "\uEA86"), ("Keyboard & Mouse", "\uE765"), ("About", "\uE946")
+        ("Extensions", "puzzlepiece.extension"), ("Keyboard & Mouse", "\uE765"), ("About", "\uE946")
     ];
     internal static IEnumerable<string> PageNames => Categories.Select(page => page.Name);
 
@@ -102,6 +102,8 @@ internal sealed partial class WpfSettings : UserControl
         nav.Children.Add(searchFrame);
         pages.Margin = new Thickness(8, 0, 8, 8);
         var navList = new ScrollViewer { Content = pages, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        ScrollbarAdorner.UseColumnRail(navList);
+        ScrollbarAdorner.UseColumnRail(scroll);
         nav.Children.Add(navList);
         categories.Visibility = Visibility.Collapsed;
         SizeChanged += (_, e) =>
@@ -184,7 +186,7 @@ internal sealed partial class WpfSettings : UserControl
             }
             var selected = name == current && query.Length == 0;
             var content = new StackPanel { Orientation = Orientation.Horizontal };
-            content.Children.Add(Design.Icon(category.Icon, selected ? "Ink" : "Muted"));
+            content.Children.Add(Symbols.Draw(category.Icon, selected ? "Ink" : "Muted", 13));
             var text = Design.Text(name == WhatsNewPage && app.HasUnreadWhatsNew ? name + " •" : name, selected ? "Ink" : "Muted", 12.5);
             text.FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal;
             text.Margin = new Thickness(9, 0, 0, 0);
@@ -323,7 +325,9 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Keep the page card in full screen", Prefs.CardsInFullScreen,
                     value => Prefs.CardsInFullScreen = value, enabled: Prefs.PageCard);
                 Toggle("Show window controls in full screen", Prefs.LightsInFullScreen,
-                    value => Prefs.LightsInFullScreen = value);
+                    value => Prefs.LightsInFullScreen = value, "traffic lights buttons");
+                Toggle("Menu bar over the page in full screen", Prefs.MenuBarOverPage,
+                    value => Prefs.MenuBarOverPage = value, "fullscreen overlay hover reveal window.menuBarOver");
                 Toggle("Loading line along the page's top", Prefs.ShowLoadingLine, value => Prefs.ShowLoadingLine = value);
                 Section("Tabs", "\uE8D2");
                 Toggle("Roomier tabs", Prefs.RoomyTabs, value => Prefs.RoomyTabs = value);
@@ -551,6 +555,14 @@ internal sealed partial class WpfSettings : UserControl
                     value => SetNumber(value, 12, 32, number => Prefs.ReaderFontSize = number));
                 Section("Pages", "\uE7C3");
                 if (Found("Page zoom default size scale")) PageZoomSetting();
+                Toggle("Correct spelling as you type", Prefs.Autocorrect, value =>
+                {
+                    Prefs.Autocorrect = value;
+                    _ = app.ApplyWebTypingPreference();
+                }, "autocorrect automatic spelling corrections typing");
+                if (Found("Show inline predictions suggestions Windows keyboard typing inlinePredictions"))
+                    Row("Show inline predictions", Design.Button(Design.Text("Typing settings…"), "Open Windows typing settings",
+                        () => App.OpenSystem(Typing.WindowsSettingsUri)));
                 if (Found("Page refresh rate Pages at 120 Hz power display pages.120"))
                 {
                     var monitor = new System.Windows.Interop.WindowInteropHelper(browser).Handle;
@@ -662,6 +674,8 @@ internal sealed partial class WpfSettings : UserControl
             case "Passwords":
                 Section("Passwords and forms", "\uE192");
                 Toggle("Offer to save sign-ins", Prefs.SavePasswords, value => Prefs.SavePasswords = value);
+                Toggle("Suggest strong passwords", Prefs.GeneratesPasswords, value => Prefs.GeneratesPasswords = value,
+                    "passwords.generate generate new password sign up");
                 Toggle("Offer to fill addresses and other form fields", Prefs.NativeAutofill, value => Prefs.NativeAutofill = value);
                 Button("Clear saved passwords in this profile", "Clear passwords", () => _ = ClearPasswords());
                 break;
@@ -786,7 +800,7 @@ internal sealed partial class WpfSettings : UserControl
                 Button("Reset keyboard shortcuts", "Restore defaults", () => { Prefs.Shortcuts.Clear(); Changed(); Render(); });
                 break;
             case "Extensions":
-                Section("Extensions", "\uEA86");
+                Section("Extensions", "puzzlepiece.extension");
                 if (ProxyWindows.Active)
                 {
                     if (Found("Extensions disabled proxy"))
@@ -816,10 +830,31 @@ internal sealed partial class WpfSettings : UserControl
                 if (Found("Found something wrong? Send Feedback bug report"))
                     Row("Found something wrong?", Design.Button("Send Feedback", "Send Feedback", browser.WriteFeedback, "Tile"));
                 AddOptInSettings(Found);
+                Section("Updates", "\uE895");
+                if (Found("Windows updates update distribution available version check auto install updates.auto updates.notice"))
+                    AddUpdateSettings();
+                if (app.Updates.SupportsAutomaticInstall)
+                    Toggle("Install updates on its own", Prefs.InstallsUpdates, value => Prefs.InstallsUpdates = value,
+                        "updates.auto automatic");
+                if (app.Updates.HasProvider)
+                    Toggle("Show when an update is ready", Prefs.ShowsUpdateReady, value =>
+                    {
+                        Prefs.ShowsUpdateReady = value;
+                        Render();
+                    }, "updates.notice notification");
                 Section("Developer", "\uE943");
                 Toggle("Enable Chromium developer tools", Prefs.EnableDeveloperTools, value => Prefs.EnableDeveloperTools = value);
                 Toggle("Developer Mode for local sites", Prefs.DeveloperLocal, value => Prefs.DeveloperLocal = value,
                     "developer.local localhost .test cache inspector");
+                Toggle("Allow local test plans", Prefs.EnableLocalAutomation, value =>
+                {
+                    Prefs.EnableLocalAutomation = value;
+                    Render();
+                }, "bench automation let a script drive Search coding agents testing isolated tabs");
+                if (browser.CanStartLocalAutomation)
+                    Button("Run a test plan", "Review plan…", browser.ChooseLocalAutomationPlan);
+                if (browser.IsLocalAutomationRunning)
+                    Button("Running test plan", "Stop", browser.CancelLocalAutomation);
                 Button("Browser data", "Open folder", () => App.OpenSystem(app.DataPath));
                 break;
         }
@@ -977,7 +1012,7 @@ internal sealed partial class WpfSettings : UserControl
         var symbol = Categories.FirstOrDefault(item => item.Name == text).Icon;
         if (symbol != null || main)
         {
-            var icon = Design.Icon(symbol ?? "\uE721", "Ink", main ? 15 : 12);
+            var icon = Symbols.Draw(symbol ?? "\uE721", "Ink", main ? 15 : 12);
             icon.Margin = new Thickness(0, 0, 9, 0);
             line.Children.Add(icon);
         }
@@ -1034,7 +1069,7 @@ internal sealed partial class WpfSettings : UserControl
         var (symbol, detail) = RowPresentation(title);
         var plate = new Border
         {
-            Child = Design.Icon(symbol, "Ink", 12), Width = 24, Height = 24, CornerRadius = new CornerRadius(6),
+            Child = Symbols.Draw(symbol, "Ink", 12), Width = 24, Height = 24, CornerRadius = new CornerRadius(6),
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 11, 0)
         };
         Design.Use(plate, Border.BackgroundProperty, "SettingsIcon");

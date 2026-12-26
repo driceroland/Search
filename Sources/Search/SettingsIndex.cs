@@ -8,6 +8,37 @@ internal sealed partial class WpfSettings
     private string sectionIcon = "\uE713";
     private bool advancedGeneral;
 
+    private void AddUpdateSettings()
+    {
+        var updates = app.Updates;
+        var panel = new StackPanel { MaxWidth = 283 };
+        var status = Design.Text("", "Muted", 12);
+        status.TextWrapping = TextWrapping.Wrap;
+        var actions = new WrapPanel();
+        panel.Children.Add(status);
+        panel.Children.Add(actions);
+        void RefreshState()
+        {
+            var state = updates.State;
+            status.Text = state.Message;
+            actions.Children.Clear();
+            if (!updates.HasProvider || state.IsBusy) return;
+            if (state.CanInstall) ActionButton("Install update", () => _ = updates.InstallAsync());
+            else if (state.Stage != UpdateStage.Ready) ActionButton("Check for updates", () => _ = updates.CheckAsync());
+            if (updates.ShouldShowNotice) ActionButton("Dismiss notice", app.DismissUpdateNotice);
+        }
+        void ActionButton(string name, Action action)
+        {
+            var button = Design.Button(Design.Text(name, "Ink", 12), name, action, "Tile");
+            button.Margin = new Thickness(0, 4, 4, 0);
+            actions.Children.Add(button);
+        }
+        panel.Loaded += (_, _) => { updates.Changed += RefreshState; RefreshState(); };
+        panel.Unloaded += (_, _) => updates.Changed -= RefreshState;
+        RefreshState();
+        Row("Windows updates", panel);
+    }
+
     private void AddProxySettings()
     {
         var stored = Prefs.Proxy ?? new();
@@ -88,7 +119,7 @@ internal sealed partial class WpfSettings
             Orientation = Orientation.Horizontal,
             Margin = new Thickness(1, rows.Children.Count > 1 ? 20 : 6, 0, 7)
         };
-        var icon = Design.Icon(group.Icon, "Muted", 11);
+        var icon = Symbols.Draw(group.Icon, "Muted", 11);
         icon.Margin = new Thickness(0, 0, 6, 0);
         line.Children.Add(icon);
         var label = Design.Text(group.Title.ToUpperInvariant(), "Muted", 10.5);
@@ -150,6 +181,13 @@ internal sealed partial class WpfSettings
         "Keep the Web Inspector dark" => ("\uE708", "Keep the tools dark even while Search is light"),
         "Tab placement" => ("\uE8A1", "Put the tabs on either side or across the top"),
         "The page" => ("\uE7C3", "A rounded card or a page that runs to the edge"),
+        "Show window controls in full screen" => ("\uE740", "Keep the traffic lights beside your tabs"),
+        "Menu bar over the page in full screen" => ("\uE737", "Keep the page still when you reveal the menu at the top"),
+        "Correct spelling as you type" => ("\uE8C1", "Allow corrections where both Windows and the site support them"),
+        "Show inline predictions" => ("\uE765", "Windows manages suggestions above the cursor on supported keyboards"),
+        "Suggest strong passwords" => ("\uE192", "Right-click an empty new-password field on a secure sign-up form"),
+        "Allow local test plans" => ("\uE943", "Review each JSON plan before running it on isolated built-in test pages"),
+        "Windows updates" => ("\uE895", "Search " + WindowsUpdater.RunningVersion),
         "Show the bookmarks bar" => ("\uE8A4", null),
         "Show a sidebar button" => ("\uE700", null),
         "Roomier tabs" => ("\uE8BB", null),

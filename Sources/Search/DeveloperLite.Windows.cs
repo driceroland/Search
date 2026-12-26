@@ -41,25 +41,22 @@ internal sealed partial class BrowserWindow
         if (next.Toolbar is { } toolbar)
         {
             DockPanel.SetDock(toolbar, Dock.Top);
-            page.Children.Add(toolbar);
+            cardBody.Children.Insert(cardBody.Children.Count - 1, toolbar);
         }
         if (next.Audit is { } audit)
         {
             DockPanel.SetDock(audit, Dock.Bottom);
-            page.Children.Add(audit);
+            cardBody.Children.Insert(cardBody.Children.Count - 1, audit);
         }
     }
 
     private void RedockDeveloperLite()
     {
-        foreach (var child in page.Children.OfType<FrameworkElement>()
+        foreach (var child in cardBody.Children.OfType<FrameworkElement>()
             .Where(item => item is LiteDeviceBar or LiteAuditPanel).ToArray())
-            page.Children.Remove(child);
+            cardBody.Children.Remove(child);
 
-        var hasStage = page.Children.Contains(stageCard);
-        if (hasStage) page.Children.Remove(stageCard);
         ArrangeDeveloperLite();
-        if (hasStage) page.Children.Add(stageCard);
     }
 
     internal void RefreshDeveloperLite()
@@ -76,8 +73,8 @@ internal sealed partial class BrowserWindow
     {
         if (dockedDeveloperLite != session) return;
         dockedDeveloperLite = null;
-        if (session.Toolbar is { } toolbar) page.Children.Remove(toolbar);
-        if (session.Audit is { } audit) page.Children.Remove(audit);
+        if (session.Toolbar is { } toolbar) cardBody.Children.Remove(toolbar);
+        if (session.Audit is { } audit) cardBody.Children.Remove(audit);
     }
 
     internal void UpdateDeveloperLiteTarget(DeveloperLiteSession session)

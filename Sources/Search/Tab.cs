@@ -109,6 +109,10 @@ internal sealed partial class TabPage : IDisposable
             InstallTranslationMenu(core);
             await app.AttachScrollbars(core);
             if (disposed) return;
+            await app.AttachWebTyping(core);
+            if (disposed) return;
+            await InstallStrongPasswordMenu(core);
+            if (disposed) return;
             await InstallSwipe(core);
             if (disposed) return;
             core.IsDocumentPlayingAudioChanged += (_, _) => { if (!disposed) Tab.PlayingAudio = core.IsDocumentPlayingAudio; };

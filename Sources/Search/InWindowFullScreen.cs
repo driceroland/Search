@@ -113,6 +113,7 @@ internal sealed partial class BrowserWindow
         if (findTerm != null) CloseFind();
         target.CancelPicker();
         fullScreenPage = target;
+        RefreshFullScreenMenuBar();
         videoKeepsBrowser = Prefs.KeepsWindow;
         var layer = fullScreenLayer = new Grid { Background = Brushes.Black };
         var inWindow = Prefs.FullScreenInWindow;
@@ -182,6 +183,7 @@ internal sealed partial class BrowserWindow
         var restoreWindow = pageStartedWindowFullScreen;
         var savedState = stateBehindVideo;
         fullScreenPage = null;
+        RefreshFullScreenMenuBar();
         fullScreenLayer = null;
         fullScreenVideo = null;
         pageStartedWindowFullScreen = false;

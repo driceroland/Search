@@ -34,11 +34,11 @@
     ],
     "Sources/Search/Lights.swift": [
       "Partial",
-      "Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing."
+      "Lights.cs and RestingLights.WindowsTests.cs cover the three Golden Gate-style lights, precise group hover, inactive palette and orientation. Floating offsets and live multi-monitor changes need comparison."
     ],
     "Sources/Search/Side.swift": [
       "Partial",
-      "WPF tests cover compact caption placement, vertical controls, folder icons, 32 px rows and centered space buttons. Video comparison and all sidebar states still need a full visual review."
+      "SideBar.WindowsTests.cs checks 23-point light spacing, 26-point starting center, side changes and vertical fold, pin sizing, gutters and row selection. Remaining variants need visual review."
     ],
     "Sources/Search/SideIcons.swift": [
       "Partial",
@@ -50,11 +50,11 @@
     ],
     "Sources/Search/TabBar.swift": [
       "Partial",
-      "Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing."
+      "WindowsTabsSmoke.cs checks the 52 and 36 point heights, control centers and navigation alignment. Dragging and full tab styling remain."
     ],
     "Sources/Search/Design.swift": [
       "Partial",
-      "Design.cs and Lights.cs style the frame and Windows controls. Design.generated.cs translates OwnPageMetrics for Settings and Downloads directly from the release."
+      "Design.cs, Symbols.Windows.cs, Scrollbars.Windows.cs and generated page metrics style the Settings and sidebar surfaces. Raster tests check icon scales. More icon and motion comparisons remain."
     ],
     "Sources/Search/Address.swift": [
       "Partial",
@@ -358,7 +358,7 @@
     ],
     "Sources/Search/Passwords.swift": [
       "Partial",
-      "WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified."
+      "WebView2 handles password saving. StrongPasswords.Windows.cs supplies opt-in generation in eligible HTTPS forms. Native vault management and import are incomplete."
     ],
     "Sources/Search/Passkeys.swift": [
       "Partial",
@@ -1246,7 +1246,7 @@
     ],
     "Sources/Search/FullScreenLights.swift": [
       "Verified",
-      "FullScreenLights.cs and Lights.cs preserve window controls in either orientation under the fullscreen preference. InWindowFullScreenTests.cs verifies horizontal and narrow-sidebar placement."
+      "InWindowFullScreenTests.cs verifies both orientations, suppressed controls, disabled minimize and the green exit command in browser full screen."
     ],
     "Sources/Search/InWindowFullScreen.swift": [
       "Verified",
@@ -1278,7 +1278,7 @@
     ],
     "Tests/SearchTests/FullScreenLightsTests.swift": [
       "Partial",
-      "InWindowFullScreenTests.cs exercises browser controls, a detached video and returning it to the original pane. Additional macOS window lifecycle and foreground cases need Windows coverage."
+      "InWindowFullScreenTests.cs covers positions, suppression, minimize state, exit and returning video to its pane. Native Mac event routing differs."
     ],
     "Tests/SearchTests/FullScreenReturnTests.swift": [
       "Partial",
@@ -1727,6 +1727,30 @@
     "Sources/DevToolsShared/LighthouseScripts.swift": [
       "Partial",
       "Lighthouse.cs and LighthouseScripts.cs produce per-tab local reports in an isolated WebView2 context. The tests cover four categories. Complete Lighthouse audits and scoring parity remain."
+    ],
+    "Sources/Search/FullScreenReveal.swift": [
+      "Partial",
+      "MenuBarOverPage.Windows.cs displays the full-screen commands at the top edge. The native application menu is a subset of Search’s menu."
+    ],
+    "Sources/Search/Stage.swift": [
+      "Partial",
+      "CardEdge.Windows.cs applies the shared page outline to browser panels and content. Tests cover device-pixel thickness, edge curves and the alternate shadow. Other stage animations remain."
+    ],
+    "Sources/Search/Updater.swift": [
+      "Partial",
+      "Updater.cs uses installed Windows package providers. Tests cover simulated updates and the unsupported portable install. No live signed update has been validated."
+    ],
+    "Sources/Search/Bench.swift": [
+      "Partial",
+      "LocalAutomation.cs and LocalAutomation.Windows.cs run explicit JSON plans against two disposable test pages. The broader bench command set remains open."
+    ],
+    "Tests/SearchTests/LightsTests.swift": [
+      "Partial",
+      "SideBar.WindowsTests.cs and WindowsTabsSmoke.cs verify placement and caption activation. Rebinding and floating window cases remain."
+    ],
+    "Tests/SearchTests/RestingLightsTests.swift": [
+      "Verified",
+      "RestingLights.WindowsTests.cs checks group tracking over gaps, exit, reset, disabled minimize, inactive fills and hover signs in both orientations at 100%, 150% and 200%."
     ]
   },
   "settings": {
@@ -2596,11 +2620,11 @@
     ],
     "layout.cardsFullScreen": [
       "Verified",
-      "FullScreenEscapeTests.cs and InWindowFullScreenTests.cs check page card eligibility and the native Windows buttons in both orientations."
+      "FullScreenEscapeTests.cs and InWindowFullScreenTests.cs cover page card eligibility and the three traffic lights in both orientations."
     ],
     "window.lightsFullScreen": [
       "Verified",
-      "FullScreenEscapeTests.cs and InWindowFullScreenTests.cs check page card eligibility and the native Windows buttons in both orientations."
+      "FullScreenEscapeTests.cs and InWindowFullScreenTests.cs cover page card eligibility and the three traffic lights in both orientations."
     ],
     "fullscreen.inWindow": [
       "Verified",
@@ -2849,12 +2873,40 @@
     "extensions.sites": [
       "Partial",
       "Site access and compatibility shows requested access, current-page matches and exclusions. WebView2 supports profile-wide disable and re-enable. Individual site grants remain."
+    ],
+    "window.menuBarOver": [
+      "Verified",
+      "MenuBarOverPage.WindowsTests.cs checks full-screen command reveal and the viewport in overlay and push modes. Website full-screen playback remains separate."
+    ],
+    "updates.auto": [
+      "Partial",
+      "About surfaces controls when the package provider supports them. Simulated providers pass. Live signed package delivery remains untested."
+    ],
+    "updates.notice": [
+      "Partial",
+      "About surfaces controls when the package provider supports them. Simulated providers pass. Live signed package delivery remains untested."
+    ],
+    "bench": [
+      "Partial",
+      "About accepts approved plans in an isolated WebView2 profile. LocalAutomation.WindowsTests.cs covers fixture navigation, cancellation and validation. Full bench support remains."
+    ],
+    "passwords.generate": [
+      "Partial",
+      "Opt-in generation for eligible new password fields. WebView2 tests exercise the fill and origin checks. Native menu interaction and broader form variants remain."
+    ],
+    "autocorrect": [
+      "Partial",
+      "Typing.WindowsTests.cs covers restoring site preferences, dynamic forms and frames. Real keyboard correction depends on Windows."
+    ],
+    "inlinePredictions": [
+      "Partial",
+      "Browsing opens Windows typing settings. Per-browser prediction and hardware keyboard behavior remain unverified."
     ]
   },
   "features": {
     "Native Windows caption commands and compact orientation": [
       "Verified",
-      "`Lights.cs` and `Tests/WindowsSmoke.cs` verify horizontal and vertical layout and native maximize hit testing."
+      "Windows system commands run through the three traffic lights. Desktop tests check both orientations, both top bar heights, Snap hit testing, inactive and hover colors and full-screen exit."
     ],
     "Navigate an HTTP page in WebView2": [
       "Verified",
@@ -2882,7 +2934,7 @@
     ],
     "Visual layout and layout preferences": [
       "Partial",
-      "Native C# chrome includes side/top/icon layouts, page cards, and appearance controls. The Swift layout suite remains."
+      "The Windows shell uses Search’s sidebar and top metrics, themed cards, vector icons and thin scrollbars. Some screens, transitions and display states need further work."
     ],
     "Tab switching, naming, and moving": [
       "Partial",
@@ -2966,7 +3018,7 @@
     ],
     "Password management and browser-export import": [
       "Partial",
-      "Chromium can save and autofill passwords. Custom vault, management, and user-approved import workflows remain."
+      "WebView2 provides saving and filling. StrongPasswords.WindowsTests.cs covers generation for an eligible registration form. Vault management and import remain."
     ],
     "Passkeys and verification codes": [
       "Partial",
@@ -3009,8 +3061,8 @@
       "The manual HTTP and SOCKS5 routes apply on restart to WebView2 and managed requests. Loopback tests exercise forwarding and failure. Private-only routes, PAC and credentials remain."
     ],
     "Standalone benches and user-approved automation tools": [
-      "Open",
-      ""
+      "Partial",
+      "Opt-in JSON plans run against two isolated WebView2 fixtures with per-run review. General bench actions and live coding-agent integration remain open."
     ],
     "Background audio and system media controls": [
       "Partial",
@@ -3021,8 +3073,8 @@
       "Windows has per-profile tracking policy and selective clearing. SessionCookiesTests.cs verified that the runtime drops session-only cookies on a clean restart. Session-only sign-in restoration remains open."
     ],
     "Signed Windows update distribution": [
-      "Open",
-      ""
+      "Partial",
+      "Installed packages can use Microsoft Store or App Installer support. Unit tests use fake providers. Portable ZIPs lack a signed update feed and no live signed upgrade was exercised."
     ],
     "Clipboard, sharing and quick-window workflows": [
       "Partial",
