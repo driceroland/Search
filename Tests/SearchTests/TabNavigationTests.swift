@@ -177,7 +177,58 @@ final class TabNavigationTests: XCTestCase {
         try await withBusyPage { page, first in
             XCTAssertTrue(page.isLoading)
             try await self.swipe(page, dx: 12, interval: 10, busy: 1300)
+            XCTAssertEqual(page.url, first, "Back should start at lift, before the busy script finishes")
             try await self.waitUntil("back before the image arrives") { page.url == first && !page.isLoading }
+        }
+    }
+
+    func testBackAtLiftWhileWaitingForAnImage() async throws {
+        try await withBusyPage { page, first in
+            try await self.swipe(page, dx: 12, interval: 10)
+            XCTAssertEqual(page.url, first)
+        }
+    }
+
+    func testWheelHandlerCanKeepASwipeDuringLoad() async throws {
+        try await withBusyPage { page, first in
+            _ = try await page.evaluateJavaScript("""
+                window.addEventListener('wheel', event => event.preventDefault(), { passive: false })
+                """)
+            try await self.swipe(page, dx: 12, interval: 10, busy: 500)
+            try await Task.sleep(for: .milliseconds(700))
+            XCTAssertEqual(page.backForwardList.backItem?.url, first)
+        }
+    }
+
+    func testLoadingWheelHandlerCanYieldToBack() async throws {
+        try await withBusyPage { page, first in
+            _ = try await page.evaluateJavaScript("window.addEventListener('wheel', () => {})")
+            try await self.swipe(page, dx: 12, interval: 10)
+            try await self.waitUntil("wheel yielded") { page.url == first }
+        }
+    }
+
+    func testWheelHandlerAddedBeforeLiftCanKeepThePage() async throws {
+        try await withBusyPage { page, first in
+            try await self.swipe(page, dx: 12, interval: 10) {
+                _ = try await page.evaluateJavaScript("""
+                    window.addEventListener('wheel', event => event.preventDefault(), { passive: false })
+                    """)
+            }
+            try await Task.sleep(for: .milliseconds(250))
+            XCTAssertEqual(page.backForwardList.backItem?.url, first)
+        }
+    }
+
+    func testNestedPanelCanHoldOverscrollWhileLoading() async throws {
+        try await withBusyPage { page, first in
+            _ = try await page.evaluateJavaScript("""
+                document.body.insertAdjacentHTML('beforeend',
+                  '<div style="position:fixed;inset:0;overscroll-behavior-x:contain"></div>')
+                """)
+            try await self.swipe(page, dx: 12, interval: 12)
+            try await Task.sleep(for: .milliseconds(200))
+            XCTAssertEqual(page.backForwardList.backItem?.url, first)
         }
     }
 
@@ -193,6 +244,9 @@ final class TabNavigationTests: XCTestCase {
 
     func testLateAnswerCannotGoBackFromANewerHistoryItem() async throws {
         try await withBusyPage { page, _ in
+            // A wheel handler requires a reply. While waiting for it, the
+            // document replaces the history target of the gesture.
+            _ = try await page.evaluateJavaScript("window.addEventListener('wheel', () => {})")
             try await self.swipe(page, dx: 12, interval: 10, busy: 500)
             _ = try await page.evaluateJavaScript("history.pushState({}, '', '/newer')")
             try await Task.sleep(for: .milliseconds(500))
@@ -200,7 +254,8 @@ final class TabNavigationTests: XCTestCase {
         }
     }
 
-    private func swipe(_ page: PageView, dx: Int32, interval: Int, busy: Int = 0) async throws {
+    private func swipe(_ page: PageView, dx: Int32, interval: Int, busy: Int = 0,
+                       beforeLift: () async throws -> Void = {}) async throws {
         if busy > 0 {
             // Occupy the WebContent process, not the app's event loop.
             _ = try await page.evaluateJavaScript("""
@@ -217,6 +272,7 @@ final class TabNavigationTests: XCTestCase {
             try wheel(page, 2, dx: dx)
             try await Task.sleep(for: .milliseconds(interval))
         }
+        try await beforeLift()
         try wheel(page, 4)
     }
 
@@ -249,7 +305,7 @@ final class TabNavigationTests: XCTestCase {
         try await waitUntil("first page") { page.url == first && !page.isLoading }
         tab.go(to: server.url("/next"))
         try await waitUntil("second page committed") {
-            page.canGoBack && page.pendingPage == nil && server.requests.contains("/wait")
+            page.canGoBack && page.documentIn && page.pendingPage == nil && server.requests.contains("/wait")
         }
         try await check(page, first)
     }
