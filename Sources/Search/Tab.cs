@@ -803,6 +803,9 @@ internal sealed partial class TabPage : IDisposable
         if (preview != null && (IsPeek || HasPagePixels(preview)))
         {
             lastPreview = preview;
+            // A capture started for the older frame can no longer publish
+            // (Capture checks previous). A new request must not join it.
+            browserCapture = null;
             return;
         }
         // A composition surface can briefly be blank during a tab change. Keep the

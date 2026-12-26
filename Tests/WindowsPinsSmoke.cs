@@ -137,8 +137,16 @@ internal static partial class SmokeTest
         }
         Check(page.PreviewImage is { } rendered && HasGradient(rendered),
             "The pinned page presented its gradient before switching tabs.");
+        // A WPF frame can supersede an in-flight browser fallback. Explicitly
+        // request another preview before the first capture completes.
+        var firstCapture = page.CaptureBrowserPreview();
+        var originalFrame = page.PreviewImage;
+        page.RememberPreview();
         var composed = page.PreviewImage;
-        await page.CaptureBrowserPreview().WaitAsync(TimeSpan.FromSeconds(5), token);
+        var nextCapture = page.CaptureBrowserPreview();
+        if (originalFrame != composed)
+            Check(firstCapture != nextCapture, "A new frame invalidates the pending browser preview request.");
+        await Task.WhenAll(firstCapture, nextCapture).WaitAsync(TimeSpan.FromSeconds(5), token);
         Check(page.PreviewImage is { } native && native != composed && HasGradient(native),
             "WebView2 can supply the pin preview without a WPF composition frame.");
         foreach (var action in new[] { "mousePressed", "mouseReleased" })
