@@ -29,6 +29,7 @@ public static partial class Address
 {
     public const string Blank = "about:blank";
     public const string Settings = "search://settings/";
+    public const string Downloads = "search://downloads/";
 
     public static Uri Resolve(string text, SearchEngine engine, bool forceSearch = false)
     {
@@ -44,7 +45,9 @@ public static partial class Address
     public static Uri WithoutCredentials(Uri url) =>
         url.UserInfo.Length == 0 ? url : new UriBuilder(url) { UserName = "", Password = "" }.Uri;
 
-    public static bool IsPage(Uri? uri) => IsWebContent(uri) || uri?.AbsoluteUri == Settings;
+    public static bool IsInternal(string? address) => address is Settings or Downloads;
+
+    public static bool IsPage(Uri? uri) => IsWebContent(uri) || IsInternal(uri?.AbsoluteUri);
 
     public static bool IsWebContent(Uri? uri) => uri is not null &&
         (uri.Scheme is "http" or "https" or "file" || uri.AbsoluteUri == Blank);
@@ -119,6 +122,8 @@ public static partial class Address
             return "";
         if (url == Settings)
             return "Settings";
+        if (url == Downloads)
+            return "Downloads";
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
             return "";
         if (uri.IsFile)

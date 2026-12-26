@@ -38,7 +38,7 @@ public sealed class Store(string directory)
         return fallback();
     }
 
-    public void Write<T>(string name, T value)
+    public void Write<T>(string name, T value, bool keepBackup = true)
     {
         Directory.CreateDirectory(DirectoryPath);
         var path = Path.Combine(DirectoryPath, name + ".json");
@@ -50,8 +50,10 @@ public sealed class Store(string directory)
                 JsonSerializer.Serialize(stream, value, Options);
                 stream.Flush(flushToDisk: true);
             }
+            if (!keepBackup)
+                File.Delete(path + ".bak");
             if (File.Exists(path))
-                File.Replace(temp, path, path + ".bak");
+                File.Replace(temp, path, keepBackup ? path + ".bak" : null);
             else
                 File.Move(temp, path);
         }

@@ -44,6 +44,7 @@ internal sealed partial class BrowserWindow
         new("paste", "Paste and go", Key.V, Ctrl | Shift, "Ctrl+Shift+V"),
         new("history", "Show history", Key.Y, Ctrl, "Ctrl+Y"),
         new("download", "Show downloads", Key.J, Ctrl | Shift, "Ctrl+Shift+J"),
+        new("toggleDownloadsPanel", "Toggle downloads side panel", Key.None, ModifierKeys.None, ""),
         new("preferences", "Settings", Key.OemComma, Ctrl, "Ctrl+,"),
         new("passwords", "Passwords", Key.L, Ctrl | Alt, "Ctrl+Alt+L"),
         new("reload", "Reload", Key.R, Ctrl, "Ctrl+R"),
@@ -77,7 +78,7 @@ internal sealed partial class BrowserWindow
         catch (Exception error) when (error is NotSupportedException or ArgumentException or FormatException) { return false; }
     }
 
-    private bool RunShortcut(Key key, ModifierKeys mods)
+    internal bool RunShortcut(Key key, ModifierKeys mods)
     {
         if (key == Key.S && mods == Ctrl && CurrentMarkdown is { IsEditing: true } document)
         {
@@ -86,6 +87,7 @@ internal sealed partial class BrowserWindow
         }
         if (key == Key.Escape)
         {
+            if (HasFloatingDownloads) { CloseDownloadsPopup(); return true; }
             if (overlay.Visibility == Visibility.Visible) DismissOverlay();
             else if ((peek ?? ActivePage)?.CancelPicker() == true) { }
             else if (findTerm is not null) CloseFind();
@@ -134,7 +136,7 @@ internal sealed partial class BrowserWindow
                 if (ParseShortcut(custom, out var alternateKey, out var alternateMods))
                     (desiredKey, desiredMods) = (alternateKey, alternateMods);
             }
-            if (key != desiredKey || mods != desiredMods) continue;
+            if (desiredKey == Key.None || key != desiredKey || mods != desiredMods) continue;
             if (address?.IsKeyboardFocusWithin == true && shortcut.Id is "back" or "forward" or "zoomIn" or "zoomOut" or "zoomReset")
                 return false;
             // WebView2 can forward PreviewKeyDown from its accelerator callback.
@@ -179,7 +181,8 @@ internal sealed partial class BrowserWindow
             case "bookmark": BookmarkPage(); break;
             case "bookmarks": ShowLibrary(LibraryPage.Bookmarks); break;
             case "history": ShowLibrary(LibraryPage.History); break;
-            case "download": ShowLibrary(LibraryPage.Downloads); break;
+            case "download": ShowDownloads(); break;
+            case "toggleDownloadsPanel": ShowDownloadsSidePanel(toggle: true); break;
             case "reader": if (target is not null) _ = target.ToggleReader(); break;
             case "pip": if (target is not null) _ = target.PictureInPicture(); break;
             case "hide": if (target is not null) _ = target.PickElement(); break;
@@ -239,7 +242,7 @@ internal sealed partial class BrowserWindow
 
     private void ToggleSplit()
     {
-        if (Active is not { } target || target.Url == Address.Settings) return;
+        if (Active is not { } target || Address.IsInternal(target.Url)) return;
         if (browser.Space.Panes.Count > 1)
         {
             browser.Separate();
@@ -252,7 +255,7 @@ internal sealed partial class BrowserWindow
 
     private void SplitWithNewPage(Tab target)
     {
-        if (target.Url == Address.Settings || browser.Space.Panes.Contains(target.Id) && browser.Space.Panes.Count >= 4) return;
+        if (Address.IsInternal(target.Url) || browser.Space.Panes.Contains(target.Id) && browser.Space.Panes.Count >= 4) return;
         var other = browser.Open(isPrivate: target.Private);
         if (!browser.Split(target, other)) { browser.CloseOne(other); return; }
         Draw();
@@ -344,7 +347,7 @@ internal sealed partial class BrowserWindow
     private ContextMenu TabMenu(Tab tab) => Design.Menu([
         (tab.Pinned ? "Unpin tab" : "Pin tab", () =>
         {
-            if (tab.Private || tab.Url == Address.Settings) return;
+            if (tab.Private || Address.IsInternal(tab.Url)) return;
             tab.Pinned = !tab.Pinned;
             tab.PinnedAsRow = false;
             tab.GroupId = null;
@@ -353,7 +356,7 @@ internal sealed partial class BrowserWindow
         }),
         ("Pin as row", () =>
         {
-            if (tab.Private || tab.Url == Address.Settings) return;
+            if (tab.Private || Address.IsInternal(tab.Url)) return;
             tab.Pinned = tab.PinnedAsRow = true;
             tab.GroupId = null;
             Draw();
@@ -388,7 +391,7 @@ internal sealed partial class BrowserWindow
 
     private void GroupTab(Tab tab, bool pinned = false)
     {
-        if (tab.Private || tab.Url == Address.Settings) return;
+        if (tab.Private || Address.IsInternal(tab.Url)) return;
         var name = AskText(pinned ? "Pin folder" : "Tab group", browser.Space.Groups.Find(group => group.Id == tab.GroupId)?.Name ?? "");
         if (name is null) return;
         if (name.Length == 0) tab.GroupId = null;
@@ -432,7 +435,7 @@ internal sealed partial class BrowserWindow
             ("Bookmark this page", BookmarkPage),
             ("Bookmarks", () => ShowLibrary(LibraryPage.Bookmarks)),
             ("History", () => ShowLibrary(LibraryPage.History)),
-            ("Downloads", () => ShowLibrary(LibraryPage.Downloads)),
+            ("Downloads", ShowDownloads),
             ("Extensions", () => ExecuteCommand("extensions")),
             ("Developer tools", () => ExecuteCommand("developer")),
             ("Settings", OpenSettings),
@@ -472,7 +475,8 @@ internal sealed partial class BrowserWindow
         ReleaseFind();
         browser.SwitchSpace(space);
         Draw();
-        if (libraryPanel is { } panel) ShowLibrary(panel);
+        if (libraryPanel == LibraryPage.Downloads) { CloseDownloadSidePanel(); ShowDownloadsSidePanel(toggle: false); }
+        else if (libraryPanel is { } panel) ShowLibrary(panel);
         app.Dirty();
     }
 
@@ -508,6 +512,7 @@ internal sealed partial class BrowserWindow
             blockedPopups.Remove(tab.Id);
         }
         browser.Session.Spaces.Remove(space);
+        app.Fetches.ForgetFolder(space.Id);
         ChangeSpace(browser.Session.Spaces[0]);
     }
 

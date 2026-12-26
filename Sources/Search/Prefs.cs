@@ -4,6 +4,7 @@ public enum Look { System, Light, Dark }
 public enum TabLayout { Sidebar, AcrossTop }
 public enum SidebarState { Full, Icons, Hidden }
 public enum WindowAction { Close, MinimizeToTray }
+public enum DownloadsOpening { Tab, Floating, SidePanel }
 public enum NewTabPlacement { End, BesideCurrent, Top }
 public enum LinkPeekKey { Alt, Shift, Control }
 public enum Webmail { WindowsDefault, Gmail, Outlook }
@@ -44,6 +45,13 @@ public sealed class Preferences
     public bool ConfirmQuit { get; set; }
     public WindowAction CloseButton { get; set; }
     public bool AskToSaveDownloads { get; set; }
+    public bool RememberDownloadFolder { get; set; }
+    public bool WarnDownloadingTwice { get; set; } = true;
+    public bool AlwaysShowDownloads { get; set; }
+    public bool ShowDownloadSpeed { get; set; }
+    public bool DownloadIcons { get; set; }
+    public bool ScreenshotsInDownloads { get; set; }
+    public DownloadsOpening DownloadsOpening { get; set; }
     public bool PreviewMarkdown { get; set; } = true;
     public string DownloadFolder { get; set; } = "";
     public string HomePage { get; set; } = "";

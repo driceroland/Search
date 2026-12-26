@@ -11,9 +11,9 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
 | Swift application, build, and plugin files | 1 | 109 | 366 | 11 | 23.1% | 0.2% |
-| Swift regression and test support files | 0 | 6 | 517 | 10 | 1.1% | 0.0% |
-| All v1.0.30 Swift files | 1 | 115 | 883 | 21 | 11.6% | 0.1% |
-| v1.0.30 Settings index | 1 | 92 | 184 | 14 | 33.6% | 0.4% |
+| Swift regression and test support files | 0 | 11 | 512 | 10 | 2.1% | 0.0% |
+| All v1.0.30 Swift files | 1 | 120 | 878 | 21 | 12.1% | 0.1% |
+| v1.0.30 Settings index | 8 | 92 | 177 | 14 | 36.1% | 2.9% |
 | User-facing features | 8 | 32 | 9 | 1 | 81.6% | 16.3% |
 
 ## Swift file coverage by target
@@ -37,7 +37,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Tests/RegistrableRegression | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests/RelaunchProbe | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests/ScrollPlain | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
-| Tests/SearchTests | 0 | 4 | 507 | 10 | 0.8% | 0.0% |
+| Tests/SearchTests | 0 | 9 | 502 | 10 | 1.8% | 0.0% |
 | scripts | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 
 ## User-facing features
@@ -63,7 +63,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Search engines, suggestions and site keywords | Partial | 0% | Built-in and custom search engines, opt-in HTTPS suggestions and custom keyword search are wired. Full matching and provider behavior remain. |
 | Address commands | Partial | 0% | Supports whole aliases, partial suggestions and searchable Settings pages. Extension actions and the entire upstream command list remain. |
 | International URL display, paste, and tracking cleanup | Partial | 0% | Address, credential stripping, click-cleaning, and navigation tests cover a subset of upstream cases. |
-| Downloads and progress controls | Partial | 0% | The x64 smoke test downloads a fixture. Per-space folders, transfer speed, repeat policy and extra panels remain. |
+| Downloads and progress controls | Partial | 0% | WindowsDownloadSmoke.cs verifies downloads, pause and resume, private isolation, duplicate handling, per-space save folders, address clearing, and all three display modes. Restart recovery, retry and the full lifecycle suite remain. |
 | Local Markdown editing and preview | Partial | 0% | WindowsSmoke.cs opens, edits, renders and saves a local file. Image assets, advanced editor behavior and its full Swift suite remain. |
 | Remote Markdown preview | Partial | 0% | WindowsSmoke.cs checks a loopback text/plain Markdown document at its original URL. Other MIME types and remote images remain. |
 | Reading mode | Partial | 0% | The smoke test checks the rendered article. Site-provided Markdown variants and complete reader controls remain. |
@@ -103,7 +103,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | appearance | 0 | 19 | 50 | 7 | 27.5% | 0.0% |
 | browsing | 1 | 12 | 23 | 0 | 36.1% | 2.8% |
 | extensions | 0 | 0 | 1 | 1 | 0.0% | 0.0% |
-| general | 0 | 9 | 10 | 3 | 47.4% | 0.0% |
+| general | 7 | 9 | 3 | 3 | 84.2% | 36.8% |
 | keyboard | 0 | 8 | 17 | 0 | 32.0% | 0.0% |
 | passwords | 0 | 6 | 3 | 3 | 66.7% | 0.0% |
 | privacy | 0 | 7 | 4 | 0 | 63.6% | 0.0% |
@@ -126,17 +126,17 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Handoff to your iPhone and iPad | general | `handoff` | macOS only | — | This setting controls an Apple-specific platform exclusion. |
 | Sync Macs through a folder | general | `sync` | Open | 0% | — |
 | Confirm before quitting | general | `quit.confirm` | Partial | 0% | The same confirmation guards Ctrl+Q and the tray Exit action. Native dialog tests remain. |
-| Save to | general | `downloads.folder` | Partial | 0% | The downloads panel and destination controls work with WebView2. Profile folders and alternative panel presentation need verification. |
-| Ask where to save each file | general | `downloads.ask` | Partial | 0% | The downloads panel and destination controls work with WebView2. Profile folders and alternative panel presentation need verification. |
-| Remember the last download folder | general | `downloads.rememberFolder` | Open | 0% | — |
-| Downloads and local files | general | `downloads.extras` | Open | 0% | — |
+| Save to | general | `downloads.folder` | Partial | 0% | Windows uses the Downloads known folder or a configured directory. The desktop fixture verifies the configured folder. A per-profile destination picker remains. |
+| Ask where to save each file | general | `downloads.ask` | Verified | 100% | WindowsDownloadSmoke.cs exercises WebView2 sending a file to the destination selected by the native save dialog callback. |
+| Remember the last download folder | general | `downloads.rememberFolder` | Verified | 100% | The C# folder tests cover private, per-space, and ephemeral behavior. The desktop fixture checks the next save dialog starts in the chosen directory. |
+| Downloads and local files | general | `downloads.extras` | Partial | 0% | General Settings exposes the download and local-file controls. The dedicated advanced settings grouping remains. |
 | Preview Markdown files | general | `markdown.local` | Partial | 0% | Local Markdown view and editable drafts work. Remote text/plain previews work in the original tab. Other Markdown MIME variants remain. |
-| Always show the downloads button | general | `downloads.button` | Open | 0% | — |
-| Show screenshots in Downloads | general | `downloads.screenshots` | Open | 0% | — |
-| Icons for a download's buttons | general | `downloads.icons` | Open | 0% | — |
-| Show download speed | general | `downloads.speed` | Open | 0% | — |
-| Warn before downloading a file again | general | `downloads.twice` | Open | 0% | — |
-| Open Downloads | general | `downloads.open` | Partial | 0% | The downloads panel and destination controls work with WebView2. Profile folders and alternative panel presentation need verification. |
+| Always show the downloads button | general | `downloads.button` | Verified | 100% | WindowsDownloadSmoke.cs checks the enabled button is visible while idle. |
+| Show screenshots in Downloads | general | `downloads.screenshots` | Partial | 0% | WindowsDownloadSmoke.cs enables the watcher and checks new images join Downloads. The implementation uses the Windows Screenshots folder, and browser upload by drag remains to be verified. |
+| Icons for a download's buttons | general | `downloads.icons` | Verified | 100% | WindowsDownloadSmoke.cs checks the active-row button switches to a glyph with an accessible label. |
+| Show download speed | general | `downloads.speed` | Verified | 100% | WindowsDownloadSmoke.cs checks the active row displays a measured transfer speed. |
+| Warn before downloading a file again | general | `downloads.twice` | Verified | 100% | WindowsDownloadSmoke.cs checks a pending download is reused and a completed download prompts. Refusing preserves the original and accepting saves a separate copy. The C# unit suite checks the default and address matching. |
+| Open Downloads | general | `downloads.open` | Verified | 100% | WindowsDownloadSmoke.cs exercises tab, floating card, and side-panel modes, including the default show shortcut and a separate custom toggle. |
 | Home background | themes | `home.theme` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
 | Appearance | appearance | `look` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
 | Darken pages that stay light | appearance | `pages.dusk` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
@@ -620,7 +620,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/BrowserPinFolders.swift](Sources/Search/BrowserPinFolders.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
 | [Sources/Search/CaptivePortal.swift](Sources/Search/CaptivePortal.swift) | Open | 0% | — |
 | [Sources/Search/CaptivePortalBar.swift](Sources/Search/CaptivePortalBar.swift) | Open | 0% | — |
-| [Sources/Search/CaptureChoices.swift](Sources/Search/CaptureChoices.swift) | Partial | 0% | WebView2 page capture to PNG. Desktop screenshot watching and the complete upstream capture controls remain open. |
+| [Sources/Search/CaptureChoices.swift](Sources/Search/CaptureChoices.swift) | Partial | 0% | The desktop smoke test checks WebView2 page capture to PNG. The complete upstream capture controls remain. |
 | [Sources/Search/CaptureSign.swift](Sources/Search/CaptureSign.swift) | Open | 0% | — |
 | [Sources/Search/Cards.swift](Sources/Search/Cards.swift) | Open | 0% | — |
 | [Sources/Search/CardsUI.swift](Sources/Search/CardsUI.swift) | Open | 0% | — |
@@ -642,8 +642,8 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/DevMode.swift](Sources/Search/DevMode.swift) | Open | 0% | — |
 | [Sources/Search/DevToolsPackages.swift](Sources/Search/DevToolsPackages.swift) | Open | 0% | — |
 | [Sources/Search/Dialogs.swift](Sources/Search/Dialogs.swift) | Open | 0% | — |
-| [Sources/Search/DownloadFlight.swift](Sources/Search/DownloadFlight.swift) | Partial | 0% | WebView2 file downloads, per-profile records and transfer controls. The desktop smoke test saves a local fixture. |
-| [Sources/Search/DownloadsFloat.swift](Sources/Search/DownloadsFloat.swift) | Partial | 0% | WebView2 file downloads, per-profile records and transfer controls. The desktop smoke test saves a local fixture. |
+| [Sources/Search/DownloadFlight.swift](Sources/Search/DownloadFlight.swift) | Open | 0% | The Windows frame has a progress indicator and completion flash. The optional click-to-download-button animation remains. |
+| [Sources/Search/DownloadsFloat.swift](Sources/Search/DownloadsFloat.swift) | Partial | 0% | DownloadsFloat.cs covers tab, side-panel, and floating presentation. The desktop smoke test exercises all three. Precise floating-card placement and tiny-window layout remain. |
 | [Sources/Search/Dusk.swift](Sources/Search/Dusk.swift) | Partial | 0% | Optional darkening of bright pages. The Swift color and document behavior needs its own Windows regressions. |
 | [Sources/Search/DuskColours.swift](Sources/Search/DuskColours.swift) | Open | 0% | — |
 | [Sources/Search/EmailTypo.swift](Sources/Search/EmailTypo.swift) | Open | 0% | — |
@@ -673,7 +673,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/ExtensionWorkerRestarts.swift](Sources/Search/ExtensionWorkerRestarts.swift) | Open | 0% | — |
 | [Sources/Search/Extensions.swift](Sources/Search/Extensions.swift) | Partial | 0% | Verified CRX3 installation and WebView2 extension management. `ExtensionPackageTests.cs` verifies a signed fixture, and the smoke suite loads an unpacked extension. |
 | [Sources/Search/ExtensionsUI.swift](Sources/Search/ExtensionsUI.swift) | Partial | 0% | Verified CRX3 installation and WebView2 extension management. `ExtensionPackageTests.cs` verifies a signed fixture, and the smoke suite loads an unpacked extension. |
-| [Sources/Search/Fetching.swift](Sources/Search/Fetching.swift) | Open | 0% | — |
+| [Sources/Search/Fetching.swift](Sources/Search/Fetching.swift) | Partial | 0% | Fetching.cs handles destination selection, active transfers, duplicate detection, and private isolation. WindowsDownloadSmoke.cs exercises real fixture downloads. Retry from the beginning, recovery across restarts, and the full Swift lifecycle suite remain. |
 | [Sources/Search/FilterResponses.swift](Sources/Search/FilterResponses.swift) | Open | 0% | — |
 | [Sources/Search/FilterRules.swift](Sources/Search/FilterRules.swift) | Open | 0% | — |
 | [Sources/Search/Find.swift](Sources/Search/Find.swift) | Partial | 0% | Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`. |
@@ -742,7 +742,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/LocalMarkdownView.swift](Sources/Search/LocalMarkdownView.swift) | Partial | 0% | Native editor and isolated WebView2 preview can edit and save a local Markdown tab. Local image previews and advanced editor workflows remain. |
 | [Sources/Search/LocalServers.swift](Sources/Search/LocalServers.swift) | Open | 0% | — |
 | [Sources/Search/LocalText.swift](Sources/Search/LocalText.swift) | Verified | 100% | LocalText.cs checks regular files, the 5 MiB limit, UTF-8 and NUL. LocalMarkdownPreviewTests.cs covers each condition. |
-| [Sources/Search/Loot.swift](Sources/Search/Loot.swift) | Partial | 0% | WebView2 file downloads, per-profile records and transfer controls. The desktop smoke test saves a local fixture. |
+| [Sources/Search/Loot.swift](Sources/Search/Loot.swift) | Partial | 0% | Loot.cs and DownloadsPanel.cs cover profile lists, address cleanup, Explorer actions, and file drag-out. WindowsDownloadSmoke.cs exercises the profile list and clearing addresses. End-to-end drag and replacement handling remain. |
 | [Sources/Search/Markdown.swift](Sources/Search/Markdown.swift) | Partial | 0% | Markdig renders common Markdown with raw HTML disabled and with links resolved against the source. Search-specific rendering extensions remain. |
 | [Sources/Search/MarkdownDocument.swift](Sources/Search/MarkdownDocument.swift) | Partial | 0% | Native editor retains a draft while its tab stays open. Saves check for external edits and preserve the original UTF-8 encoding and line endings. |
 | [Sources/Search/MarkdownProbe.swift](Sources/Search/MarkdownProbe.swift) | Open | 0% | — |
@@ -802,7 +802,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/RemoteMarkdown.swift](Sources/Search/RemoteMarkdown.swift) | Partial | 0% | WebView2 renders text/plain Markdown in its original tab. text/markdown MIME, remote images, and Reader twins remain open. |
 | [Sources/Search/RowPlacement.swift](Sources/Search/RowPlacement.swift) | Open | 0% | — |
 | [Sources/Search/SafariApps.swift](Sources/Search/SafariApps.swift) | macOS only | — | Apple-specific appearance, account, device or Safari integration. |
-| [Sources/Search/Screenshots.swift](Sources/Search/Screenshots.swift) | Partial | 0% | WebView2 page capture to PNG. Desktop screenshot watching and the complete upstream capture controls remain open. |
+| [Sources/Search/Screenshots.swift](Sources/Search/Screenshots.swift) | Partial | 0% | Screenshots.cs watches the Windows Screenshots folder. The desktop smoke test confirms an arriving image is listed and preexisting images are ignored. Matching arbitrary screenshot save locations and file attribution remains. |
 | [Sources/Search/Scripting.swift](Sources/Search/Scripting.swift) | Open | 0% | — |
 | [Sources/Search/ScrollFrames.swift](Sources/Search/ScrollFrames.swift) | Open | 0% | — |
 | [Sources/Search/ScrollKept.swift](Sources/Search/ScrollKept.swift) | Open | 0% | — |
@@ -999,12 +999,12 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/DockMenuTests.swift](Tests/SearchTests/DockMenuTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/DownloadDragOutTests.swift](Tests/SearchTests/DownloadDragOutTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/DownloadFlightTests.swift](Tests/SearchTests/DownloadFlightTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/DownloadFoldersTests.swift](Tests/SearchTests/DownloadFoldersTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/DownloadLifecycleTests.swift](Tests/SearchTests/DownloadLifecycleTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DownloadFoldersTests.swift](Tests/SearchTests/DownloadFoldersTests.swift) | Partial | 0% | The sibling C# suite covers safe Windows leaf names, collisions, per-space memory, and destination write probes. Preserving suggested nested download folders remains. |
+| [Tests/SearchTests/DownloadLifecycleTests.swift](Tests/SearchTests/DownloadLifecycleTests.swift) | Partial | 0% | WindowsDownloadSmoke.cs checks browser-driven pause and resume, same-file payload, private writes, and address removal. Additional interruption, retry, volume, and deletion cases remain. |
 | [Tests/SearchTests/DownloadReplaceTests.swift](Tests/SearchTests/DownloadReplaceTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/DownloadTwiceTests.swift](Tests/SearchTests/DownloadTwiceTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DownloadTwiceTests.swift](Tests/SearchTests/DownloadTwiceTests.swift) | Partial | 0% | The sibling C# suite covers URL matching, in-progress precedence, history deletion, and defaults. WindowsDownloadSmoke.cs checks repeated active and completed downloads. The cross-profile scenario needs a regression. |
 | [Tests/SearchTests/DownloadsAnchorTests.swift](Tests/SearchTests/DownloadsAnchorTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/DownloadsOpeningTests.swift](Tests/SearchTests/DownloadsOpeningTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DownloadsOpeningTests.swift](Tests/SearchTests/DownloadsOpeningTests.swift) | Partial | 0% | The desktop smoke test exercises all presentation modes, the default show shortcut, a custom side-panel shortcut, and button dismissal. Precise placement and small-window geometry checks remain. |
 | [Tests/SearchTests/DragStripDoubleClickTests.swift](Tests/SearchTests/DragStripDoubleClickTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/DropTextTests.swift](Tests/SearchTests/DropTextTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/DuplicateTabHistoryTests.swift](Tests/SearchTests/DuplicateTabHistoryTests.swift) | Open | 0% | — |
@@ -1281,7 +1281,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/SavedCardsTests.swift](Tests/SearchTests/SavedCardsTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/SceneSlotSizingTests.swift](Tests/SearchTests/SceneSlotSizingTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/ScreenPermissionTests.swift](Tests/SearchTests/ScreenPermissionTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/ScreenshotsTests.swift](Tests/SearchTests/ScreenshotsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ScreenshotsTests.swift](Tests/SearchTests/ScreenshotsTests.swift) | Partial | 0% | WindowsDownloadSmoke.cs exercises enabling the setting and adding newly saved images. Alternative location and screenshot attribution cases remain. |
 | [Tests/SearchTests/ScriptLittleWindowTests.swift](Tests/SearchTests/ScriptLittleWindowTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/ScriptProfilesTests.swift](Tests/SearchTests/ScriptProfilesTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/ScrollRelayTests.swift](Tests/SearchTests/ScrollRelayTests.swift) | Open | 0% | — |

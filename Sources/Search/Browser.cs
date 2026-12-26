@@ -22,6 +22,11 @@ internal sealed partial class BrowserWindow : Window
     private readonly Grid accessory = new();
     private readonly Border stageCard = new();
     private readonly Grid overlay = new();
+    private readonly Grid downloadEdge = new()
+    {
+        HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+        Margin = new Thickness(0, 0, 13, 12)
+    };
     private readonly TextBlock status = Design.Text("");
     private readonly Dictionary<Guid, TabPage> web = [];
     private readonly Dictionary<Guid, LocalMarkdownView> documents = [];
@@ -77,6 +82,7 @@ internal sealed partial class BrowserWindow : Window
         Design.Use(this, BackgroundProperty, "Frame");
         Design.Use(this, ForegroundProperty, "Ink");
         root.Children.Add(chrome);
+        root.Children.Add(downloadEdge);
         root.Children.Add(overlay);
         overlay.Visibility = Visibility.Collapsed;
         root.Children.Add(status);
@@ -88,6 +94,9 @@ internal sealed partial class BrowserWindow : Window
         status.Visibility = Visibility.Collapsed;
         Design.Use(status, TextBlock.BackgroundProperty, "Ground");
         statusTimer.Tick += (_, _) => { statusTimer.Stop(); status.Visibility = Visibility.Collapsed; };
+        downloadPulse.Tick += (_, _) => UpdateDownloadDoor();
+        app.Fetches.Changed += DownloadsChanged;
+        Deactivated += (_, _) => CloseDownloadsPopup();
         stageSurface.Children.Add(stage);
         loadingLine.Height = 2;
         loadingLine.VerticalAlignment = VerticalAlignment.Top;
@@ -174,6 +183,9 @@ internal sealed partial class BrowserWindow : Window
         SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
         sleepTimer.Stop();
         statusTimer.Stop();
+        downloadPulse.Stop();
+        app.Fetches.Changed -= DownloadsChanged;
+        CloseDownloadsPopup();
         peek?.Dispose();
         foreach (var document in documents.Values) document.Dispose();
         documents.Clear();
@@ -210,6 +222,7 @@ internal sealed partial class BrowserWindow : Window
     internal Tab OpenTab(string url = Address.Blank, bool isPrivate = false, bool focus = false, bool foreground = true)
     {
         if (url == Address.Settings) return OpenSettingsTab();
+        if (url == Address.Downloads) return OpenDownloadsTab();
         if (foreground) DismissOverlay();
         var tab = browser.Open(url, isPrivate, foreground);
         if (MarkdownFileName(url) is { } name) tab.Title = name;
@@ -292,7 +305,8 @@ internal sealed partial class BrowserWindow : Window
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var target) || !Address.IsPage(target)) return;
         if (target.AbsoluteUri == Address.Settings) { OpenSettings(); return; }
-        if (Active?.Url == Address.Settings) { OpenTab(target.AbsoluteUri); return; }
+        if (target.AbsoluteUri == Address.Downloads) { OpenDownloadsTab(); return; }
+        if (Address.IsInternal(Active?.Url)) { OpenTab(target.AbsoluteUri); return; }
         if (CurrentMarkdown is { } document && Active is { } current)
         {
             if (current.Url == target.AbsoluteUri)
@@ -423,6 +437,7 @@ internal sealed partial class BrowserWindow : Window
             border.Child = tab.Url switch
             {
                 Address.Settings => SettingsView(),
+                Address.Downloads => DownloadsTabView(),
                 Address.Blank when !web.ContainsKey(tab.Id) => MakeHome(tab),
                 _ => (FrameworkElement?)LocalDocument(tab) ?? GetPage(tab).View
             };
@@ -480,7 +495,7 @@ internal sealed partial class BrowserWindow : Window
         var days = TimeSpan.FromHours(Math.Clamp(Prefs.CloseAfterHours, 0, 720));
         if (days > TimeSpan.Zero)
         {
-            foreach (var tab in browser.Space.Tabs.Where(tab => tab.Url != Address.Settings && !tab.Pinned &&
+            foreach (var tab in browser.Space.Tabs.Where(tab => !Address.IsInternal(tab.Url) && !tab.Pinned &&
                          !tab.Awake && tab.GroupId is null && !browser.Space.Panes.Contains(tab.Id) &&
                          DateTimeOffset.UtcNow - tab.LastUsed >= days).ToArray())
                 if (!web.TryGetValue(tab.Id, out var playing) || playing.Core?.IsDocumentPlayingAudio != true)

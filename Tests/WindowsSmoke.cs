@@ -12,7 +12,7 @@ using Microsoft.Web.WebView2.Core;
 
 namespace Search.Windows;
 
-internal static class SmokeTest
+internal static partial class SmokeTest
 {
     internal static async Task Run(App app)
     {
@@ -64,9 +64,7 @@ internal static class SmokeTest
                 "WebView2 loads an unpacked extension into the current profile.");
             await extension.RemoveAsync();
 
-            var download = await DownloadFixture(window, normalPage, baseUrl, timeout.Token);
-            Check(await File.ReadAllTextAsync(download.Path, timeout.Token) == "Search download fixture",
-                "WebView2 saves the download in the configured folder and Search records it.");
+            await ExerciseDownloads(window, normalPage, app, baseUrl, timeout.Token);
 
             var privateTab = window.OpenTab(baseUrl + "/private", isPrivate: true);
             var privatePage = window.GetPage(privateTab);
@@ -74,6 +72,7 @@ internal static class SmokeTest
             Check(privatePage.Core?.Profile.IsInPrivateModeEnabled == true, "The private tab uses an InPrivate WebView2 profile.");
             Check(await privatePage.Execute("document.cookie") == "\"\"", "The InPrivate tab cannot see the regular cookie.");
             await privatePage.Execute("document.cookie='private=1; Path=/'");
+            await CheckPrivateDownload(window, privatePage, app, baseUrl, timeout.Token);
             Check(window.Capture().Spaces.SelectMany(space => space.Tabs).All(tab => tab.Id != privateTab.Id),
                 "Session capture excludes the private tab.");
 
@@ -127,7 +126,7 @@ internal static class SmokeTest
                 "The alternate engine receives a correctly encoded query instead of an address alias.");
             await WaitFor(window.GetPage(window.Active!), "/alternate?q=settings%20%26%20example.test", timeout.Token);
             File.WriteAllText(Path.Combine(app.DataPath, "smoke-test.txt"),
-                "PASS tray Settings, in-tab settings, native captions, WebView2 navigation, ad hiding, downloads, unpacked extensions, private cookies, session privacy, screenshots, reading mode, local and remote Markdown, and address commands.");
+                "PASS tray Settings, native captions, WebView2 navigation, ad hiding, download presentation, duplicate protection, pause/resume, private transfers, screenshot watching, unpacked extensions, private cookies, session privacy, reading mode, Markdown, and address commands.");
         }
         finally
         {
@@ -175,18 +174,6 @@ internal static class SmokeTest
         input.Text = "# Edited note";
         Check(view.HasChanges && view.Save(), "An edited Markdown document can be saved.");
         Check(await File.ReadAllTextAsync(path, token) == "# Edited note", "Saving writes the edited Markdown to its original file.");
-    }
-
-    private static async Task<Download> DownloadFixture(BrowserWindow window, TabPage page, string baseUrl, CancellationToken token)
-    {
-        await page.Execute($"document.body.insertAdjacentHTML('beforeend', '<a href=\"{baseUrl}/fixture-download\">Download fixture</a>'); " +
-            "document.querySelector('a').click()");
-        while (true)
-        {
-            if (window.Library.Downloads.FirstOrDefault(item => item.Status == "Completed" && File.Exists(item.Path)) is { } download)
-                return download;
-            await Task.Delay(65, token);
-        }
     }
 
     private static Orientation CaptionOrientation(BrowserWindow window)
@@ -251,14 +238,31 @@ internal static class SmokeTest
                 using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
                 var request = await reader.ReadLineAsync(token).ConfigureAwait(false);
                 if (request?.StartsWith("GET ", StringComparison.Ordinal) != true) return;
-                string? line;
-                do { line = await reader.ReadLineAsync(token).ConfigureAwait(false); }
-                while (!string.IsNullOrEmpty(line));
-                var downloading = request.StartsWith("GET /fixture-download ", StringComparison.Ordinal);
+                var offset = 0;
+                while (await reader.ReadLineAsync(token).ConfigureAwait(false) is { Length: > 0 } line)
+                    if (line.StartsWith("Range: bytes=", StringComparison.OrdinalIgnoreCase) &&
+                        int.TryParse(line["Range: bytes=".Length..].Split('-', 2)[0], out var rangeOffset) &&
+                        rangeOffset >= 0 && rangeOffset < SlowDownload.Length)
+                        offset = rangeOffset;
+                var route = request.Split(' ', 3)[1];
+                if (route == "/slow-download")
+                {
+                    await ServeSlowDownload(stream, offset, token).ConfigureAwait(false);
+                    return;
+                }
+                var downloadName = route switch
+                {
+                    "/fixture-download" => "fixture.txt",
+                    "/saved-one" => "saved-one.txt",
+                    "/saved-two" => "saved-two.txt",
+                    "/private-download" => "private-download.txt",
+                    _ => null
+                };
+                var downloading = downloadName is not null;
                 var markdown = request.StartsWith("GET /remote.md ", StringComparison.Ordinal);
                 var content = Encoding.UTF8.GetBytes(downloading ? "Search download fixture" :
                     markdown ? "# Remote note\n\n**Emphasis**" : html);
-                var type = downloading ? "application/octet-stream\r\nContent-Disposition: attachment; filename=fixture.txt" :
+                var type = downloading ? $"application/octet-stream\r\nContent-Disposition: attachment; filename={downloadName}" :
                     markdown ? "text/plain; charset=utf-8" : "text/html; charset=utf-8";
                 var headers = Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: {type}\r\nContent-Length: {content.Length}\r\nConnection: close\r\n\r\n");
                 await stream.WriteAsync(headers, token).ConfigureAwait(false);

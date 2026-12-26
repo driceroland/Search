@@ -142,6 +142,7 @@ internal sealed partial class BrowserWindow
         stageCard.Drop -= DropOnPage;
         stageCard.Drop += DropOnPage;
         page.Children.Add(stageCard);
+        if (barHidden && !little) AddDownloadDoor(downloadEdge);
         if (little && !fullScreen)
         {
             var littleHeader = MakeTopStrip();
@@ -170,6 +171,7 @@ internal sealed partial class BrowserWindow
         var tools = ToolButton("\uE713", "Search menu", ShowMainMenu);
         DockPanel.SetDock(tools, Dock.Right);
         strip.Children.Add(tools);
+        AddDownloadDoor(strip, Dock.Right);
         if (little)
         {
             var label = DragArea();
@@ -480,6 +482,11 @@ internal sealed partial class BrowserWindow
             badge.Child = Design.Icon("\uE713", "Muted", 11);
             return badge;
         }
+        if (tab.Url == Address.Downloads)
+        {
+            badge.Child = Design.Icon("\uE896", "Muted", 11);
+            return badge;
+        }
         if (Prefs.SiteIcons && web.TryGetValue(tab.Id, out var target) && target.Favicon is { } icon)
         {
             badge.Child = new Image { Source = icon, Width = 14, Height = 14 };
@@ -504,6 +511,7 @@ internal sealed partial class BrowserWindow
             foot.Children.Add(spaces);
         }
         foot.Children.Add(ToolButton("\uE713", "Search menu", ShowMainMenu));
+        AddDownloadDoor(foot);
         if (!icons) foot.Children.Add(Design.Button(Design.Icon("\uE8B7"), "Bookmarks", () => ShowLibrary(LibraryPage.Bookmarks)));
         return foot;
     }

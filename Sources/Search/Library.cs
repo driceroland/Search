@@ -5,7 +5,6 @@ namespace Search.Core;
 
 public record Bookmark(string Title, string Url, string Folder = "");
 public record Visit(string Title, string Url, DateTimeOffset At);
-public record Download(string Name, string Url, string Path, string Status);
 public record SitePreferences
 {
     public bool? BlockAds { get; set; }

@@ -46,7 +46,7 @@ public sealed class Workspace
 
     public Workspace Snapshot()
     {
-        var visible = Tabs.Where(tab => !tab.Private && tab.Url != Address.Settings).ToList();
+        var visible = Tabs.Where(tab => !tab.Private && !Address.IsInternal(tab.Url)).ToList();
         var ids = visible.Select(tab => tab.Id).ToHashSet();
         return new Workspace
         {
@@ -162,7 +162,7 @@ public sealed class Browser(WindowSession session, Preferences prefs)
         if (split?.Count < 2)
             space.Splits.Remove(split);
         space.Tabs.RemoveAt(index);
-        if (remember && !tab.Private && tab.Url != Address.Settings)
+        if (remember && !tab.Private && !Address.IsInternal(tab.Url))
             closed.Push((space, tab, index));
         if (space.ActiveId == tab.Id)
             space.ActiveId = split?.FirstOrDefault() is Guid sibling && sibling != Guid.Empty
@@ -188,7 +188,7 @@ public sealed class Browser(WindowSession session, Preferences prefs)
     public bool Split(Tab anchor, Tab other)
     {
         if (anchor == other || anchor.Private != other.Private ||
-            anchor.Url == Address.Settings || other.Url == Address.Settings ||
+            Address.IsInternal(anchor.Url) || Address.IsInternal(other.Url) ||
             !Space.Tabs.Contains(anchor) || !Space.Tabs.Contains(other))
             return false;
         var left = Space.Splits.Find(split => split.Contains(anchor.Id));

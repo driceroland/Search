@@ -33,6 +33,7 @@ internal sealed class TabPage : IDisposable
     private bool pendingRestore;
 
     internal Tab Tab { get; }
+    internal bool IsDisposed => disposed;
     internal string Profile { get; }
     internal bool IsPeek { get; }
     internal FrameworkElement View => container;
@@ -141,13 +142,6 @@ internal sealed class TabPage : IDisposable
         core.Profile.IsGeneralAutofillEnabled = !Tab.Private && prefs.NativeAutofill;
         core.Settings.AreDevToolsEnabled = prefs.EnableDeveloperTools;
         core.Settings.IsZoomControlEnabled = true;
-        if (!Tab.Private && Directory.Exists(prefs.DownloadFolder))
-            core.Profile.DefaultDownloadFolderPath = Path.GetFullPath(prefs.DownloadFolder);
-        else if (!Tab.Private)
-        {
-            var downloads = KnownDownloads();
-            if (Directory.Exists(downloads)) core.Profile.DefaultDownloadFolderPath = downloads;
-        }
         SetZoom();
         if (refreshScript) _ = UpdateDocumentScript();
     }
@@ -196,6 +190,11 @@ internal sealed class TabPage : IDisposable
         pending = url;
         navigateWhenReady = true;
         if (Core is not null && initialization?.IsCompletedSuccessfully == true) Go(url);
+    }
+
+    internal void AcceptFileDrop(bool enabled)
+    {
+        if (!disposed) control.AllowExternalDrop = enabled;
     }
 
     private void Go(Uri url)
@@ -350,24 +349,7 @@ internal sealed class TabPage : IDisposable
     private void DownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs args)
     {
         args.Handled = true;
-        var operation = args.DownloadOperation;
-        if (Tab.Private || app.Prefs.AskToSaveDownloads)
-        {
-            var deferral = args.GetDeferral();
-            _ = owner.Dispatcher.BeginInvoke(() =>
-            {
-                using (deferral)
-                {
-                    if (disposed || owner.IsClosed) { args.Cancel = true; return; }
-                    var save = new SaveFileDialog { FileName = Path.GetFileName(args.ResultFilePath) };
-                    if (save.ShowDialog(owner) != true) { args.Cancel = true; return; }
-                    args.ResultFilePath = save.FileName;
-                    owner.DownloadStarted(this, operation, save.FileName);
-                }
-            });
-        }
-        else
-            owner.DownloadStarted(this, operation, args.ResultFilePath);
+        app.Fetches.Start(owner, this, owner.SpaceFor(Tab), args);
     }
 
     private async void Message(object? sender, CoreWebView2WebMessageReceivedEventArgs args)
@@ -509,14 +491,6 @@ internal sealed class TabPage : IDisposable
             owner.PageChanged(this);
         }
         catch (Exception error) when (error is IOException or ArgumentException or InvalidOperationException or COMException) { }
-    }
-
-    private static string KnownDownloads()
-    {
-        var path = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
-            "{374DE290-123F-4565-9164-39C4925E467B}", null) as string;
-        return path is null ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads")
-            : Environment.ExpandEnvironmentVariables(path);
     }
 
     private void Fail(string message)

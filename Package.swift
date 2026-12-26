@@ -5,11 +5,12 @@ import PackageDescription
 // the WPF projects and assets to the Swift package's macOS target.
 let windowsSourceFiles = [
     "Address.cs", "AddressCommands.cs", "App.cs", "Browser.cs", "BrowserPanels.cs", "Crx.cs",
-    "DefaultBrowser.cs", "Design.cs", "Extensions.cs", "Fuzzy.cs", "GlobalUsings.cs", "ImportArc.cs", "ImportPanel.cs", "ImportZen.cs",
-    "Launcher.cs", "Library.cs", "Lights.cs", "LocalMarkdownView.cs", "LocalText.cs", "MarkdownDocument.cs",
+    "DefaultBrowser.cs", "Design.cs", "DownloadsFloat.cs", "DownloadsPanel.cs", "Extensions.cs", "Fetching.cs",
+    "Fuzzy.cs", "GlobalUsings.cs", "ImportArc.cs", "ImportPanel.cs", "ImportZen.cs",
+    "Launcher.cs", "Library.cs", "Lights.cs", "LocalMarkdownView.cs", "LocalText.cs", "Loot.cs", "MarkdownDocument.cs",
     "Omnibox.cs", "PageScripts.cs", "Prefs.cs", "Reader.js", "RemoteMarkdown.cs",
     "Search.Core.csproj", "Search.Windows.csproj", "Session.cs", "Settings.cs", "SettingsTransfer.cs",
-    "Shield.cs", "Shield.json", "Shortcuts.cs", "Side.cs", "Store.cs", "Tab.cs",
+    "Screenshots.cs", "Shield.cs", "Shield.json", "Shortcuts.cs", "Side.cs", "Store.cs", "Tab.cs",
     "app.manifest",
 ]
 
@@ -76,7 +77,8 @@ let package = Package(
             name: "SearchTests",
             dependencies: ["Search", "NoWindows"],
             path: "Tests/SearchTests",
-            exclude: ["AddressCommandTests.cs", "ExtensionPackageTests.cs", "ImportSidebarTests.cs",
+            exclude: ["AddressCommandTests.cs", "DownloadFoldersTests.cs", "DownloadTwiceTests.cs",
+                      "ExtensionPackageTests.cs", "ImportSidebarTests.cs",
                       "LocalMarkdownPreviewTests.cs", "SessionTests.cs", "SettingsTransferTests.cs"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         )

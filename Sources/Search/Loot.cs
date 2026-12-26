@@ -1,0 +1,109 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace Search.Core;
+
+public sealed record Download(string Name, string Url, string Path, string Status, DateTimeOffset At = default);
+
+public static partial class Loot
+{
+    private const int ListLimit = 50;
+
+    public static string AddressOf(string? source) =>
+        Uri.TryCreate(source, UriKind.Absolute, out var address) && address.Scheme is "http" or "https"
+            ? Address.WithoutCredentials(address).AbsoluteUri : "";
+
+    public static void Add(List<Download> list, Download item)
+    {
+        list.RemoveAll(previous => previous.Path.Equals(item.Path, StringComparison.OrdinalIgnoreCase));
+        list.Insert(0, item with { Url = AddressOf(item.Url) });
+        if (list.Count > ListLimit) list.RemoveRange(ListLimit, list.Count - ListLimit);
+    }
+
+    public static void ForgetAddresses(List<Download> list, DateTimeOffset? since = null)
+    {
+        for (var index = 0; index < list.Count; index++)
+            if (!since.HasValue || list[index].At >= since.Value)
+                list[index] = list[index] with { Url = "" };
+    }
+
+    public static Download? Duplicate(string? source, IEnumerable<Download> active, IEnumerable<Download> completed,
+        Func<string, bool>? exists = null)
+    {
+        var address = AddressOf(source);
+        if (address.Length == 0) return null;
+        exists ??= File.Exists;
+        return active.FirstOrDefault(item => AddressOf(item.Url) == address) ??
+            completed.FirstOrDefault(item => item.Status == "Completed" && AddressOf(item.Url) == address && exists(item.Path));
+    }
+
+    public static string FileName(string suggested)
+    {
+        var leaf = suggested.Split('/', '\\')[^1];
+        var clean = new string(leaf.Select(c => BadCharacter(c) ? '_' : c).ToArray()).Trim(' ', '.');
+        if (clean.Length == 0) return "Download";
+        if (DeviceName().IsMatch(clean.Split('.', 2)[0].TrimEnd())) clean = "_" + clean;
+        return clean.Length > 190 ? clean[..190].TrimEnd(' ', '.') : clean;
+    }
+
+    public static string AvailablePath(string folder, string name, Func<string, bool>? reserved = null)
+    {
+        name = FileName(name);
+        var extension = Path.GetExtension(name);
+        var stem = Path.GetFileNameWithoutExtension(name);
+        for (var attempt = 0; attempt < 10_000; attempt++)
+        {
+            var leaf = attempt == 0 ? name : string.Create(CultureInfo.InvariantCulture, $"{stem} ({attempt}){extension}");
+            var path = Path.Combine(folder, leaf);
+            if (!(reserved?.Invoke(path) ?? false) && !File.Exists(path) && !Directory.Exists(path) &&
+                !File.Exists(path + ".crdownload"))
+                return path;
+        }
+        throw new IOException("Search couldn't find an available name for this download.");
+    }
+
+    public static bool CanWriteTo(string folder)
+    {
+        try
+        {
+            Directory.CreateDirectory(folder);
+            var probe = Path.Combine(folder, ".search-download-" + Guid.NewGuid().ToString("N") + ".tmp");
+            using var stream = new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    public static string Size(double bytes)
+    {
+        if (bytes < 1024) return $"{bytes:N0} B";
+        if (bytes < 1024 * 1024) return $"{bytes / 1024:N1} KB";
+        if (bytes < 1024 * 1024 * 1024) return $"{bytes / (1024 * 1024):N1} MB";
+        return $"{bytes / (1024 * 1024 * 1024):N1} GB";
+    }
+
+    private static bool BadCharacter(char c) => char.IsControl(c) || "<>:\"|?*".Contains(c);
+
+    [GeneratedRegex(@"^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³])$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DeviceName();
+}
+
+public sealed class DownloadFolders
+{
+    private readonly Dictionary<Guid, string> lastChosen = [];
+
+    public string Initial(Guid space, bool isPrivate, bool remember, string fallback) =>
+        remember && !isPrivate && lastChosen.TryGetValue(space, out var chosen) && Directory.Exists(chosen) ? chosen : fallback;
+
+    public void Remember(Guid space, bool isPrivate, bool remember, string file)
+    {
+        if (remember && !isPrivate && Path.GetDirectoryName(file) is { } folder)
+            lastChosen[space] = folder;
+    }
+
+    public void Clear() => lastChosen.Clear();
+    public void Forget(Guid space) => lastChosen.Remove(space);
+}

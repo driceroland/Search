@@ -14,17 +14,20 @@ internal sealed class App : Application
     private readonly string? initialUrl;
     private readonly List<BrowserWindow> windows = [];
     private readonly Dictionary<string, Library> libraries = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> purgeLibraryBackups = new(StringComparer.OrdinalIgnoreCase);
     private readonly CancellationTokenSource stop = new();
     private readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromMilliseconds(750) };
     private CoreWebView2Environment? environment;
     private Forms.NotifyIcon? tray;
     private Launcher? launcher;
+    private Screenshots? screenshots;
     private bool exiting;
     private BrowserWindow? front;
     private List<WindowSession> closedWindows = [];
     private string? dataFailure;
 
     internal Preferences Prefs { get; private set; }
+    internal Fetches Fetches { get; }
     internal string DataPath => store.DirectoryPath;
     internal bool IsExiting => exiting;
     internal bool IsTest { get; }
@@ -36,6 +39,7 @@ internal sealed class App : Application
         this.initialUrl = initialUrl;
         IsTest = test;
         Prefs = store.Read("preferences", () => new Preferences());
+        Fetches = new Fetches(this);
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         saveTimer.Tick += (_, _) => Save();
     }
@@ -104,6 +108,7 @@ internal sealed class App : Application
 
             CreateTray();
             ConfigureLauncher();
+            ConfigureScreenshots();
             var restored = Prefs.RestoreSession ? store.Read("session", () => new List<WindowSession>()) : [];
             if (restored.Count == 0) restored.Add(new WindowSession());
             foreach (var session in restored)
@@ -134,9 +139,32 @@ internal sealed class App : Application
 
     internal Library Library(string profile)
     {
+        profile = ProfileName(profile);
         if (!libraries.TryGetValue(profile, out var library))
+        {
             libraries[profile] = library = store.Read("library-" + ProfileName(profile), () => new Library());
+            for (var index = 0; index < library.Downloads.Count; index++)
+            {
+                var item = library.Downloads[index];
+                library.Downloads[index] = item with
+                {
+                    Url = Loot.AddressOf(item.Url),
+                    Status = item.Status == "Downloading" ? "Interrupted" : item.Status
+                };
+            }
+        }
         return library;
+    }
+
+    internal void ClearHistory(string profile)
+    {
+        profile = ProfileName(profile);
+        var library = Library(profile);
+        library.History.Clear();
+        Loot.ForgetAddresses(library.Downloads);
+        Fetches.ForgetAddresses(profile);
+        purgeLibraryBackups.Add(profile);
+        Save();
     }
 
     internal static string ProfileName(string profile) =>
@@ -194,8 +222,36 @@ internal sealed class App : Application
     internal void PreferencesChanged()
     {
         ConfigureLauncher();
+        ConfigureScreenshots();
+        Fetches.PreferencesChanged();
         foreach (var window in windows.ToArray())
             window.RefreshPreferences();
+        Dirty();
+    }
+
+    private void ConfigureScreenshots()
+    {
+        if (!Prefs.ScreenshotsInDownloads)
+        {
+            screenshots?.Dispose();
+            screenshots = null;
+            return;
+        }
+        if (screenshots is not null) return;
+        var folder = IsTest ? Path.Combine(DataPath, "screenshots") : WindowsFolders.Screenshots;
+        try { screenshots = new Screenshots(folder, Dispatcher, AddScreenshot); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            front?.Status("Couldn't watch the Screenshots folder. " + error.Message);
+        }
+    }
+
+    private void AddScreenshot(string path)
+    {
+        if (front?.Active?.Private == true) return;
+        var profile = front?.CurrentProfile ?? "Default";
+        Loot.Add(Library(profile).Downloads, new Download(Path.GetFileName(path), "", path, "Completed", DateTimeOffset.UtcNow));
+        Fetches.Refresh(profile);
         Dirty();
     }
 
@@ -231,7 +287,10 @@ internal sealed class App : Application
             else
                 store.Write("session", new List<WindowSession>());
             foreach (var (profile, library) in libraries)
-                store.Write("library-" + ProfileName(profile), library);
+            {
+                store.Write("library-" + profile, library, keepBackup: !purgeLibraryBackups.Contains(profile));
+                purgeLibraryBackups.Remove(profile);
+            }
             dataFailure = null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -259,7 +318,7 @@ internal sealed class App : Application
         menu.Items.Add("Settings", null, (_, _) => ShowFront().OpenSettings());
         menu.Items.Add("Bookmarks", null, (_, _) => ShowFront().ShowLibrary(LibraryPage.Bookmarks));
         menu.Items.Add("History", null, (_, _) => ShowFront().ShowLibrary(LibraryPage.History));
-        menu.Items.Add("Downloads", null, (_, _) => ShowFront().ShowLibrary(LibraryPage.Downloads));
+        menu.Items.Add("Downloads", null, (_, _) => ShowFront().ShowDownloads());
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Exit Search", null, (_, _) => ExitSearch());
         return menu;
@@ -267,9 +326,11 @@ internal sealed class App : Application
 
     internal void ExitSearch()
     {
-        if (Prefs.ConfirmQuit)
+        if (Prefs.ConfirmQuit || Fetches.ActiveCount > 0)
         {
-            const string text = "Exit Search and close its browser windows?";
+            var count = Fetches.ActiveCount;
+            var text = count == 0 ? "Exit Search and close its browser windows?" :
+                count == 1 ? "Exit Search and stop the current download?" : $"Exit Search and stop {count} downloads?";
             const MessageBoxButton keys = MessageBoxButton.YesNo;
             const MessageBoxImage icon = MessageBoxImage.Question;
             var answer = front is { IsVisible: true } owner
@@ -287,6 +348,8 @@ internal sealed class App : Application
     {
         stop.Cancel();
         launcher?.Dispose();
+        screenshots?.Dispose();
+        Fetches.Dispose();
         if (tray is not null)
         {
             tray.Visible = false;

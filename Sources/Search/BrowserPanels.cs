@@ -10,7 +10,6 @@ internal enum LibraryPage { Bookmarks, History, Downloads }
 internal sealed partial class BrowserWindow
 {
     private LibraryPage? libraryPanel;
-    private readonly Dictionary<string, CoreWebView2DownloadOperation> activeDownloads = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Task<CoreWebView2Controller>> settingsProfiles = new(StringComparer.Ordinal);
 
     internal TabPage OpenPopup(TabPage opener, Uri link, string runtimeProfile)
@@ -39,6 +38,7 @@ internal sealed partial class BrowserWindow
     {
         if (source.Tab != Active) return;
         ClosePeek();
+        CloseDownloadsPopup();
         DismissOverlay();
         libraryPanel = null;
         peek = new TabPage(this, app, new Tab { Url = target.AbsoluteUri, Private = source.Tab.Private },
@@ -104,6 +104,8 @@ internal sealed partial class BrowserWindow
 
     internal void ShowLibrary(LibraryPage kind)
     {
+        if (kind == LibraryPage.Downloads) { ShowDownloads(); return; }
+        CloseDownloadsPopup();
         DismissOverlay();
         ClosePeek();
         libraryPanel = kind;
@@ -134,19 +136,13 @@ internal sealed partial class BrowserWindow
             tools.Children.Add(Design.Button("Export", "Export bookmarks", ExportBookmarks));
         }
         else
-            tools.Children.Add(Design.Button(kind == LibraryPage.History ? "Clear history" : "Clear finished",
-                kind == LibraryPage.History ? "Clear history" : "Clear finished downloads", () =>
-                {
-                    if (kind == LibraryPage.History)
-                    {
-                        if (MessageBox.Show(this, "Clear browsing history in this profile?", "Clear history", MessageBoxButton.YesNo,
-                            MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-                        Library.History.Clear();
-                    }
-                    else Library.Downloads.RemoveAll(item => item.Status != "Downloading");
-                    app.Dirty();
-                    ShowLibrary(kind);
-                }));
+            tools.Children.Add(Design.Button("Clear history", "Clear history", () =>
+            {
+                if (MessageBox.Show(this, "Clear browsing history in this profile?", "Clear history", MessageBoxButton.YesNo,
+                        MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                app.ClearHistory(CurrentProfile);
+                ShowLibrary(kind);
+            }));
         DockPanel.SetDock(tools, Dock.Top);
         panel.Children.Add(tools);
         var list = new StackPanel { Margin = new Thickness(6, 2, 6, 5) };
@@ -182,7 +178,7 @@ internal sealed partial class BrowserWindow
                 if (count >= 250) break;
             }
         }
-        else if (kind == LibraryPage.History)
+        else
         {
             foreach (var item in Library.History.Where(item => Match(item.Title) || Match(item.Url)).Take(250))
             {
@@ -192,31 +188,6 @@ internal sealed partial class BrowserWindow
                     ("Copy clean address", () => CopyAddress(item.Url, true)),
                     ("Remove from history", () => { Library.History.Remove(item); app.Dirty(); ShowLibrary(kind); })
                 ]);
-            }
-        }
-        else
-        {
-            foreach (var item in Library.Downloads.Where(item => Match(item.Name) || Match(item.Url)).Take(250))
-            {
-                var row = Add(item.Name, item.Status, () => OpenDownload(item));
-                var commands = new List<(string, Action?)>();
-                if (activeDownloads.TryGetValue(item.Path, out var operation))
-                {
-                    commands.Add(("Pause", operation.Pause));
-                    commands.Add(("Resume", () => { if (operation.CanResume) operation.Resume(); }));
-                    commands.Add(("Cancel", operation.Cancel));
-                }
-                else
-                {
-                    commands.Add(("Open file", () => OpenDownload(item)));
-                    commands.Add(("Open containing folder", () =>
-                    {
-                        var folder = Path.GetDirectoryName(item.Path);
-                        if (folder is not null && Directory.Exists(folder)) App.OpenSystem(folder);
-                    }));
-                    commands.Add(("Remove from list", () => { Library.Downloads.Remove(item); app.Dirty(); ShowLibrary(kind); }));
-                }
-                row.ContextMenu = Design.Menu(commands);
             }
         }
         if (count == 0) list.Children.Add(Design.Text(filter.Length > 0 ? "No matches" : "Nothing here yet", "Muted"));
@@ -233,14 +204,6 @@ internal sealed partial class BrowserWindow
             list.Children.Add(button);
             return button;
         }
-    }
-
-    private void OpenDownload(Download item)
-    {
-        if (item.Status != "Completed") return;
-        if (!File.Exists(item.Path)) { Status("This download is no longer in its original folder."); return; }
-        try { App.OpenSystem(item.Path); }
-        catch (System.ComponentModel.Win32Exception error) { Status(error.Message); }
     }
 
     private void EditBookmark(Bookmark item)
@@ -278,32 +241,6 @@ internal sealed partial class BrowserWindow
         if (dialog.ShowDialog(this) != true) return;
         try { File.WriteAllText(dialog.FileName, Library.ExportBookmarks(Library.Bookmarks)); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Status(error.Message); }
-    }
-
-    internal void DownloadStarted(TabPage source, CoreWebView2DownloadOperation operation, string file)
-    {
-        Status("Downloading " + Path.GetFileName(file));
-        if (source.Tab.Private) return;
-        var library = app.Library(source.Profile);
-        var record = new Download(Path.GetFileName(file), operation.Uri, file, "Downloading");
-        library.Downloads.Insert(0, record);
-        activeDownloads[file] = operation;
-        app.Dirty();
-        if (libraryPanel == LibraryPage.Downloads) ShowLibrary(LibraryPage.Downloads);
-        operation.StateChanged += (_, _) =>
-        {
-            if (operation.State == CoreWebView2DownloadState.InProgress) return;
-            var index = library.Downloads.FindIndex(item => ReferenceEquals(item, record));
-            if (index >= 0)
-                library.Downloads[index] = record with
-                {
-                    Status = operation.State == CoreWebView2DownloadState.Completed ? "Completed" : operation.InterruptReason.ToString()
-                };
-            activeDownloads.Remove(file);
-            app.Dirty();
-            if (!closed && libraryPanel == LibraryPage.Downloads)
-                ShowLibrary(LibraryPage.Downloads);
-        };
     }
 
     private void ShowSiteCard()

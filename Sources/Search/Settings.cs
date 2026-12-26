@@ -151,6 +151,15 @@ internal sealed class WpfSettings : UserControl
                 Choice("Open email links in", Prefs.EmailLinks, value => Prefs.EmailLinks = value);
                 Button("Download folder", Prefs.DownloadFolder.Length == 0 ? "Choose folder" : Prefs.DownloadFolder, ChooseDownloads);
                 Toggle("Ask where to save each download", Prefs.AskToSaveDownloads, value => Prefs.AskToSaveDownloads = value);
+                if (Prefs.AskToSaveDownloads || query.Length != 0)
+                    Toggle("Remember the last download folder in each space", Prefs.RememberDownloadFolder, value => Prefs.RememberDownloadFolder = value);
+                if (!Prefs.AskToSaveDownloads || query.Length != 0)
+                    Toggle("Warn before downloading a file again", Prefs.WarnDownloadingTwice, value => Prefs.WarnDownloadingTwice = value);
+                Toggle("Always show the downloads button", Prefs.AlwaysShowDownloads, value => Prefs.AlwaysShowDownloads = value);
+                Toggle("Show download speed", Prefs.ShowDownloadSpeed, value => Prefs.ShowDownloadSpeed = value);
+                Toggle("Icons for a download's buttons", Prefs.DownloadIcons, value => Prefs.DownloadIcons = value);
+                Toggle("Show screenshots in Downloads", Prefs.ScreenshotsInDownloads, value => Prefs.ScreenshotsInDownloads = value);
+                Choice("Open Downloads", Prefs.DownloadsOpening, value => Prefs.DownloadsOpening = value);
                 Toggle("Preview Markdown files", Prefs.PreviewMarkdown, value => Prefs.PreviewMarkdown = value);
                 break;
             case "Appearance":
@@ -516,6 +525,8 @@ internal sealed class WpfSettings : UserControl
         WindowAction.MinimizeToTray => "Hide to notification area", WindowAction.Close => "Close window",
         NewTabPlacement.End => "At the end", NewTabPlacement.BesideCurrent => "Beside the current tab",
         NewTabPlacement.Top => "At the top",
+        DownloadsOpening.Tab => "In a tab", DownloadsOpening.Floating => "Floating by the button",
+        DownloadsOpening.SidePanel => "In the side panel",
         Webmail.WindowsDefault => "Windows default",
         _ => value?.ToString() ?? ""
     };
@@ -534,7 +545,8 @@ internal sealed class WpfSettings : UserControl
 
     private void ChooseDownloads()
     {
-        using var picker = new Forms.FolderBrowserDialog { Description = "Download folder", SelectedPath = Prefs.DownloadFolder };
+        using var picker = new Forms.FolderBrowserDialog
+        { Description = "Download folder", SelectedPath = Prefs.DownloadFolder.Length == 0 ? WindowsFolders.Downloads : Prefs.DownloadFolder };
         if (picker.ShowDialog() != Forms.DialogResult.OK) return;
         Prefs.DownloadFolder = picker.SelectedPath;
         Changed();

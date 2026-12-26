@@ -234,15 +234,15 @@
     ],
     "Sources/Search/Loot.swift": [
       "Partial",
-      "WebView2 file downloads, per-profile records and transfer controls. The desktop smoke test saves a local fixture."
+      "Loot.cs and DownloadsPanel.cs cover profile lists, address cleanup, Explorer actions, and file drag-out. WindowsDownloadSmoke.cs exercises the profile list and clearing addresses. End-to-end drag and replacement handling remain."
     ],
     "Sources/Search/DownloadsFloat.swift": [
       "Partial",
-      "WebView2 file downloads, per-profile records and transfer controls. The desktop smoke test saves a local fixture."
+      "DownloadsFloat.cs covers tab, side-panel, and floating presentation. The desktop smoke test exercises all three. Precise floating-card placement and tiny-window layout remain."
     ],
     "Sources/Search/DownloadFlight.swift": [
-      "Partial",
-      "WebView2 file downloads, per-profile records and transfer controls. The desktop smoke test saves a local fixture."
+      "Open",
+      "The Windows frame has a progress indicator and completion flash. The optional click-to-download-button animation remains."
     ],
     "Sources/Search/Curtain.swift": [
       "Partial",
@@ -378,11 +378,11 @@
     ],
     "Sources/Search/Screenshots.swift": [
       "Partial",
-      "WebView2 page capture to PNG. Desktop screenshot watching and the complete upstream capture controls remain open."
+      "Screenshots.cs watches the Windows Screenshots folder. The desktop smoke test confirms an arriving image is listed and preexisting images are ignored. Matching arbitrary screenshot save locations and file attribution remains."
     ],
     "Sources/Search/CaptureChoices.swift": [
       "Partial",
-      "WebView2 page capture to PNG. Desktop screenshot watching and the complete upstream capture controls remain open."
+      "The desktop smoke test checks WebView2 page capture to PNG. The complete upstream capture controls remain."
     ],
     "Sources/Search/Dusk.swift": [
       "Partial",
@@ -547,6 +547,30 @@
     "Tests/SearchTests/LocalMarkdownPreviewTests.swift": [
       "Partial",
       "LocalMarkdownPreviewTests.cs and WindowsSmoke.cs verify parsing, safe links, limits, and round-trip editing. The full Swift preview fixture set remains."
+    ],
+    "Sources/Search/Fetching.swift": [
+      "Partial",
+      "Fetching.cs handles destination selection, active transfers, duplicate detection, and private isolation. WindowsDownloadSmoke.cs exercises real fixture downloads. Retry from the beginning, recovery across restarts, and the full Swift lifecycle suite remain."
+    ],
+    "Tests/SearchTests/DownloadFoldersTests.swift": [
+      "Partial",
+      "The sibling C# suite covers safe Windows leaf names, collisions, per-space memory, and destination write probes. Preserving suggested nested download folders remains."
+    ],
+    "Tests/SearchTests/DownloadTwiceTests.swift": [
+      "Partial",
+      "The sibling C# suite covers URL matching, in-progress precedence, history deletion, and defaults. WindowsDownloadSmoke.cs checks repeated active and completed downloads. The cross-profile scenario needs a regression."
+    ],
+    "Tests/SearchTests/DownloadLifecycleTests.swift": [
+      "Partial",
+      "WindowsDownloadSmoke.cs checks browser-driven pause and resume, same-file payload, private writes, and address removal. Additional interruption, retry, volume, and deletion cases remain."
+    ],
+    "Tests/SearchTests/DownloadsOpeningTests.swift": [
+      "Partial",
+      "The desktop smoke test exercises all presentation modes, the default show shortcut, a custom side-panel shortcut, and button dismissal. Precise placement and small-window geometry checks remain."
+    ],
+    "Tests/SearchTests/ScreenshotsTests.swift": [
+      "Partial",
+      "WindowsDownloadSmoke.cs exercises enabling the setting and adding newly saved images. Alternative location and screenshot attribution cases remain."
     ]
   },
   "settings": {
@@ -624,15 +648,43 @@
     ],
     "downloads.folder": [
       "Partial",
-      "The downloads panel and destination controls work with WebView2. Profile folders and alternative panel presentation need verification."
+      "Windows uses the Downloads known folder or a configured directory. The desktop fixture verifies the configured folder. A per-profile destination picker remains."
     ],
     "downloads.ask": [
+      "Verified",
+      "WindowsDownloadSmoke.cs exercises WebView2 sending a file to the destination selected by the native save dialog callback."
+    ],
+    "downloads.rememberFolder": [
+      "Verified",
+      "The C# folder tests cover private, per-space, and ephemeral behavior. The desktop fixture checks the next save dialog starts in the chosen directory."
+    ],
+    "downloads.extras": [
       "Partial",
-      "The downloads panel and destination controls work with WebView2. Profile folders and alternative panel presentation need verification."
+      "General Settings exposes the download and local-file controls. The dedicated advanced settings grouping remains."
+    ],
+    "downloads.button": [
+      "Verified",
+      "WindowsDownloadSmoke.cs checks the enabled button is visible while idle."
+    ],
+    "downloads.screenshots": [
+      "Partial",
+      "WindowsDownloadSmoke.cs enables the watcher and checks new images join Downloads. The implementation uses the Windows Screenshots folder, and browser upload by drag remains to be verified."
+    ],
+    "downloads.icons": [
+      "Verified",
+      "WindowsDownloadSmoke.cs checks the active-row button switches to a glyph with an accessible label."
+    ],
+    "downloads.speed": [
+      "Verified",
+      "WindowsDownloadSmoke.cs checks the active row displays a measured transfer speed."
+    ],
+    "downloads.twice": [
+      "Verified",
+      "WindowsDownloadSmoke.cs checks a pending download is reused and a completed download prompts. Refusing preserves the original and accepting saves a separate copy. The C# unit suite checks the default and address matching."
     ],
     "downloads.open": [
-      "Partial",
-      "The downloads panel and destination controls work with WebView2. Profile folders and alternative panel presentation need verification."
+      "Verified",
+      "WindowsDownloadSmoke.cs exercises tab, floating card, and side-panel modes, including the default show shortcut and a separate custom toggle."
     ],
     "home.theme": [
       "Partial",
@@ -1058,7 +1110,7 @@
     ],
     "Downloads and progress controls": [
       "Partial",
-      "The x64 smoke test downloads a fixture. Per-space folders, transfer speed, repeat policy and extra panels remain."
+      "WindowsDownloadSmoke.cs verifies downloads, pause and resume, private isolation, duplicate handling, per-space save folders, address clearing, and all three display modes. Restart recovery, retry and the full lifecycle suite remain."
     ],
     "Local Markdown editing and preview": [
       "Partial",
