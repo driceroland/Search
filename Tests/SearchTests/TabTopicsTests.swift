@@ -9,6 +9,41 @@ final class TabTopicsTests: XCTestCase {
         super.setUp()
     }
 
+    func testTopicsIsAStandaloneTabsAdvancedRowAndFindable() throws {
+        let key = "tabs.topics"
+        let row = try XCTUnwrap(SettingsIndex.item(key))
+        XCTAssertEqual(row.page, .tabs)
+        XCTAssertEqual(row.keys, [key])
+        XCTAssertTrue(row.advanced)
+        XCTAssertNil(row.within)
+        XCTAssertNil(row.parent)
+        XCTAssertTrue(SettingsIndex.advanced(of: .tabs).contains { $0.id == key })
+        XCTAssertFalse(SettingsIndex.items(in: row.group).contains { $0.id == key })
+        for query in ["topics", "related tabs", "apple intelligence", "sparkles"] {
+            XCTAssertTrue(SettingsIndex.find(query).contains { $0.id == key }, query)
+        }
+    }
+
+    func testTopicModeDefaultsToOffAndPersistsEveryChoice() {
+        let key = "tabs.topics"
+        let saved = Store.settings.object(forKey: key)
+        defer { Store.settings.set(saved, forKey: key) }
+
+        Store.settings.removeObject(forKey: key)
+        let prefs = Preferences()
+        XCTAssertEqual(prefs.topicMode, .never)
+        XCTAssertNil(Store.settings.object(forKey: key))
+
+        for mode in [TopicMode.suggest, .automatic, .never] {
+            prefs.topicMode = mode
+            XCTAssertEqual(Store.settings.string(forKey: key), mode.rawValue)
+            XCTAssertEqual(Preferences().topicMode, mode)
+        }
+
+        Store.settings.set("unknown", forKey: key)
+        XCTAssertEqual(Preferences().topicMode, .never)
+    }
+
     func testOnlyWebHostsAndBoundedSingleLineTitles() throws {
         let page = try XCTUnwrap(TopicPage(id: UUID(), title: "A\nB\tC",
             address: URL(string: "https://user:pass@example.org/private?q=token#fragment")))

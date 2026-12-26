@@ -2107,8 +2107,8 @@ private struct TopicModePicker: View {
     @ObservedObject var prefs: Preferences
 
     var body: some View {
-        Picker("", selection: $prefs.topicMode) {
-            Text("Never").tag(TopicMode.never)
+        Picker("Organize tabs by topic", selection: $prefs.topicMode) {
+            Text("Off").tag(TopicMode.never)
             Text("Show Related Tabs").tag(TopicMode.suggest)
             Text("Automatically Create Topics").tag(TopicMode.automatic)
         }.labelsHidden().pickerStyle(.menu).fixedSize()

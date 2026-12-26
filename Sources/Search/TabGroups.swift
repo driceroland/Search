@@ -141,7 +141,10 @@ struct GroupHeading: View {
     }
 
     var body: some View {
-        if compact { short } else { long }
+        Group {
+            if compact { short } else { long }
+        }
+        .transition(Motion.reduced ? .identity : .opacity)
     }
 
     /// The column of icons' heading: the letter, a fold mark beside it.
@@ -370,25 +373,28 @@ struct GroupBand: View {
                                            bottomTrailingRadius: last ? Self.radius : 0,
                                            topTrailingRadius: last ? Self.radius : 0,
                                            style: .continuous)
-        if records {
-            shape.fill(fill)
-                .frame(height: Self.height)
-                // Inside the padding the piece itself, reaching over the
-                // gap; outside it, what it is drawn behind.
-                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("strip")) }) { rect in
-                    TabBar.drawnBands[piece, default: .init(group: group.id)].band = rect
-                }
-                .padding(.trailing, last ? 0 : -Metrics.tabGap)
-                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("strip")) }) { rect in
-                    TabBar.drawnBands[piece, default: .init(group: group.id)].item = rect
-                }
-                .allowsHitTesting(false)
-        } else {
-            shape.fill(fill)
-                .frame(height: Self.height)
-                .padding(.trailing, last ? 0 : -Metrics.tabGap)
-                .allowsHitTesting(false)
+        Group {
+            if records {
+                shape.fill(fill)
+                    .frame(height: Self.height)
+                    // Inside the padding the piece itself, reaching over the
+                    // gap; outside it, what it is drawn behind.
+                    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("strip")) }) { rect in
+                        TabBar.drawnBands[piece, default: .init(group: group.id)].band = rect
+                    }
+                    .padding(.trailing, last ? 0 : -Metrics.tabGap)
+                    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("strip")) }) { rect in
+                        TabBar.drawnBands[piece, default: .init(group: group.id)].item = rect
+                    }
+                    .allowsHitTesting(false)
+            } else {
+                shape.fill(fill)
+                    .frame(height: Self.height)
+                    .padding(.trailing, last ? 0 : -Metrics.tabGap)
+                    .allowsHitTesting(false)
+            }
         }
+        .transition(Motion.reduced ? .identity : .opacity)
     }
 
     /// The open groups in `groups` that something follows in the row:

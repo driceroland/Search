@@ -8743,17 +8743,24 @@ final class Browser: NSObject, ObservableObject {
     private func applyTopics(_ topics: [TabTopic]) {
         let eligible = topicPages
         let byID = Dictionary(tabs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var added: [TabGroup] = []
+        var claimed = Set<UUID>()
+        var added: [(group: TabGroup, members: [Tab])] = []
         for topic in topics {
-            guard topic.pages.count >= 2, topic.pages.allSatisfy({ eligible.contains($0) && byID[$0.id]?.groupID == nil }) else { continue }
-            let group = TabGroup(id: UUID(), name: topic.name, collapsed: false)
-            for page in topic.pages { byID[page.id]?.groupID = group.id }
-            added.append(group)
+            guard topic.pages.count >= 2,
+                  topic.pages.allSatisfy({ !claimed.contains($0.id) && eligible.contains($0) && byID[$0.id]?.groupID == nil }) else { continue }
+            let members = topic.pages.compactMap { byID[$0.id] }
+            claimed.formUnion(members.map(\.id))
+            added.append((TabGroup(id: UUID(), name: topic.name, collapsed: false), members))
         }
         topicSearch.matches.removeAll { topics.contains($0) }
         guard !added.isEmpty else { return }
-        tabGroups += added
-        arrangeGroupedTabs()
+        withAnimation(Motion.glide) {
+            for entry in added {
+                for tab in entry.members { tab.groupID = entry.group.id }
+            }
+            tabGroups += added.map(\.group)
+            arrangeGroupedTabs()
+        }
         writeSession(now: true)
     }
 
@@ -8780,7 +8787,9 @@ final class Browser: NSObject, ObservableObject {
 
     func toggleTabGroup(_ id: UUID) {
         guard let index = tabGroups.firstIndex(where: { $0.id == id }) else { return }
-        tabGroups[index].collapsed.toggle()
+        withAnimation(Motion.glide) {
+            tabGroups[index].collapsed.toggle()
+        }
         writeSession(now: true)
     }
 
@@ -8799,8 +8808,10 @@ final class Browser: NSObject, ObservableObject {
     /// front if that is one of its own, as one folded by hand does.
     func foldAllGroups(_ fold: Bool) {
         guard tabGroups.contains(where: { $0.collapsed != fold }) else { return }
-        for index in tabGroups.indices where tabGroups[index].collapsed != fold {
-            tabGroups[index].collapsed = fold
+        withAnimation(Motion.glide) {
+            for index in tabGroups.indices where tabGroups[index].collapsed != fold {
+                tabGroups[index].collapsed = fold
+            }
         }
         writeSession(now: true)
     }
