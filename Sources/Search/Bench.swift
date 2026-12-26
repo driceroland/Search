@@ -205,6 +205,11 @@ final class Bench {
 
         let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { return }
+        // A script stopped before its answer came has closed its end, and writing to it would
+        // raise SIGPIPE and end Search. Set here, since a connection accepted takes it from
+        // the listener: once its other end has closed, setting it is refused.
+        var quietly = Int32(1)
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &quietly, socklen_t(MemoryLayout<Int32>.size))
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
         let room = MemoryLayout.size(ofValue: address.sun_path)
