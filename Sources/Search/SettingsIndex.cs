@@ -160,12 +160,13 @@ internal sealed partial class WpfSettings
         void AddGroup(SettingsGroup group, FrameworkElement[] groupRows)
         {
             var titled = group.Title.Length != 0;
-            var tabPanel = page == "Tabs" && group.Advanced && group.Title is TabMarksTitle or TabClickTitle or TabCloseTitle;
+            var widePanel = group.Advanced && (page == "Tabs" && group.Title is TabMarksTitle or TabClickTitle or TabCloseTitle ||
+                page == "Appearance" && group.Title is MotionTitle or InspectorTitle);
             var title = group.Title;
             if (searching) title = titled && page != group.Title ? $"{page}  ›  {group.Title}" : page;
             var caption = Caption(title, group.Icon);
             caption.Margin = new Thickness(2, 0, 0, 8);
-            if (!searching && (!titled || tabPanel)) caption.Visibility = Visibility.Collapsed;
+            if (!searching && (!titled || widePanel)) caption.Visibility = Visibility.Collapsed;
             FrameworkElement header = caption;
             if (searching)
             {
@@ -201,7 +202,7 @@ internal sealed partial class WpfSettings
             var card = SettingsCard(items);
             var block = new StackPanel
             {
-                Margin = new Thickness(0, contentRows.Children.Count == 0 || !titled ? 0 : tabPanel && !searching ? 8 : 22, 0, 0),
+                Margin = new Thickness(0, contentRows.Children.Count == 0 || !titled ? 0 : widePanel && !searching ? 8 : 22, 0, 0),
                 Children = { header, card }
             };
             AutomationProperties.SetAutomationId(block, "SettingsGroup");
@@ -214,8 +215,77 @@ internal sealed partial class WpfSettings
                 var row = groupRows.OfType<Grid>().FirstOrDefault(item =>
                     AutomationProperties.GetAutomationId(item) == "SettingsRow" &&
                     AutomationProperties.GetName(item) == target.FirstRow);
+                if (row == null && widePanel)
+                    row = groupRows.OfType<Grid>().FirstOrDefault(item => AutomationProperties.GetName(item) == group.Title);
+                if (row == null && group.Title == "Window" && target.FirstRow is "Close button on every tab" or "Close button in the middle of the icon")
+                    row = groupRows.OfType<Grid>().FirstOrDefault(item => AutomationProperties.GetName(item) == "Tabs");
                 Reveal(row, block, card);
             }
+        }
+    }
+
+    // Find-only entries describe existing gestures and commands. The release
+    // collects them in a separate card after the matching settings.
+    private void AddAlwaysOnNotes(string query, Dictionary<string, int> counts)
+    {
+        var terms = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var notes = new StackPanel();
+        var split = ShortcutValue(browser.Shortcuts.First(item => item.Id == "split"));
+        Note("Appearance", "note.split", "Split View", "rectangle.split.2x1",
+            "Alt-click a tab or drag a tab onto a page" + (split.Length > 0 ? $", or press {split}" : ""),
+            "window side by side tile two pages split tabs");
+        Note("Tabs", "note.groups", "Tab groups", "folder",
+            "Right-click a tab and choose Group tab… to name a new group or use an existing one",
+            "tabs.groups move to group folder new group");
+        Note("Browsing", "note.panel", "Websites in the side panel", "sidebar.right",
+            "Choose Side Panel from the main menu or right-click a tab. Use Keep This Page in Side Panel to add your own sites.",
+            "Claude ChatGPT Gemini Perplexity add site custom");
+        Note("Browsing", "note.translate", "Translate pages on this device", "translate",
+            "Right-click a page and choose Translate Page. Translation uses the language models already available on this device.",
+            "language offline local privacy");
+        Note("Tabs", "note.awake", "Keep selected sites awake", "sun.max",
+            "Choose Keep this site awake on the site’s card or in the tab’s menu",
+            "tabs.keepAwake sleep standby kept awake ring pins pinned loaded notifications");
+        Note("Browsing", "note.sitesearch", "Search a site from the address field", "arrow.right",
+            "Type a site keyword and press Tab to search that site", "search.sites tab to search site search reddit");
+        Note("Spaces & Pins", "note.sharedpins", "Pins in every space", "pin",
+            "Right-click a tab and choose Pin in every space", "pins.shared shared pins favourites favorites");
+        Note("Spaces & Pins", "note.pinback", "A pin's number again goes back", "arrow.uturn.backward",
+            $"Press a pin’s number again with {(TabNumberModifiers == ModifierKeys.Control ? "Ctrl" : "Ctrl+Alt")} to go back, unless number shortcuts always stay on the tab",
+            "pins.numberBack ctrl 1 toggle");
+        Note("Browsing", "note.links", "Show where links go", "link",
+            "Rest the pointer on a link to see its address at the bottom of the page", "links.show hover status bar");
+        if (notes.Children.Count == 0) return;
+        var heading = Caption("Always on, nothing to set", "checkmark.circle");
+        heading.Margin = new Thickness(2, 0, 0, 8);
+        var group = new StackPanel
+        {
+            Margin = new Thickness(0, contentRows.Children.Count == 0 ? 0 : 22, 0, 0),
+            Children = { heading, SettingsCard(notes) }
+        };
+        AutomationProperties.SetAutomationId(group, "AlwaysOnNotes");
+        contentRows.Children.Add(group);
+
+        void Note(string category, string key, string title, string icon, string detail, string words)
+        {
+            var text = $"{category} {key} {title} {detail} {words}";
+            if (!terms.All(term => term.Length == 1 ? Fuzzy.StartsWord(term, text) :
+                text.Contains(term, StringComparison.OrdinalIgnoreCase))) return;
+            if (notes.Children.Count != 0)
+            {
+                var divider = Design.Line();
+                divider.Margin = new Thickness(0);
+                notes.Children.Add(divider);
+            }
+            var badge = new Border
+            {
+                CornerRadius = new CornerRadius(12), Padding = new Thickness(8, 3, 8, 3),
+                Child = Design.Text("Always on", "Muted", 11)
+            };
+            Design.Use(badge, Border.BackgroundProperty, "Wash");
+            AutomationProperties.SetAutomationId(badge, key);
+            notes.Children.Add(BuildRow(title, badge, false, false, null, (icon, detail), null));
+            counts[category] = counts.GetValueOrDefault(category) + 1;
         }
     }
 
@@ -660,12 +730,42 @@ internal sealed partial class WpfSettings
     private const string TabSleepTitle = "Sleep tabs you aren't using";
     private const string SelfSavingSleepTitle = "Sleep pages that save by themselves, like Google Docs";
 
+    private const string InspectorTitle = "Web Inspector";
+    private const string MotionTitle = "Motion";
+    private const string EnergySaverTitle = "Save power in Energy Saver";
+    private const string DownloadMotionTitle = "Animate downloads";
+    private const string SnappySpacesTitle = "Snappier space switches";
+    private const string ReduceMotionTitle = "Reduce animations";
+
     private sealed record TabSettingLine(string Key, string Title, bool Value, Action<bool> Set,
-        string Words, string? Needs = null);
+        string Words, string? Needs = null, string? More = null);
+
+    private void AddMotionSettings(string query, Func<string, bool> found)
+    {
+        var tabKeys = Prefs.UsesSpaces && Prefs.SpacesOnControl ? "Ctrl+Alt+1–9" : "Ctrl+1–9";
+        AddSwitchPanel("motion.extras", MotionTitle, query, found,
+        [
+            new("motion.downloads", DownloadMotionTitle, Prefs.AnimatesDownloads, value => Prefs.AnimatesDownloads = value,
+                "downloads animation arc fly checkmark motion",
+                More: "From where you clicked. The animation respects Windows animation effects and Reduce animations. The Saved line still says when a file is in."),
+            new("motion.snappySpaces", SnappySpacesTitle, Prefs.SnappySpaces, value => Prefs.SnappySpaces = value,
+                "spaces spring snappy faster animation motion arc switch click shortcut",
+                More: "Pressing a space button makes it shrink briefly. Clicks and shortcuts use a tighter spring. Precision scrolling keeps its usual response. Reduce animations skips the slide."),
+            new("motion.instant", ReduceMotionTitle, Prefs.InstantMotion, value => Prefs.InstantMotion = value,
+                "animations motion instant faster reduce motion transitions",
+                More: $"Applies to Search regardless of the Windows animation effects setting. {tabKeys} highlights the tab and shows its page at once.")
+        ]);
+
+        var energy = new TabSettingLine("motion.light", EnergySaverTitle, Prefs.SavePower, value => Prefs.SavePower = value,
+            "battery animations motion light low power mode sleep sooner",
+            More: "Applies while Windows Energy Saver is on. Pages are left as they are.");
+        if (query.Length == 0 || found($"{energy.Title} {RowPresentation(energy.Title).Detail} {energy.Key} {energy.Words} {energy.More}"))
+            Row(energy.Title, TabLineToggle(energy), help: energy.More);
+    }
 
     private void AddTabCloseSettings(string query, Func<string, bool> found)
     {
-        AddTabPanel("tabs.closeShortcut", TabCloseTitle, query, found,
+        AddSwitchPanel("tabs.closeShortcut", TabCloseTitle, query, found,
         [
             new("tabs.closeGroupedTabs", "Ctrl+W closes grouped tabs in one press", Prefs.CloseGroupedTabs,
                 value => Prefs.CloseGroupedTabs = value, "tab groups close put away grey"),
@@ -704,12 +804,12 @@ internal sealed partial class WpfSettings
         if (TidyTitles.Available)
             lines.Add(new("tabs.tidy", "Tidy tab titles", Prefs.TidiesTitles, value => Prefs.TidiesTitles = value,
                 "shorten clean page titles local arc"));
-        AddTabPanel("tabs.marks", TabMarksTitle, query, found, lines);
+        AddSwitchPanel("tabs.marks", TabMarksTitle, query, found, lines);
     }
 
     private void AddTabClickSettings(string query, Func<string, bool> found)
     {
-        AddTabPanel("tabs.click", TabClickTitle, query, found,
+        AddSwitchPanel("tabs.click", TabClickTitle, query, found,
         [
             new("tabs.copySelectedAddresses", "Copy selected tab addresses", Prefs.CopySelectedAddresses,
                 value => Prefs.CopySelectedAddresses = value, "clipboard copy links multiple tabs Ctrl+Shift+C"),
@@ -726,24 +826,32 @@ internal sealed partial class WpfSettings
         ]);
     }
 
-    private void AddTabPanel(string key, string title, string query, Func<string, bool> found, IReadOnlyList<TabSettingLine> lines)
+    private void AddSwitchPanel(string key, string title, string query, Func<string, bool> found,
+        IReadOnlyList<TabSettingLine> lines, Func<FrameworkElement>? choices = null, string words = "")
     {
         var (icon, detail) = RowPresentation(title);
-        Section(title, icon);
-        var showPanel = query.Length == 0 || found($"{title} {detail} {key}");
+        if (choices == null) Section(title, icon);
+        var showPanel = query.Length == 0 || found($"{title} {detail} {key} {words}");
         if (showPanel)
         {
             var panel = new StackPanel();
             AutomationProperties.SetAutomationId(panel, key);
-            foreach (var line in lines.Where(line => line.Needs == null)) panel.Children.Add(TabLine(line));
+            if (choices != null) panel.Children.Add(choices());
+            foreach (var line in lines.Where(line => line.Needs == null))
+            {
+                var item = TabLine(line);
+                if (panel.Children.Count > 0) item.Margin = new Thickness(0, 8, 0, 0);
+                panel.Children.Add(item);
+            }
             Row(title, panel, wide: true);
         }
         if (query.Length == 0) return;
         foreach (var line in lines)
         {
             var (symbol, summary) = RowPresentation(line.Title);
-            if ((showPanel && line.Needs == null) || !found($"{line.Title} {summary} {line.Key} {line.Words}")) continue;
-            Row(line.Title, TabLineToggle(line), presentation: (symbol, line.Needs ?? summary));
+            var more = line.More ?? Explanation(line.Title);
+            if ((showPanel && line.Needs == null) || !found($"{line.Title} {summary} {line.Key} {line.Words} {more}")) continue;
+            Row(line.Title, TabLineToggle(line), presentation: (symbol, line.Needs ?? summary), help: line.More);
         }
     }
 
@@ -755,7 +863,7 @@ internal sealed partial class WpfSettings
         var control = TabLineToggle(line);
         control.Margin = new Thickness(10, 0, 0, 0);
         DockPanel.SetDock(control, Dock.Right);
-        var panel = new DockPanel { MinHeight = 18, Margin = new Thickness(0, 0, 0, 8), ToolTip = detail };
+        var panel = new DockPanel { MinHeight = 18, ToolTip = detail };
         panel.Children.Add(control);
         panel.Children.Add(label);
         return panel;
@@ -767,9 +875,164 @@ internal sealed partial class WpfSettings
         toggle.IsEnabled = line.Needs == null;
         AutomationProperties.SetAutomationId(toggle, line.Key);
         AutomationProperties.SetHelpText(toggle, line.Needs ?? RowPresentation(line.Title).Detail ?? "");
+        if ((line.More ?? Explanation(line.Title)) is { } more) toggle.ToolTip = more;
         toggle.Click += (_, _) => { line.Set(toggle.IsChecked == true); Changed(); };
         return toggle;
     }
+
+    private static string? Explanation(string name) => name switch
+    {
+        Scrollbars.Title => "Show a thin bar over the page as it scrolls. It fades away when you stop.",
+        "Keep selected sites awake" => "Kept pages stay loaded when idle. You can mark their icons with a ring in Tabs settings. You can still close them yourself.",
+        "Email links open in" => "An email link opens a new message in your chosen webmail. Search fills in the recipient, subject and message when the link includes them.",
+        "Make Search open email links" => "Choose Search for MAILTO links in Windows Default apps. You can change the association there at any time.",
+        "Bring things over" => "Bring in items from another browser on this PC or choose a file it exported. You can also bring in settings you exported from Search.",
+        "Export spaces" => "Choose bookmarks for another browser, or use Search’s own format to move your spaces to another copy of Search.",
+        "Export bookmarks" => "Saves the current profile’s bookmarks as an HTML file. Use Bring things over to import the file again.",
+        "Preview Markdown files" => "Web previews are read-only. Local edits stay in the tab until you save. Open or reload a file to see a change to this setting.",
+        "Show screenshots in Downloads" => "Search watches your screenshots folder and lists new captures as they arrive. You can choose a different folder here.",
+        "Warn before downloading a file again" => "If the file is still downloading, Search shows it in Downloads. The extra warning is skipped in private tabs and when you choose where to save each file.",
+        "Open Downloads" => "Open Downloads in its own tab, in a card by the downloads button or in the side panel beside your page.",
+        "Home background" => "The background appears on blank tabs. A picture you choose is stored locally so you can keep browsing after moving the original.",
+        "Darken pages that stay light" => "This helps with pages that stay bright when you switch to dark mode. You can also turn it off for an individual site.",
+        "Chrome's colors in the Web Inspector" => "This changes the colors of the developer tools. Turn it off to use the original palette.",
+        "Keep the Web Inspector dark" => "When this is off, the developer tools follow Appearance.",
+        "Tabs" => "Icons only gives each tab a tile in a narrow column. Rest the pointer over a tile to see the title without widening the column.",
+        "Close button in the middle of the icon" => "Click the middle of the icon to close the tab. When this is off, the close button appears in the corner after a short pause.",
+        "Close button on every tab" => "Close a background tab from its corner without switching to it first. Pinned tiles keep their icons.",
+        "Slide the column in and out" => "Search skips the transition when you turn on Reduce animations.",
+        "Opened icons as one pill per tab" => "When this is off, each title sits beside its tile. The tile keeps its own close button and speaker.",
+        "Loading line along the page's top" => "The line follows the page you’re viewing, even when the column is folded away. It disappears when the document is ready.",
+        "The page as a card" => "Turn this off to let the page reach the edges of the window, with a thin line separating it from the column.",
+        "Window buttons beside the tabs in full screen" => "Keep the three window buttons in the corner of the sidebar or before the tabs across the top when the window fills the screen.",
+        "Menu bar over the page in full screen" => "When this is off, the page moves down to make room for the menu.",
+        "Show only the site in the address bar" => "Click the address bar to see, edit or copy the full address.",
+        "The address bar in the page's colour" => "The address bar follows the page, so a dark page gets a dark bar. You can still display the full address.",
+        "A toolbar on each page in Split View" => "Give each page its own row with its address and a button to close it. Otherwise the shared row follows the page you last clicked.",
+        "A toolbar for the page beside the Side Panel" => "The page’s row ends where the side panel begins, leaving the panel its own space.",
+        "Show Side Panel's toolbar" => "The toolbar appears above websites and extension pages in the panel. Downloads keeps its own heading.",
+        "Address bar position" => "Above the page, the address gets a row of its own with the navigation buttons. In the column it stays beside your tabs.",
+        "Space out back, forward and reload" => "When the column gets too narrow for these buttons beside the window controls, they move to a row of their own.",
+        "Move the window by its top only" => "Turn this off to move the window by dragging the empty part of the column below the tabs.",
+        "Back, forward and reload" => "Hiding a button leaves its keyboard shortcut available. You can change shortcuts in Settings.",
+        "Buttons under the column" => "Choose the buttons that sit at the foot of the sidebar. The New Tab button goes below the last tab.",
+        "Sidebar button" => "Bring the column back with Ctrl+S or move the pointer to the edge of the window, unless you’ve set the column to stay folded.",
+        "Narrow to icons" => "Pull the column in to leave a strip of icons. It keeps the space’s color and your choice of letters or site icons.",
+        "Back, forward and reload in the strip" => "When these buttons are hidden, you can still go back, go forward and reload with the keyboard.",
+        "What's playing in other tabs" => "When another tab plays sound, its controls appear above the buttons at the foot of the column.",
+        "Tabs show" => "This applies beside tab titles and on pinned squares.",
+        "Show the bookmarks bar in the sidebar" => "Each bookmark or folder on the bar gets a row before your pinned tabs.",
+        "Show icons only on the bookmarks bar" => "Folders keep their names. In the column the bookmark icons sit side by side.",
+        "Show the bookmarks bar only on new tabs" => "The bar reappears when you open or return to an empty tab.",
+        "Ctrl+S makes the column icons only" => "Press Ctrl+S to switch between the full column and a strip of icons.",
+        "Only Ctrl+S brings the folded column back" => "Moving the pointer to the edge of the window leaves the column tucked away.",
+        "Open new tabs" => "Choose where new tabs appear in relation to your other tabs. You can also choose whether Ctrl+T follows this setting.",
+        "Ctrl+T opens after current too" => "When you open new links beside the current tab, use the same position for a blank tab opened with Ctrl+T.",
+        "Ctrl+T always opens another tab" => "Open another tab even when the current tab is still blank.",
+        "Group Ctrl-clicked links" => "Links you open in the background from the same page can share a tab group.",
+        "New tabs are private" => "When you keep private tabs in a separate window, new private tabs open there.",
+        "Links opened in front go beside their page" => "Links from the same page stay in the order you clicked them as you move between pages.",
+        "Keep the window when its last tab closes" => "Closing the last page leaves a blank tab. You can still close the window with the red button.",
+        "Close the window with its last page" => "This applies when the page is the only tab in the window. A remaining pinned tab keeps the window open.",
+        "Closing a tab goes back to the one before" => "Go back to the last tab you viewed in this space. In Split View the other half of the split takes priority.",
+        "Swipe back closes a tab a link opened" => "On the first page of a tab opened from a link, a back gesture can close the tab and return you to the page you came from.",
+        "Show the Home bookmarks on a new tab" => "Make a folder called Home in Bookmarks and add sites to it. The folder’s contents appear on a blank tab.",
+        "Your sites on a new tab" => "Click + to add a site or right-click a tab and choose Add to New Tabs.",
+        "Load background tabs when you go to them" => "Background links opened with Ctrl+click or the middle mouse button wait until you switch to them before loading.",
+        "Open sized pop-ups in small windows" => "A chat or sign-in page that requests a particular window size can open separately.",
+        "Sleep tabs you aren't using" => "Tabs playing sound, handling a call or holding unsaved input stay awake. You can also keep a particular site awake.",
+        "Sleep pages that save by themselves, like Google Docs" => "Normally typing on a page keeps it awake. Allow sites that save as you type to sleep too.",
+        "Dim pins not opened since launch" => "A restored pin stays dim until you first open it. Pinned squares in colour can keep their full color.",
+        "Ring kept-awake tabs in their icon’s colours" => "The ring marks a background page you’ve chosen to keep awake. It disappears while the tab is active or asleep.",
+        "Pinned squares in colour" => "Leave the square tiles in the full column at full color even when sleeping tabs are dimmed.",
+        "Show tab memory on hover" => "Rest the pointer on a tab to see how much memory its page is using.",
+        "Close tabs you leave alone" => "Choose how long an unused tab can stay open before Search closes it.",
+        "Double-click beside the tabs acts as the title bar" => "Double-click empty space below the tabs or after the last tab across the top to maximize or restore the window. The top band always does this.",
+        "Clear keeps the tab you're on" => "When you clear the other tabs, the page you’re looking at stays open.",
+        "Tidy tab titles" => "Shorten repeated site names in the tab list. The page itself keeps its original title.",
+        "Same tabs in every window" => "Show the same set of tabs in your other windows so changes to the list follow you.",
+        "Move the page to the window you're using" => "Bring the live page into the window you switch to, keeping its current state.",
+        "Tabs dragged out open in a window without pins" => "Drag a tab out of the window to view it separately without your pins.",
+        "Show GitHub pull request status on tabs" => "Search reads the status from the pull request page you have open on GitHub. If it can’t identify a pull request, the tab keeps its usual icon.",
+        "Show the address on the tab you're on" => "See the address beside the title of the active page. Click the address to edit or copy it.",
+        "Copy selected tab addresses" => "Select tabs with Ctrl+click or Shift+click and use Copy Address to copy their addresses together.",
+        "Clicking the tab you're on keeps its name" => "With the address bar always visible, clicking the active tab can leave its title in place.",
+        "Double click to rename" => "Double-click a tab to edit its name, just as you can with Rename in the tab’s menu.",
+        "Ctrl+W closes grouped tabs in one press" => "Close a grouped tab directly when you press Ctrl+W.",
+        "Ctrl+W closes the tab under the address field" => "When the field is open over a page, Ctrl+W can close the page as well as dismissing the field.",
+        "Ctrl+Tab goes to a link opened behind" => "After opening a link in the background, press Ctrl+Tab to switch straight to it.",
+        "The Ctrl+Tab switcher leaves out pinned tabs" => "Cycle through unpinned pages. Your pins are still available in the tab list.",
+        "Suggestions from your search engine" => "As you type, your search engine receives the query so it can suggest completions below the address field.",
+        "Shift+Enter searches with" => "Press Enter to use your usual search engine or Shift+Enter to use this one.",
+        "Open links from other apps in" => "Press Escape to dismiss a small window. Choose Open in Search to keep its page as a tab.",
+        "Reading mode follows light and dark" => "Use the switch in the corner of an article to choose a light page, a dark page or the window’s current appearance.",
+        "The floating video" => "Choose how a video is shown outside its tab. The available controls depend on the site and player.",
+        "Float the video on its own" => "The video goes back into its page when you return to its tab.",
+        "Auto-play" => "With sound blocked, a muted video can start on its own. Click the page to allow playback with sound.",
+        "Space and arrow keys control videos" => "Works with standard video controls. A site with its own player can handle the keys itself.",
+        "Capture pages" => "Drag over an area, click an element or choose Whole Page. Press Escape to cancel.",
+        "Move and resize with Hide Elements" => "Changes are remembered for the site. Review them with the elements you’ve hidden to put things back.",
+        "Set Up Like Arc" => "This also turns on a floating new tab, automatic video floating and swipe back to close. Use Undo to restore your previous choices.",
+        "Spaces" => "Spaces keep separate sets of tabs. You can decide whether a space shares sign-ins or starts with its own.",
+        "One button per space" => "Click a space to open it. Click the space you’re in to see the menu.",
+        "Other spaces as dots" => "The other spaces appear as small dots in their own colors. A space without a color gets a grey dot.",
+        "A + after the last space" => "When the + is hidden, you can still create a space from the space menu.",
+        "Space name above the tabs" => "A line under your pinned squares shows the name and icon of the space you’re in.",
+        "Wrap spaces at the ends" => "Move past the final space to return to the first, or back from the first to reach the last.",
+        "Every space side by side" => "Choose a tab in any space to switch to it. Click the overview button again to dismiss it.",
+        "Search's own pages beside the spaces" => "Reach Search’s own pages, including Settings, History and Bookmarks, from the spaces overview.",
+        "Profiles" => "Each profile has its own browsing data. Use a separate window for each or switch between profiles in one window.",
+        "Profiles in one window" => "Choosing a space from another profile brings that profile’s window into the current window’s place.",
+        "Send links to a space" => "Send matching links to a space from other apps or when a page opens a new tab in another space.",
+        "Ask which space for links from other apps" => "Choose the space when a link arrives from another app. A number key can pick a space directly.",
+        "Use the same tab across spaces" => "Open a shared pin in another space of the same window and continue where you left off without reloading.",
+        "Pins keep their site" => "Links away from a pin’s site can open in a preview. The pinned address stays available when you return.",
+        "Pinned rows" => "Use squares for sites and rows for saved pages. Right-click a tab to pin it.",
+        "Listed pins as tiles" => "Show pinned rows as tiles below your shared squares. Pins in folders keep their rows.",
+        "Preview pins on hover" => "Rest the pointer on a pin to see a small preview of its page. A sleeping pin can show its last preview.",
+        "Folders in pinned rows" => "Right-click a pinned row to make a folder. Drag a row onto a folder to put it inside.",
+        "Peek into folded folders and groups" => "Rest the pointer on a folded folder or group to see a list of the pages directly inside it.",
+        "Preview every tab on hover" => "Pause over a tab to see its title and a preview without switching pages.",
+        "Open pins stay under a folded folder" => "Keep open pins visible just below the folded folder’s heading.",
+        "A slash on a pinned row away from its page" => "A slash after the icon means the tab has moved away from its pinned address.",
+        "Ctrl-click on a pin opens a new tab" => "Hold Ctrl while clicking a pin to open another tab at its saved address.",
+        "Links from pinned tabs open in a new tab" => "This also applies to links within the pinned site and to pins kept in folders.",
+        "A pinned row's cross deletes the pin" => "Clicking the cross removes both the pin and its page. Use Reopen Closed Tab to bring the page back.",
+        "New tab in a floating field" => "Press Enter to open the address in a new tab. Escape or a click outside dismisses the field.",
+        "The field in the middle of the window" => "Open the address field over the page, closer to the top of the window.",
+        "A new tab's field higher up" => "Move the field up to leave more of your Home background visible.",
+        "Recent places in the new tab" => "Press the down arrow to choose a recent place from your history.",
+        "Bookmarks after places you've been" => "Show places you’ve visited ahead of your bookmarks when typing in the address field.",
+        "Address bar commands" => "Type part of a command name in the address field. Select a command to run it from the list.",
+        "Shared sign-ins" => "Choose the sites whose sign-ins can follow you across spaces in the same profile.",
+        "Offer codes from Messages" => "Copy a verification code, then right-click the code field on a secure page to paste it. Search doesn’t read your messages.",
+        "Suggest strong passwords" => "On a sign-up form, you can use the generated password or type your own.",
+        "Block ads and trackers" => "You can pause blocking for a particular site if a page stops working.",
+        "Stop trackers following you between sites" => "This limits cross-site tracking. Some sites may ask you to sign in again.",
+        "Let sites ask to read a MIDI keyboard" => "A secure site can ask to read notes from a MIDI keyboard after you interact with the page.",
+        "Send Global Privacy Control" => "Ask websites not to sell or share your information. Websites decide how they respond to the signal.",
+        "Try HTTPS first" => "Try an encrypted connection when you enter a site address without a protocol.",
+        "Go back with the Backspace key" => "In a text field, Backspace still deletes text.",
+        "Single-key navigation" => "Text fields and forms keep their usual keys.",
+        "Peek at a link" => "Escape dismisses the preview. Use Open in Tab to keep the page.",
+        "Alt-click a link opens it in Split View" => "Hold Alt while clicking a link to open the destination beside the current page.",
+        "Controls over a page in Split View" => "Use the controls over the page to reach the actions in the divider’s menu.",
+        "Drop a tab onto another to split them" => "The half of the page you drop the tab on becomes its side of the split.",
+        "Tab highlights each item on a page" => "Use Tab to move through links and other controls on a page.",
+        "Escape stops a page that is loading" => "Escape dismisses open fields, panels and previews first. Once the page has loaded, it handles Escape itself.",
+        "Keep media keys on a paused tab" => "Let the media keys resume a paused background tab.",
+        "Trackpad taps on back and forward swipes" => "Turning this off keeps back and forward gestures available without tap feedback.",
+        "Smooth scrolling with a mouse wheel" => "Only stepped mouse wheels need smoothing. Trackpads and smooth scrolling devices keep their usual response.",
+        "Hold a swipe to pick from history" => "Hold a back or forward gesture to pick a destination in that direction.",
+        "Open the address field from any app" => "Press Enter to open the address in Search or select an existing tab from the results.",
+        "Also with Search in front" => "Use the same shortcut while browsing in Search and while using other apps.",
+        "Open in a small window" => "Open the result in a small window. You can move its page into Search later.",
+        "Show when an update is ready" => "The notice appears when a new version is waiting. Dismiss it to keep browsing.",
+        "Developer Mode for local sites" => "Keep the full address, developer tools and reload controls close at hand for a local development site.",
+        "Let coding agents use Search" => "Review the request before a coding agent connects. Only allow access for tools you trust.",
+        "Where an extension runs" => "The extension’s manifest lists the sites it asks to access. You can disable the extension to stop it everywhere.",
+        _ => null
+    };
 
     private (string Symbol, string? Detail) RowPresentation(string name) => name switch
     {
@@ -786,26 +1049,30 @@ internal sealed partial class WpfSettings
         "Start Search in the notification area" => ("\uE7F4", "Keep Search in the tray until you open a window"),
         "Sync devices through a folder" => ("\uE753", "Choose a trusted folder. Devices with access can read and change bookmarks, spaces, pins and synced settings."),
         "Proxy" => ("\uE774", "Use an HTTP or SOCKS5 server for Search. Restart to apply changes."),
-        "Reduce animations" => ("\uE916", "Limit motion when moving between views"),
-        "Fade scroll bars when scrolling stops" => ("\uE8CB", null),
-        "Snappier space switches" => ("\uE8AB", "Shorten the slide between spaces"),
-        "Animate downloads" => ("\uE896", null),
+        MotionTitle => ("\uE945", "Fewer animations, download arcs, or snappier space switches"),
+        DownloadMotionTitle => ("arrow.down.circle", "A new download arcs into the downloads button, and a check shows when it's in"),
+        SnappySpacesTitle => ("\uE8AB", "Quicker spring when changing spaces by click or key; swipes stay as they are"),
+        ReduceMotionTitle => ("\uE916", "Switching tabs, spaces and panels happens at once, without sliding or fading"),
+        Scrollbars.Title => ("\uE8CB", "Thin bars over the page that come up only as it scrolls, even with a mouse"),
         "Back, forward and reload on the left" => ("\uE72B", null),
         "Shorter tab bar" => ("\uE8FD", null),
         "Appearance" => ("circle.lefthalf.filled", "Light, dark, or whatever Windows is doing. Pages follow it too"),
+        InspectorTitle => ("hammer", "Colours like Chrome's, and dark even when Search is light"),
+        "Close button on every tab" => ("xmark.square", "In Icons only, every tab has a close button in its corner"),
+        "Close button in the middle of the icon" => ("xmark.circle", "In Icons only, the active tab shows a large × on hover"),
         "Darken pages that stay light" => ("\uE708", "Pages with no dark look of their own are darkened too"),
-        "Hide the column until the pointer reaches the edge" => ("\uE8A1", "The page takes the whole window until you move to the edge"),
-        "Loading line along the page's top" => ("\uE7C3", "A thin line shows how far the page has loaded"),
+        "Hide the column until the pointer reaches the edge" => ("sidebar.left", "The page takes the whole window. Ctrl+S keeps the tabs out"),
+        "Loading line along the page's top" => ("slider.horizontal.below.rectangle", "A thin line shows how far a page has loaded"),
         "Set Up Like Arc" => ("wand.and.stars", "Tabs on the left, spaces, pinned rows, and Arc's habits, like closing tabs after 12 hours"),
         "Bring Arc's spaces and pins over" => ("square.and.arrow.down", "Import your spaces, pinned tabs and folders from Arc"),
         "Spaces" => ("square.3.layers.3d", "Separate sets of tabs, switched with " + (Prefs.SpacesOnControl ? "Ctrl+1–9" : "Ctrl+Alt+1–9") + " or a swipe"),
         "Send links to a space" => ("\uE71C", "Links to sites you choose open in their space, with its sign-ins"),
         "Pins keep their site" => ("\uE718", "Links elsewhere open over the pin, and Ctrl+W takes it back home"),
-        "Save power in Energy Saver" => ("\uE945", null),
+        EnergySaverTitle => ("\uE8BE", "Shorter download animations and earlier sleep for idle tabs while Windows saves power"),
         "Chrome's colors in the Web Inspector" => ("\uE790", "Use the DevTools palette for the toolbar and code"),
         "Keep the Web Inspector dark" => ("\uE708", "Keep the tools dark even while Search is light"),
         "Tabs" => ("sidebar.left", "Across the top of the window, down a side as a column, or as icons only"),
-        "The page as a card" => ("\uE7C3", "A little room around the page, or right to the edge"),
+        "The page as a card" => ("rectangle.inset.filled", "A little room around the page, with rounded corners"),
         "Window buttons beside the tabs in full screen" => ("\uE740", "Keep the traffic lights beside your tabs"),
         "Menu bar over the page in full screen" => ("\uE737", "Keep the page still when you reveal the menu at the top"),
         "Correct spelling as you type" => ("\uE8C1", "Allow corrections where both Windows and the site support them"),

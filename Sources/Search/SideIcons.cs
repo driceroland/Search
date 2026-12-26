@@ -5,6 +5,26 @@ namespace Search.Windows;
 internal sealed partial class BrowserWindow
 {
     private static readonly object tileControl = new();
+    private static readonly Geometry keptBookmark = Geometry.Parse(
+        "M3.9,1 H8.1 Q9.35,1 9.35,2.2 V10.9 L6,8.5 L2.65,10.9 V2.2 Q2.65,1 3.9,1 Z");
+
+    private static FrameworkElement BookmarkMark(bool kept, string ink = "Muted")
+    {
+        if (!kept) return Symbols.Draw("bookmark", ink, 14);
+        var mark = new System.Windows.Shapes.Path { Data = keptBookmark, Width = 12, Height = 12 };
+        Design.Use(mark, System.Windows.Shapes.Shape.FillProperty, ink);
+        return new Viewbox { Width = 14, Height = 14, Child = mark };
+    }
+
+    private static Grid BlankIconMark(string ink)
+    {
+        var mark = new Grid();
+        mark.Children.Add(Symbols.Draw("magnifyingglass", ink, 12));
+        var plus = Symbols.Draw("plus", ink, 6);
+        plus.RenderTransform = new TranslateTransform(-1.15, -1.15);
+        mark.Children.Add(plus);
+        return mark;
+    }
 
     private static bool OnTileControl(object source)
     {
@@ -20,8 +40,8 @@ internal sealed partial class BrowserWindow
         content.HorizontalAlignment = HorizontalAlignment.Center;
         content.VerticalAlignment = VerticalAlignment.Center;
         host.Children.Add(content);
-        var size = middle ? 18 : 13;
-        var close = Design.Button(Symbols.Draw("xmark", "Ink", middle ? 9 : 7),
+        var size = middle ? 15 : 13;
+        var close = Design.Button(Symbols.Draw("xmark", "Muted", middle ? 8 : 7),
             "Close " + tab.Label, () => CloseTab(tab), "Wash");
         close.DataContext = tileControl;
         close.Focusable = false;
@@ -31,7 +51,7 @@ internal sealed partial class BrowserWindow
         close.Tag = new CornerRadius(size / 2.0);
         close.HorizontalAlignment = middle ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         close.VerticalAlignment = middle ? VerticalAlignment.Center : VerticalAlignment.Top;
-        if (!middle) close.Margin = new Thickness(-5, -5, 0, 0);
+        if (!middle) close.Margin = new Thickness(-7, -7, 0, 0);
         close.Visibility = Visibility.Collapsed;
         host.Children.Add(close);
         int ticket = 0;

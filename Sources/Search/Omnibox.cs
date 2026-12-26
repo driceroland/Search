@@ -173,6 +173,7 @@ internal sealed partial class BrowserWindow
         siteBadge.MinHeight = siteBadge.Height = 22;
         siteBadge.Padding = new Thickness(8, 0, 8, 0);
         siteBadge.Margin = new Thickness(0, 0, 6, 0);
+        siteBadge.Tag = new CornerRadius(7);
         siteBadge.MaxWidth = 160;
         siteBadge.Focusable = false;
         siteBadge.Visibility = Visibility.Collapsed;
@@ -195,6 +196,7 @@ internal sealed partial class BrowserWindow
         siteButton = Design.Button(Design.Text(""), "Search a site", () =>
             TakeSiteOffer());
         siteButton.Padding = new Thickness(12, 9, 12, 9);
+        siteButton.Tag = new CornerRadius(9);
         siteButton.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         siteButton.Focusable = false;
         siteButton.Visibility = Visibility.Collapsed;
@@ -206,6 +208,7 @@ internal sealed partial class BrowserWindow
             Focusable = false, IsTabStop = false, Padding = new Thickness(0), Visibility = Visibility.Collapsed
         };
         ScrollViewer.SetHorizontalScrollBarVisibility(offers, ScrollBarVisibility.Disabled);
+        ScrollViewer.SetVerticalScrollBarVisibility(offers, ScrollBarVisibility.Auto);
         AutomationProperties.SetName(offers, switchMode ? "Open tabs" : "Address suggestions");
         addressOffers = offers;
         suggestions.Children.Add(offers);
@@ -772,7 +775,9 @@ internal sealed partial class BrowserWindow
         list.Items.Clear();
         foreach (var item in items) list.Items.Add(MakeOfferRow(item));
         list.Visibility = list.Items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        if (selectFirst && list.Items.Count > 0) list.SelectedIndex = 0;
+        if (list.Items.Count == 0) return;
+        if (selectFirst) list.SelectedIndex = 0;
+        list.ScrollIntoView(list.Items[0]);
     }
 
     private void MoveOffer(int direction)

@@ -74,8 +74,8 @@ internal sealed partial class BrowserWindow
         new("toggleDownloadsPanel", "Toggle downloads side panel", Key.None, ModifierKeys.None, ""),
         new("preferences", "Settings", Key.OemComma, Ctrl, "Ctrl+,"),
         new("passwords", "Passwords", Key.L, Ctrl | Alt, "Ctrl+Alt+L"),
-        new("reload", "Reload", Key.R, Ctrl, "Ctrl+R"),
-        new("reloadOrigin", "Reload from origin", Key.R, Ctrl | Alt, "Ctrl+Alt+R"),
+        new("reload", "Reload Page", Key.R, Ctrl, "Ctrl+R"),
+        new("reloadOrigin", "Reload Page From Origin", Key.R, Ctrl | Alt, "Ctrl+Alt+R"),
         new("split", "Split or separate tabs", Key.N, Ctrl | Alt, "Ctrl+Alt+N"),
         new("paneLeft", "Focus previous pane", Key.Left, Ctrl | Alt, "Ctrl+Alt+Left"),
         new("paneRight", "Focus next pane", Key.Right, Ctrl | Alt, "Ctrl+Alt+Right"),
@@ -338,10 +338,8 @@ internal sealed partial class BrowserWindow
             case "preferences": OpenSettings(); break;
             case "help.feedback": WriteFeedback(); break;
             case "passwords": ShowSettingsCategory("Passwords"); break;
-            case "reload": if (peek != null || !ReloadMarkdown()) target?.Reload(); break;
-            case "reloadOrigin":
-                if ((peek != null || !ReloadMarkdown()) && target != null) _ = target.ReloadFromOrigin();
-                break;
+            case "reload": ReloadPages(); break;
+            case "reloadOrigin": ReloadPages(fromOrigin: true); break;
             case "split": ToggleSplit(); break;
             case "paneLeft": MovePane(-1); break;
             case "paneRight": MovePane(1); break;
@@ -360,6 +358,103 @@ internal sealed partial class BrowserWindow
                 break;
             case "print": (target?.Core ?? CurrentMarkdown?.PreviewCore)?.ShowPrintUI(CoreWebView2PrintDialogKind.System); break;
             case "zoomIn": case "zoomOut": case "zoomReset": ZoomCommand(id); break;
+        }
+    }
+
+    private readonly record struct NavigationState(bool Back, bool Forward, bool Loading, bool ReloadEnabled, bool FromOrigin);
+
+    private NavigationState NavigationFor(Tab? pane = null)
+    {
+        // A kept Peek can stay in front when a different split pane takes focus.
+        var preview = peek;
+        if (pane != null && pane != Active)
+            preview = Prefs.KeepPeeksOpen ? PeeksFor(pane).LastOrDefault() ?? peek : null;
+        var tab = preview?.Tab ?? pane ?? Active;
+        if (tab == null) return default;
+        var page = preview ?? web.GetValueOrDefault(tab.Id);
+        var history = preview == null && markdownStates.TryGetValue(tab, out var saved) ? saved : null;
+        var hasPage = tab.Url != Address.Blank;
+        var loading = hasPage && (page?.Loading == true || history is { Document: not null, Error: null } &&
+            !documents.ContainsKey(tab.Id));
+        var isWeb = IsWebForReload(tab);
+        var reload = loading || preview != null ? isWeb : browser.ReloadTargets(front: pane).Any(IsWebForReload);
+        return new(hasPage && (page?.Core?.CanGoBack == true || history?.Back.Count > 0),
+            hasPage && (page?.Core?.CanGoForward == true || history?.Forward.Count > 0), loading, reload, isWeb);
+    }
+
+    private static Uri? ReloadAddress(Tab tab) => tab.Url != Address.Blank &&
+        Uri.TryCreate(tab.Url, UriKind.Absolute, out var address) && Address.IsWebContent(address) ? address : null;
+
+    private bool IsWebForReload(Tab tab) => ReloadAddress(tab) is { } address &&
+        !(markdownStates.TryGetValue(tab, out var state) && state.Document != null) &&
+        (web.ContainsKey(tab.Id) || !AcceptsMarkdown(address));
+
+    private static void SetNavigationEnabled(Button button, bool enabled)
+    {
+        button.IsEnabled = enabled;
+        // The standard button template already dims its disabled surface.
+        button.Opacity = enabled || SystemParameters.HighContrast ? 1 : .33;
+    }
+
+    private ContextMenu? MakeReloadMenu(NavigationState nav, Tab? pane = null)
+    {
+        if (nav.Loading || !nav.ReloadEnabled && !nav.FromOrigin) return null;
+        return Design.Menu(ReloadMenuCommands(nav.ReloadEnabled, nav.FromOrigin, pane));
+    }
+
+    private IEnumerable<(string Name, Action? Run)> ReloadMenuCommands(bool reload, bool origin, Tab? pane = null)
+    {
+        if (reload) yield return ("Reload Page", () => ReloadPages(pane: pane));
+        if (origin) yield return ("Reload Page From Origin", () => ReloadPages(fromOrigin: true, pane: pane));
+    }
+
+    private bool CanReloadPages(bool fromOrigin = false) => peek is { } preview ? ReloadAddress(preview.Tab) != null :
+        browser.ReloadTargets(fromOrigin).Any(tab => ReloadAddress(tab) != null);
+
+    private void PressReload(Tab? pane = null)
+    {
+        var nav = NavigationFor(pane);
+        if (!nav.ReloadEnabled) return;
+        if (!nav.Loading) ReloadPages(pane: pane);
+        else if (pane == null || FocusReloadPane(pane)) StopLoading();
+    }
+
+    private bool FocusReloadPane(Tab pane)
+    {
+        if (!browser.Space.Panes.Contains(pane.Id)) return false;
+        if (Active == pane) return true;
+        // Focusing a split pane normally clears the picks. Keep them for Reload Page.
+        var selection = browser.Selection.ToArray();
+        FocusPane(pane);
+        if (selection.Length > 0)
+        {
+            browser.Selection.UnionWith(selection);
+            DrawChrome();
+        }
+        return true;
+    }
+
+    private void ReloadPages(bool fromOrigin = false, Tab? pane = null)
+    {
+        if (pane != null && !FocusReloadPane(pane)) return;
+        if (peek is { } preview)
+        {
+            if (ReloadAddress(preview.Tab) != null) _ = preview.ReloadForNavigation(fromOrigin);
+            return;
+        }
+        foreach (var tab in browser.ReloadTargets(fromOrigin, pane))
+        {
+            if (ReloadAddress(tab) == null) continue;
+            if (tab == Active && ReloadMarkdown()) continue;
+            if (tab != Active && markdownStates.TryGetValue(tab, out var state) && state.Document != null)
+            {
+                if (!CanCloseDocument(tab)) continue;
+                LeaveMarkdown(tab, state);
+                _ = MarkdownSurface(tab);
+                if (browser.Space.Panes.Contains(tab.Id)) Draw();
+            }
+            else if (web.GetValueOrDefault(tab.Id) is { } page) _ = page.ReloadForNavigation(fromOrigin);
+            else if (MarkdownSurface(tab) == null) _ = GetPage(tab).StartAsync();
         }
     }
 
@@ -631,6 +726,7 @@ internal sealed partial class BrowserWindow
                     ("Fill saved login", FillSavedLoginForCurrentTab),
                     ("Manage saved login for this site…", ManageSavedLoginForCurrentTab) } : []),
             ("Find on page", OpenFind),
+            .. ReloadMenuCommands(CanReloadPages(), CanReloadPages(fromOrigin: true)),
             ("Reading mode", () => ExecuteCommand("reader")),
             ("Translate Page", TranslatePage),
             ("Float video", () => ExecuteCommand("pip")),
@@ -820,5 +916,14 @@ internal sealed partial class BrowserWindow
             else Status("The page couldn't be saved as PDF.");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or COMException) { Status(error.Message); }
+    }
+}
+
+internal sealed partial class TabPage
+{
+    internal async Task ReloadForNavigation(bool fromOrigin)
+    {
+        if (Core is not { } core) await StartAsync();
+        else if (!Tab.Suspended || TryWake(core)) await ReloadWithDeveloperMode(fromOrigin);
     }
 }

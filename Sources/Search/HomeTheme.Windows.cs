@@ -108,7 +108,7 @@ internal sealed partial class BrowserWindow
         return (HomeSiteBrush("Ground", floating ? .92 : .82), (Brush)FindResource("Hairline"));
     }
 
-    private void PaintHomeChrome()
+    private void PaintHomeChrome(Panel? headerStrip)
     {
         if (!HomeCoversChrome(true) || HomeWall(new Size(chrome.ActualWidth, chrome.ActualHeight)) is not { } wall) return;
         Design.Use(chrome, Panel.BackgroundProperty, "Ground");
@@ -122,7 +122,7 @@ internal sealed partial class BrowserWindow
         var tint = ((Brush)FindResource("Ground")).Clone();
         tint.Opacity = HomeBackground.ChromeTint;
         sidebar.Background = tint;
-        foreach (var strip in chrome.Children.OfType<DockPanel>()) strip.Background = tint;
+        if (headerStrip != null) headerStrip.Background = tint;
         foreach (var bar in cardBody.Children.OfType<Panel>().Where(panel => DockPanel.GetDock(panel) == Dock.Top))
             bar.Background = tint;
     }

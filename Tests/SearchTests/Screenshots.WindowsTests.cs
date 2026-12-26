@@ -44,9 +44,20 @@ internal static partial class SmokeTest
         using (var watcher = new Screenshots(newFolder, app.Dispatcher, recorded.Add))
         {
             Directory.CreateDirectory(newFolder);
+            // Simulate a coarse file-system clock before the dispatcher receives the folder event.
+            Directory.SetCreationTimeUtc(newFolder, DateTime.UtcNow.AddSeconds(-1));
+            var folderCreated = Directory.GetCreationTimeUtc(newFolder);
+            var prior = Path.Combine(newFolder, "Screenshot (4).png");
+            File.WriteAllBytes(prior, [4]);
+            File.SetCreationTimeUtc(prior, folderCreated.AddMinutes(-3));
             File.WriteAllBytes(first, [5]);
-            await Poll(() => recorded.Contains(first) ? first : null, token, "The capture that created the watched folder was missed.");
-            Check(recorded.Count == 2, "Stopping the old watcher prevents captures in its folder from being listed.");
+            File.SetCreationTimeUtc(first, folderCreated);
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(token);
+            wait.CancelAfter(TimeSpan.FromSeconds(10));
+            await Poll(() => recorded.Contains(first) ? first : null, wait.Token, "The capture that created the watched folder was missed.");
+            await Task.Delay(350, token);
+            Check(recorded.Count == 2 && !recorded.Contains(prior),
+                "Only the new capture arrives, once, without an older file or activity from the stopped watcher.");
         }
     }
 }

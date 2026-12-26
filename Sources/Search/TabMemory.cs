@@ -47,33 +47,63 @@ internal sealed partial class BrowserWindow
 
     private void MarkKeptAwake(Button button, Border icon, Tab tab, bool selected, bool square)
     {
-        if (selected || !Prefs.RingsKeptAwakeTabs || !Prefs.KeepsAwake(tab) || tab.PutDown ||
-            !web.TryGetValue(tab.Id, out var page) || page.Core is not { IsSuspended: false }) return;
-        var bitmap = Prefs.SiteIcons && tab.PinLetter == null ? page.Favicon as BitmapSource : null;
+        if (top || tab.Waiting || tab.PutDown || !Prefs.RingsKeptAwakeTabs || !Prefs.KeepsAwake(tab) ||
+            web.GetValueOrDefault(tab.Id)?.Core is not { IsSuspended: false }) return;
+        if (square ? selected || OpeningIcons && Prefs.OpenedIconPills : tab == Active || icons || OpeningIcons) return;
+
+        var image = icon.Child switch
+        {
+            Image mark => mark,
+            Grid plate => plate.Children.OfType<Image>().FirstOrDefault(),
+            _ => null
+        };
         var grey = ((Brush)FindResource("Ink")).Clone();
         grey.Opacity = SystemParameters.HighContrast ? 1 : .2;
-        Border? ring = null;
-        if (square) button.BorderBrush = grey;
-        else
+        if (square)
         {
-            // Keep the 2-point outset out of measure so the label stays aligned.
-            var content = icon.Child;
-            icon.Child = null;
-            ring = new Border
+            void SizeEdge()
             {
-                BorderBrush = grey, BorderThickness = new Thickness(1.25), Margin = new Thickness(-2),
-                CornerRadius = new CornerRadius((icon.Width + 4) * .26), IsHitTestVisible = false
-            };
-            System.Windows.Automation.AutomationProperties.SetAutomationId(ring, "KeptAwakeMark");
-            icon.Child = new Grid { Children = { content, ring } };
+                if (button.Template.FindName("Edge", button) is Border edge)
+                    edge.BorderThickness = new Thickness(Math.Min(button.ActualWidth, button.ActualHeight) * 1.25 / 34);
+            }
+            button.Loaded += (_, _) => SizeEdge();
+            button.SizeChanged += (_, _) => SizeEdge();
+            PaintKeptAwakeRing(button, image, grey, brush => button.BorderBrush = brush);
+            return;
         }
-        if (bitmap == null || SystemParameters.HighContrast) return;
-        button.Loaded += async (_, _) =>
+
+        // The unread or speaker canvas also keeps the ring out of layout.
+        if (icon.Parent is not Canvas overlay) return;
+        var ring = new Border
         {
-            if (await IconRaster.Border(bitmap) is not { } colours || !button.IsLoaded) return;
-            var brush = new ImageBrush(colours) { Stretch = Stretch.Fill };
-            if (ring == null) button.BorderBrush = brush;
-            else ring.BorderBrush = brush;
+            Width = icon.Width + 4, Height = icon.Height + 4,
+            BorderThickness = new Thickness(1.25),
+            CornerRadius = new CornerRadius((icon.Width + 4) * .26), IsHitTestVisible = false
+        };
+        Canvas.SetLeft(ring, -2);
+        Canvas.SetTop(ring, -2);
+        overlay.Children.Insert(1, ring);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(ring, "KeptAwakeMark");
+        if (PinIconHome.Wandered(tab))
+        {
+            icon.MouseEnter += (_, _) => ring.Opacity = 0;
+            icon.MouseLeave += (_, _) => ring.Opacity = 1;
+        }
+        PaintKeptAwakeRing(ring, image, grey, brush => ring.BorderBrush = brush);
+    }
+
+    private static void PaintKeptAwakeRing(FrameworkElement element, Image? image, Brush grey, Action<Brush> paint)
+    {
+        if (image?.Source is not BitmapSource bitmap || SystemParameters.HighContrast)
+        {
+            paint(grey);
+            return;
+        }
+        element.Loaded += async (_, _) =>
+        {
+            var colours = await IconRaster.Border(bitmap);
+            if (element.IsLoaded)
+                paint(colours == null ? grey : new ImageBrush(colours) { Stretch = Stretch.Fill, Opacity = .55 });
         };
     }
 }

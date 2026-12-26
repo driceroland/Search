@@ -22,6 +22,16 @@ public sealed partial class Preferences
 
 public sealed partial class Browser
 {
+    public Tab[] ReloadTargets(bool fromOrigin = false, Tab? front = null)
+    {
+        if (!fromOrigin && Selection.Count > 0)
+        {
+            var picked = SelectionOrder().Where(tab => Selection.Contains(tab.Id)).ToArray();
+            if (picked.Length > 0) return picked;
+        }
+        return (front ?? Active) is { } tab ? [tab] : [];
+    }
+
     public bool KeepsEmptyTab => prefs.KeepWindowOpen || prefs.UsesSpaces && Session.Spaces.Count > 1;
 
     public bool ClosesWindowWithPage(Tab tab) => prefs.CloseWindowWithPage && !prefs.KeepWindowOpen &&

@@ -47,6 +47,7 @@ internal sealed partial class TabPage : IDisposable
     internal FrameworkElement View => container;
     internal CoreWebView2? Core => disposed ? null : control.CoreWebView2;
     internal bool Loading { get; private set; }
+    internal (ulong Navigation, double Fraction)? DocumentLoad { get; private set; }
     internal ImageSource? Favicon { get; private set; }
     private bool siteIconsEnabled;
     private int iconRevision;
@@ -135,9 +136,15 @@ internal sealed partial class TabPage : IDisposable
             ObserveZoom(core);
             core.NavigationStarting += NavigationStarting;
             core.NavigationCompleted += NavigationCompleted;
-            core.ContentLoading += (_, args) => privacyNavigation.DocumentLoaded(args.NavigationId);
-            core.DOMContentLoaded += (_, _) =>
+            core.ContentLoading += (_, args) =>
             {
+                privacyNavigation.DocumentLoaded(args.NavigationId);
+                // WebView2 reports milestones for the main document and has no estimated progress value.
+                if (DocumentLoad?.Navigation == args.NavigationId) SetDocumentLoad((args.NavigationId, .33));
+            };
+            core.DOMContentLoaded += (_, args) =>
+            {
+                if (DocumentLoad?.Navigation == args.NavigationId) SetDocumentLoad(null);
                 owner.LittleNavigationCommitted(this);
                 if (heldPeek) ApplyPeekHold();
                 RefreshMediaSettings();
@@ -406,6 +413,8 @@ internal sealed partial class TabPage : IDisposable
         navigationSite = url;
         currentNavigationId = args.NavigationId;
         Loading = true;
+        if (!args.IsRedirected && url.AbsoluteUri != Address.Blank)
+            SetDocumentLoad((args.NavigationId, .08));
         StartPullRequestNavigation(args.NavigationId);
         CancelPicker();
         ResetReader();
@@ -416,7 +425,8 @@ internal sealed partial class TabPage : IDisposable
     private async void NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs args)
     {
         if (disposed) return;
-        Loading = false;
+        if (args.NavigationId == currentNavigationId) Loading = false;
+        if (DocumentLoad?.Navigation == args.NavigationId) SetDocumentLoad(null);
         if (!args.IsSuccess) CompletePullRequestNavigation(args.NavigationId, false);
         if (CompleteNetworkNavigation(args)) return;
         if (args.IsSuccess)
@@ -447,6 +457,13 @@ internal sealed partial class TabPage : IDisposable
                 owner.Status("This page couldn't be reached.");
         }
         owner.PageChanged(this);
+    }
+
+    private void SetDocumentLoad((ulong Navigation, double Fraction)? progress)
+    {
+        if (DocumentLoad == progress) return;
+        DocumentLoad = progress;
+        owner.DocumentLoadingChanged(this);
     }
 
     private void SyncAddress()
@@ -817,6 +834,7 @@ internal sealed partial class TabPage : IDisposable
     {
         ResetPullRequestStatus();
         Loading = false;
+        SetDocumentLoad(null);
         notice.Text = message;
         notice.Visibility = Visibility.Visible;
         owner.PageChanged(this);

@@ -10,10 +10,12 @@ internal static partial class SmokeTest
         var prefs = app.Prefs;
         var before = (prefs.PaneToolbars, prefs.SplitControls, prefs.SplitsSideBySide, prefs.SplitsOnDrop,
             prefs.AlwaysShowAddress, prefs.AddressAbovePage, prefs.Layout, prefs.Sidebar, prefs.HideSidebarUntilHover,
-            prefs.Narrowed, prefs.FloatingAddressOnClick, prefs.ShowFullAddress);
+            prefs.Narrowed, prefs.FloatingAddressOnClick, prefs.ShowFullAddress, prefs.ShowBack, prefs.ShowForward,
+            prefs.ShowReload, prefs.KeepPeeksOpen);
         prefs.PaneToolbars = prefs.SplitControls = prefs.SplitsSideBySide = false;
         prefs.AlwaysShowAddress = prefs.AddressAbovePage = prefs.SplitsOnDrop = prefs.ShowFullAddress = true;
         prefs.HideSidebarUntilHover = prefs.Narrowed = prefs.FloatingAddressOnClick = false;
+        prefs.ShowBack = prefs.ShowForward = prefs.ShowReload = true;
         prefs.Layout = TabLayout.Sidebar;
         prefs.Sidebar = SidebarState.Full;
         var a = new Tab { Url = origin + "/panel-a" };
@@ -116,6 +118,37 @@ internal static partial class SmokeTest
             await WaitFor(left, "/panel-a", token);
             Check(window.Active == a && middle.Tab.Url == origin + "/panel-b" && right.Tab.Url == origin + "/panel-c",
                 "Back goes to the correct pane and leaves its neighbours untouched.");
+
+            window.PickNavigationTestTab(c);
+            await MarkReloadProbe(left);
+            await MarkReloadProbe(middle);
+            await MarkReloadProbe(right);
+            var originItem = Find(Toolbar(b), "Reload").ContextMenu!.Items.OfType<MenuItem>()
+                .Single(item => Equals(item.Header, "Reload Page From Origin"));
+            originItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            await WaitForReloadProbe(middle, "/panel-b", token);
+            Check(window.Active == b && await left.Execute("window.navigationReloadProbe") == "729" &&
+                await right.Execute("window.navigationReloadProbe") == "729", "From Origin focuses and reloads its own pane.");
+            await MarkReloadProbe(middle);
+            Press(Find(Toolbar(b), "Reload"));
+            await WaitForReloadProbe(left, "/panel-a", token);
+            await WaitForReloadProbe(right, "/panel-c", token);
+            Check(await middle.Execute("window.navigationReloadProbe") == "729",
+                "A split toolbar's Reload Page keeps the picks when its pane takes focus.");
+            window.Select(a, focus: false);
+
+            prefs.KeepPeeksOpen = true;
+            window.PeekLink(left, new Uri(origin + "/split-reload-peek"));
+            var peek = window.FrontPeek ?? throw new InvalidOperationException("Missing split toolbar test Peek.");
+            await WaitFor(peek, "/split-reload-peek", token);
+            await MarkReloadProbe(peek);
+            Press(Find(Toolbar(b), "Reload"));
+            await WaitForReloadProbe(peek, "/split-reload-peek", token);
+            Check(window.Active == b && window.FrontPeek == peek && await middle.Execute("window.navigationReloadProbe") == "729",
+                "A Peek that stays in front still receives Reload after a split pane takes focus.");
+            window.RunShortcut(Key.Escape, ModifierKeys.None);
+            window.Select(a, focus: false);
+
             Press(Find(Toolbar(c), "Close Tab"));
             await Idle(window, token);
             Check(space.Panes.SequenceEqual([b.Id, a.Id]) && !space.Tabs.Contains(c) && right.IsDisposed,
@@ -131,13 +164,24 @@ internal static partial class SmokeTest
             await Idle(window, token);
             Check(space.Splits.Count == 0 && space.Tabs.Count == 2 && window.Active == a && Part("SplitControls", a) == null,
                 "Removing one page of a pair preserves both tabs and removes the controls.");
+
+            prefs.AddressAbovePage = true;
+            await Refresh();
+            window.ExecuteCommand("split");
+            await Idle(window, token);
+            var blank = space.Tabs.Single(tab => tab.Url == Address.Blank);
+            var blankToolbar = Toolbar(blank);
+            var blankDoors = new[] { Find(blankToolbar, "Back"), Find(blankToolbar, "Forward"), Find(blankToolbar, "Reload") };
+            Check(blankDoors.All(button => !button.IsEnabled && button.Opacity == blankDoors[0].Opacity) &&
+                blankDoors[2].ContextMenu == null, "The blank split pane dims its three navigation buttons together.");
         }
         finally
         {
             window.CloseRequested();
             (prefs.PaneToolbars, prefs.SplitControls, prefs.SplitsSideBySide, prefs.SplitsOnDrop,
                 prefs.AlwaysShowAddress, prefs.AddressAbovePage, prefs.Layout, prefs.Sidebar, prefs.HideSidebarUntilHover,
-                prefs.Narrowed, prefs.FloatingAddressOnClick, prefs.ShowFullAddress) = before;
+                prefs.Narrowed, prefs.FloatingAddressOnClick, prefs.ShowFullAddress, prefs.ShowBack, prefs.ShowForward,
+                prefs.ShowReload, prefs.KeepPeeksOpen) = before;
         }
     }
 }

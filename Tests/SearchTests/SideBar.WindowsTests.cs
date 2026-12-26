@@ -4,6 +4,11 @@ namespace Search.Windows;
 
 internal static partial class SmokeTest
 {
+    private sealed class SpacePressProbe : Button
+    {
+        public void Press(bool pressed) => IsPressed = pressed;
+    }
+
     private static async Task ExerciseSidebarVisuals(App app, CancellationToken token)
     {
         Check(app.IsTest, "Sidebar visuals use a test profile.");
@@ -11,7 +16,8 @@ internal static partial class SmokeTest
         var before = (prefs.Layout, prefs.Sidebar, prefs.SidebarWidth, prefs.SidebarOnRight, prefs.HideSidebarUntilHover,
             prefs.ShowSidebarButton, prefs.ShowBack, prefs.ShowForward, prefs.ShowReload, prefs.AlwaysShowAddress, prefs.ArcSidebar,
             prefs.RoomyTabs, prefs.ListPins, prefs.PinFolders, prefs.PinSize, prefs.Look, prefs.UsesSpaces, prefs.SpaceButtons,
-            prefs.SpacePlus, prefs.PageCard, prefs.HomeTheme, prefs.HomeColor, prefs.HomeImage, prefs.HomeTiles, prefs.NewTabFieldHigh);
+            prefs.SpacePlus, prefs.PageCard, prefs.HomeTheme, prefs.HomeColor, prefs.HomeImage, prefs.HomeTiles, prefs.NewTabFieldHigh,
+            prefs.HideBookmarksButton, prefs.ButtonsAtTop, prefs.AlwaysShowDownloads, prefs.SnappySpaces, prefs.InstantMotion);
         prefs.Layout = TabLayout.Sidebar;
         prefs.Sidebar = SidebarState.Full;
         prefs.SidebarWidth = 232;
@@ -19,6 +25,7 @@ internal static partial class SmokeTest
         prefs.ShowSidebarButton = prefs.ShowBack = prefs.ShowForward = prefs.ShowReload = true;
         prefs.ListPins = prefs.PinFolders = prefs.UsesSpaces = prefs.SpaceButtons = prefs.HomeTiles = true;
         prefs.SpacePlus = prefs.NewTabFieldHigh = false;
+        prefs.HideBookmarksButton = prefs.ButtonsAtTop = prefs.AlwaysShowDownloads = false;
         prefs.PageCard = true;
         prefs.PinSize = PinSize.Compact;
         prefs.Look = Look.Dark;
@@ -32,13 +39,19 @@ internal static partial class SmokeTest
             return tab;
         }).ToArray();
         var home = new Tab { Name = "Sidebar Home" };
+        var loose = new Tab { Name = "A long background row with a title that reaches the close action", Url = "http://127.0.0.1/background" };
         var folder = new TabGroup { Name = "Reference folder", PinFolder = true, Collapsed = true };
         var space = new Workspace
         {
             Name = "Reference space", Profile = "Profile-" + Guid.NewGuid().ToString("N"),
-            Tabs = [.. pins, home], Groups = [folder], ActiveId = home.Id
+            Tabs = [.. pins, home, loose], Groups = [folder], ActiveId = home.Id
         };
-        var window = app.OpenWindow(new WindowSession { SpaceId = space.Id, Spaces = [space], Width = 1040, Height = 730 });
+        // A real pointer over the row would reveal its close action before the hover test.
+        var window = app.OpenWindow(new WindowSession { SpaceId = space.Id, Spaces = [space], Width = 1040, Height = 730 }, show: false);
+        window.ShowActivated = window.ShowInTaskbar = false;
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        window.Left = window.Top = -29000;
+        window.Show();
         Button Find(string name)
         {
             var buttons = VisualChildren(window).OfType<Button>().Where(button => button.IsVisible).ToArray();
@@ -113,6 +126,47 @@ internal static partial class SmokeTest
             Check(row.ActualHeight == 28 && row.Tag is CornerRadius { TopLeft: 9 },
                 "The compact page row has the release height of 28 and nine-point corners.");
             Check(Math.Abs(Centre(Find(space.Name)).X - Centre(row).X) < 1, "The space button sits at the center of the sidebar.");
+            var bookmarks = Find("Bookmarks");
+            var profileDoor = VisualChildren(window).OfType<Button>().FirstOrDefault(button =>
+                button.IsVisible && AutomationProperties.GetName(button) == "Profiles");
+            var bookmarkLeft = profileDoor == null ? 10 : Bounds(profileDoor).Right + 2;
+            Check(bookmarks.ActualWidth == 26 && bookmarks.ActualHeight == 26 &&
+                Math.Abs(Bounds(bookmarks).Left - bookmarkLeft) < 1 && Math.Abs(window.ActualHeight - Bounds(bookmarks).Bottom - 10) < 1,
+                "The 26-point bookmark door sits in the leading footer after the profile control, ten points above the bottom.");
+            Check(AutomationProperties.GetItemStatus(bookmarks) == "", "A blank page leaves the bookmark outline empty.");
+
+            var backgroundRow = Find(loose.Label);
+            var close = VisualChildren(backgroundRow).OfType<Button>().Single(button =>
+                AutomationProperties.GetName(button) == "Close " + loose.Label);
+            var title = VisualChildren(backgroundRow).OfType<PullRequestTitlePanel>().Single();
+            var idleTitle = Bounds(title);
+            Check(close.Visibility == Visibility.Hidden && CaptureButton(Centre(close)) == backgroundRow,
+                "The hidden close action leaves the trailing area available for selecting the tab.");
+            backgroundRow.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseEnterEvent });
+            Check(close.IsVisible && close.ActualWidth == 30 && close.ActualHeight == backgroundRow.ActualHeight &&
+                Bounds(title) == idleTitle && CaptureButton(Centre(close)) == close &&
+                (SystemParameters.HighContrast || title.OpacityMask is LinearGradientBrush),
+                "Hover overlays a full-height close action and fades the title without moving it.");
+            backgroundRow.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseLeaveEvent });
+            Check(close.Visibility == Visibility.Hidden && title.OpacityMask is null,
+                "Leaving the row restores the full title and removes the close hit region.");
+            backgroundRow.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseEnterEvent });
+            close.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Layout();
+            Check(window.Active == home && !space.Tabs.Contains(loose), "Closing an inactive row leaves the foreground page selected.");
+
+            var saved = window.Library.AddBookmark("Kept pin", pins[0].Url)!;
+            window.Select(pins[0], focus: false);
+            await Layout();
+            Check(AutomationProperties.GetItemStatus(Find("Bookmarks")) == "Bookmarked",
+                "A saved address fills the bookmark door.");
+            window.Library.RemoveBookmark(saved);
+            window.RefreshPreferences();
+            await Layout();
+            Check(AutomationProperties.GetItemStatus(Find("Bookmarks")) == "", "Removing the bookmark restores the outline.");
+            window.Select(home, focus: false);
+            await Layout();
+            row = Find(home.Label);
 
             if (!SystemParameters.HighContrast)
             {
@@ -183,10 +237,41 @@ internal static partial class SmokeTest
             await Layout();
             await Task.Delay(300, token);
             var minimize = Centre(Find("Minimize"));
-            var close = Centre(Find("Close"));
-            Check(Math.Abs(minimize.X - close.X) < 1 && Math.Abs(close.Y - 22) < 1 &&
+            var captionClose = Centre(Find("Close"));
+            Check(Math.Abs(minimize.X - captionClose.X) < 1 && Math.Abs(captionClose.Y - 22) < 1 &&
                 Math.Abs(minimize.Y - 45) < 1 && Math.Abs(Centre(Find("Maximize")).Y - 68) < 1,
                 "The narrow strip stacks the lights vertically with the close button at the top.");
+            var narrowDoor = Find("Bookmarks");
+            var narrowSpace = Find(space.Name);
+            Check(Math.Abs(Centre(narrowDoor).X - Centre(narrowSpace).X) < 1 &&
+                Math.Abs(Bounds(narrowDoor).Bottom - Bounds(narrowSpace).Top + 2) < 1 &&
+                narrowDoor.ActualWidth == 26 && narrowDoor.ActualHeight == 26,
+                "The narrow footer centers the bookmark and space controls in release order.");
+
+            prefs.SnappySpaces = prefs.SpacePlus = true;
+            prefs.InstantMotion = false;
+            window.RefreshPreferences();
+            await Layout();
+            var spaceButton = Find(space.Name);
+            Check(spaceButton.Template == Find("New space").Template, "Space and plus use the same press behavior.");
+            if (SystemParameters.ClientAreaAnimation)
+            {
+                var probe = new SpacePressProbe { Template = spaceButton.Template, Tag = new CornerRadius(8) };
+                probe.ApplyTemplate();
+                var surface = (Border)probe.Template.FindName("Surface", probe);
+                probe.Press(true);
+                await Task.Delay(415, token);
+                Check(surface.RenderTransform is ScaleTransform { ScaleX: .88, ScaleY: .88 } &&
+                    surface.RenderTransformOrigin == new Point(.5, .5), "The space button springs inward around its center.");
+                probe.Press(false);
+                await Task.Delay(415, token);
+                Check(surface.RenderTransform is ScaleTransform { ScaleX: 1, ScaleY: 1 }, "Releasing restores the original size.");
+            }
+            prefs.InstantMotion = true;
+            window.RefreshPreferences();
+            await Layout();
+            Check(Find(space.Name).Template == Find("Bookmarks").Template && Find("New space").Template == Find("Bookmarks").Template,
+                "Reduced motion removes the space press without changing the saved preference.");
         }
         finally
         {
@@ -194,7 +279,15 @@ internal static partial class SmokeTest
             (prefs.Layout, prefs.Sidebar, prefs.SidebarWidth, prefs.SidebarOnRight, prefs.HideSidebarUntilHover,
                 prefs.ShowSidebarButton, prefs.ShowBack, prefs.ShowForward, prefs.ShowReload, prefs.AlwaysShowAddress, prefs.ArcSidebar,
                 prefs.RoomyTabs, prefs.ListPins, prefs.PinFolders, prefs.PinSize, prefs.Look, prefs.UsesSpaces, prefs.SpaceButtons,
-                prefs.SpacePlus, prefs.PageCard, prefs.HomeTheme, prefs.HomeColor, prefs.HomeImage, prefs.HomeTiles, prefs.NewTabFieldHigh) = before;
+                prefs.SpacePlus, prefs.PageCard, prefs.HomeTheme, prefs.HomeColor, prefs.HomeImage, prefs.HomeTiles, prefs.NewTabFieldHigh,
+                prefs.HideBookmarksButton, prefs.ButtonsAtTop, prefs.AlwaysShowDownloads, prefs.SnappySpaces, prefs.InstantMotion) = before;
+        }
+
+        Button? CaptureButton(Point point)
+        {
+            for (var hit = window.InputHitTest(point) as Visual; hit is not null; hit = VisualTreeHelper.GetParent(hit) as Visual)
+                if (hit is Button button) return button;
+            return null;
         }
     }
 }

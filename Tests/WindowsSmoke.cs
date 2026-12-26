@@ -46,6 +46,7 @@ internal static partial class SmokeTest
             app.Prefs.Look = Look.System;
             window.RefreshPreferences();
             await ExerciseFold(window, app, timeout.Token);
+            await ExerciseQuitConfirmation(app, window, timeout.Token);
             await ExerciseNarrowStrip(app, timeout.Token);
             await ExercisePlayerRows(app, baseUrl, timeout.Token);
             await ExerciseHistory(app, baseUrl, timeout.Token);
@@ -61,7 +62,11 @@ internal static partial class SmokeTest
             await ExerciseHomeTiles(app, baseUrl, timeout.Token);
             await ExerciseFaviconMemory(app, baseUrl, timeout.Token);
             await ExerciseSidebarVisuals(app, timeout.Token);
+            await ExerciseColumnDrag(app, timeout.Token);
             await ExerciseTabBar(app, timeout.Token);
+            await ExerciseNavigationReload(app, baseUrl, timeout.Token);
+            await ExerciseLoadingLine(app, baseUrl, timeout.Token);
+            await ExercisePinSleepAppearance(app, baseUrl, timeout.Token);
             await ExerciseTabCloseParity(app, baseUrl, timeout.Token);
             await ExerciseWindowCorners(app, timeout.Token);
             await ExerciseFolderHeadings(app, timeout.Token);
@@ -71,6 +76,7 @@ internal static partial class SmokeTest
             ExerciseRestingLights();
             await ExerciseSettingsScroll(app, timeout.Token);
             await ExerciseSettingsParity(app, timeout.Token);
+            await ExerciseMotionSettings(app, timeout.Token);
             await ExerciseTabsSettings(app, timeout.Token);
             await ExerciseAtRest(app, baseUrl, timeout.Token);
             await ExerciseConsumerPrivacy(app, timeout.Token);
@@ -85,6 +91,7 @@ internal static partial class SmokeTest
             await ExerciseFindBar(window, baseUrl, timeout.Token);
             await ExercisePageCapture(app, baseUrl, timeout.Token);
             await ExerciseFullScreen(app, baseUrl, timeout.Token);
+            await ExerciseFullScreenHelm(app, timeout.Token);
             await ExerciseMenuBarOverPage(app, baseUrl, timeout.Token);
             await ExerciseSplitControls(app, baseUrl, timeout.Token);
             await ExerciseSplitResize(app, baseUrl, timeout.Token);
@@ -243,7 +250,7 @@ internal static partial class SmokeTest
             await ExerciseLauncherVisuals(window, app, baseUrl, timeout.Token);
             File.WriteAllText(Path.Combine(app.DataPath, "smoke-test.txt"), "PASS first-run Welcome, skippable setup, profile import, layout choices and tray replay.\n" +
                 "PASS native sidebar, resize grip, fresh footer, site icons, page card, address glow and field geometry.\n" +
-                "PASS Settings search, keyboard reassignment, advanced panels, privacy signals and cache clearing.\n" +
+                "PASS Settings search, keyboard reassignment, quit confirmation, advanced panels, privacy signals and cache clearing.\n" +
                 "PASS space transfer, gradients, space buttons, shared pins and profiles.\n" +
                 "PASS website pop-ups, profile isolation, origin exceptions, permission cancellation and sizing.\n" +
                 "PASS narrow sidebar, icon close buttons, extension pins, action popup sizing and docked panels.\n" +
@@ -260,7 +267,7 @@ internal static partial class SmokeTest
                 "PASS folded overlays, reader controls, tab sleep, archiving, page drafts and element hiding.\n" +
                 "PASS floating video, page-colour toolbars, space overview, website panel and translation controls.\n" +
                 "PASS native and page scrollbars, local tab titles and GitHub pull request badges.\n" +
-                "PASS history swipe controls, folded tab pills and local developer mode.\n" +
+                "PASS history swipe controls, folded tab pills, local developer mode, docked inspector and standalone F12 DevTools.\n" +
                 "PASS page Find and mail routing with simulated delivery.\n" +
                 "PASS capture selection and PNG output, private tracking settings, clearing cookies and external link choices.\n" +
                 "PASS visited tabs, number hints, Ctrl+Tab, browser and video fullscreen, page and frame zoom.\n" +

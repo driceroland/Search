@@ -1,7 +1,6 @@
 using System.Text;
 using System.Windows.Automation;
 using System.Windows.Data;
-using System.Windows.Documents;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 
@@ -248,7 +247,12 @@ internal sealed partial class BrowserWindow
         siteBadge.Visibility = siteChip != null ? Visibility.Visible : Visibility.Collapsed;
         if (siteChip is { } locked)
         {
-            siteBadge.Content = OfferWords(locked.Name, "", AddressMark(OfferKind.Search, locked.Url("x")?.AbsoluteUri));
+            var name = AddressRowText(locked.Name, "Ink", 13);
+            name.FontWeight = FontWeights.Medium;
+            var icon = AddressMark(OfferKind.Search, locked.Url("x")?.AbsoluteUri);
+            icon.Margin = new Thickness(0, 0, 6, 0);
+            DockPanel.SetDock(icon, Dock.Left);
+            siteBadge.Content = new DockPanel { Children = { icon, name } };
             AutomationProperties.SetName(siteBadge, "Searching " + locked.Name + ", click to remove");
         }
         UpdateAddressPrompt();
@@ -259,6 +263,7 @@ internal sealed partial class BrowserWindow
         var face = new FrameworkElementFactory(typeof(Border), "Surface");
         face.SetValue(Border.BackgroundProperty, Brushes.Transparent);
         face.SetValue(Border.CornerRadiusProperty, new CornerRadius(9));
+        face.SetValue(Border.ClipToBoundsProperty, true);
         face.SetBinding(Border.PaddingProperty,
             new Binding(nameof(Padding)) { RelativeSource = RelativeSource.TemplatedParent });
         var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
@@ -266,14 +271,21 @@ internal sealed partial class BrowserWindow
         face.AppendChild(presenter);
         var template = new ControlTemplate(typeof(ListBoxItem)) { VisualTree = face };
         State(IsMouseOverProperty, "Hover");
-        State(ListBoxItem.IsSelectedProperty, "Wash");
+        var selected = State(ListBoxItem.IsSelectedProperty, "Wash");
+        if (SystemParameters.HighContrast)
+        {
+            face.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            selected.Setters.Add(new Setter(Border.BorderBrushProperty,
+                new DynamicResourceExtension(SystemColors.WindowTextBrushKey), "Surface"));
+        }
         return template;
 
-        void State(DependencyProperty property, string brush)
+        Trigger State(DependencyProperty property, string brush)
         {
             var trigger = new Trigger { Property = property, Value = true };
             trigger.Setters.Add(new Setter(Border.BackgroundProperty, new DynamicResourceExtension(brush), "Surface"));
             template.Triggers.Add(trigger);
+            return trigger;
         }
     });
 
@@ -315,7 +327,11 @@ internal sealed partial class BrowserWindow
             Active?.Private != true && link is { Scheme: "http" or "https" };
         if (canUseIcon && (app.TileIcons.Cached(CurrentProfile, link!, Library) ??
             web.Values.FirstOrDefault(page => !page.Tab.Private && !page.IsPeek && page.Source == link && page.Favicon != null)?.Favicon) is { } cached)
-            mark.Children.Add(new Image { Source = cached });
+            mark.Children.Add(new Border
+            {
+                CornerRadius = new CornerRadius(3),
+                Background = new ImageBrush(cached) { Stretch = Stretch.Uniform }
+            });
         else if (kind is OfferKind.Search or OfferKind.Command)
             mark.Children.Add(AddressMotion.Glyph(kind == OfferKind.Search ? "search" : "command", 10));
         else if (kind is OfferKind.Blank or OfferKind.Extension or OfferKind.Searched)
@@ -341,16 +357,18 @@ internal sealed partial class BrowserWindow
 
     private static DockPanel OfferWords(string lead, string detail, FrameworkElement mark, string key = "", bool keyBadge = false)
     {
-        var line = new DockPanel();
+        var line = new DockPanel { ClipToBounds = true };
         mark.Margin = new Thickness(0, 0, 10, 0);
         DockPanel.SetDock(mark, Dock.Left);
         line.Children.Add(mark);
         if (key.Length != 0)
         {
-            var shortcut = Design.Text(key, "Muted", keyBadge ? 11 : 12);
+            var shortcut = AddressRowText(key, "Muted", keyBadge ? 11 : 12);
             var badge = new Border { Child = shortcut, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             if (keyBadge)
             {
+                shortcut.FontWeight = FontWeights.Medium;
+                badge.Height = 18;
                 badge.CornerRadius = new CornerRadius(5);
                 badge.BorderThickness = new Thickness(1);
                 badge.Padding = new Thickness(6, 0, 6, 0);
@@ -359,16 +377,27 @@ internal sealed partial class BrowserWindow
             DockPanel.SetDock(badge, Dock.Right);
             line.Children.Add(badge);
         }
-        var words = Design.Text(lead, "Ink", 13);
-        words.VerticalAlignment = VerticalAlignment.Center;
+        // Give the title first use of the space left by the glyph and shortcut.
+        // A long secondary address then truncates independently.
+        var words = new DockPanel { ClipToBounds = true };
+        var title = AddressRowText(lead, "Ink", 13);
+        DockPanel.SetDock(title, Dock.Left);
+        words.Children.Add(title);
         if (detail.Length != 0)
         {
-            var after = new Run("\u2002\u2002" + detail) { FontSize = 12 };
-            after.SetResourceReference(TextElement.ForegroundProperty, "Muted");
-            words.Inlines.Add(after);
+            var after = AddressRowText(detail, "Muted", 12);
+            after.Margin = new Thickness(10, 0, 0, 0);
+            words.Children.Add(after);
         }
         line.Children.Add(words);
         return line;
+    }
+
+    private static TextBlock AddressRowText(string text, string brush, double size)
+    {
+        var words = Design.Text(Address.Clean(text), brush, size);
+        words.FontFamily = Design.SmallText;
+        return words;
     }
 
     private Border MakeAddressSuggestions(StackPanel suggestions, bool inline)

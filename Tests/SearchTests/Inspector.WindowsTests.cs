@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using System.Windows.Automation;
 
@@ -5,6 +7,32 @@ namespace Search.Windows;
 
 internal static partial class SmokeTest
 {
+    private delegate bool WindowVisitor(nint hwnd, nint state);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(WindowVisitor visitor, nint state);
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint hwnd, out uint pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool PostMessage(nint hwnd, uint message, nint wParam, nint lParam);
+
+    // WebView2 owns multiple top-level windows. Identify only the one inspecting
+    // this run's unique loopback document, independent of title localization.
+    private static nint ExternalInspector(uint browserProcess, string marker)
+    {
+        nint found = 0;
+        var title = new StringBuilder(512);
+        EnumWindows((hwnd, state) =>
+        {
+            GetWindowThreadProcessId(hwnd, out var owner);
+            if (owner != browserProcess || GetWindowText(hwnd, title, title.Capacity) == 0 ||
+                !title.ToString().Contains(marker, StringComparison.Ordinal)) return true;
+            found = hwnd;
+            return false;
+        }, 0);
+        return found;
+    }
+
     private static async Task ExerciseWebInspector(App app, string origin, CancellationToken token)
     {
         if (!app.IsTest || !new Uri(origin).IsLoopback)
@@ -129,6 +157,22 @@ internal static partial class SmokeTest
             prefs.EnableDeveloperTools = false;
             app.RefreshWebInspectors();
             Check(!secondPage.WebInspectorOpen, "Disabling developer tools also closes background docks.");
+
+            var path = "/inspector-standalone-" + Guid.NewGuid().ToString("N");
+            var tab = window.OpenTab(origin + path);
+            var target = window.GetPage(tab);
+            await WaitFor(target, path, token);
+            var pid = target.Core!.BrowserProcessId;
+            var marker = new Uri(origin).Authority + path;
+            Check(ExternalInspector(pid, marker) == 0, "The new page starts without an external inspector.");
+            prefs.EnableDeveloperTools = true;
+            Check(window.RunShortcut(Key.F12, ModifierKeys.None), "F12 is routed to WebView2.");
+            await Until(() => ExternalInspector(pid, marker) != 0, "F12 did not open DevTools for the active page.");
+            var tools = ExternalInspector(pid, marker);
+            Check(tools != 0 && PostMessage(tools, 0x0010 /* WM_CLOSE */, 0, 0), "Close the fixture's DevTools window.");
+            await Until(() => ExternalInspector(pid, marker) == 0, "The external inspector did not close.");
+            Check(!target.WebInspectorOpen && await target.Execute("location.pathname") == JsonSerializer.Serialize(path),
+                "Closing external DevTools leaves the inspected page intact and the Search dock closed.");
         }
         finally
         {

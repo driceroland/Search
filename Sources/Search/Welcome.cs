@@ -62,6 +62,7 @@ internal sealed partial class WelcomePanel : Grid
         this.browser = browser;
         this.app = app;
         this.finish = finish;
+        RefreshTints();
         Focusable = true;
         KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Cycle);
         Design.Use(this, BackgroundProperty, "Ground");
@@ -138,7 +139,7 @@ internal sealed partial class WelcomePanel : Grid
             Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalContentAlignment = VerticalAlignment.Center,
             HorizontalContentAlignment = HorizontalAlignment.Stretch, MaxWidth = 548,
-            Margin = new Thickness(0, 10, 0, 10), Focusable = false
+            Margin = new Thickness(-14, 4, -14, 4), Padding = new Thickness(14, 0, 14, 0), Focusable = false
         };
         ScrollbarAdorner.UseColumnRail(scroller);
         body.Children.Add(scroller);
@@ -175,7 +176,7 @@ internal sealed partial class WelcomePanel : Grid
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         if (index > 0) Plain("Back", () => Show(index - 1));
         if (index < pages.Length - 1) Plain("Skip", finish);
-        var advance = Big(index < pages.Length - 1 ? "Continue" : "Start browsing", Next, true);
+        var advance = Design.Pill(index < pages.Length - 1 ? "Continue" : "Start browsing", Next, true);
         actions.Children.Add(advance);
         footer.Children.Add(actions);
         if (IsLoaded) advance.Focus();
@@ -198,20 +199,6 @@ internal sealed partial class WelcomePanel : Grid
         label.TextWrapping = TextWrapping.Wrap;
         label.TextTrimming = TextTrimming.None;
         return label;
-    }
-
-    private static Button Big(string title, Action run, bool filled = false)
-    {
-        var label = Copy(title, 13, filled ? "Ground" : "Ink");
-        label.FontWeight = FontWeights.Medium;
-        var button = Design.Button(label, title, run, filled ? "Ink" : "Wash");
-        button.HorizontalAlignment = HorizontalAlignment.Left;
-        button.Padding = new Thickness(16, 0, 16, 0);
-        button.Height = 34;
-        button.Tag = new CornerRadius(button.Height / 2);
-        button.SetResourceReference(FocusVisualStyleProperty, SystemParameters.FocusVisualStyleKey);
-        button.Template = (filled ? Design.FilledPill : Design.QuietPill).Value;
-        return button;
     }
 
     private static FrameworkElement Heading(string title, string detail)
@@ -248,160 +235,276 @@ internal sealed partial class WelcomePanel : Grid
     private FrameworkElement Hold()
     {
         var stack = new StackPanel();
+        var key = KeyLabel("layout");
+        // Keep the modifier names with their key at narrow widths.
+        var change = string.IsNullOrEmpty(key) ? "in Settings › Appearance" : "with " + key.Replace("+", "\u2060+\u2060");
         stack.Children.Add(Heading("Two ways to hold it.",
-            "Titles down the side, or across the top. The grey slides to the tab you pick either way, and you can change your mind with Ctrl+Shift+S."));
+            $"Titles down the side, or across the top. The grey slides to the tab you pick either way, and you can change your mind {change}."));
+
+        // Keep both cards mounted. Changing layout or glyph should neither lose
+        // keyboard focus nor restart the hover of the card under the pointer.
         var ways = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
-        stack.Children.Add(ways);
+        var refresh = new List<Action>();
         var wear = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 22, 0, 22) };
-        wear.Children.Add(Copy("Tabs wear"));
         var arc = new DockPanel();
+        foreach (var side in new[] { true, false })
+        {
+            var layout = side ? TabLayout.Sidebar : TabLayout.AcrossTop;
+            var title = side ? "Sidebar" : "Tab strip";
+            var label = Copy(title, 13);
+            label.LineHeight = 16;
+            label.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+            label.Margin = new Thickness(0, 10, 0, 0);
+            var card = new StackPanel { Margin = new Thickness(10) };
+            card.Children.Add(Miniature(side, refresh));
+            card.Children.Add(label);
+            var hover = new WelcomeRim(14, "Hover", null) { Opacity = 0 };
+            var rim = new WelcomeRim(14, null, "Hairline");
+            var chosen = new WelcomeRim(14, "Wash", "Ink", .35);
+            var content = new Grid { Background = Brushes.Transparent, Children = { hover, rim, chosen, card } };
+            var way = Design.Button(content, title, () =>
+            {
+                if (Prefs.Layout == layout) return;
+                Prefs.Layout = layout;
+                Prefs.Sidebar = SidebarState.Full;
+                Prefs.Narrowed = false;
+                Apply();
+            });
+            way.Template = Design.FilledPill.Value;
+            way.Padding = new Thickness(0);
+            way.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            way.Margin = new Thickness(side ? 0 : 6, 0, side ? 6 : 0, 0);
+            way.SetResourceReference(FocusVisualStyleProperty, SystemParameters.FocusVisualStyleKey);
+            AutomationProperties.SetAutomationId(way, side ? "WelcomeSidebar" : "WelcomeTabStrip");
+            ways.Children.Add(way);
+            way.MouseEnter += (_, _) => Shade();
+            way.MouseLeave += (_, _) => Shade();
+            void Shade() => AddressMotion.Fade(hover, way.IsMouseOver && Prefs.Layout != layout ? 1 : 0, Prefs);
+            refresh.Add(() =>
+            {
+                bool active = Prefs.Layout == layout;
+                Shade();
+                Select(chosen, active);
+                Select(rim, !active);
+                Design.Use(label, TextBlock.ForegroundProperty, active ? "Ink" : "Muted");
+                label.FontWeight = active ? FontWeights.Medium : FontWeights.Regular;
+                AutomationProperties.SetItemStatus(way, active ? "Selected" : "");
+            });
+        }
+        stack.Children.Add(ways);
+        wear.Children.Add(Copy("Tabs wear"));
         var track = Design.Segmented("Tabs wear", "Letters", "Site icons", Prefs.SiteIcons, icons =>
         {
             Prefs.SiteIcons = icons;
             app.PreferencesChanged();
-            Paint();
+            foreach (var update in refresh) update();
         });
         track.Margin = new Thickness(12, 0, 0, 0);
         wear.Children.Add(track);
         stack.Children.Add(wear);
-        var outline = new Border
-        {
-            Child = arc, CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1),
-            Padding = new Thickness(16, 14, 16, 14)
-        };
-        Design.Use(outline, Border.BorderBrushProperty, "Hairline");
-        stack.Children.Add(outline);
+        arc.Margin = new Thickness(16, 14, 16, 14);
+        var arcCard = new Grid { Children = { new WelcomeRim(12, null, "Hairline"), arc } };
+        AutomationProperties.SetAutomationId(arcCard, "WelcomeArc");
+        stack.Children.Add(arcCard);
         Paint();
         return stack;
 
+        void Select(UIElement item, bool active)
+        {
+            var value = active ? 1d : 0d;
+            if (item.ReadLocalValue(OpacityProperty) is double old && old == value) return;
+            var from = item.Opacity;
+            item.Opacity = value;
+            item.BeginAnimation(OpacityProperty, stack.IsLoaded && AddressMotion.Animates(Prefs)
+                ? Design.Settle(from, value) : null);
+        }
+
         void Paint()
         {
-            ways.Children.Clear();
+            foreach (var update in refresh) update();
             arc.Children.Clear();
-            foreach (var side in new[] { true, false })
-            {
-                var layout = side ? TabLayout.Sidebar : TabLayout.AcrossTop;
-                var selected = Prefs.Layout == layout;
-                var title = side ? "Sidebar" : "Tab strip";
-                var card = new StackPanel();
-                var text = Copy(title, 13, selected ? "Ink" : "Muted");
-                if (selected) text.FontWeight = FontWeights.Medium;
-                text.Margin = new Thickness(0, 10, 0, 0);
-                card.Children.Add(Miniature(side));
-                card.Children.Add(text);
-                var way = Design.Button(card, title, () =>
-                {
-                    Prefs.Layout = layout;
-                    Prefs.Sidebar = SidebarState.Full;
-                    Prefs.Narrowed = false;
-                    Apply(title);
-                }, selected ? "Wash" : null);
-                way.Tag = new CornerRadius(14);
-                way.Template = (selected ? Design.SidebarSelection : Design.SidebarRow).Value;
-                way.Resources["RowHover"] = FindResource("Hover");
-                way.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-                way.Margin = new Thickness(side ? 0 : 6, 0, side ? 6 : 0, 0);
-                way.Padding = new Thickness(10);
-                var edge = ((Brush)FindResource(selected ? "Ink" : "Hairline")).Clone();
-                if (selected) edge.Opacity = .35;
-                way.BorderBrush = edge;
-                AutomationProperties.SetItemStatus(way, selected ? "Selected" : "");
-                ways.Children.Add(way);
-            }
             FrameworkElement action;
             if (arcMessage != null && Prefs.CanUndoArc())
-                action = Big("Undo", () => { Prefs.UndoArc(); arcMessage = null; Apply("Set Up Like Arc"); });
+                action = Design.Pill("Undo", () => { Prefs.UndoArc(); arcMessage = null; Apply(focusArc: true); });
             else if (Prefs.LooksLikeArc()) action = Copy("Set up like Arc", 12, "Faint");
-            else action = Big("Set Up Like Arc", () =>
+            else action = Design.Pill("Set Up Like Arc", () =>
             {
-                arcMessage = "Turned on " + string.Join(", ", Prefs.SetUpLikeArc()) + ".";
-                Apply("Undo");
+                var changes = Prefs.SetUpLikeArc();
+                arcMessage = changes.Count == 0 ? "Already set up like Arc" : "Turned on: " + string.Join(", ", changes);
+                Apply(focusArc: true);
             });
             action.VerticalAlignment = VerticalAlignment.Center;
-            action.Margin = new Thickness(14, 0, 0, 0);
+            // Swift's spacer sits between the two 14-point gaps in the row.
+            action.Margin = new Thickness(36, 0, 0, 0);
             DockPanel.SetDock(action, Dock.Right);
             arc.Children.Add(action);
-            arc.Children.Add(new StackPanel { Children =
+            var description = Copy(arcMessage ?? "Tabs on the left, spaces, pinned rows, and Arc's habits: tabs that close after 12 hours, peek, the floating video.", 11.5);
+            description.Margin = new Thickness(0, 3, 0, 0);
+            description.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+            description.LineHeight = 14;
+            arc.Children.Add(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children =
             {
-                Copy("Coming from Arc?", 13.5, "Ink"),
-                Copy(arcMessage ?? "Tabs on the left, spaces, pinned rows, and Arc's habits: tabs that close after 12 hours, peek, the floating video.", 11.5)
+                Copy("Coming from Arc?", 13.5, "Ink"), description
             } });
         }
 
-        void Apply(string name)
+        void Apply(bool focusArc = false)
         {
+            if (!Prefs.LooksLikeArc()) arcMessage = null;
             app.PreferencesChanged();
             Paint();
-            ways.Children.OfType<Button>()
-                .Concat(arc.Children.OfType<Button>()).FirstOrDefault(b => AutomationProperties.GetName(b) == name)?.Focus();
+            if (focusArc) arc.Children.OfType<Button>().FirstOrDefault()?.Focus();
         }
     }
 
-    private FrameworkElement Miniature(bool side)
+    private FrameworkElement Miniature(bool side, List<Action> refresh)
     {
-        var row = new StackPanel { Orientation = side ? Orientation.Vertical : Orientation.Horizontal,
-            Margin = new Thickness(8), VerticalAlignment = side ? VerticalAlignment.Center : VerticalAlignment.Top };
-        var dots = new StackPanel { Orientation = Orientation.Horizontal,
-            Margin = side ? new Thickness(0, 0, 0, 8) : new Thickness(0, 0, 6, 0) };
+        var sample = new Grid { Height = 110, ClipToBounds = true, IsHitTestVisible = false };
+        AutomationProperties.SetAutomationId(sample, "WelcomeMiniature");
+        sample.Children.Add(new WelcomeRim(8, "Ground", null));
+        // In the smallest Windows window, take the missing width from the
+        // four title bars, never the site icons or the traffic lights.
+        var row = new DockPanel { Margin = new Thickness(8),
+            VerticalAlignment = side ? VerticalAlignment.Center : VerticalAlignment.Top };
+        var dots = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center,
+            Margin = side ? new Thickness(0, 0, 0, 8) : new Thickness(0, 0, 9, 0) };
         for (var i = 0; i < 3; i++)
         {
-            var dot = new Border { Width = 5, Height = 5, CornerRadius = new CornerRadius(3), Margin = new Thickness(0, 0, 3, 0) };
+            var dot = new Border { Width = 5, Height = 5, CornerRadius = new CornerRadius(2.5), Margin = new Thickness(i == 0 ? 0 : 3, 0, 0, 0) };
             Design.Use(dot, Border.BackgroundProperty, "Faint");
             dots.Children.Add(dot);
         }
+        DockPanel.SetDock(dots, side ? Dock.Top : Dock.Left);
         row.Children.Add(dots);
-        var colours = new[] { Color.FromRgb(255, 59, 48), Color.FromRgb(0, 122, 255),
-            Color.FromRgb(52, 199, 89), Color.FromRgb(255, 149, 0) };
+        var tabs = new System.Windows.Controls.Primitives.UniformGrid
+        {
+            Rows = side ? 4 : 1
+        };
+        if (side) tabs.Margin = new Thickness(0, 0, 0, -4);
+        var run = new Grid { Children = { tabs } };
+        run.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = side ? 46 : 172 });
+        row.Children.Add(run);
         for (var i = 0; i < 4; i++)
         {
-            var icon = new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(2.5) };
-            if (Prefs.SiteIcons) icon.Background = new SolidColorBrush(colours[i]) { Opacity = .7 };
-            else
-            {
-                var square = ((Brush)FindResource("Ink")).Clone();
-                square.Opacity = .06;
-                icon.Background = square;
-                var glyph = Copy("GMYW"[i].ToString(), 6.5);
-                glyph.FontWeight = FontWeights.Medium;
-                glyph.HorizontalAlignment = HorizontalAlignment.Center;
-                icon.Child = glyph;
-            }
-            var line = new Border { Height = 8, Width = side ? 33 : 24, Margin = new Thickness(3, 0, 0, 0), CornerRadius = new CornerRadius(3) };
+            var icon = Wear(i, refresh);
+            var line = new Border { Height = 8, Margin = new Thickness(3, 0, 0, 0), CornerRadius = new CornerRadius(3) };
             Design.Use(line, Border.BackgroundProperty, i == 0 ? "Wash" : "Hover");
-            row.Children.Add(new StackPanel { Orientation = Orientation.Horizontal,
-                Margin = new Thickness(0, 0, side ? 0 : 6, side && i < 3 ? 4 : 0), Children = { icon, line } });
+            tabs.Children.Add(new DockPanel {
+                Margin = new Thickness(0, 0, side ? 0 : 6, side ? 4 : 0), Children = { icon, line } });
         }
-        var sample = new Border { Child = row, Height = 110, CornerRadius = new CornerRadius(8),
-            BorderThickness = new Thickness(1), ClipToBounds = true };
-        Design.Use(sample, Border.BackgroundProperty, "Ground");
-        Design.Use(sample, Border.BorderBrushProperty, "Hairline");
+        sample.Children.Add(row);
         if (side)
         {
             var divider = new Border { Width = 1, Margin = new Thickness(62, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
             Design.Use(divider, Border.BackgroundProperty, "Hairline");
-            sample.Child = null;
-            sample.Child = new Grid { Children = { row, divider } };
+            sample.Children.Add(divider);
         }
+        sample.Children.Add(new WelcomeRim(8, null, "Hairline"));
         return sample;
     }
+
+    private FrameworkElement Wear(int index, List<Action> refresh)
+    {
+        var marker = new Grid { Width = 10, Height = 10 };
+        var tint = new WelcomeRim(2.5, "WelcomeIcon" + index, null);
+        AutomationProperties.SetAutomationId(tint, "WelcomeIcon");
+        var glyph = Copy("GMYW"[index].ToString(), 6.5);
+        glyph.FontWeight = FontWeights.Medium;
+        glyph.HorizontalAlignment = HorizontalAlignment.Center;
+        glyph.TextWrapping = TextWrapping.NoWrap;
+        var letter = new Grid { Children = { new WelcomeRim(2.5, "Ink", null) { Opacity = .06 }, glyph } };
+        marker.Children.Add(letter);
+        marker.Children.Add(tint);
+        refresh.Add(() =>
+        {
+            AddressMotion.Fade(tint, Prefs.SiteIcons ? .7 : 0, Prefs);
+            AddressMotion.Fade(letter, Prefs.SiteIcons ? 0 : 1, Prefs);
+        });
+        return marker;
+    }
+
+    internal void RefreshTints()
+    {
+        // The same four system swatches follow changes in Windows appearance.
+        ReadOnlySpan<uint> colors = Design.IsDark(Prefs.Look)
+            ? [0xff453a, 0x0a84ff, 0x30d158, 0xff9f0a]
+            : [0xff3b30, 0x007aff, 0x34c759, 0xff9500];
+        for (var i = 0; i < colors.Length; i++)
+        {
+            var rgb = colors[i];
+            Resources["WelcomeIcon" + i] = SystemParameters.HighContrast ? SystemColors.WindowTextBrush :
+                new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
+        }
+    }
+
+    // Stroke inside the preview instead of consuming a point of its layout.
+    // Two tangent curves per corner blend the straight runs into the bend.
+    private sealed class WelcomeRim : Border
+    {
+        private readonly double edgeOpacity;
+
+        internal WelcomeRim(double radius, string? fill, string? line, double edgeOpacity = 1)
+        {
+            this.edgeOpacity = edgeOpacity;
+            CornerRadius = new CornerRadius(radius);
+            IsHitTestVisible = false;
+            if (fill != null) Design.Use(this, BackgroundProperty, fill);
+            if (line != null) Design.Use(this, BorderBrushProperty, line);
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            if (RenderSize.Width < 1 || RenderSize.Height < 1) return;
+            var inset = BorderBrush == null ? 0 : .5;
+            var x = RenderSize.Width - inset;
+            var y = RenderSize.Height - inset;
+            var r = Math.Min(CornerRadius.TopLeft - inset, Math.Min(x - inset, y - inset) / 3);
+            var shape = new StreamGeometry();
+            using (var path = shape.Open())
+            {
+                path.BeginFigure(new Point(inset + 1.5 * r, inset), true, true);
+                Bend(new Point(x, inset), new Vector(-r, 0), new Vector(0, r));
+                Bend(new Point(x, y), new Vector(0, -r), new Vector(-r, 0));
+                Bend(new Point(inset, y), new Vector(r, 0), new Vector(0, -r));
+                Bend(new Point(inset, inset), new Vector(0, r), new Vector(r, 0));
+
+                void Bend(Point corner, Vector a, Vector b)
+                {
+                    path.LineTo(corner + a * 1.5, true, true);
+                    path.BezierTo(corner + a * .88, corner + a * .586, corner + (a + b) * .293, true, true);
+                    path.BezierTo(corner + b * .586, corner + b * .88, corner + b * 1.5, true, true);
+                }
+            }
+            shape.Freeze();
+            if (Background != null) dc.DrawGeometry(Background, null, shape);
+            if (BorderBrush == null) return;
+            dc.PushOpacity(SystemParameters.HighContrast ? 1 : edgeOpacity);
+            dc.DrawGeometry(null, new Pen(BorderBrush, 1), shape);
+            dc.Pop();
+        }
+    }
+
+    private string KeyLabel(string id) =>
+        Prefs.Shortcuts.GetValueOrDefault(id, browser.Shortcuts.First(command => command.Id == id).Default);
 
     private FrameworkElement Links()
     {
         var stack = new StackPanel();
         stack.Children.Add(Heading("Links from other apps.",
-            "Windows opens links from other apps in your default browser. It can be Search."));
-        var picker = new StackPanel { Orientation = Orientation.Horizontal };
-        var message = Copy("", 12);
-        message.Margin = new Thickness(0, 6, 0, 0);
+            "Click a link in Mail, in Slack or in a PDF and Windows opens it in your default browser. It can be Search."));
+        var picker = new WrapPanel();
+        var message = Copy("", 13, "Faint");
+        message.Margin = new Thickness(12, 0, 0, 0);
+        message.Visibility = Visibility.Collapsed;
         void Refresh()
         {
             picker.Children.Clear();
             if (DefaultBrowser.IsBrowserDefault)
             {
                 picker.Children.Add(Copy("✓  Search is the default browser", 13, "Ink"));
-                message.Text = "";
+                message.Visibility = Visibility.Collapsed;
             }
-            else picker.Children.Add(Big("Make Search the default", () =>
+            else picker.Children.Add(Design.Pill("Make Search the default", () =>
             {
                 try
                 {
@@ -412,40 +515,49 @@ internal sealed partial class WelcomePanel : Grid
                 {
                     message.Text = e.Message;
                 }
+                message.Visibility = Visibility.Visible;
             }, true));
+            picker.Children.Add(message);
         }
         void Activated(object? sender, EventArgs args) => Refresh();
         picker.Loaded += (_, _) => { browser.Activated += Activated; Refresh(); };
         picker.Unloaded += (_, _) => browser.Activated -= Activated;
         stack.Children.Add(picker);
-        stack.Children.Add(message);
         var guide = Copy("A FEW THINGS WORTH KNOWING", 11, "Faint");
         guide.FontWeight = FontWeights.Medium;
-        guide.Margin = new Thickness(0, 22, 0, 0);
+        guide.Margin = new Thickness(0, 28, 0, 0);
         stack.Children.Add(guide);
         var tabKeys = Prefs.UsesSpaces && Prefs.SpacesOnControl ? "Ctrl+Alt" : "Ctrl";
+        var settings = KeyLabel("preferences");
+        var split = KeyLabel("split");
+        var left = KeyLabel("paneLeft");
+        var right = KeyLabel("paneRight");
+        var sides = left.Length != 0 && right.Length != 0 ? $" {left} and {right} move between pages." : "";
         foreach (var (key, hint) in new (string, string)[]
         {
-            ("Ctrl+T", "A new tab. Type a place, or words to search."),
-            ("Ctrl+K", "Every open tab, by name."),
-            ("Ctrl+,", "Settings, including passwords and updates. Ctrl+F there finds any setting."),
-            (Prefs.SpacesOnControl ? "Ctrl+1" : "Ctrl+Alt+1", "Keep sign-ins and tabs separate in Settings › Spaces & Pins."),
-            ("Ctrl+Alt+N", "Split a page in two. Alt-click a tab to put it beside the page, or drag a tab onto a page. Press Ctrl+Alt+N again to put them apart."),
+            (KeyLabel("newTab"), "A new tab. Type a place, or words to search."),
+            (KeyLabel("switch"), "Every open tab, by name."),
+            (settings, "Settings, including passwords and updates. Ctrl+F there finds any setting."),
+            (KeyLabel("spaces.1"), "Keep tabs and sign-ins separate. Turn on spaces in Settings › Spaces & Pins, or choose Set Up Like Arc there."),
+            (split, $"Split a page in two. Alt-click a tab to put it beside the page, or drag a tab onto a page.{sides} Press {split} again to put them apart."),
             ("Ctrl+O", "Keep a link from a small window as a tab. Settings › Browsing."),
-            ("Ctrl+L", "Turn on suggestions from your search engine in Settings › Browsing."),
+            (KeyLabel("address"), "Suggestions from your search engine are off until you turn them on in Settings › Browsing."),
             (tabKeys, $"Hold to see tab numbers for {tabKeys}+1–9. Settings › Tabs."),
-            ("Ctrl+,", "Choose a background for blank tabs in Settings › Themes."),
+            (settings, "Choose a background for blank tabs in Settings › Themes."),
             (tabKeys + "+1", "Pressed again on its pin, back to where you were."),
-            ("Ctrl+Shift+P", "Float a video over the page. Settings › Browsing."),
+            (KeyLabel("pip"), "Float a video over the page. Settings › Browsing."),
             ("Right-click", "Choose Open in Side Panel to keep a tab beside the page."),
-            ("Ctrl+Q", "Search can ask before it quits. Settings › General."),
-            ("Ctrl+,", "Manage saved sign-ins in Settings › Passwords."),
+            (KeyLabel("quit"), "Search can ask before it quits. Settings › General."),
+            (settings, "Manage saved sign-ins in Settings › Passwords."),
             ("Right-click", "Choose Translate Page to translate on this PC.")
         })
         {
+            if (string.IsNullOrEmpty(key)) continue;
             var row = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
             var label = Copy(key, 12, "Ink");
             label.FontWeight = FontWeights.Medium;
+            label.LineHeight = 15;
+            label.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
             var keycap = new Border
             {
                 Child = label, CornerRadius = new CornerRadius(6), Padding = new Thickness(7, 3, 7, 3),
@@ -454,7 +566,10 @@ internal sealed partial class WelcomePanel : Grid
             Design.Use(keycap, Border.BackgroundProperty, "Wash");
             row.Children.Add(new Grid { MinWidth = 44, VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 10, 0), Children = { keycap } });
-            row.Children.Add(Copy(hint));
+            var explanation = Copy(hint);
+            explanation.LineHeight = 16;
+            explanation.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+            row.Children.Add(explanation);
             stack.Children.Add(row);
         }
         return stack;

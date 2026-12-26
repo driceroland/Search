@@ -11,10 +11,10 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
 | Swift application, build, and plugin files | 37 | 174 | 265 | 11 | 44.3% | 7.8% |
-| Swift regression and test support files | 117 | 112 | 294 | 10 | 43.8% | 22.4% |
-| All v1.0.30 Swift files | 154 | 286 | 559 | 21 | 44.0% | 15.4% |
-| v1.0.30 Settings index | 195 | 82 | 0 | 14 | 100.0% | 70.4% |
-| User-facing features | 9 | 40 | 0 | 1 | 100.0% | 18.4% |
+| Swift regression and test support files | 119 | 111 | 293 | 10 | 44.0% | 22.8% |
+| All v1.0.30 Swift files | 156 | 285 | 558 | 21 | 44.1% | 15.6% |
+| v1.0.30 Settings index | 206 | 71 | 0 | 14 | 100.0% | 74.4% |
+| User-facing features | 10 | 39 | 0 | 1 | 100.0% | 20.4% |
 
 ## Swift file coverage by target
 
@@ -37,7 +37,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Tests/RegistrableRegression | 1 | 0 | 0 | 0 | 100.0% | 100.0% |
 | Tests/RelaunchProbe | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 | Tests/ScrollPlain | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
-| Tests/SearchTests | 116 | 110 | 285 | 10 | 44.2% | 22.7% |
+| Tests/SearchTests | 118 | 109 | 284 | 10 | 44.4% | 23.1% |
 | scripts | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
 
 ## User-facing features
@@ -50,8 +50,8 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Keep private tabs out of saved sessions and history | Verified | 100% | `SessionTests.cs`, `LibraryTests.cs`, and the Windows smoke test cover filtering and serialization. |
 | Window session restore and startup choices | Partial | 0% | Fresh installs show Welcome, with optional import and layout choices. Older profiles retain their startup state. Cold and tray launches preserve spaces, pins, groups and splits. Session-only sign-ins remain. |
 | Tray opens Settings in a browser tab | Verified | 100% | `Tests/WindowsSmoke.cs` invokes the tray command and verifies the native settings panel is hosted in a tab. |
-| Search settings and shortcut editing | Partial | 0% | SettingsParity.WindowsTests.cs checks grouped controls, section navigation, search results and recording or reassigning keys. Shortcuts for extension commands and some advanced groups remain. |
-| Visual layout and layout preferences | Partial | 0% | WindowCorners.cs restores native shadows and a theme-aware outline. Welcome.WindowsTests.cs and SideBar.WindowsTests.cs check system colours, rounded cards, a single fresh bookmark button, the resize grip and the field glow. Typography, motion and some secondary surfaces still differ. |
+| Search settings and shortcut editing | Partial | 0% | SettingsParity.WindowsTests.cs and MotionSettings.WindowsTests.cs exercise grouped controls, expandable help, notes, search, navigation and editing keys. Extension shortcuts and some advanced groups remain. |
+| Visual layout and layout preferences | Partial | 0% | WindowCorners.cs uses the Windows desktop shadow and outline. Welcome.WindowsTests.cs, SideBar.WindowsTests.cs, FullScreenHelm.WindowsTests.cs, TabBar.WindowsTests.cs and AddressField.WindowsTests.cs check layout previews, traffic lights, rounded pages, button geometry, field glow and overflow. Fonts, transitions and secondary surfaces still differ. |
 | Tab switching, naming, and moving | Partial | 0% | The switcher supports grid navigation, separate small windows, split previews, close, mute, reload and live transfer. Cross-monitor drags and group moves need more work. |
 | Pins, folders, and tab groups | Partial | 0% | Pins can retain their site or resume the last page. Folder headings support double-click and F2 rename, disclosure, compact editing and nesting. Cross-window gestures need further checks. |
 | Split View with up to four pages | Partial | 0% | SplitLayoutTests.cs, SplitResize.WindowsTests.cs and SplitUndoTests.cs cover rows, stacks, mixed arrangements, focus, resizing, restoration and pane separation. Peek preserves a live page. Real pointer drags across windows still need verification. |
@@ -78,7 +78,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Extension toolbar, popup and side panel | Partial | 0% | WebView2 loads manifest actions, panels and options inside their own profile. The desktop suite checks popup resizing, Escape, pinned buttons and cleanup. Dynamic action and panel changes remain. |
 | Extension APIs and native host integration | Partial | 0% | A real extension injects on allowed pages and observes excluded pages. Native messaging API availability and missing hosts are checked. Installed host interoperability and the complete API set remain. |
 | Find in page and screenshots | Partial | 0% | Find uses the release script, a pane-aware capsule and cropped match indicator. Capture supports full pages, elements and areas. PDF behavior, sealed frames and the system clipboard remain unverified. |
-| WebView2 DevTools entry point | Partial | 0% | F12 opens Chromium tools. Ctrl+Shift+I opens the native dock, with console, element picking and live theme tests. The external F12 window still needs automation. |
+| WebView2 DevTools entry point | Verified | 100% | Inspector.WindowsTests.cs checks F12 opens a separate WebView2 DevTools window for the active loopback URL and closes it without losing the page. It also checks the Ctrl+Shift+I dock, console, element picker and live themes. |
 | Developer Tools Lite, Full and their tests | Partial | 0% | Device Toolbar and local Lighthouse checks run on a live WebView2 tab. Private pages are excluded. Recorder, the full custom developer package and remaining audits are pending. |
 | Settings and spaces file transfer | Verified | 100% | `SettingsTransferTests.cs`, `SpacesExportTests.cs` and `WindowsSpacesSmoke.cs` cover v1 settings and spaces, optional filter subscriptions and bookmarks HTML. |
 | Translate a page on-device | Partial | 0% | WebView2 uses an available local language model to translate in place. Desktop tests exercise the pipeline with deterministic text, including dynamic content and restoring the original. Live model availability and language coverage remain unverified. |
@@ -100,15 +100,15 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
 | --- | --- | --- | --- | --- | --- | --- |
 | about | 5 | 6 | 0 | 0 | 100.0% | 45.5% |
-| appearance | 58 | 11 | 0 | 7 | 100.0% | 84.1% |
+| appearance | 62 | 7 | 0 | 7 | 100.0% | 89.9% |
 | browsing | 27 | 9 | 0 | 0 | 100.0% | 75.0% |
 | extensions | 0 | 1 | 0 | 1 | 100.0% | 0.0% |
-| general | 12 | 7 | 0 | 3 | 100.0% | 63.2% |
+| general | 13 | 6 | 0 | 3 | 100.0% | 68.4% |
 | keyboard | 18 | 7 | 0 | 0 | 100.0% | 72.0% |
 | passwords | 0 | 9 | 0 | 3 | 100.0% | 0.0% |
 | privacy | 5 | 6 | 0 | 0 | 100.0% | 45.5% |
-| spaces | 26 | 19 | 0 | 0 | 100.0% | 57.8% |
-| tabs | 43 | 7 | 0 | 0 | 100.0% | 86.0% |
+| spaces | 28 | 17 | 0 | 0 | 100.0% | 62.2% |
+| tabs | 47 | 3 | 0 | 0 | 100.0% | 94.0% |
 | themes | 1 | 0 | 0 | 0 | 100.0% | 100.0% |
 
 ## Settings inventory
@@ -125,7 +125,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Delete Search's data from iCloud | general | `icloud.erase` | macOS only | — | This setting controls an Apple-specific platform exclusion. |
 | Handoff to your iPhone and iPad | general | `handoff` | macOS only | — | This setting controls an Apple-specific platform exclusion. |
 | Sync Macs through a folder | general | `sync` | Partial | 0% | General lets users choose, change, synchronize or leave a folder. Synthetic peer tests pass. Live mixed-platform sync remains unverified. |
-| Confirm before quitting | general | `quit.confirm` | Partial | 0% | The same confirmation guards Ctrl+Q and the tray Exit action. Native dialog tests remain. |
+| Confirm before quitting | general | `quit.confirm` | Verified | 100% | QuitConfirmation.WindowsTests.cs checks the saved preference, Ctrl+Q and tray prompts, Cancel as default, Escape, repeated requests, ownerless and modal windows, and active download warnings. |
 | Save to | general | `downloads.folder` | Verified | 100% | The desktop fixture changes and resets profile and space destinations, tests picker cancellation and saves a WebView2 download under the originating space. |
 | Ask where to save each file | general | `downloads.ask` | Verified | 100% | WindowsDownloadSmoke.cs exercises WebView2 sending a file to the destination selected by the native save dialog callback. |
 | Remember the last download folder | general | `downloads.rememberFolder` | Verified | 100% | DownloadFoldersTests.cs and WindowsDownloadSmoke.cs check the next save location, destination changes, private isolation and independent space defaults. |
@@ -140,20 +140,20 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Home background | themes | `home.theme` | Verified | 100% | ThemesPage.WindowsTests.cs checks responsive background families, presets, preview, side and top layout, image management, intensity and field adjustments. |
 | Appearance | appearance | `look` | Verified | 100% | Light, Dark and Auto use the release-sized pictures. SettingsScrollKeptTests.cs selects each and checks the effective preference and selection ring after a redraw. |
 | Darken pages that stay light | appearance | `pages.dusk` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
-| Web Inspector | appearance | `inspector.colors` | Verified | 100% | Inspector.WindowsTests.cs checks the WPF inspector on real pages and switches palettes and forced dark mode at runtime. |
+| Web Inspector | appearance | `inspector.colors` | Verified | 100% | Inspector.WindowsTests.cs switches the palette and dark mode on real pages. SettingsParity.WindowsTests.cs verifies grouped controls, individual search and advanced navigation. |
 | Chrome's colors in the Web Inspector | appearance | `inspector.chrome` | Verified | 100% | Inspector.WindowsTests.cs checks the WPF inspector on real pages and switches palettes and forced dark mode at runtime. |
 | Keep the Web Inspector dark | appearance | `inspector.dark` | Verified | 100% | Inspector.WindowsTests.cs checks the WPF inspector on real pages and switches palettes and forced dark mode at runtime. |
 | Tabs | appearance | `tabs.layout` | Verified | 100% | SettingsScrollKeptTests.cs selects Top, Left, Right and Icons only. The desktop tab-placement fixture exercises the live layouts, folding and address controls. |
 | Close button in the middle of the icon | appearance | `sidebar.icons.crossMiddle` | Verified | 100% | IconCloseTests.cs verifies the immediate centered button on the active tab. NarrowStripTests.cs excludes pins. |
 | Close button on every tab | appearance | `sidebar.icons.crossEvery` | Verified | 100% | IconCloseTests.cs checks the half-second corner delay and closes a background page without activating it. NarrowStripTests.cs excludes pins. |
 | Hide the column until the pointer reaches the edge | appearance | `sidebar.hides` | Verified | 100% | FoldIconsEdgeTests.cs checks that the full-width page stays put during automatic edge reveal, Ctrl+S docks and undocks without overwriting the preference, and a saved manual-only restriction does not block it. SettingsParity.WindowsTests.cs checks the dependent controls. |
-| The column | appearance | `window.column` | Partial | 0% | SettingsParity.WindowsTests.cs and SideIcons.WindowsTests.cs check the advanced column controls and manual-fold dependencies. FoldIconsEdgeTests.cs covers edge reveal and overlay cards. Full-screen control positions still differ. |
+| The column | appearance | `window.column` | Partial | 0% | SettingsParity.WindowsTests.cs, FullScreenHelm.WindowsTests.cs, SideIcons.WindowsTests.cs and ColumnDrag.WindowsTests.cs cover control dependencies, full-screen variants, folding and desktop gestures. Grouping and some visual transitions still differ. |
 | Slide the column in and out | appearance | `sidebar.slides` | Verified | 100% | FoldDwellTests.cs checks the 260 and 220 ms timings and the system fade. FoldIconsEdgeTests.cs exercises cancelling a slide and reducing animations. |
 | ⌘S makes the column icons only | appearance | `sidebar.foldIcons` | Verified | 100% | SettingsParity.WindowsTests.cs switches Ctrl+S to icons, checks the pill setting and preserves the choice across automatic hiding. FoldIconsEdgeTests.cs checks the shortcut, tile strip and temporary expansion over the page. |
 | Opened icons as one pill per tab | appearance | `sidebar.icons.pills` | Verified | 100% | SideIcons.WindowsTests.cs verifies the Appearance switch, two sidebar positions, stable anchors, close hit areas and live speaker controls in both states. |
 | Only ⌘S brings the folded column back | appearance | `sidebar.foldStays` | Verified | 100% | `FoldStaysPutTests.generated.cs` tests edge behavior. `WindowsTabsSmoke.cs` uses the real switch, folds the column and restores it with Ctrl+S. |
 | Say when a link opens behind the folded column | appearance | `fold.saysOpenedBehind` | Verified | 100% | OpenedBehindNoticeTests.cs checks the default and opt-out, background only, and the three-second clickable notice for the correct tab. |
-| Loading line along the page's top | appearance | `fold.loadingLine` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
+| Loading line along the page's top | appearance | `fold.loadingLine` | Partial | 0% | LoadingLine.WindowsTests.cs checks the default-off line, active-page isolation, three placements, reload, stop and DOM completion. WebView2 reports milestones, so progress between them is approximate. |
 | The page as a card | appearance | `layout.cards` | Verified | 100% | Welcome.WindowsTests.cs checks a fresh profile in both palettes, the 8-point margin and clipped 9.5-point corner. SettingsScrollKeptTests.cs selects As a card and Edge to edge. Full-screen tests check restoration. |
 | Keep the card in full screen | appearance | `layout.cardsFullScreen` | Verified | 100% | FullScreenEscapeTests.cs and InWindowFullScreenTests.cs cover page card eligibility and the three traffic lights in both orientations. |
 | Float the hidden column as a card | appearance | `sidebar.floating` | Verified | 100% | FoldIconsEdgeTests.cs checks edge-to-edge and card modes, both sides and unchanged WebView bounds. |
@@ -187,8 +187,8 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Pinned square corners | appearance | `pins.corner` | Verified | 100% | `PinLookTests.cs` checks all corner ratios. `WindowsPinsSmoke.cs` verifies the rounded native tile and keyword search. |
 | Pinned square size | appearance | `pins.size` | Verified | 100% | `PinLookTests.cs` measures compact and large layouts. The desktop suite checks keywords and placement restrictions. |
 | Buttons at the top | appearance | `sidebar.doorsUp` | Verified | 100% | ExtensionPopupSizingTests.cs verifies bookmarks, downloads and extensions fit in a wide header and fall back in a narrow one. |
-| Space out back, forward and reload | appearance | `sidebar.evenHelm` | Partial | 0% | IconCloseTests.cs checks equal navigation slots under caption buttons in a narrow sidebar. Full-screen placement still differs. |
-| Move the window by its top only | appearance | `sidebar.still` | Partial | 0% | The empty portion of the column honors the setting while the top grab area remains available. Physical drag tests remain. |
+| Space out back, forward and reload | appearance | `sidebar.evenHelm` | Verified | 100% | IconCloseTests.cs and FullScreenHelm.WindowsTests.cs check the narrow row, hidden lights, left and right columns, optional navigation buttons and toolbar placement. |
+| Move the window by its top only | appearance | `sidebar.still` | Verified | 100% | ColumnDrag.WindowsTests.cs hit-tests both layouts and observes native move requests above the drag threshold. The switch disables only the empty column area. The window manager handles movement. |
 | Arc-style sidebar | appearance | `sidebar.arc` | Partial | 0% | Arc pin fills, tab corner radii, selection and shadows are implemented. SideBar.WindowsTests.cs covers the selected tab and resting pin. Some hover and drag visuals remain. |
 | Extensions at the address | appearance | `extensions.atAddress` | Verified | 100% | An installed pin sits beside the address or wraps beneath it at 165 px in ExtensionPopupSizingTests.cs. |
 | Buttons | appearance | `buttons.shown` | Verified | 100% | SettingsParity.WindowsTests.cs checks the two ordered groups in Appearance under Advanced. The live controls change both the navigation row and the footer. |
@@ -209,9 +209,9 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Show icons only on the bookmarks bar | appearance | `bookmarks.iconsOnly` | Verified | 100% | BookmarksBarMenuTests.cs exercises the preferences in a WPF window, including compact icons, expanded nested folders, overflow and the folded new tab. BookmarksBarFoldTests.cs and SideBookmarksTests.cs cover layout conditions. |
 | Show the bookmarks bar only on new tabs | appearance | `bookmarks.newTabOnly` | Verified | 100% | BookmarksBarMenuTests.cs exercises the preferences in a WPF window, including compact icons, expanded nested folders, overflow and the folded new tab. BookmarksBarFoldTests.cs and SideBookmarksTests.cs cover layout conditions. |
 | Save power in Low Power Mode | appearance | `motion.light` | Partial | 0% | Energy Saver caps the tab sleep interval in SleepFrontTests.cs. Full low-power animation behavior remains. |
-| Motion | appearance | `motion.extras` | Partial | 0% | The slide, download, space spring, instant and Energy Saver controls work. The nested layout still differs. |
+| Motion | appearance | `motion.extras` | Verified | 100% | MotionSettings.WindowsTests.cs checks the grouped Advanced choices, order, expanded help, search, breadcrumb, persistence, download flight and Windows Energy Saver override. |
 | Animate downloads | appearance | `motion.downloads` | Verified | 100% | The download tests cover animation eligibility, press expiry, completion, both edges and bypassing animation in instant mode. |
-| Snappier space switches | appearance | `motion.snappySpaces` | Verified | 100% | Generated release tests exercise the spring. WindowsTabsSmoke.cs finds the switch by three queries and verifies persistence and the default. |
+| Snappier space switches | appearance | `motion.snappySpaces` | Verified | 100% | Generated tests cover the release spring. SideBar.WindowsTests.cs exercises the 88% button press, release and reduced-motion behavior. MotionSettings.WindowsTests.cs checks search and persistence. |
 | Reduce animations | appearance | `motion.instant` | Partial | 0% | The reduced-motion option covers switches, category selection, Find, Peek, the switcher, downloads, the launcher and fold transitions. Some OS transitions remain independent. |
 | New tab position | tabs | `tabs.newPlace` | Verified | 100% | `NewTabAfterCurrentTests.cs` tests placement at the top, beside a page or at the end. |
 | Open private tabs in a separate window | tabs | `tabs.privateWindow` | Verified | 100% | `PrivateWindowTests.cs` checks Ctrl+Shift+N, per-profile reuse, Settings routing, private WebView2 mode and last-tab close. |
@@ -242,8 +242,8 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Sleep pages that save by themselves, like Google Docs | tabs | `tabs.sleep.selfSaving` | Verified | 100% | SleepPaceTests.cs checks autosaving site eligibility, opt-in and private exclusion. Other edited sites retain draft protection. |
 | Tab titles and indicators | tabs | `tabs.marks` | Verified | 100% | TabsSettings.WindowsTests.cs checks the wide indicators panel, switch order, renderer-memory control, label changes for space shortcuts and filtered search. |
 | Dim sleeping tabs | tabs | `tabs.sleep.dim` | Verified | 100% | TabBar.WindowsTests.cs checks mark and label opacity in the strip and column, including the blank tab exception and restoring normal contrast. |
-| Dim pins not opened since launch | tabs | `tabs.sleep.dimWaitingPins` | Partial | 0% | `PinLooksAwakeTests.cs` verifies waiting pin rules. A native suspension and restore check remains. |
-| Ring kept-awake tabs in their icon's colours | tabs | `tabs.keepAwakeRing` | Partial | 0% | TabMemory.cs adds a marker for kept tabs. The complete per-icon palette and hover appearance need verification. |
+| Dim pins not opened since launch | tabs | `tabs.sleep.dimWaitingPins` | Verified | 100% | PinLooksAwakeTests.cs and PinSleepAppearance.WindowsTests.cs exercise the default and opt-in appearance for waiting, suspended, reopened, shared and listed pins on WebView2. |
+| Ring kept-awake tabs in their icon's colours | tabs | `tabs.keepAwakeRing` | Verified | 100% | PinSleepAppearance.WindowsTests.cs checks host exceptions, favicon and grey rings, row and tile geometry, shared pins, and active, sleeping, pill and top-strip exclusions. |
 | Pinned squares in colour | tabs | `pins.colours` | Partial | 0% | IconBackdrop.WindowsTests.cs checks visible outlines and contrast plates. The complete set of inactive and replaced icons remains. |
 | Show tab memory on hover | tabs | `tabs.memory` | Verified | 100% | SleepFrontTests.cs checks the live renderer reading and that hover leaves a suspended tab asleep. |
 | Close tabs you leave alone | tabs | `tabs.close.after` | Verified | 100% | TabCloseTests.cs and the live archive exercise check time choices, grouped closure and exclusions. |
@@ -255,7 +255,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Copy selected tab addresses | tabs | `tabs.copySelectedAddresses` | Verified | 100% | CopyAddressTabTests.cs checks multiple addresses and fallback to the chosen tab. TabCommandsTests.cs checks foreground, background and peek targets. |
 | Clicking the tab you're on keeps its name | tabs | `tabs.clickKeepsName` | Verified | 100% | TabCommandsTests.cs clicks and double-clicks a tab, edits the inline name and commits it with Enter. |
 | Double click to rename | tabs | `tabs.clickRenames` | Verified | 100% | TabCommandsTests.cs clicks and double-clicks a tab, edits the inline name and commits it with Enter. |
-| Double-click beside the tabs acts as the title bar | tabs | `tabs.doubleClickTitleBar` | Partial | 0% | Double-clicking beside the tabs chooses new tab or maximize. Desktop input tests remain. |
+| Double-click beside the tabs acts as the title bar | tabs | `tabs.doubleClickTitleBar` | Verified | 100% | ColumnDrag.WindowsTests.cs checks the empty column, horizontal tail, and title band for new tabs and native maximize requests. Windows handles the final positioning. |
 | Clear keeps the tab you're on | tabs | `tabs.clearKeepsFront` | Verified | 100% | CloseTabsBelowTests.cs checks the foreground tab, split and selected sets on successive Clear actions. |
 | Tidy tab titles | tabs | `tabs.tidy` | Verified | 100% | TidyTitlesTests.cs and TidyTitles.WindowsTests.cs verify local-only shortening, opt-in and opt-out, stale results, original page labels, private tabs and live WPF rows. |
 | Same tabs in every window | tabs | `tabs.mirror` | Verified | 100% | TwinsTests.cs and Twins.WindowsTests.cs verify same-space windows share regular web tabs. Private tabs, unrelated spaces and profiles stay separate. |
@@ -392,8 +392,8 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Let coding agents use Search | about | `agents` | Partial | 0% | Let coding agents use Search enables a session-only MCP bridge. AgentBridge.WindowsTests.cs and AgentBanner.WindowsTests.cs exercise a real stdio client, approval, isolation and Stop. One local client at a time, without remembered trust. |
 | Correct spelling as you type | browsing | `autocorrect` | Partial | 0% | Typing.WindowsTests.cs covers restoring site preferences, dynamic forms and frames. Real keyboard correction depends on Windows. |
 | Show inline predictions | browsing | `inlinePredictions` | Partial | 0% | Browsing opens Windows typing settings. Per-browser prediction and hardware keyboard behavior remain unverified. |
-| Split View | appearance | `note.split` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
-| Tab groups | tabs | `note.groups` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
+| Split View | appearance | `note.split` | Verified | 100% | SettingsParity.WindowsTests.cs checks the search-only Split View note. SplitControlsTests.cs, SplitResize.WindowsTests.cs and SplitUndoTests.cs exercise the associated split behavior. |
+| Tab groups | tabs | `note.groups` | Verified | 100% | SettingsParity.WindowsTests.cs verifies the search-only help for Group tab. The tab menu and group tests cover creating a group and moving tabs. |
 | Websites in the side panel | browsing | `note.panel` | Verified | 100% | Searching Settings explains the Side Panel menu, tab action and saved sites. SidePanel.WindowsTests.cs exercises these actions. |
 | Translate pages on this Mac | browsing | `note.translate` | Verified | 100% | Settings search explains the page context menu and the local language model requirement. Translate.WindowsTests.cs exercises the associated action. |
 | Where an extension runs | extensions | `extensions.sites` | Partial | 0% | Site access and compatibility shows requested access, current-page matches and exclusions. WebView2 supports profile-wide disable and re-enable. Individual site grants remain. |
@@ -401,8 +401,8 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Keep selected sites awake | tabs | `note.awake` | Verified | 100% | KeepAwakeTests.cs and SleepFrontTests.cs verify per-host choices, privacy and respecting the setting during manual sleep. |
 | Search a site from the address field | browsing | `note.sitesearch` | Verified | 100% | SiteSearchTests.cs checks generated aliases, past searches and constrained description discovery. ReturnTakesTopTests.cs uses Tab, Escape, keywords and Enter with the WPF address field. |
 | A space's colour or gradient | spaces | `note.spaceGradient` | Verified | 100% | `WindowsSpacesSmoke.cs` opens the picker through Spaces & Pins and verifies preset, direction, strength, grain and rollback. |
-| Pins in every space | spaces | `note.sharedpins` | Partial | 0% | `WindowsSpacesSmoke.cs` checks live page exchange, profile separation and removal across two windows. The matching help entry remains. |
-| A pin's number again goes back | spaces | `note.pinback` | Partial | 0% | The pin number returns to the previous tab, with configurable counting. A matching help entry remains. |
+| Pins in every space | spaces | `note.sharedpins` | Verified | 100% | WindowsSpacesSmoke.cs checks live sharing across windows, profile separation and removal. SettingsParity.WindowsTests.cs checks the matching search-only note. |
+| A pin's number again goes back | spaces | `note.pinback` | Verified | 100% | PinNumberBackTests.cs checks repeated pin shortcuts, opt-out and unpinned tabs. SettingsParity.WindowsTests.cs finds the help by key in the separate notes card. |
 | Keys in the tab switcher | keyboard | `note.switcher` | Verified | 100% | SwitcherVisuals.WindowsTests.cs and the shortcut fixture exercise Ctrl+W, Ctrl+R, Ctrl+M and Ctrl+O including live handoff from a small window. |
 | Show where links go | browsing | `note.links` | Verified | 100% | The searchable Browsing note accompanies StatusLine.cs. A desktop test hovers and leaves an actual link in WebView2 and checks the card. |
 | Flick the floating video to a corner | browsing | `note.flick` | Partial | 0% | Floating video supports a corner gesture. Geometry is tested, physical touchpad input remains. |
@@ -810,7 +810,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/SecureInput.swift](Sources/Search/SecureInput.swift) | Open | 0% | — |
 | [Sources/Search/Session.swift](Sources/Search/Session.swift) | Partial | 0% | Session.cs preserves named tabs, groups, splits, pinless windows and stable twin identities. Restoring session-only cookies and multi-window stress tests remain. |
 | [Sources/Search/SessionCookies.swift](Sources/Search/SessionCookies.swift) | Open | 0% | — |
-| [Sources/Search/Settings.swift](Sources/Search/Settings.swift) | Partial | 0% | Settings.cs and SettingsIndex.cs implement a grouped rail, page memory, delayed search, shortcuts and advanced panels. SettingsParity.WindowsTests.cs exercises the controls. Some groups and text still differ. |
+| [Sources/Search/Settings.swift](Sources/Search/Settings.swift) | Partial | 0% | SettingsParity.WindowsTests.cs and MotionSettings.WindowsTests.cs cover page memory, delayed search, grouped switches, help disclosures, search-only notes and navigation. Some ordering and controls differ. |
 | [Sources/Search/SettingsIndex.swift](Sources/Search/SettingsIndex.swift) | Partial | 0% | The native rail, searchable categories, illustrated appearance controls, Arc setup with undo and routing controls have Windows fixtures. Some advanced groups and descriptions remain. |
 | [Sources/Search/SettingsTransfer.swift](Sources/Search/SettingsTransfer.swift) | Verified | 100% | `SettingsTransfer.cs` handles the v1 JSON fields, size and file checks, protection warnings, and opt-in list merging. `SettingsTransferTests.cs` exercises all 21 fields. |
 | [Sources/Search/SharedSignIns.swift](Sources/Search/SharedSignIns.swift) | Partial | 0% | SharedSignIns.cs and SharedSignIns.Windows.cs synchronize cookies for explicitly selected sites across independent stores within one logical profile. WebView2 changes are sampled. Conflict resolution, partitioned cookies and inactive stores need further validation. |
@@ -820,7 +820,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/ShieldSettings.swift](Sources/Search/ShieldSettings.swift) | Partial | 0% | `ShieldSettings.cs` implements site pauses, an inline editor, subscriptions, refresh and counts. List-specific refresh timestamps remain. |
 | [Sources/Search/Shortcuts.swift](Sources/Search/Shortcuts.swift) | Partial | 0% | Configurable WPF shortcuts and an opt-in Win32 launcher. The full command and binding set remains open. |
 | [Sources/Search/ShortcutsPage.swift](Sources/Search/ShortcutsPage.swift) | Partial | 0% | SettingsIndex.cs and SettingsParity.WindowsTests.cs cover filtering by key, conflict handling, reassignment, cancel and restoring defaults. Extension-specific commands remain. |
-| [Sources/Search/Side.swift](Sources/Search/Side.swift) | Partial | 0% | Side.cs and SideBar.WindowsTests.cs cover the release header, balanced pins, 12-point resize region, footer visibility and column mirroring. Further visual and drag states remain. |
+| [Sources/Search/Side.swift](Sources/Search/Side.swift) | Partial | 0% | SideBar.WindowsTests.cs, ColumnDrag.WindowsTests.cs and FullScreenHelm.WindowsTests.cs cover headers, pins, the resize grip, footer controls, hover and title-bar gestures. Remaining checks include physical dragging and visual comparisons at other scales. |
 | [Sources/Search/SideIcons.swift](Sources/Search/SideIcons.swift) | Partial | 0% | SideIcons.generated.cs and SideIcons.Windows.cs anchor the icon column and its opened tab pills. The desktop suite checks both sides, close and sound hit areas, background selection, page bounds and native caption commands. Combined split tiles remain. |
 | [Sources/Search/SidePanel.swift](Sources/Search/SidePanel.swift) | Partial | 0% | WebSidePanel.cs and SidePanel.Windows.cs open a saved or custom site in a profile-specific WebView2 with independent navigation. SidePanel.WindowsTests.cs checks layout, cookies, privacy, new windows and controls. Live custom filter and site script updates remain. |
 | [Sources/Search/SiteCard.swift](Sources/Search/SiteCard.swift) | Partial | 0% | Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`. |
@@ -857,7 +857,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/SyncDefault.swift](Sources/Search/SyncDefault.swift) | Open | 0% | — |
 | [Sources/Search/SyncMerge.swift](Sources/Search/SyncMerge.swift) | Partial | 0% | Sync.cs, SyncMerge.cs and Sync.Windows.cs reconcile selected preferences, bookmarks, spaces, pin folders and pins. Local synthetic peers exercised deletion and recovery. Cross-platform peer compatibility remains unverified. |
 | [Sources/Search/Tab.swift](Sources/Search/Tab.swift) | Partial | 0% | Session.cs and Tab.cs manage WebView2 tabs, splits and renderer recovery. WindowsSmoke.cs verifies two reloads followed by a manual retry on repeated simulated renderer exits. |
-| [Sources/Search/TabBar.swift](Sources/Search/TabBar.swift) | Partial | 0% | TabBar.cs and TabBar.WindowsTests.cs check adaptive tab widths, square pins, delayed close controls, tab contrast and sleeping marks. Additional overflow gestures remain. |
+| [Sources/Search/TabBar.swift](Sources/Search/TabBar.swift) | Partial | 0% | TabBar.WindowsTests.cs checks adaptive widths, sliding selection, pinned and regular tabs, close targets, overflow and the new-tab button. Physical drag behavior remains. |
 | [Sources/Search/TabDrag.swift](Sources/Search/TabDrag.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
 | [Sources/Search/TabGroup.swift](Sources/Search/TabGroup.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
 | [Sources/Search/TabGroups.swift](Sources/Search/TabGroups.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
@@ -887,7 +887,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/WebMIDIScript.swift](Sources/Search/WebMIDIScript.swift) | Partial | 0% | WebMIDIScript.cs exposes input-only devices and events to allowed origins. WebMIDI.WindowsTests.cs checks refusal, input, reload and cancellation. Hardware changes remain unverified. |
 | [Sources/Search/WebProcess.swift](Sources/Search/WebProcess.swift) | Open | 0% | — |
 | [Sources/Search/Webmail.swift](Sources/Search/Webmail.swift) | Verified | 100% | Webmail.cs and Webmail.Views.cs handle multiple recipients, encoded fields, URL limits, user confirmation and Gmail, Outlook.com, Fastmail and Proton Mail compose links. WebmailTests.cs and WebmailRoutingTests.cs use controlled delivery. |
-| [Sources/Search/Welcome.swift](Sources/Search/Welcome.swift) | Partial | 0% | Welcome.cs and Welcome.Import.cs implement the skippable setup, profile import, layout previews, site icons, Arc setup, link guide and optional email page. Welcome.WindowsTests.cs checks onboarding and tray replay. Import providers and typography differ on Windows. |
+| [Sources/Search/Welcome.swift](Sources/Search/Welcome.swift) | Partial | 0% | Welcome.WindowsTests.cs checks the skippable flow, colored layout cards, letter previews, Arc setup and undo, shortcut guide, optional email step and tray replay. WelcomeImport.WindowsTests.cs covers import states. Windows typography and providers differ. |
 | [Sources/Search/WhatsNew.swift](Sources/Search/WhatsNew.swift) | Partial | 0% | Release notes and unread state are available through Settings and About. Upgrade prompts respect opt-out. The optional card sign-up and some release highlights remain. |
 | [Sources/Search/WheelGlide.swift](Sources/Search/WheelGlide.swift) | Partial | 0% | WheelGlide.cs and WheelGlide.Windows.cs translate the release spring and line settings. Unit tests and WebView2 wheel events verify movement, stopping and reduced motion. Physical precision devices remain unverified. |
 | [Sources/Search/WheelZoom.swift](Sources/Search/WheelZoom.swift) | Verified | 100% | WheelZoomTests.generated.cs exercises release notch and modifier rules. WindowsSmoke.cs tests WebView2 wheel dispatch alongside default scale, keyboard aliases and resetting. |
@@ -1235,7 +1235,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/PinLinkWayTests.swift](Tests/SearchTests/PinLinkWayTests.swift) | Verified | 100% | `PinLinkWayTests.cs` checks ordinary links, redirect hosts, new windows, blank pages, same-site navigation and tab precedence. A trusted click runs in `WindowsPinsSmoke.cs`. |
 | [Tests/SearchTests/PinLoadingCloseTests.swift](Tests/SearchTests/PinLoadingCloseTests.swift) | Open | 0% | — |
 | [Tests/SearchTests/PinLookTests.swift](Tests/SearchTests/PinLookTests.swift) | Verified | 100% | `PinLookTests.cs` covers defaults, corner ratios, layout and sizes. `WindowsPinsSmoke.cs` checks settings lookup, availability and rendered corners. |
-| [Tests/SearchTests/PinLooksAwakeTests.swift](Tests/SearchTests/PinLooksAwakeTests.swift) | Partial | 0% | `PinLooksAwakeTests.cs` covers dimming decisions. Suspended and restored page rendering needs desktop checks. |
+| [Tests/SearchTests/PinLooksAwakeTests.swift](Tests/SearchTests/PinLooksAwakeTests.swift) | Verified | 100% | PinLooksAwakeTests.cs verifies default and opt-in waiting rules. PinSleepAppearance.WindowsTests.cs tests actual WebView2 suspension, retained state, restoration and row, square and shared-pin rendering. |
 | [Tests/SearchTests/PinNumberBackTests.swift](Tests/SearchTests/PinNumberBackTests.swift) | Verified | 100% | `PinNumberBackTests.cs` covers the default, pin return and stay option. `WindowsPinsSmoke.cs` exercises repeated number keys in the browser. |
 | [Tests/SearchTests/PinPreviewTests.swift](Tests/SearchTests/PinPreviewTests.swift) | Partial | 0% | `PinPreviewTests.cs` and `WindowsPinsSmoke.cs` cover mailbox parsing, defaults, live and suspended pages, private tabs and settings lookup. Pointer dismissal scenarios remain. |
 | [Tests/SearchTests/PinRowCrossTests.swift](Tests/SearchTests/PinRowCrossTests.swift) | Verified | 100% | `PinRowCrossTests.cs` covers marks, close eligibility, sleeping split partners, deletion, reopening and session restore. `WindowsPinsSmoke.cs` checks page disposal on Ctrl+W. |
@@ -1262,7 +1262,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Tests/SearchTests/ProxyTests.swift](Tests/SearchTests/ProxyTests.swift) | Partial | 0% | ProxyTests.cs and Proxy.WindowsTests.cs cover validation, HTTP, CONNECT, SOCKS5 and failure without direct fallback. PAC, private routes and startup in a real proxy environment remain. |
 | [Tests/SearchTests/PullRequestStatusTests.swift](Tests/SearchTests/PullRequestStatusTests.swift) | Partial | 0% | PullRequestStatusTests.cs and PullRequestStatus.WindowsTests.cs exercise URLs, eleven local GitHub header fixtures, navigation, cancellation, layouts and glyph overlap at both scales. A translation-specific row badge remains absent. |
 | [Tests/SearchTests/PuzzleListTests.swift](Tests/SearchTests/PuzzleListTests.swift) | Open | 0% | — |
-| [Tests/SearchTests/QuitConfirmationTests.swift](Tests/SearchTests/QuitConfirmationTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/QuitConfirmationTests.swift](Tests/SearchTests/QuitConfirmationTests.swift) | Verified | 100% | QuitConfirmation.WindowsTests.cs exercises the WPF dialog in Links.cs, including preference persistence, safe default, cancellation, acceptance, repeated quit, active downloads and an existing sheet. |
 | [Tests/SearchTests/ReaderGuessTests.swift](Tests/SearchTests/ReaderGuessTests.swift) | Verified | 100% | ReaderGuessTests.cs covers article selection, comments, media, bylines, strong references, page styles and native light and dark controls. |
 | [Tests/SearchTests/ReaderTwinTests.swift](Tests/SearchTests/ReaderTwinTests.swift) | Verified | 100% | ReaderTwinTests.cs and ReaderGuessTests.cs exercise Markdown metadata, guesses, MIME and status guards, local rendering, fallback and reuse of a preview without a second request. |
 | [Tests/SearchTests/RedirectGroupsTests.swift](Tests/SearchTests/RedirectGroupsTests.swift) | Open | 0% | — |

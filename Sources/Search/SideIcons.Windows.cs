@@ -1,4 +1,5 @@
 using System.Windows.Automation;
+using System.Windows.Data;
 
 namespace Search.Windows;
 
@@ -44,7 +45,15 @@ internal sealed partial class BrowserWindow
         button.Content = row;
         var tile = new Grid { Width = Metrics.iconTile, Background = Brushes.Transparent };
         DockPanel.SetDock(tile, right ? Dock.Right : Dock.Left);
-        if (!pill) tile.Children.Add(ground);
+        if (!pill)
+        {
+            if (pinTile)
+            {
+                ground.BorderThickness = new Thickness(Metrics.iconTile * 1.25 / 34);
+                ground.SetBinding(Border.BorderBrushProperty, new Binding(nameof(Button.BorderBrush)) { Source = button });
+            }
+            tile.Children.Add(ground);
+        }
         mark.HorizontalAlignment = HorizontalAlignment.Center;
         mark.VerticalAlignment = VerticalAlignment.Center;
         tile.Children.Add(mark);

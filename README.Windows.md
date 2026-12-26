@@ -4,11 +4,15 @@ Search for Windows uses a native C# and WPF frame with the Microsoft Edge WebVie
 
 Press **Alt+F** or right-click the empty title area to open the Search menu. The sidebar footer shows Bookmarks on a fresh profile. Its other buttons appear as you add profiles and extensions or use spaces and downloads.
 
-The first launch opens **Welcome**. Bring in bookmarks and history, choose the sidebar or tab strip, and review Windows shortcuts and default browser settings. **Skip** keeps your current choices. To run setup again, choose **Welcome…** from the tray menu.
+The first launch opens **Welcome**. Bring in bookmarks and history, choose the sidebar or tab strip, and review Windows shortcuts and default browser settings. Compare the colored icons or letters in both layout previews. **Set Up Like Arc** applies a preset immediately. **Undo** restores your earlier choices. **Skip** keeps your current choices. To run setup again, choose **Welcome…** from the tray menu.
 
 A fresh profile uses the system light or dark palette. With the sidebar visible, pages open in a rounded card. In **Settings → Appearance**, choose **As a card** or **Edge to edge** and set **Tabs show** to **Site icons** (the default) or **Letters**. A tab can still show a letter while a site's icon is unavailable. Spaces and Home themes can add colour.
 
 Drag the sidebar edge inward past 96 pixels to switch to icons. Pull it out 24 pixels to restore titles, press **Ctrl+S** to recover the previous width, or double-click the edge to reset it. In **Appearance → Advanced → The column**, you can disable narrowing or add navigation to the narrow strip. Choose **Icons only** under **Appearance** to keep navigation visible. The active icon's close button appears after half a second. You can put it in the center for immediate access or add corner buttons to background tabs. Pins are excluded.
+
+In **Appearance**, turn on **Loading line along the page's top** to follow the active page while it opens. The line uses WebView2 navigation milestones and fades when the document is ready. This option starts off.
+
+In **Appearance → Advanced → Motion**, choose whether downloads animate, space changes use a quicker spring, or Search skips animations. **Reduce animations** also disables the press effect on space buttons. The scrollbar option is in **Advanced → Window**.
 
 In **Appearance → Advanced → Buttons**, choose which navigation and footer buttons to show. With tabs across the top, **Tabs across the top** controls the navigation position and bar height.
 
@@ -18,7 +22,9 @@ The browser and floating video windows have a one-pixel outline and use the Wind
 
 Extract the Windows archive and open `Search.exe`. The x64 and ARM64 archives include the .NET runtime. Install the [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download) if Windows does not already have it. The app supports Windows 10 version 2004 or later and Windows 11.
 
-Right-click **Search** in the Windows notification area and choose **Settings**. The settings open in a browser tab with the same categories available through **Ctrl+,**. The tray menu also opens windows, private tabs, bookmarks, history, and downloads. **Exit Search** closes the tray application.
+Right-click **Search** in the Windows notification area and choose **Settings**. The settings open in a browser tab with the same categories available through **Ctrl+,**. The tray menu also opens windows, private tabs, bookmarks, history, and downloads. **Exit Search** closes the tray application. Enable **Confirm before exiting Search** in General to ask before quitting from the tray or with **Ctrl+Q**. Search always warns if downloads are still running. **Cancel** is the default, and **Esc** keeps Search open.
+
+Click the small info button beside a setting to read more without leaving the page. Click again to collapse the explanation. Search results put built-in actions such as **Tab groups** and **Pins in every space** under **Always on, nothing to set**.
 
 In **Appearance**, **Menu bar over the page in full screen** lets the command strip slide over the page when you move to the top edge. With the option off, Search makes room above the page for the commands. A website playing full-screen video keeps its own controls.
 

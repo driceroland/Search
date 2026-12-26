@@ -13,7 +13,7 @@ internal static partial class SmokeTest
         const string query = "zzaddress fixture";
         const string title = "The zzaddress fixture";
         const string keyword = "zzaddresssite";
-        var visit = origin + "/address-field-visual-fixture";
+        var visit = origin + "/address-field-visual-fixture/" + new string('a', 450);
         try
         {
             prefs.AddressBarCommands = prefs.FieldOnWindow = prefs.FloatingNewTab = prefs.InstantMotion = true;
@@ -49,6 +49,11 @@ internal static partial class SmokeTest
             var first = (ListBoxItem)rows.Items[0];
             Check(AutomationProperties.GetName(first) == title && AutomationProperties.GetHelpText(first) == Address.Pretty(visit),
                 "The candidate leads with its title and carries the address after it.");
+            var titleLabel = RowLabel(first, title);
+            var addressLabel = RowLabel(first, Address.Pretty(visit));
+            Check(titleLabel.TranslatePoint(new Point(titleLabel.ActualWidth, 0), first).X <
+                addressLabel.TranslatePoint(new Point(), first).X && addressLabel.ActualWidth < field.ActualWidth,
+                "A long address truncates in its own space after the complete title.");
             Check(window.AddressKey(Key.Down) && rows.SelectedItem == first && input.Text != query && input.SelectionLength != 0,
                 "Walking to a candidate previews it while keeping the draft.");
             Check(window.AddressKey(Key.Up) && rows.SelectedIndex == -1 && input.Text == query && input.SelectionLength == 0,
@@ -61,6 +66,10 @@ internal static partial class SmokeTest
             var siteName = SiteSearch.Match(input.Text, library.SiteSearches)?.Name;
             var siteOffer = Control<Button>("AddressSiteOffer");
             Check(siteName != null && siteOffer.IsDescendantOf(list) && !siteOffer.Focusable, "The site offer sits in the suggestion card.");
+            var tabHint = RowLabel(siteOffer, "Tab");
+            Check(tabHint.Parent is Border { ActualHeight: 18 } &&
+                tabHint.TranslatePoint(new Point(), siteOffer).X > siteOffer.ActualWidth / 2,
+                "The site offer keeps its Tab badge at the trailing edge.");
             Check(window.AddressKey(Key.Tab) && input.Text.Length == 0 && Control<Button>("AddressSiteChip").IsDescendantOf(field) &&
                 Prompt("Search " + siteName) != null, "Tab moves the site's chip into the field.");
             Check(window.AddressKey(Key.Back) && Prompt("This tab: enter a web address") != null,
@@ -73,6 +82,24 @@ internal static partial class SmokeTest
             input.Text = " preferences ";
             Check(Labels()[0] == "Settings" && !string.IsNullOrEmpty(AutomationProperties.GetHelpText((ListBoxItem)rows.Items[0])),
                 "A complete alias leads and includes its shortcut.");
+            await Idle(window, token);
+            var settingsRow = (ListBoxItem)rows.Items[0];
+            var settingsKey = RowLabel(settingsRow, AutomationProperties.GetHelpText(settingsRow));
+            Check(settingsKey.TranslatePoint(new Point(), settingsRow).X > settingsRow.ActualWidth / 2,
+                "A command keeps its shortcut at the trailing edge.");
+            input.Text = ">";
+            await Idle(window, token);
+            var viewport = VisualChildren(rows).OfType<ScrollViewer>().Single();
+            Check(rows.SelectedIndex == 0 && viewport.ExtentHeight > viewport.ViewportHeight,
+                "The command palette starts at its first result and scrolls when the list is full.");
+            for (var index = 1; index < rows.Items.Count; index++) window.AddressKey(Key.Down);
+            await Idle(window, token);
+            Check(rows.SelectedIndex == rows.Items.Count - 1 && viewport.VerticalOffset > 0 && input.IsKeyboardFocusWithin,
+                "The last command scrolls into view while the editor keeps keyboard focus.");
+            input.Text = "> ";
+            await Idle(window, token);
+            Check(rows.SelectedIndex == 0 && viewport.VerticalOffset == 0,
+                "Rebuilding a result list restores its leading row to view.");
             prefs.AddressBarCommands = false;
             input.Text = "> preferences";
             Check(!Labels().Contains("Settings"), "Turning commands off also disables prefixed menu suggestions.");
@@ -112,6 +139,8 @@ internal static partial class SmokeTest
             .Single(child => child.IsVisible && AutomationProperties.GetAutomationId(child) == id);
         TextBlock? Prompt(string text) => VisualChildren(window).OfType<TextBlock>()
             .FirstOrDefault(child => child.IsVisible && child.Text == text);
+        static TextBlock RowLabel(DependencyObject row, string text) => VisualChildren(row).OfType<TextBlock>()
+            .Single(child => child.IsVisible && child.Text == text);
         string[] Labels() => Suggestions(window).Items.Cast<ListBoxItem>().Select(AutomationProperties.GetName).ToArray();
     }
 }

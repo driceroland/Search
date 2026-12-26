@@ -36,6 +36,7 @@ internal sealed partial class WpfSettings : UserControl
     private readonly TextBlock message = Design.Text("", "Muted", 12);
     private string current = "General";
     private string renderedQuery = "";
+    private readonly HashSet<string> expandedHelp = new();
     private bool installingExtension;
     private Preferences Prefs => app.Prefs;
     private static readonly (string Name, string Icon)[] Categories =
@@ -270,6 +271,7 @@ internal sealed partial class WpfSettings : UserControl
     {
         if (!pageButtons.ContainsKey(page)) return;
         message.Text = "";
+        if (current != page) expandedHelp.Clear();
         current = page;
         if (Prefs.SettingsPage != page)
         {
@@ -330,6 +332,7 @@ internal sealed partial class WpfSettings : UserControl
         compactCategory.Text = current;
         if (!searching && current == WhatsNewPage) app.MarkWhatsNewOpened();
         if (!searching || query != renderedQuery) position.Show(searching ? null : current);
+        if (query != renderedQuery) expandedHelp.Clear();
         renderedQuery = query;
         pageTitle.Text = searching ? $"Settings matching “{query}”" : current;
         pageIcon.Visibility = searching ? Visibility.Collapsed : Visibility.Visible;
@@ -341,6 +344,7 @@ internal sealed partial class WpfSettings : UserControl
             // The release notes sit first on the rail and last in search order.
             foreach (var (name, _) in Categories.Skip(1).Append(Categories[0]))
                 counts[name] = AddPageContent(name, query);
+            AddAlwaysOnNotes(query, counts);
             if (contentRows.Children.Count == 0)
             {
                 var nothing = Design.Text("No setting called that. Try other words, like dark, tabs or video", "Muted");
@@ -481,22 +485,23 @@ internal sealed partial class WpfSettings : UserControl
                 if (Found("Appearance Look Light Dark Auto System theme mode")) AddLookCards();
                 Toggle("Darken pages that stay light", Prefs.DarkenPages, value => Prefs.DarkenPages = value,
                     "darken bright pages in dark mode dusk night");
-                Section("Window", "\uE7C3");
-                if (Found("Tab placement top left right icons only")) AddPlacementCards();
+                Section("Window", "macwindow");
                 var sideLayout = Prefs.Layout == TabLayout.Sidebar;
                 var sideTitles = sideLayout && Prefs.Sidebar != SidebarState.Icons;
                 var iconClose = sideLayout && (Prefs.Sidebar == SidebarState.Icons || Prefs.NarrowsToIcons);
-                if (iconClose || query.Length != 0)
-                {
-                    Toggle("Close button in the middle of the icon", Prefs.IconCloseInMiddle, value => Prefs.IconCloseInMiddle = value,
-                        "icons only center hover", iconClose);
-                    Toggle("Close button on every tab", Prefs.IconCloseOnEveryTab, value => Prefs.IconCloseOnEveryTab = value,
-                        "icons only background tabs corner", iconClose);
-                }
+                var needsIcons = iconClose ? null : "Only with Icons only or Narrow to icons";
+                AddSwitchPanel("tabs.layout", "Tabs", query, Found,
+                [
+                    new("sidebar.icons.crossMiddle", "Close button in the middle of the icon", Prefs.IconCloseInMiddle,
+                        value => Prefs.IconCloseInMiddle = value, "icons only center centre hover", needsIcons),
+                    new("sidebar.icons.crossEvery", "Close button on every tab", Prefs.IconCloseOnEveryTab,
+                        value => Prefs.IconCloseOnEveryTab = value, "icons only background tabs corner", needsIcons)
+                ], PlacementCards, "tab placement top left right icons only compact vertical sidebar narrow favicons");
                 if (sideLayout || query.Length != 0)
                     Toggle("Hide the column until the pointer reaches the edge", Prefs.HideSidebarUntilHover,
                         value => { Prefs.HideSidebarUntilHover = value; Render(); }, "auto hide sidebar", sideLayout);
-                Toggle("Loading line along the page's top", Prefs.ShowLoadingLine, value => Prefs.ShowLoadingLine = value);
+                Toggle("Loading line along the page's top", Prefs.ShowLoadingLine, value => Prefs.ShowLoadingLine = value,
+                    "progress bar spinner indicator load hidden sidebar folded arc");
                 if ((sideLayout || query.Length != 0) && Found("The page as a rounded card edge to edge margin"))
                     AddPageCards(sideLayout);
                 Section("Tabs", "\uE8D2");
@@ -541,23 +546,15 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Show the bookmarks bar in the sidebar", Prefs.BookmarksInSidebar,
                     value => { Prefs.BookmarksInSidebar = value; Render(); }, "bookmarks folders open inline",
                     Prefs.ShowBookmarksBar && Prefs.Layout == TabLayout.Sidebar);
-                Section("Motion", "\uE945");
-                Toggle("Save power in Energy Saver", Prefs.SavePower, value => Prefs.SavePower = value,
-                    "motion light low power mode battery sleep sooner");
-                Toggle("Reduce animations", Prefs.InstantMotion, value => Prefs.InstantMotion = value, "motion instant");
-                Toggle(Scrollbars.Title, Prefs.ScrollbarsFade, value => Prefs.ScrollbarsFade = value,
-                    "scroll bars scrollbars fade scrolling window");
-                Toggle("Snappier space switches", Prefs.SnappySpaces, value => Prefs.SnappySpaces = value,
-                    "motion snappy spaces spring animation faster shortcut");
-                Toggle("Animate downloads", Prefs.AnimatesDownloads, value => Prefs.AnimatesDownloads = value,
-                    "motion download file fly checkmark");
-                Section("Web Inspector", "\uE943");
-                Toggle("Chrome's colors in the Web Inspector", Prefs.InspectorChrome, value => Prefs.InspectorChrome = value,
-                    "devtools inspector.colors inspector.chrome");
-                Toggle("Keep the Web Inspector dark", Prefs.InspectorDark, value => Prefs.InspectorDark = value,
-                    "devtools inspector.colors inspector.dark");
                 Advanced(category, query, () =>
                 {
+                    AddSwitchPanel("inspector.colors", InspectorTitle, query, Found,
+                    [
+                        new("inspector.chrome", "Chrome's colors in the Web Inspector", Prefs.InspectorChrome,
+                            value => Prefs.InspectorChrome = value, "devtools console inspect chrome"),
+                        new("inspector.dark", "Keep the Web Inspector dark", Prefs.InspectorDark,
+                            value => Prefs.InspectorDark = value, "devtools console inspect dark")
+                    ]);
                     var manualFold = sideLayout && !Prefs.HideSidebarUntilHover;
                     var navCount = (Prefs.ShowBack ? 1 : 0) + (Prefs.ShowForward ? 1 : 0) + (Prefs.ShowReload ? 1 : 0);
                     Section("The column", "sidebar.left");
@@ -605,6 +602,10 @@ internal sealed partial class WpfSettings : UserControl
                         Choice("Spotify row", Prefs.SpotifyRowStyle, value => Prefs.SpotifyRowStyle = value, "thin album art cover",
                             sideTitles && Prefs.ShowsSpotifyPlayer);
 
+                    Section("Window", "\uE8A7");
+                    Toggle(Scrollbars.Title, Prefs.ScrollbarsFade, value => Prefs.ScrollbarsFade = value,
+                        "scrollbars.fade overlay hide auto hide when scrolling");
+
                     Section("Tabs across the top", "rectangle.topthird.inset.filled");
                     ColumnSwitch("Back, forward and reload on the left", Prefs.NavigationOnLeft,
                         value => Prefs.NavigationOnLeft = value, "toolbar buttons navigation", !sideLayout);
@@ -623,6 +624,7 @@ internal sealed partial class WpfSettings : UserControl
                         value => Prefs.BookmarksIconsOnly = value, "favorites toolbar favicons compact", Prefs.ShowBookmarksBar);
                     Toggle("Show the bookmarks bar only on new tabs", Prefs.BookmarksNewTabOnly,
                         value => Prefs.BookmarksNewTabOnly = value, "favorites toolbar hide blank", Prefs.ShowBookmarksBar && !Prefs.SideBookmarks);
+                    AddMotionSettings(query, Found);
                 });
                 break;
             case "Themes":
@@ -800,18 +802,9 @@ internal sealed partial class WpfSettings : UserControl
                     "reading mode original article twin");
                 Edit("Reading mode text size", Prefs.ReaderFontSize.ToString(CultureInfo.InvariantCulture),
                     value => SetNumber(value, 12, 32, number => Prefs.ReaderFontSize = number));
-                AddTranslationSettings(query, Found);
-                if (query.Length > 0 && Found("Websites in the side panel Claude ChatGPT Gemini Perplexity own sites add site custom note.panel"))
-                {
-                    var hint = Design.Text("Choose Side Panel from the main menu or right-click a tab. Use Keep This Page in Side Panel to add your own sites.", "Muted");
-                    hint.TextWrapping = TextWrapping.Wrap;
-                    hint.MaxWidth = 325;
-                    Row("Websites in the side panel", hint);
-                }
+                AddTranslationSettings(Found);
                 Toggle("Move and resize with Hide Elements", Prefs.HidingShapes, value => Prefs.HidingShapes = value,
                     "hide elements move resize drag size position zap arc boost");
-                if (query.Length > 0 && Found("Show where links go status bar hover"))
-                    Row("Show where links go", Design.Text("At the bottom of the page", "Muted"));
                 break;
             case "Spaces & Pins":
                 Section("Coming from Arc?", "square.and.arrow.down");
@@ -850,7 +843,7 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Pins keep their site", Prefs.PinsGoHome || Prefs.PinsPeek,
                     value => Prefs.PinsGoHome = Prefs.PinsPeek = value, "pins.keep home peek different sites");
                 Toggle("Links from pinned tabs open in a new tab", Prefs.PinLinksOpenTabs, value => Prefs.PinLinksOpenTabs = value);
-                Button("Pins in every space", "Manage shared pins", browser.ShowSharedPins);
+                Button("Shared pins", "Manage shared pins", browser.ShowSharedPins);
                 Toggle("New tab in a floating field", Prefs.FloatingNewTab, value => { Prefs.FloatingNewTab = value; Render(); },
                     "Ctrl+T float the address field in new tabs Arc");
                 Section("The Ctrl+T field", "\uE721");
@@ -1180,7 +1173,7 @@ internal sealed partial class WpfSettings : UserControl
         return button;
     }
 
-    private void AddPlacementCards()
+    private FrameworkElement PlacementCards()
     {
         var choices = new WrapPanel();
         Preview("Top", TabLayout.AcrossTop, SidebarState.Full, false, Prefs.Layout == TabLayout.AcrossTop);
@@ -1190,7 +1183,7 @@ internal sealed partial class WpfSettings : UserControl
             Prefs.Layout == TabLayout.Sidebar && Prefs.SidebarOnRight && Prefs.Sidebar == SidebarState.Full);
         Preview("Icons only", TabLayout.Sidebar, SidebarState.Icons, Prefs.SidebarOnRight,
             Prefs.Layout == TabLayout.Sidebar && Prefs.Sidebar == SidebarState.Icons);
-        Row("Tabs", choices, wide: true);
+        return choices;
 
         void Preview(string label, TabLayout layout, SidebarState state, bool right, bool selected)
         {
@@ -1436,11 +1429,55 @@ internal sealed partial class WpfSettings : UserControl
         Row("Sync devices through a folder", panel);
     }
 
+    private void AddExplanation(DockPanel heading, StackPanel labels, string title, string more)
+    {
+        var explanation = Design.Text(more, "Muted", 11.5);
+        explanation.TextWrapping = TextWrapping.Wrap;
+        explanation.TextTrimming = TextTrimming.None;
+        explanation.Margin = new Thickness(0, 5, 0, 0);
+        AutomationProperties.SetAutomationId(explanation, "SettingExplanation");
+        var info = new Button
+        {
+            Template = Design.FilledPill.Value, Background = Brushes.Transparent, BorderBrush = Brushes.Transparent,
+            Tag = new CornerRadius(7), HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
+            ToolTip = more, Width = 14, Height = 16, Margin = new Thickness(3, 0, 0, 0),
+            Padding = new Thickness(0), Opacity = SystemParameters.HighContrast ? 1 : .8
+        };
+        AutomationProperties.SetName(info, "More about " + title);
+        info.Click += (_, _) => ToggleHelp();
+        DockPanel.SetDock(info, Dock.Right);
+        heading.Children.Add(info);
+        ShowHelp(expandedHelp.Contains(title));
+
+        void ToggleHelp()
+        {
+            var show = expandedHelp.Add(title);
+            if (!show) expandedHelp.Remove(title);
+            ShowHelp(show);
+            if (show && AddressMotion.Animates(Prefs))
+                explanation.BeginAnimation(OpacityProperty, AddressMotion.Tween(0, 1));
+        }
+
+        void ShowHelp(bool show)
+        {
+            info.Content = Symbols.Draw(show ? "info.circle.fill" : "info.circle", "Muted", 10.5);
+            AutomationProperties.SetItemStatus(info, show ? "Expanded" : "Collapsed");
+            if (show) labels.Children.Add(explanation);
+            else labels.Children.Remove(explanation);
+        }
+    }
+
     private void Row(string title, FrameworkElement control, bool wide = false, bool primary = false, string? subrow = null,
-        (string Symbol, string? Detail)? presentation = null)
+        (string Symbol, string? Detail)? presentation = null, string? help = null)
     {
         if (sectionTitle == null) Section("", sectionIcon);
         BeginSection();
+        rows.Children.Add(BuildRow(title, control, wide, primary, subrow, presentation, help));
+    }
+
+    private Grid BuildRow(string title, FrameworkElement control, bool wide, bool primary, string? subrow,
+        (string Symbol, string? Detail)? presentation, string? help)
+    {
         var row = new Grid();
         AutomationProperties.SetAutomationId(row, "SettingsRow");
         AutomationProperties.SetName(row, title);
@@ -1495,7 +1532,8 @@ internal sealed partial class WpfSettings : UserControl
         var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var label = Design.Text(title, "Ink", 13);
         label.TextWrapping = TextWrapping.Wrap;
-        labels.Children.Add(label);
+        var heading = new DockPanel { HorizontalAlignment = HorizontalAlignment.Left };
+        labels.Children.Add(heading);
         if (detail != null)
         {
             var summary = Design.Text(detail, "Muted", 11.5);
@@ -1503,6 +1541,9 @@ internal sealed partial class WpfSettings : UserControl
             summary.Margin = new Thickness(0, 2, 0, 0);
             labels.Children.Add(summary);
         }
+        if (subrow == null && control.IsEnabled && (help ?? Explanation(title)) is { } more)
+            AddExplanation(heading, labels, title, more);
+        heading.Children.Add(label);
         if (wide)
         {
             control.Margin = new Thickness(0, 10, 0, 0);
@@ -1534,7 +1575,7 @@ internal sealed partial class WpfSettings : UserControl
         }
         textAndControl.Children.Add(labels);
         if (!control.IsEnabled && !SystemParameters.HighContrast) plate.Opacity = labels.Opacity = .55;
-        rows.Children.Add(row);
+        return row;
     }
 
     private void Changed()

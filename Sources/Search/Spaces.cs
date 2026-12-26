@@ -1,4 +1,5 @@
 using System.Windows.Controls.Primitives;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 
@@ -58,6 +59,58 @@ internal sealed partial class BrowserWindow
         return button;
     }
 
+    // SpaceButtonPressStyle in Spaces.swift scales the label without moving
+    // adjacent controls. Animate the template surface to keep the hit area fixed.
+    private static readonly Lazy<ControlTemplate> SpacePress = new(() =>
+    {
+        var template = Design.ButtonTemplate(false);
+        template.VisualTree.SetValue(RenderTransformOriginProperty, new Point(.5, .5));
+        template.VisualTree.SetValue(RenderTransformProperty, new ScaleTransform());
+        var press = new Trigger { Property = ButtonBase.IsPressedProperty, Value = true };
+        press.EnterActions.Add(SpringTo(.88));
+        press.ExitActions.Add(SpringTo(1));
+        template.Triggers.Add(press);
+        return template;
+
+        static BeginStoryboard SpringTo(double target)
+        {
+            var board = new Storyboard();
+            foreach (var axis in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
+            {
+                var scale = new DoubleAnimation { To = target, Duration = TimeSpan.FromSeconds(.35), EasingFunction = new SpacePressEase() };
+                Storyboard.SetTargetName(scale, "Surface");
+                Storyboard.SetTargetProperty(scale, new PropertyPath("(0).(1)", RenderTransformProperty, axis));
+                board.Children.Add(scale);
+            }
+            return new BeginStoryboard { Storyboard = board };
+        }
+    });
+
+    private sealed class SpacePressEase : IEasingFunction
+    {
+        public double Ease(double normalizedTime)
+        {
+            if (normalizedTime >= 1) return 1;
+            const double damping = .72, response = .22;
+            var phase = normalizedTime * .35 * Math.Tau / response;
+            var frequency = Math.Sqrt(1 - damping * damping);
+            return 1 - Math.Exp(-damping * phase) *
+                (Math.Cos(frequency * phase) + damping / frequency * Math.Sin(frequency * phase));
+        }
+    }
+
+    private void ApplySpacePress(Button button)
+    {
+        if (Prefs.SnappySpaces && AddressMotion.Animates(Prefs)) button.Template = SpacePress.Value;
+    }
+
+    private Button NewSpaceButton()
+    {
+        var plus = Design.Button(Symbols.Draw("plus", size: 12), "New space", () => CreateSpace(false));
+        ApplySpacePress(plus);
+        return plus;
+    }
+
     private FrameworkElement MakeSpaceButtons(bool separatePlus = false, double? room = null)
     {
         var list = SpaceRows.Where(item => Prefs.SpaceButtonsEveryProfile || item.Profile == browser.Space.Profile).ToArray();
@@ -80,6 +133,7 @@ internal sealed partial class BrowserWindow
             });
             button.Padding = new Thickness(2);
             button.Content = SpaceSymbol(space, dot);
+            ApplySpacePress(button);
             shortcutSpaces[space.Id] = button;
             button.Margin = new Thickness(1);
             button.MinHeight = 0;
@@ -89,7 +143,7 @@ internal sealed partial class BrowserWindow
             if (current) Design.Use(button, Control.BackgroundProperty, "Wash");
             row.Children.Add(button);
         }
-        if (Prefs.SpacePlus && !separatePlus) row.Children.Add(Design.Button("+", "New space", () => CreateSpace(false)));
+        if (Prefs.SpacePlus && !separatePlus) row.Children.Add(NewSpaceButton());
         row.HorizontalAlignment = HorizontalAlignment.Center;
         return row;
 

@@ -41,8 +41,74 @@ internal static partial class SmokeTest
         Check(choices.All(c => c.IsEnabled), "A source with both stores offers both choices.");
         await Click("Continue");
         Check(OnPage("Two ways to hold it."), "The layout step follows import.");
+        Button LayoutChoice(string id) => VisualChildren(window).OfType<Button>().Single(b =>
+            b.IsVisible && AutomationProperties.GetAutomationId(b) == id);
+        var sidebar = LayoutChoice("WelcomeSidebar");
+        var strip = LayoutChoice("WelcomeTabStrip");
+        var width = window.Width;
+        var height = window.Height;
+        var size = window.WindowState;
+        window.WindowState = WindowState.Normal;
+        window.Width = 740;
+        window.Height = 540;
+        await Layout();
+        var cardOffset = strip.TranslatePoint(new Point(), sidebar);
+        Check(Math.Abs(sidebar.ActualWidth - 254) <= 1 && Math.Abs(sidebar.ActualHeight - 156) <= 1 &&
+            Math.Abs(cardOffset.X - sidebar.ActualWidth - 12) <= 1 && Math.Abs(cardOffset.Y) <= 1,
+            "Two 254 × 156 layout choices share the 520-point column with a 12-point gap.");
+        var preview = VisualChildren(window).OfType<Grid>().Where(view =>
+            AutomationProperties.GetAutomationId(view) == "WelcomeMiniature").ToArray();
+        Check(preview.Length == 2 && preview.All(p => Math.Abs(p.ActualHeight - 110) <= 1 &&
+            Math.Abs(p.ActualWidth - 234) <= 1), "Each preview is 110 points tall, inset ten points.");
+        var track = VisualChildren(window).OfType<Border>().Single(b => AutomationProperties.GetName(b) == "Tabs wear");
+        Check(Math.Abs(track.ActualHeight - 28) < 1 && Math.Abs(track.TranslatePoint(new Point(), sidebar).Y -
+            sidebar.ActualHeight - 22) <= 1, "The glyph picker sits 22 points below the layout choices.");
+        var arc = VisualChildren(window).OfType<Grid>().Single(item => AutomationProperties.GetAutomationId(item) == "WelcomeArc");
+        Check(Math.Abs(arc.TranslatePoint(new Point(), track).Y - track.ActualHeight - 22) <= 1 &&
+            arc.TranslatePoint(new Point(0, arc.ActualHeight), window).Y < advanceOnThisPage().TranslatePoint(new Point(), window).Y,
+            "The Arc card clears the footer on a short window.");
+        Button advanceOnThisPage() => VisualChildren(window).OfType<Button>().Single(b =>
+            b.IsVisible && AutomationProperties.GetName(b) == "Continue");
+        Border[] Swatches(Grid view) => VisualChildren(view).OfType<Border>().Where(b =>
+            AutomationProperties.GetAutomationId(b) == "WelcomeIcon").ToArray();
+        void CheckPreviews()
+        {
+            foreach (var view in preview)
+            {
+                var marks = Swatches(view);
+                var points = marks.Select(b => b.TranslatePoint(new Point(), view)).ToArray();
+                var column = view == preview[0];
+                Check(points.Length == 4 && points.All(p => p.X >= 7 && p.X + 10 <= view.ActualWidth - 7) &&
+                    (column ? points.All(p => Math.Abs(p.X - 8) <= 1) && Math.Abs(points[3].Y - points[0].Y - 42) < 1
+                            : points.All(p => Math.Abs(p.Y - 8) <= 1) && Math.Abs(points[0].X - 38) <= 1 &&
+                              points[3].X > points[0].X + 80),
+                    "The sidebar dots and icons align at the left. Four strip icons fit even at minimum width.");
+            }
+        }
+        CheckPreviews();
+        window.Width = window.MinWidth;
+        await Layout();
+        CheckPreviews();
+        window.Width = width;
+        window.Height = height;
+        window.WindowState = size;
+        await Layout();
+        var icons = preview.SelectMany(Swatches).ToArray();
+        Check(icons.All(i => Math.Abs(i.Opacity - .7) < .001) && (SystemParameters.HighContrast ||
+            icons.Select(i => ((SolidColorBrush)i.Background).Color).Distinct().Count() == 4),
+            "Both previews show four different site colours by default.");
         await Click("Tab strip");
         await Click("Letters");
+        Check(ReferenceEquals(strip, LayoutChoice("WelcomeTabStrip")) && AutomationProperties.GetItemStatus(strip) == "Selected" &&
+            AutomationProperties.GetItemStatus(sidebar) == "" && icons.All(i => i.Opacity == 0) &&
+            preview.All(view => VisualChildren(view).OfType<TextBlock>().Select(t => t.Text).SequenceEqual(["G", "M", "Y", "W"])),
+            "A layout change preserves both controls and switching glyphs updates both previews.");
+        await Click("Set Up Like Arc");
+        Check(prefs.LooksLikeArc() && AutomationProperties.GetItemStatus(sidebar) == "Selected" && OnPage("Undo"),
+            "Arc setup selects the left-hand layout and offers Undo immediately.");
+        await Click("Undo");
+        Check(prefs.Layout == TabLayout.AcrossTop && !prefs.SiteIcons && !prefs.LooksLikeArc() &&
+            AutomationProperties.GetItemStatus(strip) == "Selected", "Undo restores the strip without changing the icon choice.");
         await Click("Back");
         await Click("Continue");
         Check(prefs.Layout == TabLayout.AcrossTop && !prefs.SiteIcons, "Back and Continue preserve layout choices.");

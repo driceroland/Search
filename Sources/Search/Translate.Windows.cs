@@ -15,7 +15,7 @@ internal sealed partial class BrowserWindow
 
 internal sealed partial class WpfSettings
 {
-    internal void AddTranslationSettings(string query, Func<string, bool> found)
+    internal void AddTranslationSettings(Func<string, bool> found)
     {
         var target = TranslationLanguage.Code(Prefs.TranslateTarget) ?? "";
         const string title = "Translation language";
@@ -28,13 +28,6 @@ internal sealed partial class WpfSettings
             var options = new[] { "" }.Concat(languages).Select<string, (string, Action?)>(code =>
                 (Label(code), () => { Prefs.TranslateTarget = code; Changed(); Render(); }));
             Row(title, Picker(title, Label(target), options));
-        }
-        if (query.Length > 0 && found("translate pages on this device language offline local privacy note.translate"))
-        {
-            var hint = Design.Text("Right-click a page and choose Translate Page. Translation uses the language models already available on this device.", "Muted");
-            hint.TextWrapping = TextWrapping.Wrap;
-            hint.MaxWidth = 325;
-            Row("Translate pages on this device", hint);
         }
 
         static string Label(string code) => code.Length == 0 ? "System Default" : TranslationLanguage.Name(code);

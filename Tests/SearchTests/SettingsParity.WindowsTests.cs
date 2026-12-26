@@ -66,6 +66,40 @@ internal static partial class SmokeTest
             prefs.PageCard = true;
             view.SwitchTo("Appearance");
             Check(!Shows("Show icons only on the bookmarks bar"), "Bookmark extras are folded when Appearance first opens.");
+            var aboutTabs = Named<Button>("More about Tabs");
+            var help = (string)aboutTabs.ToolTip;
+            Check(Status(aboutTabs) == "Collapsed" && !Shows(help), "Row help starts in the info tooltip.");
+            aboutTabs.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Idle(window, token);
+            Check(Status(aboutTabs) == "Expanded" && Shows(help) &&
+                WithId<TextBlock>("SettingExplanation").ActualHeight > 0 && prefs.Layout == TabLayout.Sidebar,
+                "The info button explains the layout in place without selecting a different layout.");
+            aboutTabs.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(Status(aboutTabs) == "Collapsed" && !Shows(help), "The second press closes the explanation.");
+            Check(!Shows("Keep the Web Inspector dark") && VisualChildren(WithId<StackPanel>("tabs.layout"))
+                .OfType<CheckBox>().Count() == (prefs.NarrowsToIcons ? 2 : 0),
+                "Icon-only close options live below the four layouts and the inspector starts under Advanced.");
+            search.Text = "inspector.dark";
+            await WaitForSettingsSearch(window, view, search.Text, token);
+            Check(Named<CheckBox>("Keep the Web Inspector dark").IsEnabled && !Shows("Chrome's colors in the Web Inspector"),
+                "Search can find a single Web Inspector option.");
+            Named<Button>("Open Appearance at Web Inspector").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Idle(window, token);
+            Check(VisualChildren(WithId<StackPanel>("inspector.colors")).OfType<CheckBox>()
+                .Select(AutomationProperties.GetAutomationId).SequenceEqual(["inspector.chrome", "inspector.dark"]),
+                "The inspector breadcrumb reveals the pair of switches in the release order.");
+            search.Text = "note.";
+            await WaitForSettingsSearch(window, view, search.Text, token);
+            await Idle(window, token);
+            var notes = WithId<StackPanel>("AlwaysOnNotes");
+            Check(Shows("ALWAYS ON, NOTHING TO SET") && VisualChildren(notes).OfType<Border>()
+                .Select(AutomationProperties.GetAutomationId).Where(id => id.StartsWith("note.", StringComparison.Ordinal))
+                .SequenceEqual(["note.split", "note.groups", "note.panel", "note.translate", "note.awake", "note.sitesearch",
+                    "note.sharedpins", "note.pinback", "note.links"]) && !VisualChildren(notes).OfType<CheckBox>().Any(),
+                "Search-only notes follow the controls in a single card without editable switches.");
+            search.Text = "pins.numberBack";
+            await WaitForSettingsSearch(window, view, search.Text, token);
+            Check(Shows("A pin's number again goes back") && !Shows("Pins in every space"), "A precise pin query shows its own note.");
             search.Text = "bookmarks bar";
             await WaitForSettingsSearch(window, view, search.Text, token);
             Check(Named<CheckBox>("Show icons only on the bookmarks bar").IsEnabled, "Search exposes the live bookmark extras.");

@@ -17,7 +17,6 @@ internal sealed class Screenshots : IDisposable
     private readonly HashSet<string> pending = new(StringComparer.OrdinalIgnoreCase);
     private FileSystemWatcher? watch;
     private FileSystemWatcher? parentWatch;
-    private DateTime waitingSince = DateTime.UtcNow;
     private bool disposed;
 
     internal string Folder { get; }
@@ -66,7 +65,6 @@ internal sealed class Screenshots : IDisposable
         {
             if (disposed || parentWatch != source) return;
             var missing = watch is null;
-            if (!missing) waitingSince = DateTime.UtcNow;
             StartWatching();
             if (missing && foundDirectory && watch is { } ready) CatchFirstFiles(ready);
         });
@@ -103,7 +101,6 @@ internal sealed class Screenshots : IDisposable
         source.Error += (_, _) => _ = dispatcher.BeginInvoke(() =>
         {
             if (disposed || watch != source) return;
-            waitingSince = DateTime.UtcNow;
             StartWatching();
         });
         source.EnableRaisingEvents = true;
@@ -114,8 +111,11 @@ internal sealed class Screenshots : IDisposable
     {
         try
         {
+            // Compare timestamps from the same volume. NTFS can stamp both the new directory
+            // and its first capture a fraction of a tick before the process clock at startup.
+            var created = Directory.GetCreationTimeUtc(Folder);
             foreach (var path in Directory.EnumerateFiles(Folder))
-                if (IsScreenshotName(Path.GetFileName(path)) && File.GetCreationTimeUtc(path) >= waitingSince)
+                if (IsScreenshotName(Path.GetFileName(path)) && File.GetCreationTimeUtc(path) >= created)
                     _ = RecordWhenReady(source, path);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }

@@ -419,18 +419,7 @@ internal sealed partial class App : Application
 
     internal void ExitSearch()
     {
-        if (Prefs.ConfirmQuit || Fetches.ActiveCount > 0)
-        {
-            var count = Fetches.ActiveCount;
-            var text = count == 0 ? "Exit Search and close its browser windows?" :
-                count == 1 ? "Exit Search and stop the current download?" : $"Exit Search and stop {count} downloads?";
-            const MessageBoxButton keys = MessageBoxButton.YesNo;
-            const MessageBoxImage icon = MessageBoxImage.Question;
-            var answer = front is { IsVisible: true } owner
-                ? MessageBox.Show(owner, text, "Search", keys, icon, MessageBoxResult.No)
-                : MessageBox.Show(text, "Search", keys, icon, MessageBoxResult.No);
-            if (answer != MessageBoxResult.Yes) return;
-        }
+        if (!ShouldQuit(Fetches.ActiveCount, front is { IsVisible: true } ? front : null)) return;
         if (!windows.All(window => window.ConfirmDocuments())) return;
         Save();
         exiting = true;

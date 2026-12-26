@@ -217,7 +217,7 @@ public sealed partial class Preferences
     public bool PinLinksOpenTabs { get; set; }
     public bool PinsPeek { get; set; } = true;
     public bool PinsGoHome { get; set; } = true;
-    public bool ShowLoadingLine { get; set; } = true;
+    public bool ShowLoadingLine { get; set; }
     public bool ShowBack { get; set; } = true;
     public bool ShowForward { get; set; } = true;
     public bool ShowReload { get; set; } = true;

@@ -100,8 +100,12 @@ internal static partial class SmokeTest
             await Idle(window, token);
             window.FocusAddress(true);
             await Idle(window, token);
-            var input = VisualChildren(window).OfType<TextBox>().Single(box =>
-                box.IsVisible && AutomationProperties.GetName(box) == "Search or enter an address");
+            // After a resize and a side change the next WPF layout pass can run after ApplicationIdle.
+            using var layout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            layout.CancelAfter(TimeSpan.FromSeconds(4));
+            var input = await Poll(() => VisualChildren(window).OfType<TextBox>().SingleOrDefault(box =>
+                    box.IsVisible && box.ActualWidth > 0 && AutomationProperties.GetName(box) == "Search or enter an address"),
+                layout.Token, $"The floating address editor never appeared with SidebarOnRight={right}.");
             var field = VisualChildren(window).OfType<Border>().Single(element =>
                 AutomationProperties.GetAutomationId(element) == "FloatingAddressField" && element.IsAncestorOf(input));
             var left = field.TranslatePoint(new Point(), window).X;

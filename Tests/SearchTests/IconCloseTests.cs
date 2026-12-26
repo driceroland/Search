@@ -41,8 +41,19 @@ internal static partial class SmokeTest
             var back = Find("Back (Ctrl+[)")!;
             var forward = Find("Forward (Ctrl+])")!;
             var reload = Find("Reload (Ctrl+R)")!;
-            Check(back.ActualWidth > 29 && Math.Abs(back.ActualWidth - forward.ActualWidth) < 1.1 &&
-                Math.Abs(forward.ActualWidth - reload.ActualWidth) < 1.1, "The narrow navigation row divides the width evenly.");
+            // TabBar.swift's Helm.stack divides the space, keeping the hover and
+            // click targets 26 points wide within their equal slots.
+            var start = prefs.SidebarOnRight ? window.ActualWidth - prefs.SidebarWidth : 0;
+            var slot = (prefs.SidebarWidth - 20 - 2 * 4) / 3;
+            var navigation = new[] { back, forward, reload };
+            for (var index = 0; index < navigation.Length; index++)
+            {
+                var button = navigation[index];
+                var center = button.TranslatePoint(new Point(button.ActualWidth / 2, button.ActualHeight / 2), window);
+                var expected = start + 10 + slot / 2 + index * (slot + 4);
+                Check(button.ActualWidth == 26 && button.ActualHeight == 26 && Math.Abs(center.X - expected) < 1.1,
+                    $"Narrow control {index} keeps its 26-point target centered at {expected}, found {button.RenderSize} at {center.X}.");
+            }
             prefs.Sidebar = SidebarState.Icons;
             prefs.StripNavigation = false;
             prefs.IconCloseOnEveryTab = prefs.IconCloseInMiddle = true;

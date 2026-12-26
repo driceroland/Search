@@ -97,10 +97,27 @@ internal static class Design
     internal static readonly Lazy<ControlTemplate> SidebarPin = new(() => ButtonTemplate(false, "PinHover", sidebar: true));
     internal static readonly Lazy<ControlTemplate> SidebarSelection = new(() => ButtonTemplate(false, null, sidebar: true));
 
+    internal static Button Pill(string title, Action run, bool filled = false)
+    {
+        var label = Text(title, filled ? "Ground" : "Ink");
+        label.FontFamily = SmallText;
+        label.TextWrapping = TextWrapping.Wrap;
+        label.TextTrimming = TextTrimming.None;
+        label.FontWeight = FontWeights.Medium;
+        var button = Button(label, title, run, filled ? "Ink" : "Wash");
+        button.HorizontalAlignment = HorizontalAlignment.Left;
+        button.Padding = new Thickness(16, 0, 16, 0);
+        button.Height = 34;
+        button.Tag = new CornerRadius(button.Height / 2);
+        button.SetResourceReference(FrameworkElement.FocusVisualStyleProperty, SystemParameters.FocusVisualStyleKey);
+        button.Template = (filled ? FilledPill : QuietPill).Value;
+        return button;
+    }
+
     internal static readonly Lazy<ControlTemplate> FilledPill = new(() => ButtonTemplate(false, null, sidebar: true, pill: true));
     internal static readonly Lazy<ControlTemplate> QuietPill = new(() => ButtonTemplate(false, "Hover", sidebar: true, pill: true));
 
-    private static ControlTemplate ButtonTemplate(bool close, string? hoverKey = "Hover", bool sidebar = false, bool pill = false)
+    internal static ControlTemplate ButtonTemplate(bool close, string? hoverKey = "Hover", bool sidebar = false, bool pill = false)
     {
         var border = new FrameworkElementFactory(typeof(Border), "Surface");
         border.SetBinding(Border.CornerRadiusProperty, new Binding(nameof(FrameworkElement.Tag)) { RelativeSource = RelativeSource.TemplatedParent });
@@ -169,7 +186,7 @@ internal static class Design
         if (animate) offset.BeginAnimation(axis, Settle(from, destination, glide));
     }
 
-    private static DoubleAnimationBase? Settle(double from, double destination, bool glide = false)
+    internal static DoubleAnimationBase? Settle(double from, double destination, bool glide = false)
     {
         if (Math.Abs(destination - from) < .01 || !SystemParameters.ClientAreaAnimation ||
             Application.Current is App { Prefs.InstantMotion: true }) return null;
@@ -231,10 +248,14 @@ internal static class Design
         RadioButton Option(string title, int value)
         {
             var label = Text(title, value == selected ? "Ink" : "Muted", 11.5);
+            label.FontFamily = SmallText;
+            label.LineHeight = 14;
+            label.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+            label.TextAlignment = TextAlignment.Center;
             // Reserve the selected weight so the strip stays still during the slide.
             label.FontWeight = FontWeights.Medium;
             label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            label.MinWidth = Math.Ceiling(label.DesiredSize.Width);
+            label.MinWidth = Math.Ceiling(label.DesiredSize.Width) + 2;
             label.FontWeight = value == selected ? FontWeights.Medium : FontWeights.Regular;
             var surface = new FrameworkElementFactory(typeof(Border));
             surface.SetValue(Border.PaddingProperty, new Thickness(10, 5, 10, 5));

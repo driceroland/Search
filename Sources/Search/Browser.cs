@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
-using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
@@ -20,7 +21,7 @@ internal sealed partial class BrowserWindow : Window
     private readonly DockPanel page = new();
     private readonly Grid stage = new();
     private readonly Grid stageSurface = new();
-    private readonly ProgressBar loadingLine = new();
+    private readonly LoadingLine loadingLine = new();
     private readonly Grid accessory = new();
     private readonly CardEdge stageCard = new();
     private readonly DockPanel cardBody = new();
@@ -122,12 +123,7 @@ internal sealed partial class BrowserWindow : Window
         System.Windows.Automation.AutomationProperties.SetAutomationId(stageCard, "PageCard");
         stageCard.Child = cardBody;
         EnableMarkdownDrop();
-        loadingLine.Height = 2;
-        loadingLine.VerticalAlignment = VerticalAlignment.Top;
-        loadingLine.IsIndeterminate = true;
-        loadingLine.IsHitTestVisible = false;
-        loadingLine.BorderThickness = new Thickness(0);
-        Design.Use(loadingLine, Control.ForegroundProperty, "Muted");
+        loadingLine.SetBinding(Border.CornerRadiusProperty, new Binding(nameof(Border.CornerRadius)) { Source = stageCard });
         stageSurface.Children.Add(loadingLine);
         stageSurface.Children.Add(peekLayer);
         InstallCaptivePortalBar();
@@ -231,6 +227,7 @@ internal sealed partial class BrowserWindow : Window
     private void OnClosed(object? sender, EventArgs args)
     {
         closed = true;
+        RefreshLoadingLine();
         RemoveCaptivePortalBar();
         CloseWebInspector();
         TidyTitlesClose();
@@ -273,6 +270,7 @@ internal sealed partial class BrowserWindow : Window
     internal void RefreshPreferences()
     {
         Design.Apply(this, Prefs.Look);
+        welcome?.RefreshTints();
         if (!Prefs.EnableLocalAutomation) CancelLocalAutomation();
         RefreshDeveloperLite();
         foreach (var target in web.Values) target.ApplyPreferences();
@@ -607,8 +605,88 @@ internal sealed partial class BrowserWindow : Window
         RefreshPaneToolbars();
         var tab = Active;
         Title = tab?.Url is null or Address.Blank ? "Search" : $"{tab.Label} — Search";
-        loadingLine.Visibility = Prefs.ShowLoadingLine && (ActivePage?.Loading == true || MarkdownOpening)
-            ? Visibility.Visible : Visibility.Collapsed;
+        RefreshLoadingLine();
+    }
+
+    internal void DocumentLoadingChanged(TabPage target)
+    {
+        if (target == ActivePage) RefreshLoadingLine();
+    }
+
+    private void RefreshLoadingLine() => loadingLine.Watch(
+        !closed && Prefs.ShowLoadingLine && fullScreenPage == null ? ActivePage : null,
+        !Prefs.InstantMotion && SystemParameters.ClientAreaAnimation);
+
+    private sealed class LoadingLine : Border
+    {
+        private const double VisibleOpacity = .9;
+        private static readonly TimeSpan Travel = TimeSpan.FromSeconds(.2);
+        private static readonly TimeSpan Fade = TimeSpan.FromSeconds(.3);
+        private static readonly DependencyProperty FractionProperty = DependencyProperty.Register(
+            nameof(Fraction), typeof(double), typeof(LoadingLine),
+            new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
+
+        private TabPage? page;
+        private (ulong Navigation, double Fraction)? progress;
+
+        internal double Fraction => (double)GetValue(FractionProperty);
+        internal double CornerInset => Math.Min(ActualWidth / 2, CornerRadius.TopLeft);
+
+        internal LoadingLine()
+        {
+            Height = 2;
+            VerticalAlignment = VerticalAlignment.Top;
+            IsHitTestVisible = false;
+            Opacity = 0;
+            SetResourceReference(BackgroundProperty, SystemColors.HighlightBrushKey);
+        }
+
+        internal void Watch(TabPage? next, bool animate)
+        {
+            var nextProgress = next?.DocumentLoad;
+            var samePage = page == next;
+            if (samePage && progress == nextProgress) return;
+
+            var previous = progress;
+            page = next;
+            progress = nextProgress;
+            BeginAnimation(OpacityProperty, null);
+            if (progress is { } loading)
+            {
+                SetFraction(loading.Fraction, animate && samePage && previous?.Navigation == loading.Navigation);
+                Opacity = VisibleOpacity;
+            }
+            else if (animate && samePage && previous.HasValue)
+            {
+                SetFraction(1, animate: true);
+                Opacity = 0;
+                var fade = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+                fade.KeyFrames.Add(new DiscreteDoubleKeyFrame(VisibleOpacity, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+                fade.KeyFrames.Add(new DiscreteDoubleKeyFrame(VisibleOpacity, KeyTime.FromTimeSpan(Travel)));
+                fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(Travel + Fade)));
+                BeginAnimation(OpacityProperty, fade);
+            }
+            else
+            {
+                SetFraction(0, animate: false);
+                Opacity = 0;
+            }
+        }
+
+        private void SetFraction(double value, bool animate)
+        {
+            var from = Fraction;
+            BeginAnimation(FractionProperty, null);
+            SetValue(FractionProperty, value);
+            if (animate && from != value)
+                BeginAnimation(FractionProperty, new DoubleAnimation(from, value, Travel) { FillBehavior = FillBehavior.Stop });
+        }
+
+        protected override void OnRender(DrawingContext drawing)
+        {
+            var inset = CornerInset;
+            drawing.DrawRectangle(Background, null, new Rect(inset, 0, (ActualWidth - 2 * inset) * Fraction, ActualHeight));
+        }
     }
 
     private void Draw()

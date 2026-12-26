@@ -1,3 +1,5 @@
+using System.IO.Compression;
+
 namespace Search.Windows;
 
 internal static partial class SmokeTest
@@ -45,11 +47,42 @@ internal static partial class SmokeTest
         Check(exported.Export?.Count == 1 && exported.History?.Single().Url == "https://example.test/history" &&
             exported.Errors.Count == 0, "Welcome reads exported HTML bookmarks and JSON history.");
 
+        var archive = scratch.At("browser-data.zip");
+        using (var zip = ZipFile.Open(archive, ZipArchiveMode.Create))
+        {
+            zip.CreateEntryFromFile(html, "Profile/bookmarks.html");
+            zip.CreateEntryFromFile(history, "Profile/history.json");
+        }
+        var browserData = WelcomeImport.ReadFile(archive, WelcomeImport.FileKind.BrowserData);
+        Check(browserData.Export?.Count == 1 && browserData.History?.Length == 1 && browserData.Errors.Count == 0,
+            "The default file picker filter brings both bookmarks and history from one archive.");
+        var onlyBookmarks = WelcomeImport.ReadFile(archive, WelcomeImport.FileKind.Bookmarks);
+        Check(onlyBookmarks.Export?.Count == 1 && onlyBookmarks.History == null && onlyBookmarks.Errors.Count == 0,
+            "Selecting the bookmarks filter imports just bookmarks from a mixed archive.");
+
+        var historyOnlyArchive = scratch.At("history.zip");
+        using (var zip = ZipFile.Open(historyOnlyArchive, ZipArchiveMode.Create))
+            zip.CreateEntryFromFile(history, "history.json");
+        var autoHistory = WelcomeImport.ReadFile(historyOnlyArchive, WelcomeImport.FileKind.BrowserData);
+        Check(autoHistory.Export == null && autoHistory.History?.Length == 1 && autoHistory.Errors.Count == 0,
+            "A history archive does not require bookmarks.");
+
+        var bookmarksJson = scratch.At("bookmarks.json");
+        File.Copy(chromiumBookmarks, bookmarksJson);
+        var autoBookmarks = WelcomeImport.ReadFile(bookmarksJson, WelcomeImport.FileKind.BrowserData);
+        Check(autoBookmarks.Bookmarks?.Count == 1 && autoBookmarks.History == null && autoBookmarks.Errors.Count == 0,
+            "The combined filter recognizes a Chromium bookmark JSON by its contents.");
+        var autoHistoryJson = WelcomeImport.ReadFile(history, WelcomeImport.FileKind.BrowserData);
+        Check(autoHistoryJson.Bookmarks == null && autoHistoryJson.History?.Length == 1 && autoHistoryJson.Errors.Count == 0,
+            "The combined filter recognizes a Search history JSON by its contents.");
+
         var unexpected = scratch.At("Login Data");
         var rejected = WelcomeImport.Read(unexpected, unexpected);
         Check(rejected.Bookmarks == null && rejected.History == null && rejected.Errors.Count == 2 &&
             rejected.Errors.All(error => error.Contains("Choose", StringComparison.Ordinal)),
             "Welcome rejects unrelated browser stores before trying to open them.");
+        Check(WelcomeImport.ReadFile(unexpected, WelcomeImport.FileKind.BrowserData).Errors.Count == 1,
+            "The combined filter rejects files outside the supported bookmark and history formats.");
     }
 
     private sealed class WelcomeImportFixtures : IDisposable

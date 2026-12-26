@@ -10,7 +10,7 @@ internal static partial class SmokeTest
         var saved = (p.Layout, p.Sidebar, p.SidebarWidth, p.ArcSidebar, p.CompactTabStrip, p.RoomyTabs,
             p.RoomySquares, p.HighContrastTabs, p.DimSleepingTabs, p.DimWaitingPins, p.PinColours,
             p.HideSidebarUntilHover, p.Narrowed, p.AlwaysShowAddress, p.HideNewTabButton, p.ListPins,
-            p.SiteIcons, p.SidebarOnRight, p.PinSize, p.ShowSidebarButton, p.ShowAddressOnActiveTab);
+            p.SiteIcons, p.SidebarOnRight, p.PinSize, p.ShowSidebarButton, p.ShowAddressOnActiveTab, p.InstantMotion);
         p.Layout = TabLayout.AcrossTop;
         p.Sidebar = SidebarState.Full;
         p.SidebarWidth = 281;
@@ -18,6 +18,7 @@ internal static partial class SmokeTest
         p.HideNewTabButton = p.AlwaysShowAddress = p.SiteIcons = p.ShowAddressOnActiveTab = false;
         p.PinColours = p.DimWaitingPins = p.HighContrastTabs = false;
         p.RoomySquares = p.RoomyTabs = p.ShowSidebarButton = p.ListPins = p.DimSleepingTabs = true;
+        p.InstantMotion = true;
         p.PinSize = PinSize.Compact;
         var pins = Enumerable.Range(1, 9).Select(i =>
         {
@@ -41,6 +42,12 @@ internal static partial class SmokeTest
             new(element.TranslatePoint(new Point(), win), new Size(element.ActualWidth, element.ActualHeight));
         TextBlock Text(Tab tab) => VisualChildren(Find(tab)).OfType<TextBlock>().First(t => t.Text == tab.Label);
         Border Letter(Tab tab) => VisualChildren(Find(tab)).OfType<Border>().First(b => b.Child is TextBlock);
+        Border LivePill() => VisualChildren(win).OfType<Border>()
+            .Single(b => AutomationProperties.GetAutomationId(b) == "StripActivePill");
+        ScrollViewer Strip() => VisualChildren(win).OfType<ScrollViewer>()
+            .Single(b => AutomationProperties.GetName(b) == "Tab list");
+        Button Plus() => VisualChildren(Strip()).OfType<Button>()
+            .Single(b => AutomationProperties.GetName(b) == "New tab (Ctrl+T)");
         async Task Layout(bool rebuild = true)
         {
             if (rebuild) win.RefreshPreferences();
@@ -63,6 +70,20 @@ internal static partial class SmokeTest
                 Text(pages[0]).IsVisible && Letter(pages[0]).Width == 15 && Letter(pages[0]).Opacity == .45 &&
                 Text(pages[0]).Opacity == .45 && Text(blank).Opacity == 1,
                 $"Roomy columns preserve strip type and dim waiting pages only. Got bounds {wide}, size {Text(pages[0]).FontSize}, visibility {Text(pages[0]).IsVisible}, mark {Letter(pages[0]).Width} at {Letter(pages[0]).Opacity}, title {Text(pages[0]).Opacity}, blank {Text(blank).Opacity}.");
+
+            Check(Bounds(LivePill()) == Bounds(Find(current)) && !LivePill().IsHitTestVisible &&
+                Strip().ScrollableWidth < .5 && Math.Abs(Bounds(Plus()).Left - Bounds(Find(current)).Right - 4) <= 1,
+                "The active pill sits behind the selected tab, and the short run puts New Tab immediately after it.");
+            p.InstantMotion = false;
+            win.Select(blank, focus: false);
+            await Layout(false);
+            if (SystemParameters.ClientAreaAnimation)
+                Check(((TranslateTransform)LivePill().RenderTransform).HasAnimatedProperties,
+                    "The live background moves between tabs in the same space.");
+            p.InstantMotion = true;
+            win.Select(current, focus: false);
+            await Layout(false);
+            Check(Bounds(LivePill()) == Bounds(Find(current)), "Reduced motion places the active background immediately.");
 
             win.Width = 750;
             await Layout(false);
@@ -102,6 +123,45 @@ internal static partial class SmokeTest
             if (!SystemParameters.HighContrast)
                 Check(Text(pages[0]).Foreground == Find(pages[0]).FindResource("RowText"),
                     "Disabling high contrast restores quiet resting ink.");
+
+            p.Layout = TabLayout.AcrossTop;
+            win.Width = 750;
+            var crowded = Enumerable.Range(1, 24).Select(i => new Tab { Name = $"Extra tab {i}" }).ToArray();
+            space.Tabs.AddRange(crowded);
+            win.Select(crowded[^1], focus: false);
+            await Layout(false);
+            var strip = Strip();
+            var plus = Bounds(Plus());
+            Check(strip.ScrollableWidth > 72 && strip.HorizontalOffset > 0 &&
+                Bounds(Find(crowded[^1])).Right <= plus.Left + 1,
+                $"Overflow reveals a newly selected tab and keeps New Tab outside its viewport. Offset {strip.HorizontalOffset}, last tab {Bounds(Find(crowded[^1]))}, plus {plus}.");
+            strip.ScrollToLeftEnd();
+            await Layout(false);
+            Check(strip.HorizontalOffset < .5 && Bounds(Plus()) == plus,
+                "Scrolling to the other end leaves the New Tab button in place.");
+            win.RefreshPreferences();
+            await Layout(false);
+            Check(Strip().HorizontalOffset < .5, "A chrome refresh preserves a manually scrolled position.");
+
+            win.Width = 1120;
+            space.Tabs.RemoveAll(crowded.Contains);
+            win.Select(current, focus: false);
+            await Layout(false);
+            var closing = Find(pages[0]);
+            var neighbour = Find(pages[1]);
+            var before = neighbour.ActualWidth;
+            var cross = VisualChildren(closing).OfType<Button>()
+                .Single(b => AutomationProperties.GetName(b) == "Close " + pages[0].Label);
+            Check(cross.ActualWidth == 30 && cross.Opacity == 1 &&
+                cross.IsHitTestVisible == (closing.IsMouseOver || cross.IsKeyboardFocused) &&
+                VisualChildren(cross).OfType<Border>().Any(disc => disc.Width == 15 && disc.Height == 15),
+                $"A titled tab reserves a larger close hit target and arms it on hover or focus. Width {cross.ActualWidth}, tab width {closing.ActualWidth}.");
+            cross.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Layout(false);
+            Check(Find(pages[1]).ActualWidth == before, "Closing from the strip holds the other widths for another click.");
+            await Task.Delay(600, token);
+            await Layout(false);
+            Check(Find(pages[1]).ActualWidth > before, "The remaining tabs regain unused width after closing stops.");
         }
         finally
         {
@@ -109,7 +169,7 @@ internal static partial class SmokeTest
             (p.Layout, p.Sidebar, p.SidebarWidth, p.ArcSidebar, p.CompactTabStrip, p.RoomyTabs,
                 p.RoomySquares, p.HighContrastTabs, p.DimSleepingTabs, p.DimWaitingPins, p.PinColours,
                 p.HideSidebarUntilHover, p.Narrowed, p.AlwaysShowAddress, p.HideNewTabButton, p.ListPins,
-                p.SiteIcons, p.SidebarOnRight, p.PinSize, p.ShowSidebarButton, p.ShowAddressOnActiveTab) = saved;
+                p.SiteIcons, p.SidebarOnRight, p.PinSize, p.ShowSidebarButton, p.ShowAddressOnActiveTab, p.InstantMotion) = saved;
         }
     }
 }

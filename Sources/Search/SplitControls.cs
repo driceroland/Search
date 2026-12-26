@@ -5,7 +5,10 @@ namespace Search.Windows;
 
 internal sealed partial class BrowserWindow
 {
-    private sealed record PaneToolbar(Tab Tab, Button Back, Button Forward, Button Reload, Button Address);
+    private sealed record PaneToolbar(Tab Tab, Button Back, Button Forward, Button Reload, Button Address)
+    {
+        internal NavigationState? Navigation;
+    }
     private sealed record SplitDrag(GridSplitter Divider, SplitShape Shape, SplitSeam Seam, double Origin, double[] Start)
     {
         internal double[] Widths = Start;
@@ -201,30 +204,22 @@ internal sealed partial class BrowserWindow
     private FrameworkElement MakePaneToolbar(Tab tab)
     {
         var bar = new DockPanel { LastChildFill = true, Margin = new Thickness(8, 0, 8, 0) };
-        void Run(string command)
+        Button ActionButton(FrameworkElement icon, string label, Action run, Dock side)
         {
-            if (!browser.Space.Panes.Contains(tab.Id)) return;
-            FocusPane(tab);
-            if (command == "reload" && (ActivePage?.Loading == true || MarkdownOpening)) StopLoading();
-            else ExecuteCommand(command);
-        }
-
-        Button ActionButton(string glyph, string label, Action run, Dock side)
-        {
-            var button = Design.Button(Design.Icon(glyph, "Muted", 12), label, run);
+            var button = Design.Button(icon, label, run);
             button.Width = button.Height = button.MinHeight = 26;
             button.Padding = new Thickness(0);
             DockPanel.SetDock(button, side);
             bar.Children.Add(button);
             return button;
         }
-        var close = ActionButton("\uE711", "Close Tab", () => CloseSplitPane(tab), Dock.Right);
+        var close = ActionButton(Design.Icon("\uE711"), "Close Tab", () => CloseSplitPane(tab), Dock.Right);
         close.Margin = new Thickness(6, 0, 0, 0);
-        var back = ActionButton("\uE72B", "Back", () => Run("back"), Dock.Left);
-        var forward = ActionButton("\uE72A", "Forward", () => Run("forward"), Dock.Left);
-        var reload = ActionButton("\uE72C", "Reload", () => Run("reload"), Dock.Left);
+        var back = ActionButton(Symbols.Draw("chevron.left", size: 14), "Back", () => StepPane(tab, back: true), Dock.Left);
+        var forward = ActionButton(Symbols.Draw("chevron.right", size: 14), "Forward", () => StepPane(tab, back: false), Dock.Left);
+        var reload = ActionButton(Symbols.Draw("arrow.clockwise", size: 14), "Reload", () => PressReload(tab), Dock.Left);
         reload.Margin = new Thickness(0, 0, 6, 0);
-        reload.ContextMenu = Design.Menu([("Reload from origin", () => Run("reloadOrigin"))]);
+        ContextMenuService.SetShowOnDisabled(reload, true);
         var field = MakeRestingAddress(pane: tab);
         AutomationProperties.SetAutomationId(field, "PaneAddress-" + tab.Id);
         bar.Children.Add(field);
@@ -237,12 +232,6 @@ internal sealed partial class BrowserWindow
             back.Visibility = Prefs.ShowBack && args.NewSize.Width >= 144 ? Visibility.Visible : Visibility.Collapsed;
             reload.Visibility = Prefs.ShowReload && args.NewSize.Width >= 110 ? Visibility.Visible : Visibility.Collapsed;
         };
-        var commands = new List<(string Name, Action? Run)>();
-        if (Prefs.ShowBack) commands.Add(("Back", () => Run("back")));
-        if (Prefs.ShowForward) commands.Add(("Forward", () => Run("forward")));
-        if (Prefs.ShowReload) commands.Add(("Reload", () => Run("reload")));
-        commands.Add(("Copy address", () => CopyTabAddresses(tab)));
-        field.ContextMenu = Design.Menu(commands);
         var strip = new Border { Child = bar, BorderThickness = new Thickness(0, 0, 0, 1) };
         AutomationProperties.SetAutomationId(strip, "PaneToolbar-" + tab.Id);
         Design.Use(strip, Border.BackgroundProperty, "Ground");
@@ -251,25 +240,48 @@ internal sealed partial class BrowserWindow
         return strip;
     }
 
+    private void StepPane(Tab tab, bool back)
+    {
+        var nav = NavigationFor(tab);
+        if (!browser.Space.Panes.Contains(tab.Id) || !(back ? nav.Back : nav.Forward)) return;
+        FocusPane(tab);
+        _ = StepPage(back, peek ?? ActivePage);
+    }
+
     private void RefreshPaneToolbars()
     {
         RefreshSplitIdentities();
+        RefreshPaneNavigation();
+        foreach (var row in paneToolbars.Values) RefreshRestingAddress(row.Address);
+    }
+
+    private void RefreshPaneNavigation()
+    {
         foreach (var row in paneToolbars.Values)
         {
             var tab = row.Tab;
-            var target = web.GetValueOrDefault(tab.Id);
-            markdownStates.TryGetValue(tab, out var history);
-            row.Back.IsEnabled = target?.Core?.CanGoBack == true || history?.Steps(true).Count > 0;
-            row.Forward.IsEnabled = target?.Core?.CanGoForward == true || history?.Steps(false).Count > 0;
-            var busy = target?.Loading == true || tab == Active && MarkdownOpening;
-            var title = busy ? "Stop loading" : "Reload";
-            if (!Equals(row.Reload.ToolTip, title))
+            var nav = NavigationFor(tab);
+            if (row.Navigation == nav) continue;
+            row.Navigation = nav;
+            SetNavigationEnabled(row.Back, nav.Back);
+            SetNavigationEnabled(row.Forward, nav.Forward);
+            SetNavigationEnabled(row.Reload, nav.ReloadEnabled);
+            var title = nav.Loading ? "Stop loading" : "Reload";
+            row.Reload.ToolTip = title;
+            row.Reload.Content = Symbols.Draw(nav.Loading ? "xmark" : "arrow.clockwise", size: 14);
+            AutomationProperties.SetName(row.Reload, title);
+            row.Reload.ContextMenu = MakeReloadMenu(nav, tab);
+
+            var commands = new List<(string Name, Action? Run)>();
+            if (Prefs.ShowBack && nav.Back) commands.Add(("Back", () => StepPane(tab, back: true)));
+            if (Prefs.ShowForward && nav.Forward) commands.Add(("Forward", () => StepPane(tab, back: false)));
+            if (Prefs.ShowReload)
             {
-                row.Reload.ToolTip = title;
-                row.Reload.Content = Design.Icon(busy ? "\uE711" : "\uE72C", "Muted", 12);
-                AutomationProperties.SetName(row.Reload, title);
+                if (nav.Loading && nav.ReloadEnabled) commands.Add(("Stop loading", () => PressReload(tab)));
+                if (!nav.Loading) commands.AddRange(ReloadMenuCommands(nav.ReloadEnabled, nav.FromOrigin, tab));
             }
-            RefreshRestingAddress(row.Address);
+            commands.Add(("Copy address", () => CopyTabAddresses(tab)));
+            row.Address.ContextMenu = Design.Menu(commands);
         }
     }
 

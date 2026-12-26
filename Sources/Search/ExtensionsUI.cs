@@ -41,14 +41,13 @@ internal sealed partial class BrowserWindow
     private bool buttonsUp;
     private bool puzzleAtTop;
 
-    private void PlaceToolbarButtons(double available)
+    private void PlaceToolbarButtons(double available, double standalonePuzzleWidth)
     {
         var puzzle = ShowExtensionDoor;
         // Reserve the download button so a new transfer cannot push the controls off the edge.
         buttonsUp = !icons && Prefs.ButtonsAtTop &&
             available >= 35 + (Prefs.HideBookmarksButton ? 0 : 28) + (puzzle ? 28 : 0);
-        puzzleAtTop = puzzle && (buttonsUp || AddressInColumn && Prefs.ExtensionsAtTop &&
-            !Prefs.ButtonsAtTop && available >= 28);
+        puzzleAtTop = buttonsUp && puzzle || standalonePuzzleWidth > 0 && available >= standalonePuzzleWidth;
     }
 
     private Button ExtensionButton() => ToolButton("puzzlepiece.extension", "Extensions (Ctrl+Alt+E)", ShowExtensions);

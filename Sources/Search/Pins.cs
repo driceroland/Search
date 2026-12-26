@@ -73,7 +73,10 @@ internal sealed partial class BrowserWindow
     {
         var live = SharedPage(pin);
         var shown = live ?? new Tab { Title = pin.Title, Url = pin.Url, SharedPinUrl = pin.Url };
-        var badge = WithUnreadBadge(shown, MakeTabBadge(shown, tile: true));
+        var mark = MakeTabBadge(shown, tile: true);
+        var selected = live != null && (live == Active || browser.Selection.Contains(live.Id));
+        if (!selected && (!Prefs.PinColours || top || icons || OpeningIcons) && PinLooksAsleep(shown)) mark.Opacity = .45;
+        var badge = WithUnreadBadge(shown, mark);
         var icon = OpeningIcons && Prefs.OpenedIconPills ? badge : WithSpeaker(shown, badge, true);
         var button = Design.Button(icon, pin.Title, () =>
         {
@@ -86,9 +89,9 @@ internal sealed partial class BrowserWindow
         }, live is not null && live == Active ? "Wash" : "Tile");
         if (!top && !OpeningIcons)
         {
-            var selected = live != null && live == Active;
-            Design.Use(button, Control.BackgroundProperty, selected ? "PinLive" : "PinRest");
-            button.Template = (selected ? Design.SidebarSelection : Design.SidebarPin).Value;
+            var active = live != null && live == Active;
+            Design.Use(button, Control.BackgroundProperty, active ? "PinLive" : "PinRest");
+            button.Template = (active ? Design.SidebarSelection : Design.SidebarPin).Value;
         }
         shortcutRows[pin.Url] = button;
         AttachPreview(button, shown);
@@ -96,6 +99,7 @@ internal sealed partial class BrowserWindow
         button.Padding = new Thickness(4);
         button.Height = Prefs.RoomyTabs && !icons ? 38 : 32;
         if (!Prefs.ArcSidebar || top || icons) button.Width = icons ? 32 : Prefs.RoomyTabs ? 42 : 34;
+        MarkKeptAwake(button, mark, shown, selected, square: true);
         if (top) SizeStripPin(button);
         if (OpeningIcons) ConfigureOpenedIconRow(button, shown, icon, live != null && live == Active, true);
         button.PreviewMouseLeftButtonDown += (_, args) =>

@@ -75,7 +75,18 @@ internal static partial class SmokeTest
                 prefs.Layout = TabLayout.AcrossTop;
                 window.RefreshPreferences();
                 await Layout();
-                Check(TintedBar(), "A horizontal tab strip can share the Home background.");
+                var band = VisualChildren(window).OfType<Grid>().Single(panel =>
+                    AutomationProperties.GetAutomationId(panel) == "TopTabBand");
+                Check(band.IsVisible && band.Background?.Opacity == HomeBackground.ChromeTint &&
+                    Math.Abs(band.ActualWidth - window.ActualWidth) <= 2,
+                    "The Home background reaches both edges of the horizontal tab strip.");
+                prefs.HomeThemeBehindSidebar = false;
+                window.RefreshPreferences();
+                await Layout();
+                Check(VisualChildren(window).OfType<Grid>().Single(panel =>
+                    AutomationProperties.GetAutomationId(panel) == "TopTabBand").Background?.Opacity != HomeBackground.ChromeTint,
+                    "The strip loses its tint when Show behind the tabs is off.");
+                prefs.HomeThemeBehindSidebar = true;
                 prefs.Layout = TabLayout.Sidebar;
                 var other = new Tab();
                 space.Tabs.Add(other);
