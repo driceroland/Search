@@ -57,7 +57,7 @@ internal sealed class LocalAutomationWindow : Window
         MinHeight = 460;
         ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        FontFamily = new FontFamily("Segoe UI");
+        FontFamily = Design.SmallText;
         Design.Use(this, BackgroundProperty, "Ground");
         Design.Use(this, ForegroundProperty, "Ink");
 

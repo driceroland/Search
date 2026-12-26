@@ -243,9 +243,7 @@ internal sealed partial class InspectorView : Border
         {
             foreach (var item in dockButton.ContextMenu.Items.OfType<MenuItem>())
                 item.IsChecked = item.Tag is InspectorDock side && side == Placement;
-            dockButton.ContextMenu.PlacementTarget = dockButton;
-            dockButton.ContextMenu.Placement = PlacementMode.Bottom;
-            dockButton.ContextMenu.IsOpen = true;
+            Design.ShowMenu(dockButton, dockButton.ContextMenu);
         };
         DockPanel.SetDock(close, Dock.Right);
         DockPanel.SetDock(dockButton, Dock.Right);
@@ -286,7 +284,7 @@ internal sealed partial class InspectorView : Border
         DockPanel.SetDock(prompt, Dock.Bottom);
         consolePane.Children.Add(prompt);
         StyleList(console, "WebInspectorConsole", "Console output");
-        console.FontFamily = new FontFamily("Consolas");
+        console.FontFamily = ChromeFonts.Mono;
         console.SelectionMode = SelectionMode.Extended;
         console.PreviewKeyDown += (_, args) =>
         {

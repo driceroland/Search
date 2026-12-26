@@ -182,6 +182,17 @@ internal static partial class SmokeTest
             await Idle(window, token);
             CheckBox Toggle(string name) => VisualChildren(window).OfType<CheckBox>().Single(box =>
                 AutomationProperties.GetName(box) == name);
+            var advanced = VisualChildren(window).OfType<Button>().Single(button =>
+                AutomationProperties.GetName(button) == "Advanced Browsing settings");
+            Check(!VisualChildren(window).OfType<StackPanel>().Any(panel => AutomationProperties.GetAutomationId(panel) == "pages.extras"),
+                "New Browsing settings keep the page controls inside Advanced.");
+            advanced.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Idle(window, token);
+            var extras = VisualChildren(window).OfType<StackPanel>().Single(panel =>
+                AutomationProperties.GetAutomationId(panel) == "pages.extras");
+            Check(VisualChildren(extras).OfType<CheckBox>().Select(AutomationProperties.GetAutomationId)
+                .SequenceEqual(["pages.capture.copyOnly", "hiding.shapes", "sites.scripts", "find.center"]),
+                "Capture, Hide Elements, page scripts and Find share one card in the release order.");
             var enabled = Toggle("Capture pages");
             var only = Toggle("Copy captures only");
             Check(!only.IsEnabled && only.IsChecked == true &&
@@ -195,6 +206,24 @@ internal static partial class SmokeTest
             only.IsChecked = false;
             only.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(!prefs.CopiesCapturesOnly, "Browsing settings switch copying and saving back on.");
+
+            var settings = VisualChildren(window).OfType<WpfSettings>().Single();
+            var find = VisualChildren(settings).OfType<TextBox>().Single(box =>
+                AutomationProperties.GetName(box) == "Find a setting");
+            foreach (var id in new[] { "pages.capture.copyOnly", "hiding.shapes", "sites.scripts", "find.center" })
+            {
+                find.Text = id;
+                await WaitForSettingsSearch(window, settings, id, token);
+                Check(VisualChildren(settings).OfType<CheckBox>().Count(box => AutomationProperties.GetAutomationId(box) == id) == 1,
+                    "Settings search exposes exactly one actionable control for " + id);
+            }
+            var openGroup = VisualChildren(settings).OfType<Button>().Single(button =>
+                AutomationProperties.GetName(button) == "Open Browsing at Capture, Hide Elements, page scripts and Find");
+            openGroup.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Idle(window, token);
+            Check(find.Text == "" && VisualChildren(settings).OfType<StackPanel>().Any(panel =>
+                panel.IsVisible && AutomationProperties.GetAutomationId(panel) == "pages.extras"),
+                "The Find result links to the shared Advanced page controls.");
 
             var sameTime = DateTimeOffset.FromUnixTimeSeconds(1_795_000_000);
             var duplicate = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ =>

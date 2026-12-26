@@ -270,12 +270,12 @@ internal sealed partial class BrowserWindow
         return menu;
     }
 
-    private static void ShowBookmarkMenu(FrameworkElement anchor, ContextMenu menu)
+    private static void ShowBookmarkMenu(FrameworkElement anchor, ContextMenu menu, PlacementMode placement = PlacementMode.Bottom)
     {
         void Detach(object sender, RoutedEventArgs args) => menu.IsOpen = false;
         anchor.Unloaded += Detach;
         menu.Closed += (_, _) => anchor.Unloaded -= Detach;
-        Design.ShowMenu(anchor, menu);
+        Design.ShowMenu(anchor, menu, placement);
     }
 
     private void BookmarkMiddleClick(UIElement element, BookmarkNode node, ContextMenu? popup = null)

@@ -1490,7 +1490,7 @@
     ],
     "Sources/Search/Scrollbars.swift": [
       "Partial",
-      "Scrollbars.cs and Scrollbars.Windows.cs apply live fading to WPF and WebView2, including nested scrolling and same-origin frames. Cross-origin frames, shadow roots and pointer dragging remain unverified."
+      "ChromeScrollbars.WindowsTests.cs checks WPF overlay geometry, virtualization, keyboard, automation, dragging on both axes and fading. Scrollbars.WindowsTests.cs covers live WebView2 changes and nested scrolling. Cross-origin frames, shadow roots and WebView2 pointer dragging remain unverified."
     ],
     "Tests/SearchTests/StartupModeTests.swift": [
       "Verified",
@@ -2723,8 +2723,8 @@
       "CapturePageTests.cs reads the in-memory bitmap and verifies that copy-only captures create no PNG files. CaptureGeometryTests.cs checks the default and output policy."
     ],
     "pages.extras": [
-      "Partial",
-      "Native page capture and Find, per-site editing and opt-in scripts are wired. The complete hiding controls and tests remain."
+      "Verified",
+      "CapturePageTests.cs checks the Advanced group, release order, individual search results and navigation. UserScripts.WindowsTests.cs, CurtainTests.cs and FindStageTests.cs exercise the underlying controls."
     ],
     "links.ask": [
       "Verified",
@@ -2916,7 +2916,7 @@
     ],
     "scrollbars.fade": [
       "Verified",
-      "ScrollbarsTests.cs and Scrollbars.WindowsTests.cs verify the release key, default, WPF and WebView2 fade and restore, and live changes."
+      "ScrollbarsTests.cs, ChromeScrollbars.WindowsTests.cs and Scrollbars.WindowsTests.cs verify the release key, default, WPF and WebView2 fade and restore, and live changes."
     ],
     "tabs.swipeBackCloses": [
       "Verified",

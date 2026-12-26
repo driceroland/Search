@@ -1,4 +1,5 @@
 using System.Windows.Automation;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
@@ -34,10 +35,8 @@ internal static class Design
     internal const double CardGap = 8;
     internal const double CardRadius = 9.5;
     internal const double WindowRadius = CardRadius + CardGap;
-    // Optical sizes keep the narrow controls legible at the release's point sizes.
-    // Older versions of Windows fall back to the static family.
-    internal static readonly FontFamily SmallText = new("Segoe UI Variable Small, Segoe UI");
-    internal static readonly FontFamily DisplayText = new("Segoe UI Variable Display, Segoe UI");
+    internal static readonly FontFamily SmallText = ChromeFonts.Text;
+    internal static readonly FontFamily DisplayText = ChromeFonts.Display;
     internal static readonly FontFamily Symbols = new("Segoe MDL2 Assets");
     private static readonly Lazy<ControlTemplate> StandardButton = new(() => ButtonTemplate(false));
     private static readonly Lazy<ControlTemplate> CloseButton = new(() => ButtonTemplate(true));
@@ -66,6 +65,13 @@ internal static class Design
 
     internal static void Apply(FrameworkElement scope, Look look)
     {
+        if (scope is Window window)
+        {
+            window.FontFamily = SmallText;
+            TextOptions.SetTextFormattingMode(window, TextFormattingMode.Ideal);
+            TextOptions.SetTextRenderingMode(window, SystemParameters.HighContrast
+                ? TextRenderingMode.Auto : TextRenderingMode.Grayscale);
+        }
         var dark = IsDark(look);
         Set("Ground", 0xff, DarkGround);
         Set("Frame", 0xf4, DarkFrame);
@@ -106,7 +112,8 @@ internal static class Design
 
     internal static TextBlock Text(string text, string brush = "Ink", double size = 13)
     {
-        var label = new TextBlock { Text = text, FontSize = size, VerticalAlignment = VerticalAlignment.Center,
+        var label = new TextBlock { Text = text, FontFamily = size >= 20 ? DisplayText : SmallText,
+            FontSize = size, VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis };
         Use(label, TextBlock.ForegroundProperty, brush);
         return label;
@@ -124,7 +131,7 @@ internal static class Design
     {
         var button = new Button
         {
-            Content = content, MinHeight = 28, Padding = new Thickness(8, 2, 8, 2),
+            FontFamily = SmallText, Content = content, MinHeight = 28, Padding = new Thickness(8, 2, 8, 2),
             BorderThickness = new Thickness(0), Background = Brushes.Transparent, BorderBrush = Brushes.Transparent,
             HorizontalContentAlignment = HorizontalAlignment.Center, ToolTip = label,
             FocusVisualStyle = null, Template = (close ? CloseButton : StandardButton).Value, Tag = new CornerRadius(8)
@@ -253,14 +260,38 @@ internal static class Design
         return template;
     }
 
+    // Keep WPF's text host (caret, composition, selection and scrolling) but
+    // remove the square system border and its blue hover/focus overlays.
+    private static readonly Lazy<ControlTemplate> Field = new(() =>
+        (ControlTemplate)System.Windows.Markup.XamlReader.Parse("""
+        <ControlTemplate TargetType="TextBox"
+          xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+          xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+          <Border x:Name="Field" CornerRadius="7" Background="{TemplateBinding Background}"
+            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+            <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
+              Padding="{TemplateBinding Padding}" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="Field" Property="BorderBrush" Value="{DynamicResource Muted}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Field" Property="Opacity" Value=".55" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+        """));
+
     internal static TextBox Entry(string label, string value = "")
     {
         var box = new TextBox
         {
-            Text = value, MinHeight = 28, Padding = new Thickness(7, 4, 7, 4),
+            FontFamily = SmallText, Text = value, MinHeight = 28, Padding = new Thickness(7, 4, 7, 4),
             VerticalContentAlignment = VerticalAlignment.Center,
             BorderThickness = new Thickness(1), FontSize = 13
         };
+        if (!SystemParameters.HighContrast) box.Template = Field.Value;
         AutomationProperties.SetName(box, label);
         Use(box, Control.ForegroundProperty, "Ink");
         Use(box, Control.BackgroundProperty, "Ground");
@@ -500,7 +531,7 @@ internal static class Design
 
     internal static ContextMenu Menu(IEnumerable<(string Name, Action? Run)> items)
     {
-        var menu = new ContextMenu();
+        var menu = new ContextMenu { FontFamily = SmallText };
         foreach (var (name, run) in items)
         {
             if (run is null)
@@ -515,13 +546,14 @@ internal static class Design
         return menu;
     }
 
-    internal static void ShowMenu(FrameworkElement anchor, ContextMenu menu)
+    internal static void ShowMenu(FrameworkElement anchor, ContextMenu menu, PlacementMode placement = PlacementMode.Bottom)
     {
         menu.PlacementTarget = anchor;
-        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.Placement = placement;
         if (anchor.TryFindResource("Ground") is Brush ground) menu.Background = ground;
         if (anchor.TryFindResource("Ink") is Brush ink) menu.Foreground = ink;
         if (anchor.TryFindResource("Hairline") is Brush edge) menu.BorderBrush = edge;
+        SearchPicker.StylePopup(anchor, menu);
         menu.IsOpen = true;
     }
 }

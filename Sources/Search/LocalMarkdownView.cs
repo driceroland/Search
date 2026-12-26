@@ -102,7 +102,7 @@ internal sealed class LocalMarkdownView : DockPanel, IDisposable
         editor.VerticalContentAlignment = VerticalAlignment.Top;
         editor.Padding = new Thickness(13);
         editor.BorderThickness = new Thickness(0);
-        editor.FontFamily = new FontFamily("Consolas");
+        editor.FontFamily = ChromeFonts.Mono;
         editor.Visibility = Visibility.Collapsed;
         editor.TextChanged += (_, _) =>
         {

@@ -50,7 +50,7 @@ internal sealed partial class WpfSettings
             editor.VerticalContentAlignment = VerticalAlignment.Top;
             editor.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
             editor.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
-            editor.FontFamily = new FontFamily("Consolas");
+            editor.FontFamily = ChromeFonts.Mono;
             editor.Margin = new Thickness(12, 4, 12, 5);
             var save = Design.Button("Save", "Save my filters", () =>
             {

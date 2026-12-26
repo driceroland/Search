@@ -253,25 +253,14 @@ internal sealed partial class WpfSettings
     private static Button RoutingPicker(string label, string id, Func<string> value,
         Func<IEnumerable<(string Name, bool Checked, Action? Choose)>> options)
     {
-        var body = new DockPanel();
-        var arrows = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
-        arrows.Children.Add(Symbols.Draw("chevron.up", "Ink", 7));
-        arrows.Children.Add(Symbols.Draw("chevron.down", "Ink", 7));
-        DockPanel.SetDock(arrows, Dock.Right);
-        body.Children.Add(arrows);
-        var text = Design.Text(value(), "Ink", 12.5);
-        body.Children.Add(text);
+        var text = Design.Text(value(), "Ink", 12);
         Button? picker = null;
-        picker = Design.Button(body, label, () => Open(picker!), "Wash");
+        picker = SearchPicker.MenuButton(label, text, Choices);
         AutomationProperties.SetAutomationId(picker, id);
-        picker.MinHeight = 24;
-        picker.Padding = new Thickness(10, 1, 9, 1);
-        picker.Tag = new CornerRadius(6);
-        picker.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         Update(picker);
         return picker;
 
-        void Open(Button button)
+        ContextMenu Choices()
         {
             var menu = new ContextMenu();
             foreach (var (name, check, choose) in options())
@@ -282,13 +271,12 @@ internal sealed partial class WpfSettings
                 {
                     foreach (var option in menu.Items.OfType<MenuItem>()) option.IsChecked = option == item;
                     choose();
-                    Update(button);
-                    button.Focus();
+                    Update(picker!);
+                    picker!.Focus();
                 };
                 menu.Items.Add(item);
             }
-            button.ContextMenu = menu;
-            Design.ShowMenu(button, menu);
+            return menu;
         }
 
         void Update(Button button)

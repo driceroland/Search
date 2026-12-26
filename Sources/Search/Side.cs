@@ -876,7 +876,7 @@ internal sealed partial class BrowserWindow
             VerticalScrollBarVisibility = horizontal ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto,
             PanningMode = horizontal ? PanningMode.HorizontalOnly : PanningMode.VerticalOnly
         };
-        if (!horizontal) ScrollbarAdorner.UseColumnRail(scroller);
+        ChromeScrollbars.Use(scroller);
         scroller.Loaded += (_, _) =>
         {
             if (horizontal) scroller.ScrollToHorizontalOffset(tabScroll);
@@ -1489,10 +1489,8 @@ internal sealed partial class BrowserWindow
             dropdown.Items.Add(manage);
             if (!top && !buttonsUp)
             {
-                dropdown.PlacementTarget = anchor;
-                dropdown.Placement = Prefs.SidebarOnRight ? PlacementMode.Left : PlacementMode.Right;
                 dropdown.MinWidth = 280;
-                dropdown.IsOpen = true;
+                ShowBookmarkMenu(anchor, dropdown, Prefs.SidebarOnRight ? PlacementMode.Left : PlacementMode.Right);
             }
             else ShowBookmarkMenu(anchor, dropdown);
         });

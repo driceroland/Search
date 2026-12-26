@@ -408,6 +408,7 @@ internal sealed class LiteDeviceBar : Border
         var bar = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
         Child = bar;
         presets.ItemsSource = new[] { "Responsive" }.Concat(LiteDevice.Presets.Select(device => device.Name));
+        SearchPicker.Apply(presets);
         AutomationProperties.SetName(presets, "Device preset");
         AutomationProperties.SetAutomationId(presets, "DevicePreset");
         presets.SelectionChanged += (_, _) =>
@@ -503,9 +504,7 @@ internal sealed class LiteDeviceBar : Border
             if (button is null) return;
             var menu = build();
             button.ContextMenu = menu;
-            menu.PlacementTarget = button;
-            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
-            menu.IsOpen = true;
+            Design.ShowMenu(button, menu);
         });
         return button;
     }

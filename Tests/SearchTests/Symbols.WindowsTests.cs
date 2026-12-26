@@ -17,6 +17,9 @@ internal static partial class SmokeTest
             "arrow.clockwise", "arrow.uturn.backward", "arrow.right", "xmark", "xmark.circle.fill", "plus", "minus",
             "magnifyingglass", "checkmark", "checkmark.circle", "folder", "bookmark", "book", "arrow.down.circle",
             "person.crop.circle", "circle", "clock", "rectangle.split.3x1", "doc", "link", "shield", "lock", "eye",
+            "camera.viewfinder", "doc.on.clipboard", "arrow.up.and.down.and.arrow.left.and.right",
+            "chevron.left.forwardslash.chevron.right", "command", "arrow.triangle.2.circlepath",
+            "circle.grid.2x1", "questionmark.square.dashed", "rectangle.portrait", "text.alignleft",
             "speaker.wave.2.fill", "speaker.slash.fill"
         ];
         var host = new Grid();

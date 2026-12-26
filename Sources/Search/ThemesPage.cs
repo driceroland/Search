@@ -397,14 +397,7 @@ internal sealed partial class WpfSettings
             .Select<HomeTheme, (string, Action?)>(option => (FamilyTitle(option), () => choose(option))));
         foreach (var item in choices.Items.OfType<MenuItem>())
             item.IsChecked = Equals(item.Header, FamilyTitle(active));
-        var label = new StackPanel { Orientation = Orientation.Horizontal };
-        label.Children.Add(Design.Text(FamilyTitle(active), "Ink", 12));
-        var arrow = Symbols.Draw("chevron.down", "Muted", 9);
-        arrow.Margin = new Thickness(9, 0, 0, 0);
-        label.Children.Add(arrow);
-        Button? button = null;
-        button = Design.Button(label, "Home background", () => Design.ShowMenu(button!, choices), "Wash");
-        button.MinHeight = 24;
+        var button = SearchPicker.MenuButton("Home background", Design.Text(FamilyTitle(active), "Ink", 12), () => choices);
         button.HorizontalAlignment = HorizontalAlignment.Left;
         button.ContextMenu = choices;
         AutomationProperties.SetItemStatus(button, FamilyTitle(active) + " selected");

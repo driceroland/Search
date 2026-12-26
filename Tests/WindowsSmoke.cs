@@ -50,7 +50,9 @@ internal static partial class SmokeTest
             await ExerciseNarrowStrip(app, timeout.Token);
             await ExercisePlayerRows(app, baseUrl, timeout.Token);
             await ExerciseHistory(app, baseUrl, timeout.Token);
+            CheckTypography();
             CheckCapsuleRendering();
+            await ExercisePicker(timeout.Token);
             await ExerciseHistoryVisuals(app, baseUrl, timeout.Token);
             await ExerciseHistoryRefresh(app, baseUrl, timeout.Token);
             await ExerciseBookmarkNativeMenu(app, baseUrl, timeout.Token);
@@ -111,6 +113,7 @@ internal static partial class SmokeTest
             await ExerciseSpacesSpread(app, baseUrl, timeout.Token);
             await ExerciseWebPanel(app, baseUrl, timeout.Token);
             await ExerciseTranslate(app, baseUrl, timeout.Token);
+            await ExerciseChromeScrollbars(app, timeout.Token);
             await ExerciseScrollbars(app, baseUrl, timeout.Token);
             await ExerciseTidyTitles(app, baseUrl, timeout.Token);
             await ExercisePullRequestStatus(app, timeout.Token);
@@ -257,6 +260,7 @@ internal static partial class SmokeTest
             await ExerciseLauncherVisuals(window, app, baseUrl, timeout.Token);
             File.WriteAllText(Path.Combine(app.DataPath, "smoke-test.txt"), "PASS first-run Welcome, skippable setup, profile import, layout choices and tray replay.\n" +
                 "PASS native sidebar, resize grip, fresh footer, site icons, page card, address glow and field geometry.\n" +
+                "PASS chrome fonts, rounded controls, dropdown selection, keyboard navigation and native overlay scrollbars.\n" +
                 "PASS Settings search, keyboard reassignment, quit confirmation, advanced panels, privacy signals and cache clearing.\n" +
                 "PASS space transfer, gradients, space buttons, shared pins and profiles.\n" +
                 "PASS website pop-ups, profile isolation, origin exceptions, permission cancellation and sizing.\n" +

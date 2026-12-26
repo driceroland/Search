@@ -53,7 +53,7 @@ internal sealed partial class WpfSettings : UserControl
         this.app = app;
         this.browser = browser;
         if (PageNames.Contains(Prefs.SettingsPage)) current = Prefs.SettingsPage;
-        FontFamily = new FontFamily("Segoe UI");
+        FontFamily = Design.SmallText;
         SnapsToDevicePixels = true;
         ApplySettingsTheme();
         Design.Use(this, BackgroundProperty, "Ground");
@@ -143,8 +143,8 @@ internal sealed partial class WpfSettings : UserControl
         railContent.Children.Add(pages);
         BuildPageButtons();
         var navList = new ScrollViewer { Content = railContent, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        ScrollbarAdorner.UseColumnRail(navList);
-        ScrollbarAdorner.UseColumnRail(scroll);
+        ChromeScrollbars.Use(navList);
+        ChromeScrollbars.Use(scroll);
         nav.Children.Add(navList);
         categories.Visibility = Visibility.Collapsed;
         SizeChanged += (_, e) =>
@@ -683,6 +683,7 @@ internal sealed partial class WpfSettings : UserControl
                     if (Prefs.AlternateSearchEngine is { } custom && !alternate.Contains(custom)) alternate.Add(custom);
                     var options = alternate.Select<SearchEngine, (string, Action?)>(engine =>
                         (engine.Name, () => { Prefs.AlternateSearchEngine = engine; Changed(); Render(); })).ToList();
+                    options.Insert(0, ("", null));
                     options.Insert(0, ("Off", () => { Prefs.AlternateSearchEngine = null; Changed(); Render(); }));
                     Row("Shift+Enter searches with", Picker("Alternate search engine", Prefs.AlternateSearchEngine?.Name ?? "Off", options));
                 }
@@ -707,12 +708,6 @@ internal sealed partial class WpfSettings : UserControl
                          ("A browser tab", () => { Prefs.OpenLinksInLittle = false; Changed(); Render(); })]));
                 Toggle("Go to a tab that has the page", Prefs.LinksFindTabs, value => Prefs.LinksFindTabs = value,
                     "switch to tab already open duplicate existing tab");
-                Toggle("Capture pages", Prefs.CapturesPages, value => { Prefs.CapturesPages = value; Render(); },
-                    "screen shot capture selection image");
-                Toggle("Copy captures only", Prefs.CopiesCapturesOnly, value => Prefs.CopiesCapturesOnly = value,
-                    "screen shot clipboard", enabled: Prefs.CapturesPages);
-                Toggle("Center matches when finding", Prefs.FindCenters, value => Prefs.FindCenters = value,
-                    "find ctrl f center middle scroll animation");
                 Section("Video", "\uE714");
                 Choice("Auto-play", Prefs.Autoplay, value => Prefs.Autoplay = value, "autoplay sound videos");
                 Pair("The floating video", "Search’s window", "Picture in picture", Prefs.FloatStyle == FloatStyle.System,
@@ -744,7 +739,11 @@ internal sealed partial class WpfSettings : UserControl
                     info.MaxWidth = 315;
                     Row(FrameRate.Title, info);
                 }
-                PageCustomizationSettings(Found);
+                AddTranslationSettings(Found);
+                Toggle("Capture pages", Prefs.CapturesPages, value => { Prefs.CapturesPages = value; Render(); },
+                    "screen shot capture selection image");
+                if (Found("Your own style for a site boost boosts CSS stylesheet customize custom CSS Arc theme"))
+                    SiteStyleSettings();
                 Toggle("Full screen in this window", Prefs.FullScreenInWindow,
                     value => { Prefs.FullScreenInWindow = value; Render(); }, "fullscreen video");
                 Toggle("Keep browsing in a separate window", Prefs.KeepsWindow,
@@ -757,9 +756,7 @@ internal sealed partial class WpfSettings : UserControl
                     "reading mode original article twin");
                 Edit("Reading mode text size", Prefs.ReaderFontSize.ToString(CultureInfo.InvariantCulture),
                     value => SetNumber(value, 12, 32, number => Prefs.ReaderFontSize = number));
-                AddTranslationSettings(Found);
-                Toggle("Move and resize with Hide Elements", Prefs.HidingShapes, value => Prefs.HidingShapes = value,
-                    "hide elements move resize drag size position zap arc boost");
+                Advanced(category, query, () => AddPageExtras(query, Found));
                 break;
             case "Spaces & Pins":
                 Section("Coming from Arc?", "square.and.arrow.down");
@@ -1100,17 +1097,13 @@ internal sealed partial class WpfSettings : UserControl
 
     private static Button Picker(string title, string active, IEnumerable<(string, Action?)> options)
     {
-        var line = new DockPanel();
-        var arrow = Symbols.Draw("chevron.down", "Muted", 9);
-        arrow.Margin = new Thickness(12, 0, 0, 0);
-        DockPanel.SetDock(arrow, Dock.Right);
-        line.Children.Add(arrow);
-        line.Children.Add(Design.Text(active, "Ink", 12));
-        Button? button = null;
-        button = Design.Button(line, title, () => Design.ShowMenu(button!, Design.Menu(options)), "Tile");
-        button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        button.MinWidth = 128;
-        return button;
+        return SearchPicker.MenuButton(title, Design.Text(active, "Ink", 12), () =>
+        {
+            var menu = Design.Menu(options);
+            if (menu.Items.OfType<MenuItem>().FirstOrDefault(item => Equals(item.Header, active)) is { } current)
+                current.IsChecked = true;
+            return menu;
+        });
     }
 
     private FrameworkElement PlacementCards()
@@ -1437,15 +1430,8 @@ internal sealed partial class WpfSettings : UserControl
         {
             button.MinHeight = 24;
             button.MaxWidth = Math.Min(217, button.MaxWidth);
-            if (button.Tag is not CornerRadius { TopLeft: 7 })
-            {
-                if (button.Content is TextBlock or string) Design.StyleActionPill(button, primary);
-                else if (button.Content is DockPanel)
-                {
-                    button.Tag = new CornerRadius(7);
-                    button.Padding = new Thickness(9, 2, 9, 2);
-                }
-            }
+            if (button.Tag is not CornerRadius { TopLeft: 7 } && button.Content is TextBlock or string)
+                Design.StyleActionPill(button, primary);
         }
         control.VerticalAlignment = VerticalAlignment.Center;
         var textAndControl = new Grid();
@@ -1554,17 +1540,16 @@ internal sealed partial class WpfSettings : UserControl
             : Prefs.ProfileDownloadFolders?.GetValueOrDefault(browser.CurrentProfile);
         var label = perSpace ? "Space download folder" : "Profile download folder";
         var value = string.IsNullOrEmpty(path) ? (perSpace ? "Same as profile" : "Same as Settings") : path;
-        var content = Design.Text(value);
+        var content = Design.Text(value, "Ink", 12);
         content.MaxWidth = 210;
-        content.ToolTip = path;
-        var button = Design.Button(content, label, () => { });
-        button.Click += (_, _) =>
+        var button = SearchPicker.MenuButton(label, content, () =>
         {
             var options = new List<(string, Action?)> { ("Choose folder…", () => Choose(false)) };
             if (!string.IsNullOrEmpty(path))
                 options.Add((perSpace ? "Same as profile" : "Same as Settings", () => Choose(true)));
-            Design.ShowMenu(button, Design.Menu(options));
-        };
+            return Design.Menu(options);
+        });
+        if (!string.IsNullOrEmpty(path)) button.ToolTip = path;
         Row(label, button);
         void Choose(bool reset)
         {

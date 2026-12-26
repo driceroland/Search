@@ -111,8 +111,9 @@ internal sealed partial class BrowserWindow
         var locations = new ComboBox
         {
             ItemsSource = folders.Select(path => path == "" ? "Top level" : path).ToList(),
-            SelectedIndex = Math.Max(0, folders.IndexOf(folder)), MinHeight = 28, MaxDropDownHeight = 300
+            SelectedIndex = Math.Max(0, folders.IndexOf(folder)), MaxDropDownHeight = 300
         };
+        SearchPicker.Apply(locations);
         AutomationProperties.SetName(locations, "Bookmark folder");
         Field("Folder", locations);
         var error = Design.Text("", "Muted", 12);

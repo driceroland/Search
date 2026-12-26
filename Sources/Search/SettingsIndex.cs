@@ -162,7 +162,8 @@ internal sealed partial class WpfSettings
         {
             var titled = group.Title.Length != 0;
             var widePanel = group.Advanced && (page == "Tabs" && group.Title is TabMarksTitle or TabClickTitle or TabCloseTitle ||
-                page == "Appearance" && group.Title is MotionTitle or InspectorTitle or ColumnTitle);
+                page == "Appearance" && group.Title is MotionTitle or InspectorTitle or ColumnTitle ||
+                page == "Browsing" && group.Title == PageExtras);
             var title = group.Title;
             if (searching) title = titled && page != group.Title ? $"{page}  ›  {group.Title}" : page;
             var caption = Caption(title, group.Icon);
@@ -1470,6 +1471,14 @@ internal sealed partial class WpfSettings
         "Address bar position" => ("\uE8D2", null),
         "Address width" => ("\uE8D2", null),
         "The floating video" => ("\uE714", null),
+        "Translation language" => ("translate", "Choose the language to translate pages into"),
+        "Your own style for a site" => ("paintbrush", "Change how a site looks with your own rules"),
+        "Capture pages" => ("camera.viewfinder", "Capture an area, an element or the whole page"),
+        PageExtras => ("camera.viewfinder", "Copy captures only, move or resize hidden things, run your own scripts, center matches"),
+        "Copy captures only" => ("doc.on.clipboard", "The picture is copied, and no file is saved in Downloads"),
+        "Move and resize with Hide Elements" => ("arrow.up.and.down.and.arrow.left.and.right", "Drag what is outlined to move it, its right or bottom edge to resize it"),
+        PageScriptsTitle => ("chevron.left.forwardslash.chevron.right", "JavaScript files in your Scripts folder that declare where to run"),
+        "Center matches when finding" => ("magnifyingglass", "Ctrl+F scrolls off-screen matches to the middle and marks the current one in a yellow bubble"),
         TabMarksTitle => ("\uE8EF", "Sleeping tabs, shortcut numbers, memory on hover, tidy titles and GitHub pull requests"),
         "Clicks on pins" => ("\uE718", "Ctrl-click opens a tab, and links from a pin open beside it"),
         "Peek into folded folders and groups" => ("\uE8B7", "Rest the pointer on a folded folder or tab group for a list of its pages"),

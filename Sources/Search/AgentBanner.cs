@@ -58,7 +58,7 @@ internal sealed class AgentBanner : Window
         MinHeight = 440;
         ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        FontFamily = new FontFamily("Segoe UI");
+        FontFamily = Design.SmallText;
         Design.Apply(this, app.Prefs.Look);
         Design.Use(this, BackgroundProperty, "Ground");
 

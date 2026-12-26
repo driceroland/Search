@@ -19,6 +19,7 @@ internal static partial class SmokeTest
         var bookmarks = (prefs.ShowBookmarksBar, prefs.BookmarksInSidebar);
         var extensionPosition = (prefs.ButtonsAtTop, prefs.HideExtensionsButton, prefs.ExtensionsAtTop);
         var savedKeys = prefs.Shortcuts.ToArray();
+        var alternate = prefs.AlternateSearchEngine;
         var buttons = (prefs.ShowBack, prefs.ShowForward, prefs.ShowReload, prefs.HideBookmarksButton);
         var column = (prefs.HideSidebarUntilHover, prefs.FoldToIcons, prefs.PageCard,
             prefs.NarrowsToIcons, prefs.Narrowed, prefs.ShowsSpotifyPlayer);
@@ -55,6 +56,10 @@ internal static partial class SmokeTest
                 VisualChildren(card).OfType<Grid>().Count(row => AutomationProperties.GetAutomationId(row) == "SettingsRow") > 1,
                 "Adjacent settings share a rounded card, and their icons sit in 26-point tiles.");
 
+            var destination = Named<Button>("Profile download folder");
+            Check(destination.Height == 24 && destination.FontFamily == Design.SmallText &&
+                destination.Tag is CornerRadius { TopLeft: 6 } && Status(destination).Length != 0,
+                "The profile download dropdown exposes its current folder and uses the shared picker.");
             if (DefaultBrowser.IsBrowserDefault)
                 Check(Named<Border>("Search is the default browser").Width == 24,
                     "The current default uses a checkmark in a compact frame.");
@@ -355,10 +360,40 @@ internal static partial class SmokeTest
             reset.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Check(!prefs.Shortcuts.ContainsKey("newTab") && Status(Named<Button>("New tab shortcut")) == "Ctrl+T",
                 "The key's context menu restores its default.");
+
+            prefs.AlternateSearchEngine = null;
+            window.ShowSettingsCategory("Browsing");
+            await Idle(window, token);
+            var engine = Named<Button>("Alternate search engine");
+            var editor = Named<TextBox>("Custom search URL with %s");
+            Check(engine.ActualHeight == 24 && engine.Tag is CornerRadius { TopLeft: 6 } &&
+                Status(engine) == "Off" && engine.FontFamily == Design.SmallText &&
+                editor.FontFamily == Design.SmallText && (SystemParameters.HighContrast ||
+                    editor.Template.FindName("Field", editor) is Border { CornerRadius.TopLeft: 7 }),
+                "Native Settings fields and menu buttons use Search's type and corner sizes.");
+            engine.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Idle(window, token);
+            var menu = engine.ContextMenu!;
+            var off = (MenuItem)menu.Items[0];
+            Check(menu.IsOpen && menu.Items[1] is Separator && off.IsChecked && menu.FontFamily == Design.SmallText &&
+                (SystemParameters.HighContrast ||
+                    menu.Template.FindName("MenuSurface", menu) is Border { CornerRadius.TopLeft: 9 } &&
+                    off.Template.FindName("Check", off) is UIElement { Visibility: Visibility.Visible }),
+                "The menu displays the current choice, a separate Off section and a rounded popup.");
+            var nextEngine = (MenuItem)menu.Items[2];
+            nextEngine.Focus();
+            Check(prefs.AlternateSearchEngine == null, "Browsing a menu does not commit a change.");
+            nextEngine.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            menu.IsOpen = false;
+            await Idle(window, token);
+            Check(prefs.AlternateSearchEngine?.Name == (string)nextEngine.Header &&
+                Status(Named<Button>("Alternate search engine")) == (string)nextEngine.Header,
+                "Selecting a search engine updates both the preference and the visible button.");
         }
         finally
         {
             window.CloseRequested();
+            prefs.AlternateSearchEngine = alternate;
             prefs.Look = look;
             prefs.DarkenPages = darkenPages;
             (prefs.Layout, prefs.Sidebar, prefs.AlwaysShowAddress, prefs.AddressAbovePage) = layout;

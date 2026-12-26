@@ -90,7 +90,14 @@ internal static partial class SmokeTest
 
             var dock = VisualChildren(inspector).OfType<Button>().Single(button =>
                 AutomationProperties.GetName(button) == "Dock Web Inspector");
+            dock.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Idle(window, token);
+            Check(dock.ContextMenu.IsOpen && dock.ContextMenu.FontFamily == Design.SmallText &&
+                (SystemParameters.HighContrast ||
+                    dock.ContextMenu.Template.FindName("MenuSurface", dock.ContextMenu) is Border { CornerRadius.TopLeft: 9 }),
+                "The docking picker shares Search’s popup surface and font.");
             var menu = dock.ContextMenu.Items.OfType<MenuItem>().Single(entry => Equals(entry.Header, "Dock bottom"));
+            dock.ContextMenu.IsOpen = false;
             menu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             await Idle(window, token);
             Check(inspector.Placement == InspectorDock.Bottom && inspector.ActualWidth > inspector.ActualHeight,

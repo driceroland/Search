@@ -118,14 +118,14 @@ public static class MarkdownDocument
         :root { color-scheme:light dark; --line:color-mix(in srgb, CanvasText 20%, transparent);
             --panel:color-mix(in srgb, CanvasText 5%, Canvas); background:Canvas; color:CanvasText; }
         body { margin:0; padding:1.5em clamp(16px, 3vw, 32px) 5em;
-            font:16px/1.55 system-ui,sans-serif; overflow-wrap:anywhere; }
+            font:16px/1.55 "SF Pro Text","SF Pro",Inter,system-ui,sans-serif; overflow-wrap:anywhere; }
         main { margin-inline:auto; max-inline-size:708px; }
         h1,h2,h3,h4,h5,h6 { line-height:1.24; margin:1.5em 0 .5em; }
         main > :first-child { margin-top:0; }
         a { color:LinkText; }
         img { max-width:100%; height:auto; }
         blockquote { margin-inline:0; border-inline-start:3px solid var(--line); padding-inline-start:1em; }
-        code,kbd { font:.9em Consolas,monospace; background:var(--panel); padding:.12em .28em; border-radius:3px; }
+        code,kbd { font:.9em "SF Mono",Consolas,monospace; background:var(--panel); padding:.12em .28em; border-radius:3px; }
         pre { padding:.85em 1em; background:var(--panel); border-radius:6px; overflow:auto; }
         pre code { padding:0; background:none; line-height:1.5; }
         figure { margin:1em 0; }

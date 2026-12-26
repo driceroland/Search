@@ -141,7 +141,7 @@ internal sealed partial class WelcomePanel : Grid
             HorizontalContentAlignment = HorizontalAlignment.Stretch, MaxWidth = 548,
             Margin = new Thickness(-14, 4, -14, 4), Padding = new Thickness(14, 0, 14, 0), Focusable = false
         };
-        ScrollbarAdorner.UseColumnRail(scroller);
+        ChromeScrollbars.Use(scroller);
         body.Children.Add(scroller);
         if (animate)
         {

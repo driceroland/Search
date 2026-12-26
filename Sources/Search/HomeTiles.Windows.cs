@@ -229,7 +229,7 @@ internal sealed partial class BrowserWindow
             VerticalAlignment = VerticalAlignment.Center
         };
         var label = Design.Text(name, "Ink", HomeTiles.FontSize);
-        label.FontFamily = SystemFonts.MessageFontFamily;
+        label.FontFamily = Design.SmallText;
         label.Margin = new Thickness(add ? 4 : HomeTiles.IconGap, 0, 0, 0);
         var measure = new FormattedText(name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
             new Typeface(label.FontFamily, label.FontStyle, label.FontWeight, label.FontStretch), label.FontSize,

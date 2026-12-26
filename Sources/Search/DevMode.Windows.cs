@@ -144,7 +144,7 @@ internal sealed partial class TabPage
                 if (Current() is { } source) page.SetDeveloperMode(false, source);
             }));
 
-            addressText.FontFamily = new FontFamily("Consolas");
+            addressText.FontFamily = ChromeFonts.Mono;
             addressText.FlowDirection = FlowDirection.LeftToRight;
             addressButton = Design.Button(addressText, "Copy full address", () =>
             {

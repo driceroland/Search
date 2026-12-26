@@ -228,7 +228,7 @@ internal static class WhatsNewPresentation
     internal static Window OwnedWindow(BrowserWindow owner, Look look, string title, double width)
     {
         var window = new Window { Owner = owner, Title = title, Width = width, ShowInTaskbar = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, FontFamily = new FontFamily("Segoe UI") };
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, FontFamily = Design.SmallText };
         Design.Apply(window, look);
         Design.Use(window, Control.BackgroundProperty, "Ground");
         window.PreviewKeyDown += (_, args) =>

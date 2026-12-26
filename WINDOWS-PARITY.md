@@ -13,7 +13,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Swift application, build, and plugin files | 45 | 171 | 261 | 10 | 45.3% | 9.4% |
 | Swift regression and test support files | 126 | 108 | 289 | 10 | 44.7% | 24.1% |
 | All v1.0.30 Swift files | 171 | 279 | 550 | 20 | 45.0% | 17.1% |
-| v1.0.30 Settings index | 228 | 54 | 0 | 9 | 100.0% | 80.9% |
+| v1.0.30 Settings index | 229 | 53 | 0 | 9 | 100.0% | 81.2% |
 | User-facing features | 14 | 35 | 0 | 1 | 100.0% | 28.6% |
 
 ## Swift file coverage by target
@@ -101,7 +101,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | --- | --- | --- | --- | --- | --- | --- |
 | about | 5 | 6 | 0 | 0 | 100.0% | 45.5% |
 | appearance | 70 | 4 | 0 | 2 | 100.0% | 94.6% |
-| browsing | 27 | 9 | 0 | 0 | 100.0% | 75.0% |
+| browsing | 28 | 8 | 0 | 0 | 100.0% | 77.8% |
 | extensions | 0 | 1 | 0 | 1 | 100.0% | 0.0% |
 | general | 14 | 5 | 0 | 3 | 100.0% | 73.7% |
 | keyboard | 19 | 6 | 0 | 0 | 100.0% | 76.0% |
@@ -174,7 +174,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Address width | appearance | `address.width` | Verified | 100% | SettingsScrollKeptTests.cs switches between Small and Medium and ArcToolbar.WindowsTests.cs checks the rendered addresses in both widths. |
 | Address bar position | appearance | `address.place` | Verified | 100% | SettingsScrollKeptTests.cs selects Sidebar and Above the page. FloatingAddressCommandTests.cs and AddressLineLaunchTests.cs exercise the column, above-page row and top layout with the sidebar expanded, hidden or icons-only. |
 | Extensions button at the top | appearance | `extensions.atTop` | Verified | 100% | SettingsParity.WindowsTests.cs exercises the independent Extensions button, the other top buttons, and the requirement that the address remain in a titled column. |
-| Fade scroll bars when scrolling stops | appearance | `scrollbars.fade` | Verified | 100% | ScrollbarsTests.cs and Scrollbars.WindowsTests.cs verify the release key, default, WPF and WebView2 fade and restore, and live changes. |
+| Fade scroll bars when scrolling stops | appearance | `scrollbars.fade` | Verified | 100% | ScrollbarsTests.cs, ChromeScrollbars.WindowsTests.cs and Scrollbars.WindowsTests.cs verify the release key, default, WPF and WebView2 fade and restore, and live changes. |
 | Glass | appearance | `window.glass` | Verified | 100% | GlassSettings.WindowsTests.cs checks the switch and release defaults. Glass.WindowsTests.cs checks the material in both layouts, opaque fallback and full-screen restoration. A Windows 11 desktop probe confirmed that the blur follows the window behind Search. |
 | Pages on the glass | appearance | `window.glass.pages` | Verified | 100% | Glass.WindowsTests.cs changes the live WebView canvas, Dusk treatment and split cards, checks full screen and confirms that the document survives. |
 | Glass style | appearance | `window.glass.style` | Partial | 0% | Frosted uses Windows desktop blur. Liquid uses a lighter tint, sheen and rim. GlassSettings.WindowsTests.cs covers both choices and persistence. The Apple refraction effect differs. |
@@ -283,7 +283,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | Translation language | browsing | `translate.target` | Verified | 100% | TranslateTests.cs verifies persisted target selection and system fallback. Translate.WindowsTests.cs exercises source and target decisions with a test translator. |
 | Page zoom | browsing | `pageZoom` | Verified | 100% | PageZoomTests.cs, OwnPageZoomTests.cs and FrameZoomTests.cs cover the default, hostname matching, reset, private isolation, legacy settings and keyboard variants. |
 | Capture pages | browsing | `pages.capture` | Verified | 100% | CapturePageTests.cs invokes and cancels the command, checks the selected element, dragged region, visible and whole page output, and verifies that capture clicks do not navigate. |
-| Capture, Hide Elements, page scripts and Find | browsing | `pages.extras` | Partial | 0% | Native page capture and Find, per-site editing and opt-in scripts are wired. The complete hiding controls and tests remain. |
+| Capture, Hide Elements, page scripts and Find | browsing | `pages.extras` | Verified | 100% | CapturePageTests.cs checks the Advanced group, release order, individual search results and navigation. UserScripts.WindowsTests.cs, CurtainTests.cs and FindStageTests.cs exercise the underlying controls. |
 | Copy captures only | browsing | `pages.capture.copyOnly` | Verified | 100% | CapturePageTests.cs reads the in-memory bitmap and verifies that copy-only captures create no PNG files. CaptureGeometryTests.cs checks the default and output policy. |
 | Move and resize with Hide Elements | browsing | `hiding.shapes` | Verified | 100% | CurtainTests.cs and HidePatternTests.cs exercise opt-in persistence, dragging, resizing, undo and restoration. |
 | Run your own page scripts | browsing | `sites.scripts` | Verified | 100% | UserScriptsTests.cs and UserScripts.WindowsTests.cs exercise the default-off setting, script folders, live reload, content and page execution, unregistering and private exclusion. |
@@ -806,7 +806,7 @@ Regenerate this report and the README summary with `python scripts/windows_parit
 | [Sources/Search/Scripting.swift](Sources/Search/Scripting.swift) | Open | 0% | — |
 | [Sources/Search/ScrollFrames.swift](Sources/Search/ScrollFrames.swift) | Open | 0% | — |
 | [Sources/Search/ScrollKept.swift](Sources/Search/ScrollKept.swift) | Verified | 100% | ScrollKept.cs keeps each settings tab's scroll position and query by section, restores after layout and cancels pending work on unload. SettingsScrollKeptTests.cs verifies switching and reopening. |
-| [Sources/Search/Scrollbars.swift](Sources/Search/Scrollbars.swift) | Partial | 0% | Scrollbars.cs and Scrollbars.Windows.cs apply live fading to WPF and WebView2, including nested scrolling and same-origin frames. Cross-origin frames, shadow roots and pointer dragging remain unverified. |
+| [Sources/Search/Scrollbars.swift](Sources/Search/Scrollbars.swift) | Partial | 0% | ChromeScrollbars.WindowsTests.cs checks WPF overlay geometry, virtualization, keyboard, automation, dragging on both axes and fading. Scrollbars.WindowsTests.cs covers live WebView2 changes and nested scrolling. Cross-origin frames, shadow roots and WebView2 pointer dragging remain unverified. |
 | [Sources/Search/SecureInput.swift](Sources/Search/SecureInput.swift) | Open | 0% | — |
 | [Sources/Search/Session.swift](Sources/Search/Session.swift) | Partial | 0% | Session.cs preserves named tabs, groups, splits, pinless windows and stable twin identities. Restoring session-only cookies and multi-window stress tests remain. |
 | [Sources/Search/SessionCookies.swift](Sources/Search/SessionCookies.swift) | Open | 0% | — |

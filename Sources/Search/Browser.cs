@@ -82,7 +82,7 @@ internal sealed partial class BrowserWindow : Window
         RestoreOneWindowPlacement(session);
         if (session.Maximized) WindowState = WindowState.Maximized;
         windowCorners = new WindowCorners(this, root, 6, Design.WindowRadius, Design.IsDark(Prefs.Look), customCorners: true);
-        FontFamily = new FontFamily("Segoe UI");
+        FontFamily = Design.SmallText;
         Content = root;
         SourceInitialized += (_, _) => WatchGlass();
         Design.Use(root, Panel.BackgroundProperty, "Frame");

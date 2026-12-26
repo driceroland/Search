@@ -111,7 +111,11 @@ internal static partial class SmokeTest
 
             var menu = options.ContextMenu!;
             Click(options);
-            Check(menu.IsOpen && ReferenceEquals(menu.PlacementTarget, options), "Search options opens under its button.");
+            await Idle(window, token);
+            Check(menu.IsOpen && ReferenceEquals(menu.PlacementTarget, options) && menu.FontFamily == Design.SmallText &&
+                (SystemParameters.HighContrast ||
+                    menu.Template.FindName("MenuSurface", menu) is Border { CornerRadius.TopLeft: 9 }),
+                "Search options opens a themed dropdown under its button.");
             var casing = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Match case"));
             casing.IsChecked = true;
             casing.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, casing));

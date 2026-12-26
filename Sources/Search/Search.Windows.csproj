@@ -40,7 +40,7 @@
     <Compile Include="Float.Windows.cs;Float.Controls.cs;DownloadFlight.Windows.cs" />
     <Compile Include="Toolbar.Windows.cs;IconBackdrop.Windows.cs" />
     <Compile Include="SpacesSpread.Windows.cs;SidePanel.Windows.cs;Translate.Windows.cs" />
-    <Compile Include="Scrollbars.Windows.cs;TidyTitles.Windows.cs;PullRequestStatus.Windows.cs" />
+    <Compile Include="Scrollbars.Windows.cs;Scrollbars.Chrome.cs;Picker.Windows.cs;Picker.Menu.cs;Typography.Windows.cs;TidyTitles.Windows.cs;PullRequestStatus.Windows.cs" />
     <Compile Include="Swipe.Windows.cs;SideIcons.Windows.cs;DevMode.Windows.cs;OneWindow.Windows.cs" />
     <Compile Include="Pinless.Windows.cs;Inspector.Windows.cs;Inspector.Protocol.Windows.cs;FrameRate.Windows.cs;CaptivePortal.Windows.cs;CaptivePortalBar.cs;Sync.Windows.cs" />
     <Compile Include="SettingsIndex.cs;Profiles.cs" />
@@ -108,6 +108,8 @@
     <Compile Include="../../Tests/WindowsPinsSmoke.cs" Link="WindowsPinsSmoke.cs" />
     <Compile Include="../../Tests/SearchTests/PinSpeakerClickTests.cs;../../Tests/SearchTests/TabSpeakerClickTests.cs" Link="%(Filename)%(Extension)" />
     <Compile Include="../../Tests/WindowsDownloadSmoke.cs" Link="WindowsDownloadSmoke.cs" />
+    <Resource Include="Fonts/Inter*.ttf" />
+    <Content Include="Fonts/Inter-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Reader.js;../../Icon/Search.ico" LogicalName="Search.Windows.Assets.%(Filename)%(Extension)" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
     <ProjectReference Include="Search.Core.csproj" />

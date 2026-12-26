@@ -225,15 +225,17 @@ internal sealed partial class BrowserWindow
         var dates = new StackPanel();
         var scope = new ComboBox
         {
-            DisplayMemberPath = nameof(HistoryScope.Name), MinHeight = 28, Margin = new Thickness(0, 0, 0, 5)
+            DisplayMemberPath = nameof(HistoryScope.Name), Margin = new Thickness(0, 0, 0, 5)
         };
+        SearchPicker.Apply(scope);
         AutomationProperties.SetName(scope, "Clear history scope");
         dates.Children.Add(scope);
         var span = new ComboBox
         {
             ItemsSource = Enum.GetValues<HistorySpan>().Select(History.Title).ToArray(),
-            SelectedIndex = (int)HistorySpan.All, MinHeight = 28, VerticalContentAlignment = VerticalAlignment.Center
+            SelectedIndex = (int)HistorySpan.All
         };
+        SearchPicker.Apply(span);
         range = span;
         AutomationProperties.SetName(span, "Clear history time range");
         dates.Children.Add(span);

@@ -27,7 +27,7 @@ internal sealed partial class WpfSettings
                 Owner = browser, Title = "Shared sign-ins", Width = Math.Min(590, SystemParameters.WorkArea.Width),
                 Height = Math.Min(620, SystemParameters.WorkArea.Height), MinWidth = 390, MinHeight = 430,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
-                FontFamily = new FontFamily("Segoe UI")
+                FontFamily = Design.SmallText
             };
             Design.Apply(dialog, Prefs.Look);
             Design.Use(dialog, Window.BackgroundProperty, "Ground");

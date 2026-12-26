@@ -411,7 +411,7 @@ internal sealed partial class TabPage
 
         // Keep the release proportions at 18px and scale the whole type hierarchy together.
         private const string Typography = """
-            #office-reader { overflow-wrap: anywhere; --office-reader-sans: "Segoe UI", system-ui, sans-serif }
+            #office-reader { overflow-wrap: anywhere; --office-reader-sans: "SF Pro Text", "SF Pro", Inter, system-ui, sans-serif }
             #office-reader :is(h1, h2, h3, h4, h5, h6, .office-from, .office-above, figcaption, table, .office-part) {
               font-family: var(--office-reader-sans);
               font-size: calc(var(--office-reader-base) * var(--office-reader-scale, 1));

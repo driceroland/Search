@@ -2,6 +2,8 @@
 
 Search for Windows uses a native C# and WPF frame with the Microsoft Edge WebView2 Evergreen Runtime. The port uses macOS release `v1.0.30` (`da77e742`) for feature and visual reference. The red, yellow and green lights close, minimize and maximize or restore the window. They turn vertically with the icons-only sidebar. Hover over the green light on Windows 11 for Snap Layouts. In full screen, green exits full screen and yellow is disabled.
 
+Search uses locally installed SF Pro Text, SF Pro Display and SF Mono when available. The Windows app includes [Inter and Inter Display 4.1](https://github.com/rsms/inter/releases/tag/v4.1) for PCs without SF Pro. The files are embedded in Search, with the [SIL Open Font License](Sources/Search/Fonts/Inter-LICENSE.txt) in the Fonts folder. The app does not install fonts on your system. Windows may synthesize a missing weight when only some faces are installed.
+
 Press **Alt+F** or right-click the empty title area to open the Search menu. The sidebar footer shows Bookmarks on a fresh profile. Its other buttons appear as you add profiles and extensions or use spaces and downloads.
 
 The first launch opens **Welcome**. Bring in bookmarks and history, choose the sidebar or tab strip, and review Windows shortcuts and default browser settings. Compare the colored icons or letters in both layout previews. **Set Up Like Arc** applies a preset immediately. **Undo** restores your earlier choices. **Skip** keeps your current choices. To run setup again, choose **Welcome…** from the tray menu.
@@ -152,7 +154,7 @@ Use **When Search opens** in **Spaces & Pins** to continue where you left off or
 
 Under **Tabs**, **Tidy tab titles** shortens long titles locally. Search still matches the original title. **Copy as Markdown Link** and new-tab tiles use the full title or your chosen name. **Show GitHub pull request status on tabs** reads the page header for open, draft, merged and closed pull requests.
 
-In **Appearance**, **Fade scroll bars when scrolling stops** applies to native scroll views and webpages. A page's own shadow-root components can still use their own scroll bars.
+Search uses thin scrollbars over lists, menus and panels. In **Appearance → Advanced → Window**, enable **Fade scroll bars when scrolling stops** to hide idle scrollbars in Search and on webpages. With fading off, webpages keep their own scrollbars. Components inside a page’s shadow DOM can also keep their own scrollbars. Windows high contrast uses the system controls for native scrollbars.
 
 In **Spaces & Pins**, turn on **Every space side by side** to browse the tabs in each space, move a tab or group between spaces, and rearrange spaces. Enable **Search's own pages beside the spaces** to keep the overview visible while using Settings, Bookmarks, History, Downloads or Archived Tabs.
 
@@ -166,7 +168,9 @@ Press **Ctrl+S** to fold the sidebar. Move the pointer to the edge to see tabs o
 
 Choose **Put Tab to Sleep** in a tab menu or assign it a shortcut. Adjust idle time, exceptions, memory on hover and automatic closing in **Tabs**. Search keeps pages awake for active transfers and unsaved edits. Sleeping uses WebView2 suspension. **Archived Tabs** holds up to 500 recent automatically closed pages per profile for 30 days. Spaces with their own sign-ins have separate visit histories. **Clear history** for one such space keeps Archive and Recently Closed. Clearing **All Spaces** also clears the profile’s archive and recently closed entries.
 
-Press **Ctrl+Shift+H** and select an element to hide it. Alt-click matches similar elements. Use **Ctrl+Z** to undo and **Ctrl+Shift+U** to review hidden elements. Enable **Move and resize with Hide Elements** in **Browsing** to reposition page elements. Private pages apply regular saved rules and keep new picks only for the current document.
+Under **Browsing → Advanced**, the **Capture, Hide Elements, page scripts and Find** section also lets you copy captures without saving a file and center matches while finding text. Search for a setting to reach it directly.
+
+Press **Ctrl+Shift+H** and select an element to hide it. Alt-click matches similar elements. Use **Ctrl+Z** to undo and **Ctrl+Shift+U** to review hidden elements. Enable **Move and resize with Hide Elements** in **Browsing → Advanced** to reposition page elements. Private pages apply regular saved rules and keep new picks only for the current document.
 
 Middle-click or Ctrl-click a link to open it in the background. With the column folded, click **Opened in a new tab** to go straight to it. **Appearance** lets you turn off that notice. Enable **Load background tabs when you go to them** in **Tabs** to wait until selection before loading ordinary links. Ctrl+Shift-click opens in front. Hover over a link to see its destination in the page corner.
 
@@ -178,7 +182,7 @@ Drag a split divider to set the width of each page. It snaps near the midpoint. 
 
 Turn on **Your own style for a site** under **Browsing** and use **Edit Site Style** in the site menu to preview CSS as you type. Private tabs can display saved styles. To change one, open the editor in a regular tab.
 
-**Run your own page scripts** is off by default. In **Browsing**, use **Open Folder** to add trusted JavaScript files, choose **Reload** and revisit the page. Scripts can read and modify matching pages. Search skips private pages and reports files it cannot load.
+**Run your own page scripts** is off by default. In **Browsing → Advanced**, use **Open Folder** to add trusted JavaScript files, choose **Reload** and revisit the page. Scripts can read and modify matching pages. Search skips private pages and reports files it cannot load.
 
 Tap **Ctrl+Tab** to return to the last tab. Hold **Ctrl** to see up to ten cards in the current space, plus any small preview windows for that profile. Use the arrow keys to move around, **Ctrl+W** to close, **Ctrl+R** to reload, **Ctrl+M** to mute and **Ctrl+O** to keep a small window. Release **Ctrl** to select or press **Escape** to cancel. In **Tabs**, you can prefer the newest link opened in the background or omit pinned tabs.
 

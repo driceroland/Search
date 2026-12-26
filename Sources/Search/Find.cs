@@ -307,6 +307,7 @@ internal sealed partial class BrowserWindow
             options = Step(ellipsis, "Search options", "Search options", () =>
             {
                 returnToField = Field.IsKeyboardFocused;
+                SearchPicker.StylePopup(this, menu);
                 menu.IsOpen = true;
             }, dots: true);
             AutomationProperties.SetHelpText(options, "Choose whether to match case or whole words.");

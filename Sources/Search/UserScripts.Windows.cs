@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Windows.Automation;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
@@ -147,16 +148,69 @@ internal sealed partial class TabPage
 
 internal sealed partial class WpfSettings
 {
-    private void PageCustomizationSettings(Func<string, bool> found)
+    private const string PageExtras = "Capture, Hide Elements, page scripts and Find";
+    private const string PageScriptsTitle = "Run your own page scripts";
+
+    private void AddPageExtras(string query, Func<string, bool> found)
     {
-        if (found("Your own style for a site boost boosts CSS stylesheet customize custom CSS Arc theme"))
-            SiteStyleSettings();
-        if (!found("Run your own page scripts userscript user script user scripts greasemonkey tampermonkey violentmonkey javascript js match inject custom script"))
+        var copy = new TabSettingLine("pages.capture.copyOnly", "Copy captures only", Prefs.CopiesCapturesOnly,
+            value => Prefs.CopiesCapturesOnly = value, "screenshot screen shot clipboard copy png downloads save",
+            Prefs.CapturesPages ? null : "Turn on Capture pages first");
+        var shapes = new TabSettingLine("hiding.shapes", "Move and resize with Hide Elements", Prefs.HidingShapes,
+            value => Prefs.HidingShapes = value, "hide elements move resize drag size position zap arc boost");
+        var center = new TabSettingLine("find.center", "Center matches when finding", Prefs.FindCenters,
+            value => Prefs.FindCenters = value, "find ctrl f center middle scroll animation");
+        var (icon, summary) = RowPresentation(PageExtras);
+        Section(PageExtras, icon);
+        if (query.Length == 0 || found($"pages.extras {PageExtras} {summary}"))
+        {
+            var panel = new StackPanel();
+            AutomationProperties.SetAutomationId(panel, "pages.extras");
+            panel.Children.Add(TabLine(copy));
+            AddLine(shapes);
+            var title = Design.Text(PageScriptsTitle, "Ink", 12);
+            title.Margin = new Thickness(0, 8, 0, 6);
+            panel.Children.Add(title);
+            panel.Children.Add(ScriptControls());
+            AddLine(center);
+            Row(PageExtras, panel, wide: true);
             return;
 
+            void AddLine(TabSettingLine line)
+            {
+                var control = TabLine(line);
+                control.Margin = new Thickness(0, 8, 0, 0);
+                panel.Children.Add(control);
+            }
+        }
+
+        // Searching for a particular action exposes its control directly.
+        // Following the group heading expands Advanced and reveals the full row.
+        Match(copy);
+        Match(shapes);
+        if (found($"{PageScriptsTitle} sites.scripts userscript user script user scripts greasemonkey tampermonkey violentmonkey javascript js match inject custom script"))
+            Row(PageScriptsTitle, ScriptControls(), wide: true);
+        Match(center);
+
+        void Match(TabSettingLine line)
+        {
+            var (symbol, detail) = RowPresentation(line.Title);
+            if (found($"{line.Title} {line.Key} {line.Words} {detail} {Explanation(line.Title)}"))
+                Row(line.Title, TabLineToggle(line), presentation: (symbol, line.Needs ?? detail));
+        }
+    }
+
+    private FrameworkElement ScriptControls()
+    {
+        var panel = new StackPanel();
         var folder = app.PageScriptsFolder;
-        var controls = new StackPanel { Orientation = Orientation.Horizontal };
-        var toggle = Design.Toggle("Run your own page scripts", Prefs.UserScripts);
+        var controls = new WrapPanel();
+        panel.Children.Add(controls);
+        var toggle = Design.Toggle(PageScriptsTitle, Prefs.UserScripts);
+        AutomationProperties.SetAutomationId(toggle, "sites.scripts");
+        const string caution = "Only enable scripts you trust. They run on matching web pages, never in private tabs.";
+        AutomationProperties.SetHelpText(toggle, caution);
+        toggle.ToolTip = caution;
         toggle.Click += async (_, _) =>
         {
             Prefs.UserScripts = toggle.IsChecked == true;
@@ -178,35 +232,43 @@ internal sealed partial class WpfSettings
                 message.Text = "Couldn't open the Scripts folder.";
             }
         });
-        open.Margin = new Thickness(10, 0, 0, 0);
+        open.Margin = new Thickness(8, 0, 0, 0);
         controls.Children.Add(open);
         if (Prefs.UserScripts)
         {
             var reload = Design.ActionPill("Reload", "Reload page scripts", () => _ = Reload());
-            reload.Margin = new Thickness(6, 0, 0, 0);
+            reload.Margin = new Thickness(8, 0, 0, 0);
             controls.Children.Add(reload);
         }
-        Row("Run your own page scripts", controls);
-        Caption("Only enable scripts you trust. They run on matching web pages, never in private tabs.");
-        if (!Prefs.UserScripts) return;
+        if (!Prefs.UserScripts) return panel;
         if (folder.Loaded.Count == 0 && folder.Skipped.Count == 0)
-            Caption("No scripts found. Put .js files with a // @match header in the Scripts folder, then Reload.");
+        {
+            var hint = Design.Text("No scripts found. Put .js files with a // @match header in the Scripts folder, then Reload.", "Muted", 11.5);
+            hint.TextWrapping = TextWrapping.Wrap;
+            hint.Margin = new Thickness(0, 8, 0, 0);
+            panel.Children.Add(hint);
+        }
         foreach (var script in folder.Loaded)
         {
             var matches = script.Metadata.Matches;
             var summary = matches[0].Raw + (matches.Count == 1 ? "" : $" +{matches.Count - 1}");
             if (script.Metadata.World == UserScriptWorld.Page) summary += " · page";
-            Caption($"{script.Name}    {summary}", script.Metadata.Description ?? script.Id);
+            ScriptLine(script.Name, summary, script.Metadata.Description ?? script.Id);
         }
-        foreach (var file in folder.Skipped) Caption($"{file.Id}    Skipped · {file.Reason}");
+        foreach (var file in folder.Skipped) ScriptLine(file.Id, $"Skipped: {file.Reason}", file.Reason, skipped: true);
+        return panel;
 
-        void Caption(string value, string? help = null)
+        void ScriptLine(string name, string detail, string help, bool skipped = false)
         {
-            var text = Design.Text(value, "Muted", 11.5);
-            text.Margin = new Thickness(10, 3, 10, 3);
-            text.TextWrapping = TextWrapping.Wrap;
-            text.ToolTip = help;
-            rows.Children.Add(text);
+            var row = new DockPanel { ToolTip = help, Margin = new Thickness(0, panel.Children.Count == 1 ? 10 : 4, 0, 0) };
+            var title = Design.Text(name, skipped ? "Muted" : "Ink", skipped ? 11 : 11.5);
+            title.MaxWidth = 210;
+            title.Margin = new Thickness(0, 0, 6, 0);
+            if (skipped) title.FontFamily = ChromeFonts.Mono;
+            else title.FontWeight = FontWeights.Medium;
+            row.Children.Add(title);
+            row.Children.Add(Design.Text(detail, "Muted", 11));
+            panel.Children.Add(row);
         }
 
         async Task Reload()

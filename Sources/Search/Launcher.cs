@@ -149,7 +149,7 @@ internal sealed class Launcher : Window
                 area.Top + (int)Math.Round(geometry.Y * dpi.DpiScaleY), 0, 0, noSizeZOrderOrActivation);
         }
         SourceInitialized += (_, _) => Place();
-        FontFamily = new FontFamily("Segoe UI");
+        FontFamily = Design.SmallText;
         UseLayoutRounding = true;
         RefreshLook();
         var panel = new StackPanel { Margin = new Thickness(MarginSize) };

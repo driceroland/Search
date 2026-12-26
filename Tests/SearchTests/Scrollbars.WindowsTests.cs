@@ -1,6 +1,3 @@
-using System.Windows.Controls.Primitives;
-using System.Windows.Documents;
-
 namespace Search.Windows;
 
 internal static partial class SmokeTest
@@ -13,25 +10,10 @@ internal static partial class SmokeTest
         var saved = app.Prefs.ScrollbarsFade;
         var motion = app.Prefs.InstantMotion;
         var window = app.OpenWindow(new WindowSession { Width = 1040, Height = 730 });
-        var viewer = new ScrollViewer
-        {
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Content = new Border { Height = 1400 }
-        };
-        var nativeWindow = new Window
-        {
-            Owner = window, ShowInTaskbar = false, ShowActivated = false,
-            Width = 220, Height = 240, Content = new AdornerDecorator { Child = viewer }
-        };
         const string fadeOn = "getComputedStyle(document.documentElement).scrollbarWidth === 'none'";
         try
         {
             await SetFade(false);
-            nativeWindow.Show();
-            await WaitNative(() => viewer.ScrollableHeight > 0, "The native fixture should be scrollable.");
-            Check(viewer.ComputedVerticalScrollBarVisibility == Visibility.Visible && NativeOverlay() is null,
-                "The default preference leaves the native WPF scrollbar visible.");
             var page = window.GetPage(window.OpenTab(origin + "/scrollbars"));
             await WaitFor(page, "/scrollbars", token);
             await page.Execute("""
@@ -55,14 +37,6 @@ internal static partial class SmokeTest
                 """) == "true", "The default preference leaves the WebView2 scrollbar and its gutter intact.");
 
             await SetFade(true);
-            await WaitNative(() => NativeOverlay() is not null &&
-                viewer.VerticalScrollBarVisibility == ScrollBarVisibility.Hidden &&
-                viewer.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled,
-                "The existing WPF viewer should gain an overlay and respect the disabled horizontal axis.");
-            viewer.ScrollToVerticalOffset(145);
-            await WaitNative(() => viewer.VerticalOffset == 145 && NativeThumb()?.Opacity == 1,
-                "Scrolling the WPF viewer should show its overlay thumb.");
-            await WaitNative(() => NativeThumb()?.Opacity == 0, "The WPF scrollbar should fade after scrolling stops.");
             await WaitForDocumentCheck(page, fadeOn + """
                  && innerWidth === document.documentElement.clientWidth &&
                 getComputedStyle(document.querySelector('iframe').contentDocument.documentElement).scrollbarWidth === 'none'
@@ -95,19 +69,9 @@ internal static partial class SmokeTest
             Check(await page.Execute("""
                 [window,frames[0]].every(w => w[Symbol.for('Search.fadeScrollbars')]?.instant)
                 """) == "true", "Reduce animations changes both live documents without a reload.");
-            viewer.ScrollToVerticalOffset(155);
-            await WaitNative(() => NativeThumb()?.Opacity == 1, "The thumb still appears with reduced motion.");
-            await WaitNative(() => NativeThumb() is { Opacity: 0, HasAnimatedProperties: false },
-                "Reduced motion removes the thumb directly after the idle delay.");
-            viewer.ScrollToVerticalOffset(145);
-            await WaitNative(() => viewer.VerticalOffset == 145, "The reduced-motion viewer still scrolls.");
             await page.Execute("window.scrollTo(0, 42); window.scrollbarOffset = scrollY");
 
             await SetFade(false);
-            await WaitNative(() => NativeOverlay() is null &&
-                viewer.ComputedVerticalScrollBarVisibility == Visibility.Visible,
-                "Live disable should restore the WPF template scrollbar.");
-            Check(viewer.VerticalOffset == 145, "Restoring the WPF scrollbar keeps its offset.");
             await WaitForDocumentCheck(page, """
                 Boolean(window.scrollbarSentinel) && scrollY === window.scrollbarOffset &&
                 getComputedStyle(document.documentElement).scrollbarWidth === window.normalScrollbarPolicy &&
@@ -127,7 +91,6 @@ internal static partial class SmokeTest
         }
         finally
         {
-            nativeWindow.Close();
             if (!window.IsClosed) window.CloseRequested();
             app.Prefs.ScrollbarsFade = saved;
             app.Prefs.InstantMotion = motion;
@@ -138,23 +101,6 @@ internal static partial class SmokeTest
         {
             app.Prefs.ScrollbarsFade = fade;
             return app.ApplyScrollbarPreference().WaitAsync(token);
-        }
-
-        ScrollbarAdorner? NativeOverlay() =>
-            AdornerLayer.GetAdornerLayer(viewer)?.GetAdorners(viewer)?.OfType<ScrollbarAdorner>().SingleOrDefault();
-
-        ScrollBar? NativeThumb() => NativeOverlay() is { } overlay
-            ? VisualChildren(overlay).OfType<ScrollBar>().Single(bar => bar.Orientation == Orientation.Vertical)
-            : null;
-
-        async Task WaitNative(Func<bool> ready, string failure)
-        {
-            for (var attempt = 0; attempt < 80; attempt++)
-            {
-                if (ready()) return;
-                await Task.Delay(35, token);
-            }
-            throw new InvalidOperationException(failure);
         }
     }
 }

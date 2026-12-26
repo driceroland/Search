@@ -145,7 +145,7 @@ internal sealed class LinkChooserPanel : Window
         AllowsTransparency = true;
         Background = Brushes.Transparent;
         SizeToContent = SizeToContent.Height;
-        FontFamily = new FontFamily("Segoe UI");
+        FontFamily = Design.SmallText;
         UseLayoutRounding = true;
         Design.Apply(this, app.Prefs.Look);
         KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Cycle);

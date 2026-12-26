@@ -84,7 +84,7 @@ internal sealed class DownloadsPanel : DockPanel
             Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Margin = new Thickness(12), Focusable = false, IsTabStop = false,
         };
-        ScrollbarAdorner.UseColumnRail(scroll);
+        ChromeScrollbars.Use(scroll);
         scroll.ScrollChanged += (_, _) => FadeScrollEdges();
         Children.Add(scroll);
         Render();

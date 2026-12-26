@@ -223,7 +223,7 @@ internal sealed class FloatingVideo : Window
             if (number)
             {
                 var label = new FormattedText("15", System.Globalization.CultureInfo.InvariantCulture,
-                    FlowDirection.LeftToRight, new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal,
+                    FlowDirection.LeftToRight, new Typeface(Design.SmallText, FontStyles.Normal,
                         FontWeights.SemiBold, FontStretches.Normal), 7, ink, 1);
                 context.DrawText(label, new Point((size - label.Width) / 2, 4.4));
             }

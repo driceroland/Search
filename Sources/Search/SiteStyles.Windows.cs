@@ -97,7 +97,7 @@ internal sealed partial class BrowserWindow
         editor.VerticalContentAlignment = VerticalAlignment.Top;
         editor.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         editor.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
-        editor.FontFamily = new FontFamily("Consolas");
+        editor.FontFamily = ChromeFonts.Mono;
         editor.FontSize = 12;
         editor.Padding = new Thickness(8);
         Design.Use(editor, Control.BackgroundProperty, "Wash");
