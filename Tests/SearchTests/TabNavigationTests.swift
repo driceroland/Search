@@ -136,6 +136,180 @@ final class TabNavigationTests: XCTestCase {
         XCTAssertEqual(tab.web.url?.path, "/two")
     }
 
+    private func wheel(_ page: PageView, _ phase: Int64, dx: Int32 = 0) throws {
+        let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel,
+                                          wheelCount: 2, wheel1: 0, wheel2: dx, wheel3: 0))
+        let middle = page.convert(NSPoint(x: page.bounds.midX, y: page.bounds.midY), to: nil)
+        event.location = CGPoint(x: middle.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - middle.y)
+        event.setIntegerValueField(.scrollWheelEventDeltaAxis2, value: Int64(dx))
+        event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+        event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+        event.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: Int64(dx))
+        page.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: event)))
+    }
+
+    func testPanWhileMagnifiedNeverShowsBack() async throws {
+        try await withBusyPage { page, first in
+            page.setMagnification(2, centeredAt: NSPoint(x: 350, y: 250))
+            try await Task.sleep(for: .milliseconds(350))
+            try await self.swipe(page, dx: -28, interval: 16)
+            try await self.waitUntil("panned away from the edge") {
+                ((try? await page.evaluateJavaScript("visualViewport.pageLeft") as? Double) ?? 0) > 80
+            }
+            try await Task.sleep(for: .milliseconds(500))
+            let start = try await page.evaluateJavaScript("visualViewport.pageLeft") as? Double
+            var showedBack = false
+            page.onPull = { if $0 != nil { showedBack = true } }
+
+            // A wheel answer delayed past the 180 ms fallback used to show
+            // the disc even though the final check correctly refused Back.
+            try await self.swipe(page, dx: 12, interval: 35, busy: 500)
+            try await Task.sleep(for: .milliseconds(700))
+            let end = try await page.evaluateJavaScript("visualViewport.pageLeft") as? Double
+            XCTAssertGreaterThan(try XCTUnwrap(end), 0)
+            XCTAssertLessThan(try XCTUnwrap(end), try XCTUnwrap(start))
+            XCTAssertFalse(showedBack)
+            XCTAssertEqual(page.backForwardList.backItem?.url, first)
+        }
+    }
+
+    func testQuickBackAfterCommitWhileLoading() async throws {
+        try await withBusyPage { page, first in
+            XCTAssertTrue(page.isLoading)
+            try await self.swipe(page, dx: 12, interval: 10, busy: 1300)
+            XCTAssertEqual(page.url, first, "Back should start at lift, before the busy script finishes")
+            try await self.waitUntil("back before the image arrives") { page.url == first && !page.isLoading }
+        }
+    }
+
+    func testBackAtLiftWhileWaitingForAnImage() async throws {
+        try await withBusyPage { page, first in
+            try await self.swipe(page, dx: 12, interval: 10)
+            XCTAssertEqual(page.url, first)
+        }
+    }
+
+    func testWheelHandlerCanKeepASwipeDuringLoad() async throws {
+        try await withBusyPage { page, first in
+            _ = try await page.evaluateJavaScript("""
+                window.addEventListener('wheel', event => event.preventDefault(), { passive: false })
+                """)
+            try await self.swipe(page, dx: 12, interval: 10, busy: 500)
+            try await Task.sleep(for: .milliseconds(700))
+            XCTAssertEqual(page.backForwardList.backItem?.url, first)
+        }
+    }
+
+    func testLoadingWheelHandlerCanYieldToBack() async throws {
+        try await withBusyPage { page, first in
+            _ = try await page.evaluateJavaScript("window.addEventListener('wheel', () => {})")
+            try await self.swipe(page, dx: 12, interval: 10)
+            try await self.waitUntil("wheel yielded") { page.url == first }
+        }
+    }
+
+    func testWheelHandlerAddedBeforeLiftCanKeepThePage() async throws {
+        try await withBusyPage { page, first in
+            try await self.swipe(page, dx: 12, interval: 10) {
+                _ = try await page.evaluateJavaScript("""
+                    window.addEventListener('wheel', event => event.preventDefault(), { passive: false })
+                    """)
+            }
+            try await Task.sleep(for: .milliseconds(250))
+            XCTAssertEqual(page.backForwardList.backItem?.url, first)
+        }
+    }
+
+    func testNestedPanelCanHoldOverscrollWhileLoading() async throws {
+        try await withBusyPage { page, first in
+            _ = try await page.evaluateJavaScript("""
+                document.body.insertAdjacentHTML('beforeend',
+                  '<div style="position:fixed;inset:0;overscroll-behavior-x:contain"></div>')
+                """)
+            try await self.swipe(page, dx: 12, interval: 12)
+            try await Task.sleep(for: .milliseconds(200))
+            XCTAssertEqual(page.backForwardList.backItem?.url, first)
+        }
+    }
+
+    func testLoadingPageCanStillClaimALateSwipe() async throws {
+        try await withBusyPage { page, first in
+            _ = try await page.evaluateJavaScript("document.documentElement.style.overscrollBehaviorX = 'contain'")
+            try await self.swipe(page, dx: 12, interval: 10, busy: 1300)
+            try await Task.sleep(for: .milliseconds(1700))
+            XCTAssertEqual(page.backForwardList.backItem?.url, first)
+            XCTAssertTrue(page.isLoading)
+        }
+    }
+
+    func testLateAnswerCannotGoBackFromANewerHistoryItem() async throws {
+        try await withBusyPage { page, _ in
+            // A wheel handler requires a reply. While waiting for it, the
+            // document replaces the history target of the gesture.
+            _ = try await page.evaluateJavaScript("window.addEventListener('wheel', () => {})")
+            try await self.swipe(page, dx: 12, interval: 10, busy: 500)
+            _ = try await page.evaluateJavaScript("history.pushState({}, '', '/newer')")
+            try await Task.sleep(for: .milliseconds(500))
+            XCTAssertEqual(page.url?.path, "/newer")
+        }
+    }
+
+    private func swipe(_ page: PageView, dx: Int32, interval: Int, busy: Int = 0,
+                       beforeLift: () async throws -> Void = {}) async throws {
+        if busy > 0 {
+            // Occupy the WebContent process, not the app's event loop.
+            _ = try await page.evaluateJavaScript("""
+                setTimeout(() => {
+                    const end = performance.now() + \(busy);
+                    while (performance.now() < end) {}
+                }, 0)
+                """)
+            try await Task.sleep(for: .milliseconds(35))
+        }
+        try wheel(page, 128)
+        try wheel(page, 1)
+        for _ in 0..<8 {
+            try wheel(page, 2, dx: dx)
+            try await Task.sleep(for: .milliseconds(interval))
+        }
+        try await beforeLift()
+        try wheel(page, 4)
+    }
+
+    private func withBusyPage(_ check: (PageView, URL) async throws -> Void) async throws {
+        let gate = DispatchSemaphore(value: 0)
+        let server = try LocalPageServer([
+            "/first": .init(type: "text/html", body: "<p>First</p>"),
+            "/next": .init(type: "text/html", body: """
+                <!doctype html><style>html{overflow-x:hidden}</style><h1>Next</h1><img src="/wait">
+                """),
+            "/wait": .init(type: "image/png", body: "", beforeHeaders: gate)
+        ])
+        let browser = Browser(record: WindowRecord())
+        let testing = Swipe.testing
+        let taps = PageView.swipeTaps
+        Swipe.testing = true
+        PageView.swipeTaps = false
+        defer {
+            gate.signal()
+            browser.closeAll()
+            server.stop()
+            Swipe.testing = testing
+            PageView.swipeTaps = taps
+        }
+        let tab = try XCTUnwrap(browser.active)
+        let page = tab.web
+        page.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
+        let first = server.url("/first")
+        tab.go(to: first)
+        try await waitUntil("first page") { page.url == first && !page.isLoading }
+        tab.go(to: server.url("/next"))
+        try await waitUntil("second page committed") {
+            page.canGoBack && page.documentIn && page.pendingPage == nil && server.requests.contains("/wait")
+        }
+        try await check(page, first)
+    }
+
     func testSwipeBackWhileWaitingForTheNextPage() async throws {
         let gate = DispatchSemaphore(value: 0)
         let server = try LocalPageServer([
@@ -158,15 +332,6 @@ final class TabNavigationTests: XCTestCase {
         let tab = try XCTUnwrap(browser.active)
         let page = tab.web
         page.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
-        func wheel(_ phase: Int64, dx: Int32 = 0) throws {
-            let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel,
-                                              wheelCount: 2, wheel1: 0, wheel2: dx, wheel3: 0))
-            event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-            event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
-            event.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: Int64(dx))
-            page.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: event)))
-        }
-
         // No back item the first time. The second time, don't skip /second.
         // The third response can arrive while the page is answering the swipe.
         for path in ["/first", "/second", "/third"] {
@@ -183,9 +348,9 @@ final class TabNavigationTests: XCTestCase {
             try await waitUntil("request before commit from " + path) {
                 page.url == pending && page.pendingPage != nil && server.requests.dropFirst(start).contains("/pending")
             }
-            try wheel(1)
-            for _ in 0..<6 { try wheel(2, dx: 18) }
-            try wheel(4)
+            try wheel(page, 1)
+            for _ in 0..<6 { try wheel(page, 2, dx: 18) }
+            try wheel(page, 4)
             if respondAtLift { gate.signal() }
             try await waitUntil("back at " + path) { !page.isLoading && page.url == url }
             XCTAssertTrue(page.backForwardList.currentItem === item)
