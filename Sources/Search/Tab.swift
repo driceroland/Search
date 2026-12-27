@@ -514,10 +514,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     var passingVeils: [Veil] = []
     var passingCSS: String { passingVeils.map { "\n" + $0.rule }.joined() }
 
-    @Published private(set) var title = "" {
+    @Paced private(set) var title = "" {
         didSet { if title != oldValue { TidyTitles.saw(self) } }
     }
-    @Published private(set) var address: URL? {
+    @Paced private(set) var address: URL? {
         didSet { if address != oldValue { clearPullRequestStatus() } }
     }
     @Published private(set) var pullRequestStatus: PullRequestStatus?
@@ -555,7 +555,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// and its certificate are still the old one's: what is said about the
     /// connection, and which passwords a sign-in box is offered, go by this
     /// one, set when the new page has arrived.
-    @Published private(set) var committed: URL?
+    @Paced private(set) var committed: URL?
     var printCancellations: PrintSheet.Cancellations?
     /// The view has drawn its first frame; until then the peek shows its
     /// skeleton (see PeekSkeleton). True from the start on a WebKit that
@@ -789,7 +789,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     /// The site's icon, for tabs set to wear one. From the cache the moment
     /// the tab has an address, and from the page a moment after it loads.
-    @Published var icon: NSImage?
+    @Paced var icon: NSImage?
     /// The page's own colour: its background, else its theme-color. The
     /// address row takes it with Show only the site, as Arc's does
     /// (PageTint, Toolbar.swift).
