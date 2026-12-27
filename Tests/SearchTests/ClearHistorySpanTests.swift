@@ -56,13 +56,15 @@ final class ClearHistorySpanTests: XCTestCase {
 
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        // Fixed reference point: 2026-11-30 15:00:00 UTC.
-        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 15, minute: 0)))
+        // Today at 15:00 UTC: the archive keeps a month by the real clock,
+        // so a fixed day stops passing once it is a month old.
+        let today = calendar.startOfDay(for: Date())
+        let now = today.addingTimeInterval(15 * 3600)
 
         let thirtyMinAgo = now.addingTimeInterval(-1800)          // 14:30 today (inside last hour)
         let earlierToday = now.addingTimeInterval(-3 * 3600)      // 12:00 today (outside last hour, inside today)
-        let yesterday = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 29, hour: 18, minute: 0)))
-        let threeDaysAgo = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 27, hour: 10, minute: 0)))
+        let yesterday = today.addingTimeInterval(-6 * 3600)              // 18:00
+        let threeDaysAgo = today.addingTimeInterval((-3 * 24 + 10) * 3600)
 
         let recentURL = URL(string: "https://recent.example/")!
         let todayURL = URL(string: "https://today.example/")!
