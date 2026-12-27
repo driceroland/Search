@@ -771,11 +771,12 @@ final class Bench {
 
         case "dnsfail":
             // Test run: the next TIMES loads of HOST fail as if its name
-            // couldn't be looked up (DNSRetry); "network": true, as if the
+            // couldn't be looked up, or with "code" (DNSRetry); "network": true, as if the
             // Mac's network had just changed. What is left to fail.
             guard Store.testing else { answer(["error": "dnsfail only works on a --test run"]); return }
             if let host = (request["host"] as? String)?.lowercased() {
                 DNSRetry.testFailures[host] = request["times"] as? Int ?? 1
+                DNSRetry.testCode = request["code"] as? Int ?? NSURLErrorCannotFindHost
             }
             if request["network"] as? Bool == true { DNSRetry.networkChanged() }
             answer(["left": DNSRetry.testFailures])

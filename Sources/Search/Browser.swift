@@ -13972,10 +13972,12 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         if provisional { tab?.failed(at: nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL) }
         // A site that couldn't be found may be there a moment later: tried
         // again by itself, as Chrome does, and said honestly (DNSRetry).
-        if let tab, DNSRetryPolicy.isLookupFailure(code),
+        // So is one cut off before it came, or that found no network.
+        if let tab, nsError.domain == NSURLErrorDomain, let reason = DNSRetryPolicy.reason(code),
+           provisional || reason == .lookup,
            let failing = (nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL) ?? tab.failedAt {
             let history = history(of: tab)
-            tab.failure = tab.dnsRetry.failed(failing) { host in
+            tab.failure = tab.dnsRetry.failed(failing, reason) { host in
                 (history.visits(to: [host])[host] ?? 0) > 0
             }
             return
@@ -14016,7 +14018,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     private func failForTest(_ webView: WKWebView, _ url: URL) {
         DispatchQueue.main.async { [weak self, weak webView] in
             guard let self, let webView else { return }
-            let error = NSError(domain: NSURLErrorDomain, code: NSURLErrorCannotFindHost,
+            let error = NSError(domain: NSURLErrorDomain, code: DNSRetry.testCode,
                                 userInfo: [NSURLErrorFailingURLErrorKey: url])
             self.fail(webView, error, provisional: true)
         }
@@ -14026,8 +14028,10 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         switch code {
         case NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed:
             return DNSRetryPolicy.gaveUp
-        case NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost:
-            return "No connection."
+        case NSURLErrorNotConnectedToInternet:
+            return DNSRetryPolicy.offline
+        case NSURLErrorNetworkConnectionLost:
+            return DNSRetryPolicy.lost
         case NSURLErrorTimedOut:
             return "The site took too long to answer."
         case NSURLErrorCannotConnectToHost:
