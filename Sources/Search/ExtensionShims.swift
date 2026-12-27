@@ -2827,6 +2827,14 @@ enum ExtensionShims {
       // that goes away leaves its worker port open while another holds
       // the number. So each end keeps to messages under its own key, and
       // the content script says goodbye in words when it goes.
+      //
+      // So do the extension's own pages, on top of the numbers their
+      // messages carry (see `number`): WebKit never tells the worker that a
+      // popup, or any page of the extension's, has gone or has disconnected.
+      // Proton Pass's worker asks its server every 30 seconds while a popup's
+      // port is open and every 30 minutes otherwise, and saves its whole
+      // cache each time: one press of its button, and it wrote 25 GB a day
+      // (#2858).
       const keyMark = "\u2060search-port:";
       // WebKit's port keeps its own name, onMessage and onDisconnect over
       // anything set on it, so the extension is handed a stand-in, and the
@@ -2834,7 +2842,10 @@ enum ExtensionShims {
       // never disconnected in WebKit's own terms: that closes every port
       // under its number, other pages' too. Its goodbye goes in words, and
       // WebKit lets the port go with its page or its worker.
-      const keyed = (port, key, name) => {
+      //
+      // `opener`: the end that called connect. Only its page going ends the
+      // port: another end may be one of several that took it.
+      const keyed = (port, key, name, opener = false) => {
         const set = (target, k, value) => { try { Object.defineProperty(target, k, { value, configurable: true, writable: true }); } catch (e) {} };
         const heard = port && port.onMessage, ended = port && port.onDisconnect;
         const post = port && port.postMessage, disconnect = port && port.disconnect;
@@ -2846,19 +2857,32 @@ enum ExtensionShims {
         // Its worker watch (see `track`) goes with it: WebKit's own
         // disconnect, which would have let it go, is never called.
         const release = () => { try { workerRelease.get(port)?.(); } catch (e) {} };
+        const unwatch = () => {
+          if (!opener || !root.removeEventListener) return;
+          root.removeEventListener("pagehide", going);
+          root.removeEventListener("unload", bye);
+        };
         const close = () => {
           if (!open) return;
           open = false;
           release();
-          if (inContent && root.removeEventListener) root.removeEventListener("pagehide", bye);
+          unwatch();
           for (const f of [...gone]) { try { f(shown); } catch (e) { setTimeout(() => { throw e; }); } }
         };
-        const bye = (e) => {
-          if (!open || (e && e.persisted)) return;
+        const bye = () => {
+          if (!open) return;
           open = false;
           release();
-          if (inContent && root.removeEventListener) root.removeEventListener("pagehide", bye);
+          unwatch();
           try { post.call(port, { __searchKey: key, __searchBye: true }); } catch (x) {}
+        };
+        // A page kept for Back keeps its port. One of the extension's own may
+        // still say something on it as it goes, a popup saving what was typed
+        // in it: its goodbye waits for unload, the last event a page gets,
+        // and is added only now, behind the page's own listeners.
+        const going = (e) => {
+          if (!open || (e && e.persisted)) return;
+          if (inContent) bye(); else root.addEventListener("unload", bye);
         };
         listen.call(heard, (message) => {
           if (!open || !message || typeof message !== "object" || message.__searchKey !== key) return;
@@ -2886,8 +2910,25 @@ enum ExtensionShims {
           const value = target[k];
           return typeof value === "function" ? value.bind(target) : value;
         } });
-        if (inContent && root.addEventListener) root.addEventListener("pagehide", bye);
+        if (opener && root.addEventListener) root.addEventListener("pagehide", going);
         return shown;
+      };
+      // What connect was given, with a fresh key after the port's name; the
+      // other end takes it off.
+      // connect(undefined or null, {name}) is Chrome's own extension too:
+      // webext-redux's Store opens its port with a null id. The info is
+      // still the second argument then, and never goes in the id's
+      // place: WebKit throws on that, and Keeper's script stopped
+      // there, on every page.
+      const withKey = (args) => {
+        const at = args[0] && typeof args[0] === "object" ? 0 : args.length > 1 || typeof args[0] === "string" ? 1 : 0;
+        const info = args[at] && typeof args[at] === "object" ? args[at] : {};
+        const name = typeof info.name === "string" ? info.name : "";
+        // From crypto: no page, and no other frame, can learn or guess it.
+        const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+        const given = args.slice();
+        given[at] = { ...info, name: name + keyMark + key };
+        return { given, key, name };
       };
       if (typeof document !== "undefined" && runtime && typeof runtime.connect === "function") {
         const track = (port, watch) => {
@@ -2941,22 +2982,11 @@ enum ExtensionShims {
           // WebKit selects the connection's background before the following
           // observation reads its identity. An absent/loading background is
           // bound to the next creation, never to a retired worker.
+          // One of the extension's own pages: keyed further down, once
+          // its messages are numbered (see `number`).
           if (!inContent) return track(connect(...args));
-          // A content script's port goes keyed (see `keyed`), its name
-          // carrying the key to the other end, which takes it off.
-          // connect(undefined or null, {name}) is Chrome's own extension too:
-          // webext-redux's Store opens its port with a null id. The info is
-          // still the second argument then, and never goes in the id's
-          // place: WebKit throws on that, and Keeper's script stopped
-          // there, on every page.
-          const at = args[0] && typeof args[0] === "object" ? 0 : args.length > 1 || typeof args[0] === "string" ? 1 : 0;
-          const info = args[at] && typeof args[at] === "object" ? args[at] : {};
-          const name = typeof info.name === "string" ? info.name : "";
-          // From crypto: no page, and no other frame, can learn or guess it.
-          const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-          const given = args.slice();
-          given[at] = { ...info, name: name + keyMark + key };
-          return keyed(track(connect(...given)), key, name);
+          const { given, key, name } = withKey(args);
+          return keyed(track(connect(...given)), key, name, true);
         });
         const incoming = runtime.onConnect;
         if (incoming && typeof incoming.addListener === "function") {
@@ -6506,8 +6536,12 @@ enum ExtensionShims {
         // worker's wrapper, threw, and fell back to its sign-in.
         put(runtime, "connect", (...args) => {
           const toOther = typeof args[0] === "string" && args[0] && args[0] !== runtime.id;
-          const port = connect.apply(runtime, args);
-          const kept = inContent || toOther ? port : number(port);
+          let kept;
+          if (inContent || toOther) kept = connect.apply(runtime, args);
+          else {
+            const { given, key, name } = withKey(args);
+            kept = keyed(number(connect.apply(runtime, given)), key, name, true);
+          }
           pin(kept, kept);
           return kept;
         });
@@ -6526,8 +6560,8 @@ enum ExtensionShims {
               // may itself hold the mark (taken from a page, say).
               const full = port ? String(port.name) : "", mark = full.lastIndexOf(keyMark);
               const name = mark < 0 ? full : full.slice(0, mark);
-              port = mark >= 0 && !fromOwn(port) ? keyed(port, full.slice(mark + keyMark.length), name)
-                : fromOwn(port) ? number(port) : port;
+              if (fromOwn(port)) port = number(port);
+              if (mark >= 0) port = keyed(port, full.slice(mark + keyMark.length), name);
               // WebKit makes a port's sender afresh at each look, over
               // anything set on the port: the port is seen through a proxy.
               const target = port;
