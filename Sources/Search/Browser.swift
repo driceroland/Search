@@ -4974,6 +4974,22 @@ final class Browser: NSObject, ObservableObject {
             }
             .store(in: &bag)
 
+        // Every tab's next page, and the page each is showing now.
+        prefs.$snugSelection
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] on in
+                // Published before it is set; the pages read the set one.
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    for tab in self.tabs + self.parkedTabs {
+                        tab.rearm()
+                        tab.built?.evaluateInSearch(on ? SnugSelection.script : SnugSelection.off)
+                    }
+                }
+            }
+            .store(in: &bag)
+
         // Every open page that hasn't a size of its own takes the new one.
         // Asleep, a tab has no page to resize; it takes it on waking.
         prefs.$pageZoom

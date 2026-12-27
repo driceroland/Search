@@ -1657,6 +1657,15 @@ final class Preferences: ObservableObject {
             Swipe.bounces = bounces
         }
     }
+    /// Selected words are highlighted without WebKit's bars out to the edge
+    /// of the page (see SnugSelection.swift, #2849). Off unless asked for, as
+    /// in Safari.
+    @Published var snugSelection: Bool {
+        didSet {
+            store.set(snugSelection, forKey: SnugSelection.key)
+            SnugSelection.on = snugSelection
+        }
+    }
     /// Pages draw at 120 frames a second on a screen that can (see FrameRate.swift).
     /// Never unless chosen otherwise, as in Safari. (On power was the default
     /// from 24 Oct 2026; busy pages such as YouTube's home stuttered on it,
@@ -2891,6 +2900,9 @@ final class Preferences: ObservableObject {
         let bouncing = store.bool(forKey: "pages.bounce")
         bounces = bouncing
         Swipe.bounces = bouncing
+        let snug = store.bool(forKey: SnugSelection.key)
+        snugSelection = snug
+        SnugSelection.on = snug
         // "pages.120" was a switch before it was three choices: on is now
         // always, an explicit off never. Never touched: Never. It was On
         // power from 24 Oct 2026, but that turns off WebKit's near-60 hold

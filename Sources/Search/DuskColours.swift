@@ -268,11 +268,14 @@ enum DuskColours {
       // WebKit lists a root's adopted sheets in its styleSheets too (Safari
       // 26), ours among them: they are left out of both, or every twin was
       // twinned again on the next look, each time longer, until the page ran
-      // out of budget and every site was left to the filter.
+      // out of budget and every site was left to the filter. A sheet marked
+      // as Search's own already has its colours for a dark page
+      // (SnugSelection.swift): twinned, they'd be darkened a second time.
       var sources = function (root) {
         var list = [];
-        [].forEach.call(root.styleSheets, function (s) { if (!mine.has(s)) list.push(s); });
-        root.adoptedStyleSheets.forEach(function (s) { if (!mine.has(s) && list.indexOf(s) < 0) list.push(s); });
+        var theirs = function (s) { return !mine.has(s) && !s.__searchOwn && list.indexOf(s) < 0; };
+        [].forEach.call(root.styleSheets, function (s) { if (theirs(s)) list.push(s); });
+        root.adoptedStyleSheets.forEach(function (s) { if (theirs(s)) list.push(s); });
         return list;
       };
 

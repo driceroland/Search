@@ -871,7 +871,7 @@ enum SettingsIndex {
               more: "Drag across an area, click an element, or choose Whole Page; Esc cancels. The picture is copied and saved as a PNG in your downloads folder (unless Copy captures only is on), and goes nowhere else.",
               keys: ["pages.capture"], words: ["screenshot", "capture", "snapshot", "picture", "png", "arc"], kind: .note, findOnly: true),
         .init(id: "pages.extras", group: "pages", icon: "camera.viewfinder",
-              title: "Capture, Hide Elements, page scripts and Find", detail: "Copy captures only, move or resize hidden things, run your own scripts, center matches",
+              title: "Capture, Hide Elements, page scripts, Find and selection", detail: "Copy captures only, resize hidden things, your own scripts, center matches, snug selection",
               kind: .wide, advanced: true),
         .init(id: "pages.capture.copyOnly", group: "pages", icon: "doc.on.clipboard",
               title: "Copy captures only", detail: "The picture is copied, and no file is saved in Downloads",
@@ -887,6 +887,10 @@ enum SettingsIndex {
         .init(id: "find.center", group: "pages", icon: "magnifyingglass",
               title: "Center matches when finding", detail: "⌘F scrolls off-screen matches to the middle and marks the current one in a yellow bubble",
               keys: ["find.center"], words: ["find", "cmd f", "center", "middle", "scroll", "animation"], advanced: true, within: "pages.extras"),
+        .init(id: SnugSelection.key, group: "pages", icon: "text.cursor",
+              title: "Highlight only the words you select", detail: "No bars to the edge of the page when a selection runs over several lines or a list",
+              more: "Off, as in Safari. A selection in a field or in text you're writing, one on a site with a selection colour of its own, and a very long one look as they do in Safari either way.",
+              keys: [SnugSelection.key], words: ["selection", "select", "text", "highlight", "bullet", "list", "copy", "full width", "chrome"], advanced: true, within: "pages.extras"),
         .init(id: "sites.styles", group: "pages", icon: "paintbrush",
               title: "Your own style for a site", detail: "Change how a site looks with rules of your own: View › Edit Site Style…",
               more: "Applied as you type, to every page of that site, as Arc's Boosts. CSS only: Search never runs script you write in a page. Off, every style is kept but none is worn.",
@@ -1892,6 +1896,7 @@ extension SettingsIndex {
             "keys.singleNavigation": prefs.singleKeyNavigation,
             "keys.backspaceBack": prefs.backspaceGoesBack,
             "keys.tabLinks": prefs.tabHighlightsLinks,
+            SnugSelection.key: prefs.snugSelection,
             "keys.escapeStops": prefs.escapeStopsLoading,
             "media.keepKeys": prefs.keepsMediaKeys,
             "motion.snappySpaces": prefs.snappySpaces,
@@ -1983,6 +1988,9 @@ extension SettingsIndex {
         case "keys.tabLinks":
             guard let on = value as? Bool else { return false }
             prefs.tabHighlightsLinks = on
+        case SnugSelection.key:
+            guard let on = value as? Bool else { return false }
+            prefs.snugSelection = on
         case "keys.escapeStops":
             guard let on = value as? Bool else { return false }
             prefs.escapeStopsLoading = on

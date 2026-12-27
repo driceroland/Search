@@ -1358,6 +1358,7 @@ struct SettingsPanel: View {
         case "sites.styles": SiteStylesControl(prefs: prefs)
         case "sites.scripts": UserScriptsControl(prefs: prefs)
         case "find.center": Switch(on: $prefs.findCenters)
+        case SnugSelection.key: Switch(on: $prefs.snugSelection)
         case "pages.capture.copyOnly": Switch(on: $prefs.copiesCapturesOnly)
         case "hiding.shapes": Switch(on: $prefs.hidingShapes)
         case "autocorrect": Switch(on: $prefs.autocorrect)

@@ -2159,6 +2159,11 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if HoveredLink.on {
             add(HoveredLink.script, .atDocumentStart, mainFrameOnly: false, in: .defaultClient)
         }
+        // Only while Settings says so: off, pages get nothing of it. Every
+        // frame: each holds a selection of its own (see SnugSelection.swift).
+        if SnugSelection.on {
+            add(SnugSelection.script, .atDocumentStart, mainFrameOnly: false, in: Web.world)
+        }
         // The main frame only: a middle-click on a link inside an ad iframe is
         // that frame's own business, and its link is not this tab's to open.
         add(MiddleRelay.watch, .atDocumentStart, mainFrameOnly: true, in: Web.world)
