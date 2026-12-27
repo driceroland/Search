@@ -4618,6 +4618,13 @@ final class Browser: NSObject, ObservableObject {
             tab.web.evaluateInSearch(Isolate.skip(seconds), in: self.floatingFrame)
             Store.interacted(with: tab.web)
         }
+        floater.onSeek = { [weak self] seconds in
+            guard let self, let id = self.floating,
+                  let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id })
+            else { return }
+            tab.web.evaluateInSearch(Isolate.seek(to: seconds), in: self.floatingFrame)
+            Store.interacted(with: tab.web)
+        }
         floater.onSkipAd = { [weak self] in
             guard YouTubePiPSkip.enabled, let self, self.floatingFrame == nil, let id = self.floating,
                   let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id }),
@@ -4639,11 +4646,11 @@ final class Browser: NSObject, ObservableObject {
                 ? YouTubeAds.hostsThisRun : []
             page.evaluateInSearch(Isolate.controls(skipAdHosts: hosts), in: self.floatingFrame) { found in
                 MainActor.assumeIsolated {
-                    guard let state = found as? [Any], state.count == 3,
+                    guard let state = found as? [Any], state.count == 4,
                           let through = state[0] as? Double,
                           let playing = state[1] as? Bool
                     else { return }
-                    answer(through, playing, state[2] as? Bool == true)
+                    answer(through, playing, state[2] as? Bool == true, state[3] as? Double ?? 0)
                 }
             }
         }
