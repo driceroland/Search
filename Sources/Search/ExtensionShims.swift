@@ -2988,13 +2988,90 @@ enum ExtensionShims {
           return port;
         };
         const connect = runtime.connect.bind(runtime);
+        // An extension that opens its port again the moment it closes, as
+        // React Developer Tools does, goes round as fast as the Mac can
+        // while its worker can't start: thousands of connections a second,
+        // each worked through and noted by the browser itself (#2825). So
+        // once the other end has closed a few at once and without a word,
+        // each asked for right after the last, or hundreds in ten seconds,
+        // the next is opened a little later, each wait twice the one
+        // before, up to `longest`. The extension has its port at once: what
+        // it posts goes when the port opens. One that hears anything, or
+        // holds a second, ends the waiting; ports the extension closes
+        // itself never count.
+        const hurry = { quick: 0, last: 0, until: 0, wait: 0, since: 0, closed: 0, waiting: 0 };
+        const spared = 5, most = 300, longest = 15000;
+        const closedByOther = (opened, said) => {
+          const now = Date.now();
+          const quick = !said && now - opened < 1000;
+          if (now - hurry.since > 10000 || now < hurry.since) { hurry.since = now; hurry.closed = 0; }
+          hurry.closed++;
+          if (!quick) hurry.quick = 0;
+          else hurry.quick = opened - Math.max(hurry.last, hurry.until) < 1000 ? hurry.quick + 1 : 1;
+          hurry.last = now;
+          if (hurry.quick < spared && hurry.closed < most) { hurry.wait = 0; return; }
+          hurry.wait = Math.min(longest, hurry.wait ? hurry.wait * 2 : 250);
+          hurry.until = now + hurry.wait;
+        };
+        const watched = (port) => {
+          const opened = Date.now();
+          let said = false;
+          try {
+            const first = () => { said = true; port.onMessage.removeListener(first); };
+            port.onMessage.addListener(first);
+            port.onDisconnect.addListener(() => closedByOther(opened, said));
+          } catch (e) {}
+          return port;
+        };
+        const tell = (listeners, ...given) => {
+          for (const f of [...listeners]) { try { f(...given); } catch (e) { setTimeout(() => { throw e; }); } }
+        };
+        const later = (args, wait) => {
+          const info = args.find((a) => a && typeof a === "object");
+          const onMessage = event(), onDisconnect = event(), posts = [];
+          // One that asks without end, whatever it is told, gets ports
+          // that never open past this many.
+          const refused = hurry.waiting >= 50;
+          let open = true, inner = null;
+          if (!refused) hurry.waiting++;
+          const port = {
+            name: info && typeof info.name === "string" ? info.name : "", sender: undefined, onMessage, onDisconnect,
+            postMessage: (message) => {
+              if (!open) throw new Error("Attempting to use a disconnected port object");
+              if (inner) inner.postMessage(message);
+              else if (!refused && posts.length < 1000) posts.push(message);
+            },
+            disconnect: () => {
+              if (!open) return;
+              open = false;
+              if (inner) inner.disconnect();
+            },
+          };
+          const end = () => { if (open) { open = false; tell(onDisconnect.listeners, port); } };
+          setTimeout(() => {
+            if (!refused) hurry.waiting--;
+            if (!open) return;
+            if (refused) { end(); return; }
+            try {
+              inner = opening(args);
+              inner.onMessage.addListener((message) => { if (open) tell(onMessage.listeners, message, port); });
+              inner.onDisconnect.addListener(end);
+              for (const message of posts.splice(0)) inner.postMessage(message);
+            } catch (e) { end(); }
+          }, wait);
+          return port;
+        };
         put(runtime, "connect", (...args) => {
           if (typeof args[0] === "string" && args[0] && args[0] !== runtime.id) return connect(...args);
+          const wait = Math.min(longest, hurry.until - Date.now());
+          return wait > 0 ? later(args, wait) : opening(args);
+        });
+        const opening = (args) => {
           checkWorker();
           // WebKit selects the connection's background before the following
           // observation reads its identity. An absent/loading background is
           // bound to the next creation, never to a retired worker.
-          if (!inContent) return track(connect(...args));
+          if (!inContent) return watched(track(connect(...args)));
           // A content script's port goes keyed (see `keyed`), its name
           // carrying the key to the other end, which takes it off.
           // connect(undefined or null, {name}) is Chrome's own extension too:
@@ -3009,8 +3086,8 @@ enum ExtensionShims {
           const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
           const given = args.slice();
           given[at] = { ...info, name: name + keyMark + key };
-          return keyed(track(connect(...given)), key, name);
-        });
+          return watched(keyed(track(connect(...given)), key, name));
+        };
         const incoming = runtime.onConnect;
         if (incoming && typeof incoming.addListener === "function") {
           const add = incoming.addListener.bind(incoming), remove = incoming.removeListener.bind(incoming);

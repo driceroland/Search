@@ -395,7 +395,7 @@ struct ExtensionsPage: View {
                 parts.append("shows in new tabs")
             }
             if context?.hasAccessToPrivateData == true { parts.append("allowed in private tabs") }
-            if let errors = context.map(Extensions.errors(of:)), !errors.isEmpty { parts.append("\(errors.count) warning\(errors.count == 1 ? "" : "s")") }
+            if let errors = context.map(Extensions.errorCount(of:)), errors > 0 { parts.append("\(errors) warning\(errors == 1 ? "" : "s")") }
             return parts.joined(separator: " · ")
         }
     }

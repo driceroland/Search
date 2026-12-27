@@ -1587,6 +1587,32 @@ final class Extensions: NSObject, ObservableObject {
         }
     }
 
+    /// How many errors a context holds, without reading them.
+    nonisolated static func errorCount(of context: WKWebExtensionContext) -> Int {
+        (context.value(forKey: "errors") as? NSArray)?.count ?? 0
+    }
+
+    /// Whether a worker that failed to start is among the latest errors.
+    /// WebKit keeps every error for as long as the extension is loaded, and
+    /// one in a loop has it note thousands a second (#2825): the last ones
+    /// are looked at, never the whole list, latest first.
+    nonisolated static func startFailed(in value: Any?, last: Int = 2000) -> Bool {
+        guard let array = value as? NSArray else { return false }
+        for index in stride(from: array.count - 1, through: max(0, array.count - last), by: -1) {
+            let item = array.object(at: index) as AnyObject
+            guard item.responds(to: NSSelectorFromString("domain")),
+                  (item.value(forKey: "code") as? NSNumber)?.intValue == WKWebExtensionContext.Error.backgroundContentFailedToLoad.rawValue,
+                  item.value(forKey: "domain") as? String == WKWebExtensionContext.errorDomain else { continue }
+            return true
+        }
+        return false
+    }
+
+    /// Extensions whose errors are about to be looked at: once a second at
+    /// most, however many WebKit notes meanwhile. Read again at each one,
+    /// a loop's hundreds of thousands took the main thread and gigabytes.
+    private var lookingAtErrors: Set<String> = []
+
     /// WebKit records a worker that failed to start as an error on its
     /// context, and then doesn't try again: the extension would be dead
     /// until someone noticed. It is taken up afresh as soon as that shows.
@@ -1601,24 +1627,31 @@ final class Extensions: NSObject, ObservableObject {
         if let old = errorWatchers[id] { NotificationCenter.default.removeObserver(old) }
         errorWatchers[id] = NotificationCenter.default.addObserver(forName: WKWebExtensionContext.errorsDidUpdateNotification, object: context, queue: .main) { [weak self, weak context] _ in
             MainActor.assumeIsolated {
-                guard let self, let context, self.contexts[id] === context else { return }
-                let failed = Extensions.errors(of: context).contains {
-                    $0.domain == WKWebExtensionContext.errorDomain && $0.code == WKWebExtensionContext.Error.backgroundContentFailedToLoad.rawValue
-                }
-                guard failed else { return }
-                // WebKit's own start failed. Search asks for one more start
-                // a moment later; only if that fails too — two failed starts
-                // in a row — is the extension taken up afresh. WebKit can
-                // also succeed on a later try by itself (#2592), and every
-                // later update of the list still holds the old error, so
-                // that is asked at most every half minute.
-                if let at = self.checkedAt[id], Date().timeIntervalSince(at) < 30 { return }
-                self.checkedAt[id] = Date()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-                    guard let self, self.contexts[id] === context else { return }
-                    self.check(id, context, because: "its worker failed to start")
+                guard let self, let context, self.contexts[id] === context,
+                      self.lookingAtErrors.insert(id).inserted else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak context] in
+                    guard let self else { return }
+                    self.lookingAtErrors.remove(id)
+                    guard let context, self.contexts[id] === context else { return }
+                    self.lookAtErrors(id, context)
                 }
             }
+        }
+    }
+
+    private func lookAtErrors(_ id: String, _ context: WKWebExtensionContext) {
+        guard Extensions.startFailed(in: context.value(forKey: "errors")) else { return }
+        // WebKit's own start failed. Search asks for one more start a
+        // moment later; only if that fails too — two failed starts in a
+        // row — is the extension taken up afresh. WebKit can also succeed
+        // on a later try by itself (#2592), and every later update of the
+        // list still holds the old error, so that is asked at most every
+        // half minute.
+        if let at = checkedAt[id], Date().timeIntervalSince(at) < 30 { return }
+        checkedAt[id] = Date()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak context] in
+            guard let self, let context, self.contexts[id] === context else { return }
+            self.check(id, context, because: "its worker failed to start")
         }
     }
 

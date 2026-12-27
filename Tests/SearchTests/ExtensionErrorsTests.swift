@@ -41,6 +41,25 @@ final class ExtensionErrorsTests: XCTestCase {
         XCTAssertEqual(Extensions.errors(of: context).count, (context.value(forKey: "errors") as? NSArray)?.count)
     }
 
+    /// An extension in a loop has WebKit note errors by the hundred
+    /// thousand (#2825): only the latest are looked at.
+    func testAFailedStartIsLookedForAmongTheLatestOnly() {
+        func error(_ code: Int, _ domain: String = WKWebExtensionContext.errorDomain) -> NSError { NSError(domain: domain, code: code) }
+        let failed = error(WKWebExtensionContext.Error.backgroundContentFailedToLoad.rawValue)
+        XCTAssertFalse(Extensions.startFailed(in: nil))
+        XCTAssertFalse(Extensions.startFailed(in: NSArray()))
+        XCTAssertFalse(Extensions.startFailed(in: [error(7), "not an error", error(failed.code, "elsewhere")] as NSArray))
+        XCTAssertTrue(Extensions.startFailed(in: [failed, error(7), NSNull()] as NSArray))
+        let flood = NSMutableArray(array: [failed])
+        for _ in 0..<200_000 { flood.add(error(7)) }
+        let began = Date()
+        XCTAssertFalse(Extensions.startFailed(in: flood))
+        XCTAssertLessThan(Date().timeIntervalSince(began), 0.5)
+        flood.add(failed)
+        flood.add(error(7))
+        XCTAssertTrue(Extensions.startFailed(in: flood))
+    }
+
     func testAnythingButAnErrorIsSkipped() {
         let error = NSError(domain: WKWebExtensionContext.errorDomain, code: WKWebExtensionContext.Error.backgroundContentFailedToLoad.rawValue, userInfo: [NSLocalizedDescriptionKey: "worker"])
         let read = Extensions.errors(in: [error, "not an error", NSNull(), 3] as NSArray)

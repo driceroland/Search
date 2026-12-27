@@ -1,0 +1,103 @@
+import JavaScriptCore
+import XCTest
+@testable import Search
+
+/// An extension that opens its port again the moment it closes doesn't go
+/// round as fast as the Mac can when its worker can't start (#2825).
+@available(macOS 15.4, *)
+final class ExtensionPortHurryTests: XCTestCase {
+    /// The whole shim, in a page (or a website, `content`), with React
+    /// Developer Tools' own way of keeping a port, and a clock to turn.
+    private func page(content: Bool) throws -> JSContext {
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
+        let js = try XCTUnwrap(JSContext())
+        js.evaluateScript("const console = { log() {}, error() {} };\n" + (try String(contentsOf: fixture, encoding: .utf8)))
+        js.evaluateScript("const fixture = recoveryFixture(\(content)); Object.assign(globalThis, fixture.root); window = globalThis; top = globalThis;")
+        js.evaluateScript(ExtensionShims.script.replacingOccurrences(of: "__SEARCH_WORKER_GENERATION__", with: "0"))
+        js.evaluateScript("""
+            fixture.timers.length = 0;
+            const native = fixture.nativePorts;
+            const heard = []; let current = null, gone = 0;
+            const connectPort = () => {
+              const port = chrome.runtime.connect({ name: 'proxy' });
+              current = port;
+              port.onMessage.addListener((m) => heard.push(m));
+              port.onDisconnect.addListener(() => { gone++; if (gone < 5000) connectPort(); });
+            };
+            const keyOf = (p) => p.connectName.split('\\u2060search-port:')[1];
+            const say = (p, m) => p.onMessage.fire(\(content) ? { __searchKey: keyOf(p), message: m } : m);
+            // WebKit closes every port that opened and is still open.
+            let closed = 0;
+            const closeAll = () => { for (let n = 0; closed < native.length && n < 2000; n++) native[closed++].nativeDisconnect.fire(); };
+            const turn = (ms, each) => {
+              for (const end = fixture.now + ms; fixture.now < end;) {
+                fixture.now += 50;
+                for (const t of fixture.timers.splice(0)) {
+                  t.at ??= fixture.now - 50 + (t.delay || 0);
+                  if (t.at <= fixture.now) t.callback(); else fixture.timers.push(t);
+                }
+                each && each();
+              }
+            };
+            """)
+        XCTAssertNil(js.exception?.toString())
+        return js
+    }
+
+    private func int(_ js: JSContext, _ what: String) -> Int { Int(js.evaluateScript(what)?.toInt32() ?? -1) }
+
+    func testAPortOpenedAgainTheMomentItClosesSlowsDown() throws {
+        for content in [true, false] {
+            let js = try page(content: content)
+            js.evaluateScript("connectPort(); closeAll(); turn(60000, closeAll);")
+            XCTAssertNil(js.exception?.toString())
+            let opened = int(js, "native.length")
+            // Five at once, then 0.25, 0.5, 1, 2, 4, 8, 15, 15 s apart.
+            XCTAssertGreaterThan(opened, 8, "It is still tried")
+            XCTAssertLessThan(opened, 20, "content: \(content)")
+        }
+    }
+
+    func testAWorkerThatComesBackGetsWhatWasPostedMeanwhile() throws {
+        for content in [true, false] {
+            let js = try page(content: content)
+            js.evaluateScript("connectPort(); closeAll();")
+            XCTAssertEqual(int(js, "native.length"), 5)
+            js.evaluateScript("current.postMessage('hello'); turn(300);")
+            XCTAssertEqual(int(js, "native.length"), 6)
+            XCTAssertEqual(int(js, "native[5].posts.length"), 1, "Posted before it opened, sent once it has")
+            js.evaluateScript("say(native[5], 'hi');")
+            XCTAssertEqual(js.evaluateScript("heard.join()")?.toString(), "hi")
+            // Heard from: closed later, the next opens at once.
+            js.evaluateScript("turn(5000); closed = 5; closeAll();")
+            XCTAssertEqual(int(js, "native.length"), 11, "One, and the five spared again")
+            XCTAssertNil(js.exception?.toString())
+        }
+    }
+
+    func testPortsUsedOnceEachNeverWait() throws {
+        let js = try page(content: true)
+        // Closed by the extension, as fast as it likes; and by the worker,
+        // one now and then, each without an answer.
+        js.evaluateScript("for (let i = 0; i < 2000; i++) { const p = chrome.runtime.connect(); p.postMessage(i); p.disconnect(); } closed = native.length;")
+        XCTAssertEqual(int(js, "native.length"), 2000)
+        js.evaluateScript("""
+            for (let i = 0; i < 50; i++) { chrome.runtime.connect().postMessage(i); closeAll(); turn(2000); }
+            """)
+        XCTAssertEqual(int(js, "native.length"), 2050)
+        XCTAssertNil(js.exception?.toString())
+    }
+
+    func testAPortAskedForWithoutEndOpensAFewOnly() throws {
+        let js = try page(content: true)
+        // A timer that asks 20 times a second whatever happens.
+        js.evaluateScript("turn(60000, () => { chrome.runtime.connect(); closeAll(); });")
+        XCTAssertNil(js.exception?.toString())
+        XCTAssertLessThan(int(js, "native.length"), 700)
+        // One given up while it waits never opens.
+        let other = try page(content: true)
+        other.evaluateScript("connectPort(); closeAll(); const before = native.length; current.disconnect(); turn(60000, closeAll);")
+        XCTAssertEqual(int(other, "native.length - before"), 0)
+    }
+}
