@@ -422,9 +422,10 @@ final class Links: NSObject, NSApplicationDelegate {
     static func land(_ url: URL) -> Browser {
         let front = Browsers.ensureWindow()
         let browser = front.routed(url) ?? front
-        // A site a rule sends to a space: the tab that has it there, once
-        // the window shows that space, rather than in any window (goToOpen).
-        if Shared.prefs.linksFindTabs, SpaceRoutes.space(for: url) != nil,
+        // Sent to a space, by a rule or as everything else: the tab that has
+        // it there, once the window shows that space (goToOpen looks only in
+        // windows already showing it).
+        if Shared.prefs.linksFindTabs, SpaceRoutes.space(forOutside: url)?.id == browser.spaceID,
            let tab = browser.openTab(for: url) {
             tab.goToSection(of: url)
             browser.bringForward(tab.id)
@@ -627,18 +628,21 @@ final class Links: NSObject, NSApplicationDelegate {
     /// Reuse a small window only when external links are allowed there.
     /// Then look for the page in each browser window's current space
     /// (Browser.openTab), starting with the window in front: the tab found
-    /// goes to the link's section. False when none has it.
+    /// goes to the link's section. Only the space chosen for links no rule
+    /// names, if one is: the page open in another has other sign-ins. False
+    /// when none has it.
     @MainActor
-    private static func goToOpen(_ url: URL, includingSmallWindows: Bool, markdown: Bool) -> Bool {
+    static func goToOpen(_ url: URL, includingSmallWindows: Bool, markdown: Bool) -> Bool {
         let page = Browser.pageKey(url)
-        if includingSmallWindows, let little = LittleWindow.all.last(where: { !$0.tab.shy && Browser.shows(page: page, in: $0.tab) }) {
+        if includingSmallWindows, let little = LittleWindow.all.last(where: { !$0.tab.shy && !$0.tab.bench && Browser.shows(page: page, in: $0.tab) }) {
             if !Store.testing { StayBehind.smallWindowComing() }
             little.tab.goToSection(of: url)
             little.front()
             return true
         }
         let windows = [Browsers.front].compactMap { $0 } + Browsers.all.reversed()
-        for browser in windows where browser.isOpen {
+        let space = SpaceRoutes.space(forOutside: url)?.id
+        for browser in windows where browser.isOpen && (space == nil || browser.spaceID == space) {
             guard let tab = browser.openTab(for: url, markdown: markdown) else { continue }
             // Windows a small window's launch kept off screen come back
             // first, all of them, as Open in Search brings them.

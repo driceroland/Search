@@ -83,6 +83,47 @@ final class OpenTabTests: XCTestCase {
         }
     }
 
+    /// A page that moved on by itself, as YouTube's next video does, is no
+    /// longer the page the tab was opened at.
+    func testNotTheTabAPageMovedOnFrom() throws {
+        let server = try LocalPageServer(["/one": .init(type: "text/html", body: "<title>One</title>")])
+        defer { server.stop() }
+        withWindow { browser in
+            let tab = browser.open(server.url("/one"), foreground: false)
+            wait(until: { tab.title == "One" })
+            tab.built?.evaluateJavaScript("history.pushState({}, '', '/two')")
+            wait(until: { tab.address?.path == "/two" })
+            XCTAssertEqual(tab.address?.path, "/two")
+            XCTAssertTrue(browser.openTab(for: server.url("/two")) === tab)
+            XCTAssertNil(browser.openTab(for: server.url("/one")))
+        }
+    }
+
+    /// Sent to a sign-in page, the tab doesn't have the page asked for.
+    func testNotTheTabLeftOnASignInPage() throws {
+        let server = try LocalPageServer([
+            "/doc": .init(status: "302 Found", type: "text/html", body: "", headers: ["Location": "/login"]),
+            "/login": .init(type: "text/html", body: "<title>Sign in</title>"),
+        ])
+        defer { server.stop() }
+        withWindow { browser in
+            let tab = browser.open(server.url("/doc"), foreground: false)
+            wait(until: { tab.title == "Sign in" })
+            XCTAssertEqual(tab.address?.path, "/login")
+            XCTAssertNil(browser.openTab(for: server.url("/doc")))
+            XCTAssertTrue(browser.openTab(for: server.url("/login")) === tab)
+        }
+        let asked = address("https://example.com/doc")
+        for signIn in ["https://example.com/users/sign_in", "https://sso.example.org/", "https://example.org/start?next=%2Fdoc",
+                       "https://accounts.example.org/ServiceLogin?x=1"] {
+            XCTAssertTrue(Browser.stoppedToSignIn(asked, at: address(signIn)), signIn)
+        }
+        for page in ["https://www.example.com/doc", "https://example.com/doc-2", "https://example.com/author/design-in-a-day",
+                     "https://example.com/end?from=mail"] {
+            XCTAssertFalse(Browser.stoppedToSignIn(asked, at: address(page)), page)
+        }
+    }
+
     // MARK: - The section
 
     func testTheSectionALinkTakesItsTabTo() {
@@ -117,6 +158,27 @@ final class OpenTabTests: XCTestCase {
         }
     }
 
+    /// A tab still on its way to the page: its section never goes to the
+    /// page being left, and the load goes on.
+    func testTheSectionIsNeverGivenToThePageBefore() throws {
+        let before = try LocalPageServer(["/before": .init(type: "text/html", body: """
+            <title>Before</title><script>window.heard = []; onhashchange = () => heard.push(location.hash)</script>
+            """)])
+        defer { before.stop() }
+        let server = try LocalPageServer(["/doc": .init(type: "text/html", body: "<title>Doc</title><p id=b>B</p>")])
+        defer { server.stop() }
+        withWindow { browser in
+            let tab = browser.open(before.url("/before"), foreground: false)
+            wait(until: { tab.title == "Before" })
+            tab.setAddressOptimistically(server.url("/doc"))
+            tab.goToSection(of: URL(string: server.url("/doc").absoluteString + "#b")!)
+            wait(until: { tab.title == "Doc" && tab.address?.fragment == "b" })
+            XCTAssertEqual(tab.title, "Doc")
+            XCTAssertEqual(tab.address?.fragment, "b")
+            XCTAssertEqual(tab.built?.backForwardList.backList.map { $0.url.fragment }, [nil])
+        }
+    }
+
     // MARK: - Each way in
 
     /// A site a rule sends to a space: its tab in that space, not the one
@@ -147,6 +209,41 @@ final class OpenTabTests: XCTestCase {
 
             XCTAssertTrue(Links.land(page) === browser)
             XCTAssertEqual(browser.spaceID, work)
+            XCTAssertEqual(browser.activeID, there.id)
+            XCTAssertEqual(browser.tabs.count, count)
+        }
+    }
+
+    /// Everything else sent to one space: the page open in another has other
+    /// sign-ins, and is not the one the link goes to.
+    func testALinkNoRuleNamesLooksOnlyInTheSpaceForEverythingElse() {
+        let page = address("https://example.com/doc")
+        withWindow(links: true) { browser in
+            let prefs = browser.prefs
+            let saved = (prefs.usesSpaces, prefs.sendsLinksToSpaces, prefs.spaceRoutes, prefs.spaceForOtherLinks)
+            defer { (prefs.usesSpaces, prefs.sendsLinksToSpaces, prefs.spaceRoutes, prefs.spaceForOtherLinks) = saved }
+            prefs.usesSpaces = true
+            prefs.sendsLinksToSpaces = true
+            prefs.spaceRoutes = []
+
+            let home = browser.spaceID
+            let here = browser.newTab()
+            here.restore(url: page, title: "Doc here")
+            browser.addSpace(named: "Rest \(UUID().uuidString.prefix(4))")
+            let rest = browser.spaceID
+            guard rest != home else { return XCTFail("addSpace didn't go to the new space") }
+            defer { browser.switchSpace(to: home); browser.deleteSpace(rest) }
+            let there = browser.newTab()
+            there.restore(url: page, title: "Doc there")
+            browser.newTab()
+            let count = browser.tabs.count
+            prefs.spaceForOtherLinks = rest
+            browser.switchSpace(to: home)
+            browser.select(here)
+
+            XCTAssertFalse(Links.goToOpen(page, includingSmallWindows: false, markdown: false))
+            XCTAssertTrue(Links.land(page) === browser)
+            XCTAssertEqual(browser.spaceID, rest)
             XCTAssertEqual(browser.activeID, there.id)
             XCTAssertEqual(browser.tabs.count, count)
         }

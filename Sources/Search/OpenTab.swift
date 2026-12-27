@@ -21,7 +21,26 @@ extension Browser {
     /// redirected. `built`, not `web`, so looking never wakes a sleeping tab.
     static func shows(page: String?, in tab: Tab) -> Bool {
         guard let page else { return false }
-        return pageKey(tab.address) == page || pageKey(tab.built?.backForwardList.currentItem?.initialURL) == page
+        if pageKey(tab.address) == page { return true }
+        guard let asked = tab.built?.backForwardList.currentItem?.initialURL, pageKey(asked) == page else { return false }
+        return !stoppedToSignIn(asked, at: tab.address)
+    }
+
+    /// Whether the redirect from `asked` ended on a sign-in page: one whose
+    /// address says so, or carries the page asked for to go back to. That tab
+    /// doesn't have the page, and you may have signed in elsewhere since, so
+    /// the link is asked for again.
+    static func stoppedToSignIn(_ asked: URL, at here: URL?) -> Bool {
+        guard let here, let parts = URLComponents(url: here, resolvingAgainstBaseURL: false) else { return false }
+        let words = ((parts.host ?? "") + "/" + parts.path).lowercased()
+            .replacingOccurrences(of: "[-_](in|on)\\b", with: "$1", options: .regularExpression)
+            .split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        let signs: Set<String> = ["login", "logon", "signin", "signon", "sso", "auth", "oauth", "oauth2", "authorize",
+                                  "authenticate", "saml", "saml2", "servicelogin"]
+        if words.contains(where: signs.contains) { return true }
+        // Its path alone: "/" would be in any address.
+        guard asked.path.count > 1 else { return false }
+        return parts.queryItems?.contains { $0.value?.contains(asked.path) == true } == true
     }
 
     /// Where a tab on the page of `url` goes for it: its own address with
@@ -63,7 +82,19 @@ extension Tab {
         guard let built, !asleep,
               let section = URLComponents(url: there, resolvingAgainstBaseURL: false)?.percentEncodedFragment
         else { return go(to: there) }
-        built.callAsyncJavaScript("location.hash = section", arguments: ["section": "#" + section],
-                                  in: nil, in: .defaultClient)
+        // `address` is where the tab is going, maybe not there yet: the
+        // section, which can hold a key, is never given to the page before,
+        // nor the load under way stopped for it. Sent there instead.
+        let page = there.absoluteString.prefix { $0 != "#" }
+        built.callAsyncJavaScript("""
+            if (location.href.split('#')[0] !== page) return false;
+            location.hash = section;
+            return true;
+            """, arguments: ["section": "#" + section, "page": String(page)], in: nil, in: .defaultClient) { [weak self] result in
+            if (try? result.get()) as? Bool == true { return }
+            // Gone somewhere else meanwhile: that is left alone.
+            guard let self, Browser.pageKey(address) == Browser.pageKey(there) else { return }
+            go(to: there)
+        }
     }
 }
