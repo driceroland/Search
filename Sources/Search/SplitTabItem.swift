@@ -247,7 +247,7 @@ private struct SplitTabHalf: View {
                 // fills. Leave that tiny seam on the column's own ground,
                 // just like the explicit divider in the side-by-side row.
                 ground.padding(.vertical, stacked && !prefs.splitsInOneLine ? 0.5 : 0)
-                    .animation(Motion.quick, value: stacked && focused).animation(Motion.quick, value: joined)
+                    .animation(stacked ? Motion.quick : Motion.glide, value: focused).animation(Motion.quick, value: joined)
             }
             .frame(height: height)
             .contentShape(Rectangle())

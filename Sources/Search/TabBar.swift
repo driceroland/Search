@@ -387,7 +387,8 @@ struct TabBar: View {
             $0.disablesAnimations = true
         }
         .animation(Motion.quick, value: landing)
-        .animation(Motion.glide, value: browser.activeID)
+        // Only the live ground glides on a switch: the whole strip redrew
+        // every pill on each frame of the spring.
         // The row makes room for the field on the same spring as everything
         // else. Without this the widths changed between one frame and the next
         // and the tabs appeared to jump aside.
@@ -1327,7 +1328,9 @@ private struct TabPill: View, Equatable {
                 loose
             }
         }
-        .background { ground.animation(Motion.quick, value: rowCarrying) }
+        // The live ground's glide from pill to pill, on the ground alone
+        // (see the strip's body).
+        .background { ground.animation(Motion.quick, value: rowCarrying).animation(Motion.glide, value: live) }
         .overlay {
             if selected {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
