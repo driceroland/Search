@@ -11,7 +11,7 @@ import WebKit
 enum SpeedChanges {
     static let key = "video.smoothSpeed"
 
-    /// Settings › Browsing › Video › Auto-play › Smoother speed changes.
+    /// Settings › Browsing › Video › Auto-play › Smoother speed changes (uses more energy).
     @MainActor static var smooth = false
 
     private static let set = NSSelectorFromString("_setLowPowerVideoAudioBufferSizeEnabled:")
