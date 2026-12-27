@@ -756,13 +756,18 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         }
         return '';
       }
-      // Words for a user name outright. A broker's sign-in asks for "Client
-      // Code/ User Name" in a box with no name of its own (#2831): "code"
-      // there is the client's, not one to check. Not a code sent to a user
-      // name, nor a country's or a promotion's beside one.
+      // Words for a user name outright, beside a code that is somebody's own.
+      // A broker's sign-in asks for "Client Code/ User Name" in a box with no
+      // name of its own (#2831): "code" there is the client's, not one to
+      // check. Not a code sent to a user name ("Enter the code for your user
+      // name"), nor a country's or a promotion's beside one: unless it says
+      // whose code it is, a box that says code is taken for a code's.
       var userName = /(user|login)[\\s_\\-]?(name|id)(?![a-z])|benutzername|nutzername|gebruikersnaam|nom d.utilisateur|nombre de usuario|nome (de )?(usu[a\\u00e1]rio|utilizador|utente)/;
+      var ownCode = /(client|customer|member|employee|staff|dealer|broker|branch|agent|agency|trading|company|student|school|kunden?|klant|mitarbeiter|personeels|medewerkers?)([\\s_\\-]|.s )?code|code[\\s_\\-]+(du |de l.|d.|de |del |do |da )?(client|adh[e\\u00e9]rent|agent|agence|employ[e\\u00e9])/;
+      var sentCode = /(^|[^a-z])(sent|send|sms|text(ed)?|digits?|envoy[e\\u00e9]e?|gesendet|verzonden|enviado|inviato)([^a-z]|$)/;
       function namesUser(said) {
-        return userName.test(said) && !codeWords.test(said) && !saysCodeAbroad(said) && !otherCode.test(said);
+        return userName.test(said) && ownCode.test(said) && !sentCode.test(said)
+          && !codeWords.test(said) && !saysCodeAbroad(said) && !otherCode.test(said);
       }
       // A form, or a page, that is clearly about something else.
       var otherForm = /project|projet|title|titre|descri|comment|message|compose|reply|(?<!e-?mail[\\s_\\-]?)address|adresse|coupon|promo|newsletter|subscri|abonn|checkout|cart|basket|panier|shipping|billing|payment|paiement|search|contact|feedback|survey|invite|share/;
