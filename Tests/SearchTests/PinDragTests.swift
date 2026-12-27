@@ -91,6 +91,28 @@ final class PinDragTests: XCTestCase {
         }
     }
 
+    func testLooseInsertionLineKeepsOriginalRowHeights() {
+        // A two-line split and different heights on either side.
+        let steps: [CGFloat] = [30, 60, 30, 42]
+        let gap: CGFloat = 2
+        let expected: [[CGFloat?]] = [
+            [nil, 89, 119, 160],
+            [-1, nil, 119, 160],
+            [-1, 29, nil, 160],
+            [-1, 29, 89, nil],
+        ]
+        for source in steps.indices {
+            for slot in steps.indices {
+                let insertion = PinDrop.looseInsertion(slot: slot, carrying: source)
+                XCTAssertEqual(PinDrop.looseLine(insertion: insertion, carrying: source, steps: steps, gap: gap),
+                               expected[source][slot], "source \(source), slot \(slot)")
+            }
+        }
+        XCTAssertNil(PinDrop.looseLine(insertion: -1, carrying: 0, steps: steps, gap: gap))
+        XCTAssertNil(PinDrop.looseLine(insertion: 5, carrying: 0, steps: steps, gap: gap))
+        XCTAssertNil(PinDrop.looseLine(insertion: 0, carrying: 4, steps: steps, gap: gap))
+    }
+
     func testGridSlots() {
         let cells = (0..<3).map { CGRect(x: CGFloat($0) * 70, y: 0, width: 66, height: 34) }
         XCTAssertEqual(PinDrop.gridSlot(CGPoint(x: 10, y: 17), cells: cells), 0)
@@ -332,6 +354,39 @@ final class PinDragTests: XCTestCase {
         browser.unpin(tabs[0])
         window.contentView = nil
         window.close()
+    }
+
+    func testArcLooseOriginAndLayoutStayPutUntilDrop() async throws {
+        let browser = makeBrowser(count: 4)
+        let prefs = browser.prefs
+        let previous = (prefs.arcSidebar, prefs.sideWidth, prefs.addressLine)
+        defer { (prefs.arcSidebar, prefs.sideWidth, prefs.addressLine) = previous }
+        prefs.arcSidebar = true
+        prefs.sideWidth = 232
+        prefs.addressLine = false
+        let tabs = browser.tabs
+        let source = try XCTUnwrap(tabs.last)
+        browser.select(source)
+        let window = makeWindow(browser)
+        try await settle()
+        let before = try XCTUnwrap(SideBar.liveRows[source.id])
+        let total = try XCTUnwrap(SideBar.window["total"])
+        XCTAssertEqual(SideBar.window["looseLine"], -1)
+        let step = before.height + 2 // the column gap
+        let last = try await carry(from: point(x: 70, y: before.midY, in: window), through: [
+            point(x: 70, y: before.midY - step, in: window),
+            point(x: 70, y: before.midY - 2 * step, in: window),
+            point(x: 70, y: before.midY - 3 * step, in: window),
+        ], in: window)
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertEqual(browser.tabs.map(\.id), tabs.map(\.id), "the list stays in its own order until drop")
+        XCTAssertEqual(try XCTUnwrap(SideBar.window["total"]), total, accuracy: 1)
+        XCTAssertEqual(try XCTUnwrap(SideBar.liveRows[source.id]).minY, before.minY, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(SideBar.window["looseLine"]), 1)
+        try await send(.leftMouseUp, at: last, in: window)
+        try await settle()
+        XCTAssertEqual(browser.tabs.map(\.id), [source.id] + tabs.dropLast().map(\.id))
+        XCTAssertEqual(SideBar.window["looseLine"], -1)
     }
 
     func testReorderingStaysWithinEachBlock() async throws {

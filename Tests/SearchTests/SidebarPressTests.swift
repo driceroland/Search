@@ -49,6 +49,50 @@ final class SidebarPressTests: XCTestCase {
         XCTAssertEqual(browser.editingTab, first.id, "A fresh click on the active row still edits")
     }
 
+    func testArcLooseRowSelectsOnReleaseWithoutEditing() async throws {
+        let browser = makeBrowser()
+        let hadArc = browser.prefs.arcSidebar
+        defer { browser.prefs.arcSidebar = hadArc }
+        browser.prefs.arcSidebar = true
+        let first = browser.tabs[0], before = browser.activeID
+        XCTAssertNotEqual(before, first.id)
+        let window = makeWindow(browser)
+        try await settle()
+        let point = rowPoint(0, in: window)
+        try await send(.leftMouseDown, at: point, in: window)
+        XCTAssertEqual(browser.activeID, before, "an Arc loose row does not take the page on press")
+        try await send(.leftMouseUp, at: point, in: window)
+        try await settle()
+        XCTAssertEqual(browser.activeID, first.id, "an ordinary click still chooses the tab")
+        XCTAssertNil(browser.editingTab)
+        try await send(.leftMouseDown, at: point, in: window)
+        try await send(.leftMouseUp, at: point, in: window)
+        XCTAssertEqual(browser.editingTab, first.id, "another click on the chosen tab edits as before")
+    }
+
+    func testArcLooseReorderKeepsTheCurrentPage() async throws {
+        let browser = makeBrowser()
+        let hadArc = browser.prefs.arcSidebar
+        defer { browser.prefs.arcSidebar = hadArc }
+        browser.prefs.arcSidebar = true
+        let first = browser.tabs[0], before = browser.activeID
+        XCTAssertNotEqual(before, first.id)
+        let window = makeWindow(browser)
+        try await settle()
+        let start = rowPoint(0, in: window)
+        try await send(.leftMouseDown, at: start, in: window)
+        XCTAssertEqual(browser.activeID, before)
+        for distance in [8.0, 20, 40, 60] {
+            try await send(.leftMouseDragged, at: NSPoint(x: start.x, y: start.y - distance), in: window)
+            XCTAssertEqual(browser.activeID, before, "no page switch during reorder")
+        }
+        try await send(.leftMouseUp, at: NSPoint(x: start.x, y: start.y - 60), in: window)
+        try await settle()
+        XCTAssertEqual(browser.tabs.last?.id, first.id, "still reorders on release")
+        XCTAssertEqual(browser.activeID, before)
+        XCTAssertNil(browser.editingTab)
+    }
+
     func testEditedRowTakesTheKeys() async throws {
         let browser = makeBrowser()
         let window = makeWindow(browser)

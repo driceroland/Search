@@ -1708,6 +1708,8 @@ struct Carried: ViewModifier {
     /// (GroupDropFrames). Not in the column, which works that out.
     var reportsGroup = true
     var placement: RowPlacementGesture?
+    /// A loose Arc row leaves its source marked while the label travels.
+    var originPreview = false
     var cancelsOnEscape = false
     var heading: String?
     var editingHeading = false
@@ -1736,7 +1738,10 @@ struct Carried: ViewModifier {
     @State private var merging = false
 
     private var guided: Bool { placement != nil }
-    private var drawsPreview: Bool { guided || heading != nil }
+    @Environment(\.greys) private var greys
+    @Environment(\.colorScheme) private var scheme
+    @State private var rowFace: TabLift.RowFace?
+    private var drawsPreview: Bool { guided || heading != nil || originPreview }
 
     func body(content: Content) -> some View {
         placed(content)
@@ -1750,7 +1755,7 @@ struct Carried: ViewModifier {
             .shadow(color: .black.opacity(held && !drawsPreview ? 0.14 : 0), radius: 12, y: 4)
             // Over another tab's middle the row there shows it, in the
             // half it would take (MergeHint): not twice.
-            .opacity(held && merging ? 0 : held && (faded || lifted) ? 0.4 : 1)
+            .opacity(originPreview ? 1 : held && merging ? 0 : held && (faded || lifted) ? 0.4 : 1)
             .gesture(
                 DragGesture(minimumDistance: 5, coordinateSpace: .named(space))
                     .updating($carrying) { _, carrying, _ in carrying = true }
@@ -1762,6 +1767,16 @@ struct Carried: ViewModifier {
                             start = Carried.leading(of: index, in: steps)
                             origin = place
                             overPage = false
+                            if originPreview, let browser, let place {
+                                let prefs = browser.prefs
+                                let width = prefs.columnWidth - 20
+                                let height = prefs.sideRow
+                                let within = max(0, value.startLocation.y - place)
+                                rowFace = TabLift.RowFace(width: width, height: height, titleSize: prefs.sideTitle,
+                                                         markSize: prefs.roomyTabs ? 18 : 16, dark: scheme == .dark,
+                                                         grab: CGPoint(x: min(width, max(0, value.startLocation.x)),
+                                                                       y: within.truncatingRemainder(dividingBy: height)))
+                            } else { rowFace = nil }
                             CarryGuard.open(ticket, escape: guided || cancelsOnEscape ? {
                                 callOff()
                                 escaped = true
@@ -1923,7 +1938,10 @@ struct Carried: ViewModifier {
                 let now = held && shown != nil && shown?.sourceID == (tab.flatMap { TabDrag.shared.source(of: $0)?.id } ?? tab?.id)
                 if now != merging {
                     merging = now
-                    if now { placement?.preview(nil) }
+                    if now {
+                        placement?.preview(nil)
+                        if originPreview { TabLift.shared.put() }
+                    }
                 }
             }
             .onReceive(TabDrag.shared.$cancelledID) { id in
@@ -2007,8 +2025,15 @@ struct Carried: ViewModifier {
     /// label follows the hand.
     private func labeled(_ content: Content) -> some View {
         content.opacity(held && drawsPreview ? 0.45 : 1)
+            .background {
+                if held, originPreview {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(greys.hover)
+                        .allowsHitTesting(false)
+                }
+            }
             .overlay {
-                if held, drawsPreview, !lifted, !merging {
+                if held, drawsPreview, !originPreview, !lifted, !merging {
                     HStack(spacing: 5) {
                         if let tab {
                             Mark(icon: tab.icon, letter: tab.monogram, size: 14)
@@ -2115,7 +2140,12 @@ struct Carried: ViewModifier {
             ? location.x < -10 - slack || location.x > browser.prefs.columnWidth - 10 + slack
             : location.y < -slack || location.y > Metrics.strip + slack)
         if off != lifted { lifted = off }
-        if off {
+        if let rowFace, originPreview {
+            // The card's presentation stays the same on both sides of the
+            // column; `lifted` still only describes the tear-out gesture.
+            if TabMerge.shared.shown?.sourceID == carried.id { TabLift.shared.put() }
+            else { TabLift.shared.carry(carried, browser: browser, at: point, row: rowFace) }
+        } else if off {
             TabLift.shared.carry(carried, browser: browser, at: point)
         } else {
             TabLift.shared.put()
