@@ -115,6 +115,9 @@ final class EdgeScroll: NSObject {
 
     private func tick(at now: CFTimeInterval) {
         guard let window, let scroll, let document = scroll.documentView else { return stop() }
+        // A release the drag never heard of (see CarryGuard) must not leave
+        // the list scrolling by itself, telling it of a hand that is gone.
+        guard Store.testing || NSEvent.pressedMouseButtons & 1 != 0 else { return stop() }
         // A frame missed is not made up for all at once.
         let elapsed = min(1.0 / 30, max(0, now - (last ?? now)))
         last = now
