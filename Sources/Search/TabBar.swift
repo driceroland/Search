@@ -1367,6 +1367,7 @@ private struct TabPill: View, Equatable {
                 .padding(.horizontal, 7)
                 .padding(.vertical, 6)
                 .frame(width: span)
+                .overlay(alignment: .topTrailing) { pinCloseButton }
             } else {
                 loose
             }
@@ -1451,6 +1452,27 @@ private struct TabPill: View, Equatable {
         }
         // Arriving and leaving from the strip rather than from nowhere.
         .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
+    }
+
+    @ViewBuilder
+    private var pinCloseButton: some View {
+        if insidePinFolder && !lettering && shortcutNumbers[tab.id] == nil {
+            ZStack {
+                if hovering {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 7, weight: .bold))
+                        .foregroundStyle(Palette.muted)
+                        .frame(width: 12, height: 12)
+                        .background(live ? greys.pinLive : greys.tileHover, in: Circle())
+                        .overlay(Circle().strokeBorder(Palette.hairline, lineWidth: 0.5))
+                        .help("Delete Pin")
+                        .transition(.opacity)
+                }
+                CloseClick(armed: hovering, tab: tab.id, act: { browser.deletePin(tab) })
+                    .frame(width: 14, height: 14)
+            }
+            .offset(x: 1, y: -1)
+        }
     }
 
     @ViewBuilder
