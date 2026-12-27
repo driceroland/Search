@@ -96,6 +96,11 @@ private struct PageText: Sendable {
     /// Prefixes its visits count for: host, host/team, host/team/api.
     let trail: [String]
     var weight = 0.0
+
+    /// The title as `findable` holds it, lowercased, without lowercasing it again.
+    var title: Substring {
+        Substring(findable.utf8.dropLast(searchable.utf8.count + 1))
+    }
 }
 
 private struct LoadedHistory: Sendable {
@@ -604,8 +609,7 @@ final class History: ObservableObject {
             }
             .filter {
                 needle.isEmpty
-                    || pageText[$0.key]?.searchable.contains(needle) == true
-                    || $0.title.lowercased().contains(needle)
+                    || pageText[$0.key].map { $0.searchable.contains(needle) || $0.title.contains(needle) } == true
             }
             .sorted { $0.last > $1.last }
             .compactMap { visit in
