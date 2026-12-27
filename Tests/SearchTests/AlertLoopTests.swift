@@ -5,8 +5,8 @@ import XCTest
 
 /// A page asking again the moment it's answered, `while (true) alert()`:
 /// the window stayed under its sheet, OK after OK, only closing the tab
-/// getting you out. Past the third in a row it's answered as dismissed at
-/// once; a second later it may ask again.
+/// getting you out. Past the third in a row a box stops it; ticked, it is
+/// answered as dismissed at once, and a second later it may ask again.
 @MainActor
 final class AlertLoopTests: XCTestCase {
     override class func setUp() {
@@ -14,7 +14,18 @@ final class AlertLoopTests: XCTestCase {
         super.setUp()
     }
 
-    func testAPageAskingInALoopIsAnsweredAfterTheThird() async throws {
+    func testAPageAskingInALoopCanBeStoppedAfterTheThird() async throws {
+        try await ask(stopping: true, shown: 4)
+    }
+
+    /// Prompts in a row are a form or a game as often as a trap: all shown.
+    func testLeftAloneItGoesOnAsking() async throws {
+        try await ask(stopping: false, shown: 6)
+    }
+
+    private func ask(stopping: Bool, shown: Int) async throws {
+        Dialogs.stopsInTest = stopping
+        defer { Dialogs.stopsInTest = false }
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let server = try LocalPageServer([
@@ -34,10 +45,10 @@ final class AlertLoopTests: XCTestCase {
         let tab = browser.open(server.url("/"), foreground: true)
 
         try await until { tab.web.title == "returned 6" }
-        XCTAssertEqual(Dialogs.askedInTest.count - before, 3, "three asked, the rest answered at once")
+        XCTAssertEqual(Dialogs.askedInTest.count - before, shown)
 
         try await until { tab.web.title == "asked again" }
-        XCTAssertEqual(Dialogs.askedInTest.count - before, 4, "asked again once a second has gone by")
+        XCTAssertEqual(Dialogs.askedInTest.count - before, shown + 1, "asked again once a second has gone by")
     }
 
     private func until(_ condition: () -> Bool) async throws {

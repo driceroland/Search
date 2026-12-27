@@ -3988,10 +3988,10 @@ final class Browser: NSObject, ObservableObject {
     /// The alert(), confirm() or prompt() up over the window, by the tab
     /// that asked it: it goes with its tab (see Dialogs.swift).
     var askedOver: [Tab.ID: NSAlert] = [:]
-    /// The last page that asked over the window, when it was answered, and
-    /// how many it asked in a row, each the moment the one before was
-    /// answered (Dialogs.swift, showAsked).
-    var askedLast: (page: ObjectIdentifier, at: Date, inARow: Int)?
+    /// The last page that asked over the window, when it was answered, how
+    /// many it asked in a row, each the moment the one before was answered,
+    /// and whether you told it to stop (Dialogs.swift, showAsked).
+    var askedLast: (page: ObjectIdentifier, at: Date, inARow: Int, stopped: Bool)?
     /// Questions asked by a page of the pair on screen, each drawn over its
     /// own page, oldest first (see Dialogs.swift).
     @Published var paneQuestions: [PaneQuestion] = []
