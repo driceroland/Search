@@ -626,6 +626,17 @@ final class History: ObservableObject {
             }
     }
 
+    /// The page `everything()` lists at exactly this address, found by its
+    /// key rather than by listing every page.
+    func trace(at address: String) -> Trace? {
+        guard let url = URL(string: address), let visit = visits[History.identity(for: url)],
+              !(visit.title.isEmpty && pageText[visit.key]?.homepage == true),
+              let kept = URL(string: visit.url), kept.absoluteString == address
+        else { return nil }
+        return Trace(key: visit.key, address: pageText[visit.key]?.address ?? visit.key, title: visit.title,
+                     url: kept, last: visit.last, count: visit.count)
+    }
+
     func forget(_ key: String) {
         forget(keys: [key])
     }

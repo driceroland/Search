@@ -7767,17 +7767,17 @@ enum ExtensionShims {
                 ?? Date().addingTimeInterval(-24 * 3600)
             let end = (spec["endTime"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) } ?? .distantFuture
             let limit = spec["maxResults"] as? Int ?? 100
-            return browser.history.everything(matching: text)
+            // Already newest first.
+            return Array(browser.history.everything(matching: text)
+                .lazy
                 .filter { $0.last >= start && $0.last <= end }
-                .sorted { $0.last > $1.last }
                 .prefix(limit)
-                .map(visit)
+                .map(visit))
         case "history.getVisits":
             let url = (first as? [String: Any])?["url"] as? String ?? ""
-            return browser.history.everything().filter { $0.url.absoluteString == url }.map { trace in
-                ["id": trace.key, "visitId": "1", "visitTime": trace.last.timeIntervalSince1970 * 1000,
-                 "referringVisitId": "0", "transition": "link"]
-            }
+            guard let trace = browser.history.trace(at: url) else { return [[String: Any]]() }
+            return [["id": trace.key, "visitId": "1", "visitTime": trace.last.timeIntervalSince1970 * 1000,
+                     "referringVisitId": "0", "transition": "link"]]
         case "history.addUrl":
             if let url = ((first as? [String: Any])?["url"] as? String).flatMap(URL.init(string:)) {
                 browser.history.record(url, title: "")
@@ -7785,17 +7785,14 @@ enum ExtensionShims {
             return nil
         case "history.deleteUrl":
             let url = (first as? [String: Any])?["url"] as? String ?? ""
-            for trace in browser.history.everything() where trace.url.absoluteString == url {
-                browser.history.forget(trace.key)
-            }
+            if let trace = browser.history.trace(at: url) { browser.history.forget(trace.key) }
             return nil
         case "history.deleteRange":
             let spec = first as? [String: Any] ?? [:]
             let start = Date(timeIntervalSince1970: (spec["startTime"] as? Double ?? 0) / 1000)
             let end = Date(timeIntervalSince1970: (spec["endTime"] as? Double ?? 0) / 1000)
-            for trace in browser.history.everything() where trace.last >= start && trace.last <= end {
-                browser.history.forget(trace.key)
-            }
+            // One batch, so the change is published once, not once a page.
+            browser.history.forget(keys: Set(browser.history.everything().filter { $0.last >= start && $0.last <= end }.map(\.key)))
             return nil
         case "history.deleteAll":
             browser.history.forget()
