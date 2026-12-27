@@ -2253,7 +2253,7 @@ final class Browser: NSObject, ObservableObject {
     /// your card's rows into the box alone, as a shift-click does. False with
     /// nothing lit: Return is the page's, and sends its form.
     func takeLitChoice(alone: Bool = false) -> Bool {
-        guard var list = suggesting, list.tab == activeID, let at = list.lit, list.choices.indices.contains(at) else { return false }
+        guard var list = suggesting, list.tab == activeID, accountsAway?.tab != list.tab, let at = list.lit, list.choices.indices.contains(at) else { return false }
         // Come to with the arrows: chosen, not a click already on its way
         // when the list came up, which the half second is there to refuse.
         list.shown = .distantPast
