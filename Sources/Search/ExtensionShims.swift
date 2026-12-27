@@ -7766,7 +7766,8 @@ enum ExtensionShims {
             let start = (spec["startTime"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }
                 ?? Date().addingTimeInterval(-24 * 3600)
             let end = (spec["endTime"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) } ?? .distantFuture
-            let limit = spec["maxResults"] as? Int ?? 100
+            // Never below none: prefix() stops the app on a negative length.
+            let limit = max(0, spec["maxResults"] as? Int ?? 100)
             // Already newest first.
             return Array(browser.history.everything(matching: text)
                 .lazy
