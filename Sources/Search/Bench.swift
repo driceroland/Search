@@ -5589,6 +5589,15 @@ final class Bench {
             case "minimize":
                 Float.shown?.benchTuck()
                 follow { answer($0) }
+            case "player":
+                // A player's controls: `on` turns them on or off, `press`
+                // presses or drags one of them, to `to` for a bar.
+                if let on = request["on"] as? Bool { Float.player = on }
+                if let part = request["press"] as? String,
+                   Float.shown?.benchPlayer(part, to: request["to"] as? Double ?? 0) != true {
+                    answer(["error": "float player has no \(part) here"]); return
+                }
+                answer(state())
             case "click":
                 let middle = NSPoint(x: panel.frame.width / 2, y: panel.frame.height / 2)
                 for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {

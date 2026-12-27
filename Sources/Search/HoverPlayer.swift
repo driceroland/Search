@@ -218,8 +218,11 @@ struct PlaybackCard: View {
         .onDisappear { dragging = false }
     }
 
-    private var speaker: String {
-        switch adjustment ?? volume ?? 0 {
+    private var speaker: String { Self.speaker(adjustment ?? volume ?? 0) }
+
+    /// The speaker for how loud it is, here and on the floating video.
+    static func speaker(_ level: Double) -> String {
+        switch level {
         case ...0: return "speaker.slash.fill"
         case ..<0.34: return "speaker.wave.1.fill"
         case ..<0.67: return "speaker.wave.2.fill"

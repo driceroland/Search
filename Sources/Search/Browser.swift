@@ -4589,11 +4589,9 @@ final class Browser: NSObject, ObservableObject {
                 ? YouTubeAds.hostsThisRun : []
             page.evaluateInSearch(Isolate.controls(skipAdHosts: hosts), in: self.floatingFrame) { found in
                 MainActor.assumeIsolated {
-                    guard let state = found as? [Any], state.count == 3,
-                          let through = state[0] as? Double,
-                          let playing = state[1] as? Bool
-                    else { return }
-                    answer(through, playing, state[2] as? Bool == true)
+                    guard var now = FloatPlayer.Playback(found) else { return }
+                    if tab.muted { now.volume = 0 }
+                    answer(now)
                 }
             }
         }
@@ -4633,6 +4631,30 @@ final class Browser: NSObject, ObservableObject {
             }
         }
         floater.onClose = { [weak self] in self?.land() }
+        // The window closes whether or not there was a video to pause.
+        floater.onStop = { [weak self] in
+            self?.tellFloated(Isolate.pause)
+            self?.land()
+        }
+        floater.onSeek = { [weak self] seconds in self?.tellFloated(Isolate.seek(to: seconds)) }
+        // A tab muted from the sidebar is heard again too, as from its player there.
+        floater.onVolume = { [weak self] level in
+            guard let tab = self?.tellFloated(Isolate.volume(level)) else { return }
+            if level > 0, tab.muted { tab.toggleMute() }
+        }
+        floater.onMute = { [weak self] on in
+            guard let tab = self?.tellFloated(Isolate.mute(on)) else { return }
+            if !on, tab.muted { tab.toggleMute() }
+        }
+    }
+
+    /// Runs `script` where the video that is out plays, and says whose it is.
+    @discardableResult
+    private func tellFloated(_ script: String) -> Tab? {
+        guard let id = floating, let tab = (tabs + parkedTabs).first(where: { $0.id == id }) else { return nil }
+        tab.web.evaluateInSearch(script, in: floatingFrame)
+        Store.interacted(with: tab.web)
+        return tab
     }
 
     /// The row of tabs the space on screen had last time, or one empty tab.

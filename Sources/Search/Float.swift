@@ -25,6 +25,9 @@ final class Float {
     /// quietly tidying up behind everyone's back. Two paths to closing is how
     /// it stayed on screen after the page had already gone home.
     var onClose: (() -> Void)?
+    /// Asked to go away with the video paused: × with a player's controls
+    /// (see FloatPlayer).
+    var onStop: (() -> Void)?
     /// Bring the window forward and go to the tab it came from.
     var onReturn: (() -> Void)?
     /// Stop or start the video. Answers with whether it is playing now.
@@ -32,9 +35,14 @@ final class Float {
     /// Step over the bit you missed, or back to it.
     var onSkip: ((Double) -> Void)?
     var onSkipAd: (() -> Void)?
+    /// To a place in it, in seconds.
+    var onSeek: ((Double) -> Void)?
+    /// How loud, nought to one, and silent or heard again.
+    var onVolume: ((Double) -> Void)?
+    var onMute: ((Bool) -> Void)?
     /// Asked every half second while the window is up, for the line along the
     /// bottom edge.
-    var onProgress: ((@escaping (Double, Bool, Bool) -> Void) -> Void)?
+    var onProgress: ((@escaping (FloatPlayer.Playback) -> Void) -> Void)?
     /// Asked every half second while the window is up: whether the video
     /// has gone from its page (Isolate.gone), and the window with it.
     var onGone: ((@escaping (Bool) -> Void) -> Void)?
@@ -71,8 +79,19 @@ final class Float {
         didSet { shown?.controls?.offerMinimize(minimizes) }
     }
 
+    /// A player's controls on the window (see FloatPlayer). Off unless asked
+    /// for. The window up now hears a change at once.
+    static var player = false {
+        didSet { shown?.controls?.offerPlayer(player) }
+    }
+
     /// The minimize button, pressed with no pointer. For the bench.
     func benchTuck() { controls?.benchMinimize() }
+
+    /// A player's control, pressed or dragged with no pointer. For the bench.
+    func benchPlayer(_ part: String, to value: Double) -> Bool {
+        controls?.benchPlayer(part, to: value) ?? false
+    }
 
     /// Where a flick sends the window, a margin in from the edges of
     /// `area`. A swipe clearly both ways — between about 22° and 68° — takes
@@ -349,13 +368,28 @@ final class Float {
         let controls = Controls(frame: ground.bounds)
         controls.autoresizingMask = [.width, .height]
         controls.onClose = { [weak self] in self?.onClose?() }
+        controls.onStop = { [weak self] in self?.onStop?() }
         controls.onReturn = { [weak self] in self?.onReturn?() }
         controls.onPlayPause = { [weak self] in
             self?.onPlayPause? { playing in
                 self?.controls?.playing = playing
             }
         }
-        controls.onSkip = { [weak self] seconds in self?.onSkip?(seconds) }
+        // Asked again straight after: an answer already on its way is from
+        // before, and would take the bar back for half a second.
+        controls.onSkip = { [weak self] seconds in
+            self?.onSkip?(seconds)
+            self?.refreshControls()
+        }
+        controls.onSeek = { [weak self] seconds in
+            self?.onSeek?(seconds)
+            self?.refreshControls()
+        }
+        controls.onVolume = { [weak self] level in self?.onVolume?(level) }
+        controls.onMute = { [weak self] on in
+            self?.onMute?(on)
+            self?.refreshControls()
+        }
         controls.onSkipAd = { [weak self] in
             self?.onSkipAd?()
             self?.refreshControls()
@@ -414,10 +448,11 @@ final class Float {
 
     /// How far through the video is, and whether it plays, for the controls.
     private func refreshControls() {
-        onProgress? { [weak controls] through, playing, canSkipAd in
-            controls?.progress = through
-            controls?.playing = playing
-            controls?.canSkipAd = canSkipAd
+        onProgress? { [weak controls] now in
+            controls?.progress = now.through
+            controls?.playing = now.playing
+            controls?.canSkipAd = now.canSkipAd
+            controls?.showPlayer(now)
         }
     }
 
@@ -513,10 +548,14 @@ final class Float {
     /// this window is the picture.
     private final class Controls: NSView {
         var onClose: (() -> Void)?
+        var onStop: (() -> Void)?
         var onReturn: (() -> Void)?
         var onPlayPause: (() -> Void)?
         var onSkip: ((Double) -> Void)?
         var onSkipAd: (() -> Void)?
+        var onSeek: ((Double) -> Void)?
+        var onVolume: ((Double) -> Void)?
+        var onMute: ((Bool) -> Void)?
         var onEnter: (() -> Void)?
 
         var playing = true {
@@ -529,7 +568,11 @@ final class Float {
         }
 
         var canSkipAd = false {
-            didSet { skipAd.isHidden = !canSkipAd }
+            didSet {
+                skipAd.isHidden = !canSkipAd
+                // The row along the bottom makes room for it.
+                if canSkipAd != oldValue { needsLayout = true }
+            }
         }
 
         private let close = NSButton()
@@ -539,6 +582,10 @@ final class Float {
         private let rewind = NSButton()
         private let forward = NSButton()
         private let skipAd = NSButton()
+        private let speaker = NSButton()
+        private let volume = FloatTrack("Volume")
+        private let seek = FloatTrack("Playback position")
+        private let clock = NSTextField(labelWithString: "")
         private let scrim = CAGradientLayer()
         private let line = Line()
         private var near = false
@@ -578,13 +625,35 @@ final class Float {
 
             line.alphaValue = 0
             addSubview(line)
+            dress(speaker, "speaker.wave.3.fill", 11, round: 12, action: #selector(pressedSpeaker))
+            clock.font = .monospacedDigitSystemFont(ofSize: 10, weight: .medium)
+            clock.textColor = .white
+            tracks.forEach { track in
+                track.alphaValue = 0
+                addSubview(track)
+            }
+            clock.alphaValue = 0
+            addSubview(clock)
+            seek.onMove = { [weak self] _ in self?.tellTime() }
+            seek.onSettle = { [weak self] through in
+                guard let self else { return }
+                if let timeline { onSeek?(timeline.target(through)) }
+                released()
+            }
+            volume.onMove = { [weak self] level in
+                self?.drawSpeaker()
+                self?.onVolume?(level)
+            }
+            volume.onSettle = { [weak self] _ in self?.released() }
             buttons.forEach { $0.alphaValue = 0 }
+            offerPlayer(Float.player)
         }
 
         @available(*, unavailable)
         required init?(coder: NSCoder) { fatalError() }
 
-        private var buttons: [NSButton] { [close, tuck, back, rewind, pause, forward, skipAd] }
+        private var buttons: [NSButton] { [close, tuck, back, rewind, pause, forward, skipAd, speaker] }
+        private var tracks: [FloatTrack] { [volume, seek] }
 
         private func dress(
             _ button: NSButton,
@@ -630,6 +699,12 @@ final class Float {
             skipAd.frame = NSRect(x: bounds.width - 92, y: 14, width: 78, height: 28)
 
             line.frame = NSRect(x: 0, y: 0, width: bounds.width, height: 3)
+
+            let row = FloatPlayer.row(in: bounds, besideSkipAd: canSkipAd)
+            speaker.frame = row.speaker
+            volume.frame = row.volume
+            seek.frame = row.seek
+            clock.frame = row.clock
         }
 
         override func updateTrackingAreas() {
@@ -660,7 +735,11 @@ final class Float {
             fade(to: 1)
             onEnter?()
         }
-        override func mouseExited(with event: NSEvent) { fade(to: 0) }
+        override func mouseExited(with event: NSEvent) {
+            // Dragged past the window's edge, a bar stays until it is let go.
+            guard !tracks.contains(where: \.held) else { return }
+            fade(to: 0)
+        }
 
         private func fade(to value: CGFloat) {
             near = value > 0
@@ -668,6 +747,8 @@ final class Float {
                 context.duration = Motion.seconds(0.16)
                 buttons.forEach { $0.animator().alphaValue = value }
                 line.animator().alphaValue = value
+                tracks.forEach { $0.animator().alphaValue = value }
+                clock.animator().alphaValue = value
             }
             CATransaction.begin()
             CATransaction.setAnimationDuration(Motion.seconds(0.16))
@@ -687,6 +768,9 @@ final class Float {
             if near {
                 for button in buttons where !button.isHidden && button.frame.contains(inside) {
                     return button
+                }
+                for track in tracks where !track.isHidden && track.frame.contains(inside) {
+                    return track
                 }
             }
             return self
@@ -1204,7 +1288,7 @@ final class Float {
         /// The minimize button, when Settings has it on. Off, and already
         /// tucked: it comes back out, and the button goes.
         func offerMinimize(_ on: Bool) {
-            tuck.isHidden = !on
+            tuck.isHidden = !on && !player
             if !on, tuckedFrom != nil { untuck() }
         }
 
@@ -1257,17 +1341,112 @@ final class Float {
         }
 
         @objc private func pressedMinimize() {
+            // Back in its tab, playing on.
+            if player { onClose?(); return }
             if tuckedFrom != nil { untuck() } else { tuckAway() }
         }
 
-        @objc private func pressedClose() { onClose?() }
+        @objc private func pressedClose() { if player { onStop?() } else { onClose?() } }
         @objc private func pressedReturn() { onReturn?() }
-        @objc private func pressedRewind() { onSkip?(-15) }
-        @objc private func pressedForward() { onSkip?(15) }
+        @objc private func pressedRewind() { onSkip?(-jump) }
+        @objc private func pressedForward() { onSkip?(jump) }
         @objc private func pressedSkipAd() { onSkipAd?() }
         @objc private func pressedPause() {
             playing.toggle()
             onPlayPause?()
+        }
+
+        // MARK: - a player's controls (see FloatPlayer)
+
+        private var player = false
+        private var timeline: MediaTimeline?
+        /// The seconds a skip button goes: ten, as other players' do, beside
+        /// a bar to go further with.
+        private var jump: Double { player ? 10 : 15 }
+
+        func offerPlayer(_ on: Bool) {
+            // − has another job now, and could not bring it back out.
+            if on, tuckedFrom != nil { untuck() }
+            player = on
+            offerMinimize(Float.minimizes)
+            rewind.image = glyph("gobackward.\(Int(jump))", 15)
+            forward.image = glyph("goforward.\(Int(jump))", 15)
+            line.isHidden = on
+            speaker.isHidden = !on
+            volume.isHidden = !on
+            seek.isHidden = !on || timeline == nil
+            clock.isHidden = seek.isHidden
+            close.toolTip = on ? "Close and Pause" : nil
+            tuck.toolTip = on ? "Back to Its Tab, Still Playing" : nil
+            close.setAccessibilityLabel(close.toolTip)
+            tuck.setAccessibilityLabel(tuck.toolTip)
+            drawSpeaker()
+        }
+
+        /// What the page answered, but for a bar being dragged.
+        func showPlayer(_ now: FloatPlayer.Playback) {
+            guard player else { return }
+            if !seek.held {
+                timeline = now.timeline
+                seek.value = now.through
+                seek.isHidden = timeline == nil
+                clock.isHidden = seek.isHidden
+                tellTime()
+            }
+            if !volume.held {
+                volume.value = now.volume
+                drawSpeaker()
+            }
+        }
+
+        /// The time under the handle: where the video is, or would go.
+        private func tellTime() {
+            guard let timeline else { return }
+            clock.stringValue = MediaTimeline.clock(timeline.target(seek.value))
+                + " / " + MediaTimeline.clock(timeline.duration)
+        }
+
+        private func drawSpeaker() {
+            speaker.image = glyph(PlaybackCard.speaker(volume.value), 11)
+            speaker.toolTip = volume.value > 0 ? "Mute" : "Unmute"
+            speaker.setAccessibilityLabel(speaker.toolTip)
+        }
+
+        @objc private func pressedSpeaker() { onMute?(volume.value > 0) }
+
+        /// A bar let go of outside the window: the controls go, as they would
+        /// have when the pointer left.
+        private func released() {
+            if let window, !window.frame.contains(NSEvent.mouseLocation) { fade(to: 0) }
+        }
+
+        /// For the bench, which has no pointer.
+        func benchPlayer(_ part: String, to value: Double) -> Bool {
+            switch part {
+            case "close": pressedClose()
+            case "minimize": pressedMinimize()
+            case "back": pressedRewind()
+            case "forward": pressedForward()
+            case "speaker": pressedSpeaker()
+            case "seek", "volume":
+                let track = part == "seek" ? seek : volume
+                guard let window, !track.isHidden else { return false }
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseDragged, .leftMouseUp] {
+                    let x = type == .leftMouseDown ? track.bounds.midX : 5 + (track.bounds.width - 10) * value
+                    guard let event = NSEvent.mouseEvent(
+                        with: type, location: track.convert(NSPoint(x: x, y: track.bounds.midY), to: nil),
+                        modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+                    ) else { return false }
+                    switch type {
+                    case .leftMouseDown: track.mouseDown(with: event)
+                    case .leftMouseDragged: track.mouseDragged(with: event)
+                    default: track.mouseUp(with: event)
+                    }
+                }
+            default: return false
+            }
+            return true
         }
 
         /// How far through, along the bottom edge. Quiet enough to ignore.
@@ -2108,11 +2287,42 @@ enum Isolate {
           var video = document.querySelector('[data-office-float]')
             || document.querySelector('video');
           var canSkip = \(canSkip);
-          if (!video || !video.duration || !isFinite(video.duration)) return [0, true, canSkip];
-          return [video.currentTime / video.duration, !video.paused, canSkip];
+          var volume = !video ? 1 : video.muted ? 0 : video.volume;
+          if (!video || !video.duration || !isFinite(video.duration)) return [0, true, canSkip, 0, 0, volume];
+          return [video.currentTime / video.duration, !video.paused, canSkip, video.currentTime, video.duration, volume];
         })();
         """
     }
+
+    /// `act` done to the video that is out, as `video`.
+    private static func onVideo(_ act: String) -> String {
+        """
+        (function () {
+          var video = document.querySelector('[data-office-float]')
+            || document.querySelector('video');
+          if (!video) return false;
+          \(act)
+          return true;
+        })();
+        """
+    }
+
+    static func seek(to seconds: Double) -> String {
+        onVideo("video.currentTime = Math.min(video.duration || 0, \(max(0, seconds)));")
+    }
+
+    /// Muted at nought rather than turned all the way down, so the page's own
+    /// volume is there when it is heard again.
+    static func volume(_ level: Double) -> String {
+        let level = min(1, max(0, level))
+        return onVideo(level > 0 ? "video.volume = \(level); video.muted = false;" : "video.muted = true;")
+    }
+
+    static func mute(_ on: Bool) -> String {
+        onVideo(on ? "video.muted = true;" : "video.muted = false; if (!video.volume) video.volume = 1;")
+    }
+
+    static let pause = onVideo("video.pause();")
 
     static let toggle = """
     (function () {

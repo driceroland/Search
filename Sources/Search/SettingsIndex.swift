@@ -815,6 +815,10 @@ enum SettingsIndex {
               title: "The floating video", detail: "Search's own window, or macOS's picture in picture",
               more: "Search's window floats a video without a click and keeps its page alive in it. Picture in picture is the one Safari uses, with the system's controls.",
               keys: ["float.style"], words: ["pip", "picture in picture", "mini player"]),
+        .init(id: FloatPlayer.key, group: "video", icon: "slider.horizontal.below.rectangle",
+              title: "Player controls on the floating video", detail: "Seek, change volume and jump 10 seconds. − keeps it playing in its tab, × pauses it",
+              more: "In Search's window, when the pointer is over it, as in Chrome's picture in picture. Off, − tucks the window small and × closes it with the video playing on in its tab.",
+              keys: [FloatPlayer.key], words: ["pip", "picture in picture", "seek", "scrub", "progress", "volume", "mute", "skip", "minimize", "close", "pause", "chrome"], within: "float.style"),
         .init(id: YouTubePiPSkip.key, group: "video", icon: "forward.end",
               title: "Show YouTube’s Skip Ad in floating video", detail: "In Search’s window, when YouTube lets you skip the ad",
               keys: [YouTubePiPSkip.key], words: ["youtube", "ads", "skip", "picture in picture", "pip"], within: "float.style"),
@@ -1488,7 +1492,7 @@ enum SettingsIndex {
         // Shown while on whatever the look, so it can always be turned off.
         case "pages.dusk": return prefs.look != .light || prefs.darkensPages
         case "inspector.dark": return prefs.look != .dark
-        case YouTubePiPSkip.key: return prefs.floatStyle == .search
+        case YouTubePiPSkip.key, FloatPlayer.key: return prefs.floatStyle == .search
         case SpotifyRowStyle.key: return prefs.showsSpotifyPlayer && prefs.sidebar && !prefs.sideIcons
         case "sidebar.roomy", "sidebar.player", "sidebar.expandPlayers", "sidebar.spotify", "sidebar.doorsUp", "sidebar.foldButton", "sidebar.narrowIcons", "sidebar.arc": return prefs.sidebar && !prefs.sideIcons
         case "sidebar.narrowIcons.helm": return prefs.sidebar && !prefs.sideIcons && prefs.narrowsToIcons && !prefs.toolbar && prefs.helmDoors > 0
@@ -1601,7 +1605,7 @@ enum SettingsIndex {
         case "pages.dusk": return "Only while Search isn't set to Light"
         case "inspector.dark": return "Only while Search isn't set to Dark"
         case "downloads.rememberFolder": return "Turn on Ask where to save each file in General › Downloads"
-        case YouTubePiPSkip.key: return "Choose Search’s window under Browsing › The floating video"
+        case YouTubePiPSkip.key, FloatPlayer.key: return "Choose Search’s window under Browsing › The floating video"
         case "toolbar.left", "tabs.compact", "address.width", "window.top": return "Only with the tabs across the top"
         case "bookmarks.extras": return "Only with the bookmarks bar shown"
         case "tabs.click": return "Only with titles in the column or tabs across the top"
