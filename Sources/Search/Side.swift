@@ -4163,9 +4163,7 @@ private struct SideRow: View, Equatable {
             ZStack(alignment: .leading) {
                 // Under a pane of Liquid Glass, the glass is its ground.
                 // On Bold, the tab in front a card of the page's ground, as Arc's.
-                Rectangle().fill(liquid ? Color.clear
-                                 : isArc ? (scheme == .dark ? Color.white.opacity(0.16) : Color.white.opacity(0.92))
-                                 : greys.bold ? Palette.ground : greys.wash)
+                Rectangle().fill(liquid ? Color.clear : greys.sidebarRowLive(arc: isArc, dark: scheme == .dark))
                 if prefs.showsReading {
                     GeometryReader { geo in
                         ReadingFill(meter: tab.meter, width: geo.size.width)
@@ -4196,7 +4194,7 @@ private struct SideRow: View, Equatable {
                 .fill(greys.wash)
         } else if hovering {
             RoundedRectangle(cornerRadius: rowCorner, style: .continuous)
-                .fill(isArc ? (scheme == .dark ? Color.white.opacity(0.07) : Color.black.opacity(0.045)) : greys.hover)
+                .fill(greys.sidebarRowHover(arc: isArc, dark: scheme == .dark))
         }
     }
 
