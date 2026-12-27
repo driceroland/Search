@@ -265,13 +265,27 @@ extension Browser {
     }
 
     /// Shown over the window, and kept by the tab asking, so that it goes
-    /// with the tab (dropQuestions): ended, it answers as dismissed.
+    /// with the tab (dropQuestions): ended, it answers as dismissed. So is
+    /// a page asking again the moment it's answered, past the third time:
+    /// `while (true) alert()` kept the window under its sheet, OK after OK,
+    /// only closing the tab getting you out. It may ask again once it has
+    /// let a second go by, as on the iPhone.
     private func showAsked(
         _ alert: NSAlert, over webView: WKWebView, then finish: @escaping (NSApplication.ModalResponse) -> Void
     ) {
+        let page = ObjectIdentifier(webView)
+        var inARow = 1
+        if let last = askedLast, last.page == page, Date().timeIntervalSince(last.at) < 1 {
+            inARow = last.inARow + 1
+        }
+        guard inARow <= 3 else {
+            askedLast = (page, Date(), inARow)
+            return finish(.cancel)
+        }
         let tab = (tabs + parkedTabs).first { $0.built === webView }?.id
         if let tab { askedOver[tab] = alert }
         Dialogs.show(alert, over: webView) { [weak self] answer in
+            self?.askedLast = (page, Date(), inARow)
             if let tab, self?.askedOver[tab] === alert { self?.askedOver[tab] = nil }
             finish(answer)
         }
