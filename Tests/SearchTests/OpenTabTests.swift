@@ -119,6 +119,39 @@ final class OpenTabTests: XCTestCase {
 
     // MARK: - Each way in
 
+    /// A site a rule sends to a space: its tab in that space, not the one
+    /// with the same page in the space the window was showing.
+    func testALinkSentToASpaceFindsItsTabInThatSpace() {
+        let page = address("https://example.com/doc")
+        withWindow(links: true) { browser in
+            let prefs = browser.prefs
+            let saved = (prefs.usesSpaces, prefs.sendsLinksToSpaces, prefs.spaceRoutes)
+            defer { (prefs.usesSpaces, prefs.sendsLinksToSpaces, prefs.spaceRoutes) = saved }
+            prefs.usesSpaces = true
+            prefs.sendsLinksToSpaces = true
+
+            let home = browser.spaceID
+            let here = browser.newTab()
+            here.restore(url: page, title: "Doc here")
+            browser.addSpace(named: "Work \(UUID().uuidString.prefix(4))")
+            let work = browser.spaceID
+            guard work != home else { return XCTFail("addSpace didn't go to the new space") }
+            defer { browser.switchSpace(to: home); browser.deleteSpace(work) }
+            let there = browser.newTab()
+            there.restore(url: page, title: "Doc at work")
+            browser.newTab()
+            let count = browser.tabs.count
+            prefs.spaceRoutes = [SpaceRoute(site: "example.com", space: work)]
+            browser.switchSpace(to: home)
+            browser.select(here)
+
+            XCTAssertTrue(Links.land(page) === browser)
+            XCTAssertEqual(browser.spaceID, work)
+            XCTAssertEqual(browser.activeID, there.id)
+            XCTAssertEqual(browser.tabs.count, count)
+        }
+    }
+
     func testASidebarBookmarkGoesToItsTabAtItsSection() {
         withWindow { browser in
             let prefs = browser.prefs

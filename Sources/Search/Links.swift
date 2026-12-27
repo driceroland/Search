@@ -422,6 +422,14 @@ final class Links: NSObject, NSApplicationDelegate {
     static func land(_ url: URL) -> Browser {
         let front = Browsers.ensureWindow()
         let browser = front.routed(url) ?? front
+        // A site a rule sends to a space: the tab that has it there, once
+        // the window shows that space, rather than in any window (goToOpen).
+        if Shared.prefs.linksFindTabs, SpaceRoutes.space(for: url) != nil,
+           let tab = browser.openTab(for: url) {
+            tab.goToSection(of: url)
+            browser.bringForward(tab.id)
+            return browser
+        }
         arrive(url, in: browser)
         return browser
     }
