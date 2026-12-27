@@ -608,6 +608,7 @@ final class SidePanelPages: NSObject {
         Store.network()
         let configuration = Web.configuration(space: space, store: browser.panelStore(space))
         FrameRate.apply(to: configuration.preferences)
+        SpeedChanges.apply(to: configuration.preferences)
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         let make = { WKWebView(frame: NSRect(x: 0, y: 0, width: 380, height: 600), configuration: configuration) }
         let web = if #available(macOS 15.4, *) { Extensions.page(configuration, make) } else { make() }

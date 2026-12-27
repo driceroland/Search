@@ -2032,6 +2032,13 @@ final class Preferences: ObservableObject {
             NativePiP.allowEverywhere()
         }
     }
+    /// See SpeedChanges.swift. Off unless asked for.
+    @Published var smoothSpeed: Bool {
+        didSet {
+            store.set(smoothSpeed, forKey: SpeedChanges.key)
+            SpeedChanges.smooth = smoothSpeed
+        }
+    }
     /// Videos wait for a click instead of starting by themselves, as Safari's
     /// Never Auto-Play has it (see Web.configuration). Off unless asked for.
     @Published var waitsForPlay: Bool {
@@ -2782,6 +2789,9 @@ final class Preferences: ObservableObject {
         Float.minimizes = minimizes
         floatsAway = store.bool(forKey: "float.away")
         floatsScrolled = store.bool(forKey: ScrolledPast.key)
+        let smoothSpeed = store.bool(forKey: SpeedChanges.key)
+        self.smoothSpeed = smoothSpeed
+        SpeedChanges.smooth = smoothSpeed
         floatsOnLeave = store.object(forKey: "float.leave") as? Bool ?? true
         panelSite = store.string(forKey: "panel.site") ?? ""
         keepsPanelSite = store.bool(forKey: "panel.keeps")
