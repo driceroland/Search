@@ -100,4 +100,59 @@ final class ExtensionPortHurryTests: XCTestCase {
         other.evaluateScript("connectPort(); closeAll(); const before = native.length; current.disconnect(); turn(60000, closeAll);")
         XCTAssertEqual(int(other, "native.length - before"), 0)
     }
+
+    func testWhatWaitsGoesInOrderAsItWasPostedOrNotAtAll() throws {
+        let js = try page(content: true)
+        js.evaluateScript("""
+            connectPort(); closeAll();
+            const m = { n: 0 };
+            for (; m.n < 1000; m.n++) current.postMessage(m);
+            m.n = 'changed';
+            turn(300);
+            const sent = native[5].posts.map((p) => p.message.n);
+            const keys = new Set(native.map(keyOf)), whose = native[5].posts.every((p) => p.__searchKey === keyOf(native[5]));
+            """)
+        XCTAssertNil(js.exception?.toString())
+        XCTAssertEqual(js.evaluateScript("sent.length === 1000 && sent.every((n, i) => n === i)")?.toBool(), true)
+        XCTAssertEqual(js.evaluateScript("keys.size === native.length && whose")?.toBool(), true, "A key of its own for each port")
+        // One more than is kept: the port closes, and nothing of it is sent.
+        let over = try page(content: true)
+        over.evaluateScript("connectPort(); closeAll(); for (let i = 0; i <= 1000; i++) current.postMessage(i); const before = gone; turn(300);")
+        XCTAssertNil(over.exception?.toString())
+        XCTAssertEqual(int(over, "gone - before"), 1)
+        XCTAssertEqual(int(over, "native.slice(5).reduce((n, p) => n + p.posts.length, 0)"), 0)
+        let bad = try page(content: true)
+        bad.evaluateScript("connectPort(); closeAll(); const ring = {}; ring.ring = ring; let threw = false; try { current.postMessage(ring); } catch (e) { threw = true; }")
+        XCTAssertEqual(bad.evaluateScript("threw")?.toBool(), true)
+    }
+
+    func testAPortForEachRequestIsNeverHeldUpForLong() throws {
+        let js = try page(content: true)
+        // Forty at a time, each answered then closed by the worker.
+        js.evaluateScript("""
+            let asked = 0, slowest = 0;
+            const answer = () => { for (; closed < native.length; closed++) { say(native[closed], 'ok'); native[closed].nativeDisconnect.fire(); } };
+            for (let round = 0; round < 40; round++) {
+              for (let i = 0; i < 40; i++) {
+                const at = fixture.now, p = chrome.runtime.connect(); p.postMessage(i);
+                p.onMessage.addListener(() => { asked++; slowest = Math.max(slowest, fixture.now - at); });
+              }
+              turn(400, answer);
+            }
+            """)
+        XCTAssertNil(js.exception?.toString())
+        XCTAssertEqual(int(js, "asked"), 1600)
+        XCTAssertLessThanOrEqual(int(js, "slowest"), 400)
+    }
+
+    func testAPortSaidSomethingOnThenGivenUpWhileItWaitsStillSaysIt() throws {
+        for content in [true, false] {
+            let js = try page(content: content)
+            js.evaluateScript("connectPort(); closeAll(); const p = chrome.runtime.connect(); p.postMessage('last'); p.disconnect(); current.disconnect(); turn(300);")
+            XCTAssertNil(js.exception?.toString())
+            XCTAssertEqual(int(js, "native.length"), 6, "The silent one never opened")
+            XCTAssertTrue(js.evaluateScript("JSON.stringify(native[5].posts)")?.toString().contains("last") == true)
+            XCTAssertEqual(js.evaluateScript("let threw = false; try { p.postMessage(1); } catch (e) { threw = true; } threw")?.toBool(), true)
+        }
+    }
 }

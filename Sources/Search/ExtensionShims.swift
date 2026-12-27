@@ -3010,7 +3010,10 @@ enum ExtensionShims {
           else hurry.quick = opened - Math.max(hurry.last, hurry.until) < 1000 ? hurry.quick + 1 : 1;
           hurry.last = now;
           if (hurry.quick < spared && hurry.closed < most) { hurry.wait = 0; return; }
-          hurry.wait = Math.min(longest, hurry.wait ? hurry.wait * 2 : 250);
+          // One that was answered is slowed, never held up for long: a port
+          // for each request, closed by the worker once it has replied, is
+          // how some do their work.
+          hurry.wait = said ? 250 : Math.min(longest, hurry.wait ? hurry.wait * 2 : 250);
           hurry.until = now + hurry.wait;
         };
         const watched = (port) => {
@@ -3032,14 +3035,25 @@ enum ExtensionShims {
           // One that asks without end, whatever it is told, gets ports
           // that never open past this many.
           const refused = hurry.waiting >= 50;
-          let open = true, inner = null;
+          let open = true, inner = null, lost = false;
           if (!refused) hurry.waiting++;
           const port = {
             name: info && typeof info.name === "string" ? info.name : "", sender: undefined, onMessage, onDisconnect,
             postMessage: (message) => {
               if (!open) throw new Error("Attempting to use a disconnected port object");
               if (inner) inner.postMessage(message);
-              else if (!refused && posts.length < 1000) posts.push(message);
+              else if (refused || lost) return;
+              else if (posts.length < 1000) {
+                // As it is now: what the extension changes in it after
+                // posting isn't part of it, and what can't be sent throws.
+                const text = JSON.stringify(message);
+                posts.push(text === undefined ? message : JSON.parse(text));
+              } else {
+                // Never a port with a hole in what it carried: it closes,
+                // and the extension knows none of it arrived.
+                lost = true;
+                posts.length = 0;
+              }
             },
             disconnect: () => {
               if (!open) return;
@@ -3050,13 +3064,16 @@ enum ExtensionShims {
           const end = () => { if (open) { open = false; tell(onDisconnect.listeners, port); } };
           setTimeout(() => {
             if (!refused) hurry.waiting--;
-            if (!open) return;
-            if (refused) { end(); return; }
+            if (refused || lost) { end(); return; }
+            // Given up while it waited: what was posted before still goes,
+            // as in Chrome; with nothing to say it never opens.
+            if (!open && !posts.length) return;
             try {
               inner = opening(args);
               inner.onMessage.addListener((message) => { if (open) tell(onMessage.listeners, message, port); });
               inner.onDisconnect.addListener(end);
               for (const message of posts.splice(0)) inner.postMessage(message);
+              if (!open) inner.disconnect();
             } catch (e) { end(); }
           }, wait);
           return port;
