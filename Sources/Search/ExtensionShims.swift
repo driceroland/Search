@@ -3628,9 +3628,23 @@ enum ExtensionShims {
       };
       if (chrome.tabs && typeof chrome.tabs.sendMessage === "function") {
         const send = chrome.tabs.sendMessage.bind(chrome.tabs);
+        // Chrome takes a frame's number and its document's id together;
+        // WebKit refuses the two ("cannot specify both"). pCloud Pass sends
+        // the login you pick that way, and nothing was filled (#2664). The
+        // document's id alone names the one frame, and only while it still
+        // holds that document, which is what the two ask for.
+        const exact = (options) => {
+          if (!options || typeof options !== "object" || typeof options.documentId !== "string" || options.frameId == null) return options;
+          const { frameId, ...rest } = options;
+          return rest;
+        };
+        if (typeof chrome.tabs.connect === "function") {
+          const connect = chrome.tabs.connect.bind(chrome.tabs);
+          put(chrome.tabs, "connect", (tabId, info) => info === undefined ? connect(tabId) : connect(tabId, exact(info)));
+        }
         put(chrome.tabs, "sendMessage", (tabId, message, options, callback) => {
           if (typeof options === "function") { callback = options; options = undefined; }
-          const p = options === undefined ? send(tabId, message) : send(tabId, message, options);
+          const p = options === undefined ? send(tabId, message) : send(tabId, message, exact(options));
           return replied(background ? alsoFramed(p, tabId, message, options) : p, callback, "Could not establish connection. Receiving end does not exist.");
         });
       }
