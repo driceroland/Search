@@ -153,7 +153,8 @@ enum SettingsIndex {
 
     // MARK: - rows
 
-    static let items: [SettingsItem] = ([
+    /// Every row there is, whatever this Mac has: what the budget counts.
+    static let written: [SettingsItem] = [
         // General
         .init(id: "general.default", group: "browser", icon: "link.badge.plus",
               title: "Open links from other apps", detail: "Make Search the browser Mail, Slack and the rest send links to",
@@ -490,10 +491,11 @@ enum SettingsIndex {
               title: "What's playing in other tabs", detail: "At the foot of the sidebar, to pause it, play it again or go to it",
               more: "A tab playing sound while you're on another one shows above the sidebar's foot.",
               keys: ["sidebar.player"], words: ["media", "music", "now playing", "pause", "player", "sound", "audio"], kind: .note, findOnly: true),
-        .init(id: "sidebar.expandPlayers", group: "tablook", icon: "play.rectangle",
+        .init(id: "sidebar.expandPlayers", group: "window", icon: "play.rectangle",
               title: "Expand player on hover",
               detail: "Seek, jump 10 seconds, change volume and control Spotify from the sidebar",
-              keys: ["sidebar.expandPlayers"], words: ["media", "video", "music", "seek", "volume", "spotify", "player", "hover"]),
+              keys: ["sidebar.expandPlayers"], words: ["media", "video", "music", "seek", "volume", "spotify", "player", "hover"],
+              advanced: true, within: "window.column"),
         .init(id: SpotifyPlayer.settingKey, group: "window", icon: "music.note",
               title: "Spotify in the sidebar", detail: "The song playing in your Spotify app shows at the foot of the sidebar",
               more: "Pause, play, skip or go back, or bring Spotify to the front from its row. macOS asks once whether Search may control Spotify; no Spotify account is connected. The Album art row loads the song's cover from Spotify's image server.",
@@ -1408,7 +1410,9 @@ enum SettingsIndex {
         .init(id: "note.flick", group: "video", icon: "hand.raised.fingers.spread",
               title: "Flick the floating video to a corner", detail: "Always there: two fingers send it to the corner they point at",
               keys: ["float.flicks"], words: ["flick", "corner"], kind: .note, findOnly: true),
-    ] as [SettingsItem]).filter(offered)
+    ]
+
+    static let items = written.filter(offered)
 
     /// Rows for a feature this Mac's WebKit doesn't have aren't listed at
     /// all, on the page or in the find field (see Privacy.swift).

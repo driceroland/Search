@@ -110,12 +110,12 @@ final class SettingsIndexTests: XCTestCase {
         }
     }
 
-    func testExpandPlayerIsOptInAndWithinPlayerRow() throws {
+    func testExpandPlayerIsOptInAndWithinTheColumn() throws {
         let key = "sidebar.expandPlayers"
         let row = try XCTUnwrap(SettingsIndex.item(key))
-        XCTAssertNil(row.within)
-        XCTAssertEqual(row.group, "tablook")
-        XCTAssertFalse(row.advanced)
+        XCTAssertEqual(row.within, "window.column")
+        XCTAssertEqual(row.group, "window")
+        XCTAssertTrue(row.advanced)
         XCTAssertFalse(row.findOnly)
         for query in ["expand player", "seek", "volume"] {
             XCTAssertTrue(SettingsIndex.find(query).contains { $0.id == key }, query)
@@ -733,7 +733,9 @@ final class SettingsIndexTests: XCTestCase {
     /// half of them on the pages, and about 110 with every page's Advanced
     /// open. A budget: a row added past it takes one out.
     func testHalfAsLong() {
-        let drawn = SettingsIndex.drawn
+        // Every row written down: macOS 27, or a Mac with Apple
+        // Intelligence, offers a few this one may not.
+        let drawn = SettingsIndex.written.filter { !$0.findOnly && $0.within == nil }
         let shown = drawn.filter { !$0.advanced }
         XCTAssertLessThanOrEqual(shown.count, 163 / 2, "rows on the pages")
         XCTAssertLessThanOrEqual(drawn.count, 112, "rows with Advanced open")
