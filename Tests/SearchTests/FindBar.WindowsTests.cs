@@ -93,10 +93,10 @@ internal static partial class SmokeTest
             field.Text = "orchid";
             await Until(() => Status().Text == "1 of 3", "The Find status reports the initial match.");
             var source = PresentationSource.FromVisual(field)!;
-            field.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, Key.Enter)
+            PlainInput(() => field.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, Key.Enter)
             {
                 RoutedEvent = Keyboard.PreviewKeyDownEvent
-            });
+            }));
             await Until(() => Status().Text == "2 of 3", "Enter advances the match from the Find field.");
             Check(window.RunShortcut(Key.F3, ModifierKeys.Shift), "Shift+F3 steps back.");
             await Until(() => Status().Text == "1 of 3", "The reverse shortcut returns to the first match.");

@@ -26,7 +26,7 @@ internal sealed partial class BrowserWindow
         return sign;
     }
 
-    private void PopupChoices(Panel panel, TabPage target)
+    private void PopupChoices(Panel panel, TabPage target, bool siteCard = false)
     {
         var tab = target.Tab;
         var requests = tab.Popups;
@@ -34,11 +34,12 @@ internal sealed partial class BrowserWindow
         {
             if (BlockedPopups.Openable(item) is not { } link)
             {
-                panel.Children.Add(Design.Text("No web address to open", "Faint"));
+                panel.Children.Add(siteCard ? SiteCardMenu.Row("No web address to open", "Faint") :
+                    Design.Text("No web address to open", "Faint"));
                 continue;
             }
             var label = BlockedPopups.Label(link);
-            var open = Design.Button(Design.Text(label), "Open blocked pop-up " + label, () =>
+            var open = Choice(label, "Open blocked pop-up " + label, () =>
             {
                 DismissOverlay();
                 if (target.IsDisposed || requests.Take(link) is not { } url) return;
@@ -52,7 +53,7 @@ internal sealed partial class BrowserWindow
         if (BlockedPopups.Site(page) is { } site)
         {
             var title = tab.Private ? $"Allow {site} in this tab" : $"Always allow {site}";
-            panel.Children.Add(Design.Button(title, title, () =>
+            panel.Children.Add(Choice(title, title, () =>
             {
                 DismissOverlay();
                 if (target.IsDisposed || page != target.Source || requests.Requests.Count == 0) return;
@@ -61,11 +62,19 @@ internal sealed partial class BrowserWindow
                 if (!tab.Private) app.Dirty();
             }));
         }
-        panel.Children.Add(Design.Button("Dismiss", "Dismiss blocked pop-ups", () =>
+        panel.Children.Add(Choice("Dismiss", "Dismiss blocked pop-ups", () =>
         {
             DismissOverlay();
             requests.Committed();
             DrawChrome();
         }));
+
+        Button Choice(string label, string name, Action run)
+        {
+            if (!siteCard) return Design.Button(Design.Text(label), name, run);
+            var choice = SiteCardMenu.Command(label, run);
+            System.Windows.Automation.AutomationProperties.SetName(choice, name);
+            return choice;
+        }
     }
 }

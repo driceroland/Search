@@ -47,10 +47,11 @@ internal static partial class SmokeTest
         }
         TextBox Input(string title) => VisualChildren(window).OfType<TextBox>()
             .Single(box => box.IsVisible && AutomationProperties.GetName(box) == title);
-        bool TintedBar() => VisualChildren(window).OfType<DockPanel>().Any(panel =>
-            panel.IsVisible && panel.Background?.Opacity == HomeBackground.ChromeTint);
+        bool TintedBar() => VisualChildren(window).OfType<Border>().Any(layer =>
+            layer.IsVisible && AutomationProperties.GetAutomationId(layer) == "HomeChromeTint" &&
+            layer.Background?.Opacity == HomeBackground.ChromeTint && !layer.IsHitTestVisible);
         MenuItem? AddFromTab() => VisualChildren(window).OfType<Button>().Where(button => button.IsVisible)
-            .SelectMany(button => button.ContextMenu?.Items.OfType<MenuItem>() ?? [])
+            .SelectMany(button => BrowserWindow.PrepareTabMenu(button)?.Items.OfType<MenuItem>() ?? [])
             .FirstOrDefault(item => Equals(item.Header, "Add to New Tabs"));
         async Task Layout()
         {
@@ -77,14 +78,13 @@ internal static partial class SmokeTest
                 await Layout();
                 var band = VisualChildren(window).OfType<Grid>().Single(panel =>
                     AutomationProperties.GetAutomationId(panel) == "TopTabBand");
-                Check(band.IsVisible && band.Background?.Opacity == HomeBackground.ChromeTint &&
+                Check(band.IsVisible && TintedBar() &&
                     Math.Abs(band.ActualWidth - window.ActualWidth) <= 2,
                     "The Home background reaches both edges of the horizontal tab strip.");
                 prefs.HomeThemeBehindSidebar = false;
                 window.RefreshPreferences();
                 await Layout();
-                Check(VisualChildren(window).OfType<Grid>().Single(panel =>
-                    AutomationProperties.GetAutomationId(panel) == "TopTabBand").Background?.Opacity != HomeBackground.ChromeTint,
+                Check(!TintedBar(),
                     "The strip loses its tint when Show behind the tabs is off.");
                 prefs.HomeThemeBehindSidebar = true;
                 prefs.Layout = TabLayout.Sidebar;

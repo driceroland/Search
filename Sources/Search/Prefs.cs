@@ -107,7 +107,12 @@ public sealed partial class Preferences
     public double SidebarWidth { get; set; } = Metrics.side;
     public bool NarrowsToIcons { get; set; } = true;
     public bool Narrowed { get; set; }
+    // Earlier Windows builds wrote StripNavigation=false even when untouched.
+    // Start the strip with its controls visible, then persist an explicit choice.
+    [System.Text.Json.Serialization.JsonPropertyName("sidebar.narrowIcons.helm")]
     public bool StripNavigation { get; set; } = true;
+    [System.Text.Json.Serialization.JsonPropertyName("tabs.reading")]
+    public bool ShowsReading { get; set; }
     public bool ShowsPlayer { get; set; } = true;
     public bool ShowsSpotifyPlayer { get; set; }
     [System.Text.Json.Serialization.JsonPropertyName("media.click")] public bool WaitsForPlay { get; set; }

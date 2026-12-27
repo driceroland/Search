@@ -45,7 +45,7 @@ internal static partial class SmokeTest
         var alternate = prefs.AlternateSearchEngine;
         var buttons = (prefs.ShowBack, prefs.ShowForward, prefs.ShowReload, prefs.HideBookmarksButton);
         var column = (prefs.HideSidebarUntilHover, prefs.FoldToIcons, prefs.PageCard,
-            prefs.NarrowsToIcons, prefs.Narrowed, prefs.ShowsSpotifyPlayer);
+            prefs.NarrowsToIcons, prefs.Narrowed, prefs.ShowsSpotifyPlayer, prefs.ShowsReading);
         var window = app.OpenWindow(new WindowSession { Width = 1280, Height = 680 }, show: false);
         window.ShowActivated = window.ShowInTaskbar = false;
         window.WindowStartupLocation = WindowStartupLocation.Manual;
@@ -197,6 +197,12 @@ internal static partial class SmokeTest
                 toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Idle(window, token);
             }
+            var reading = prefs.ShowsReading;
+            const string readingTitle = "Show how far you've read";
+            await Switch(readingTitle);
+            Check(prefs.ShowsReading != reading && Shows("The tab you're on fills with grey as you scroll down"),
+                "Appearance exposes reading progress independently of the page loading line.");
+            await Switch(readingTitle);
             await Switch(foldIcons);
             Check(prefs.FoldToIcons && Named<CheckBox>(pills).IsEnabled, "Icons-only folding reveals its pill setting.");
             await Switch(autoHide);
@@ -430,7 +436,7 @@ internal static partial class SmokeTest
             (prefs.ButtonsAtTop, prefs.HideExtensionsButton, prefs.ExtensionsAtTop) = extensionPosition;
             (prefs.ShowBack, prefs.ShowForward, prefs.ShowReload, prefs.HideBookmarksButton) = buttons;
             (prefs.HideSidebarUntilHover, prefs.FoldToIcons, prefs.PageCard,
-                prefs.NarrowsToIcons, prefs.Narrowed, prefs.ShowsSpotifyPlayer) = column;
+                prefs.NarrowsToIcons, prefs.Narrowed, prefs.ShowsSpotifyPlayer, prefs.ShowsReading) = column;
             prefs.Shortcuts.Clear();
             foreach (var (command, key) in savedKeys) prefs.Shortcuts[command] = key;
             app.PreferencesChanged();

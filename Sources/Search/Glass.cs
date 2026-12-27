@@ -56,34 +56,14 @@ internal sealed partial class BrowserWindow
     private void SetWindowMaterial(string ground)
     {
         glassSurface = null;
-        // Keep the maximized frame opaque as it occupies the entire work area.
         var requested = Prefs.Glass && WindowState == WindowState.Normal && !fullScreen &&
             !Welcoming && !SystemParameters.HighContrast;
         var dark = requested && Design.IsDark(Prefs.Look);
         var style = Prefs.GlassStyle;
         if (backdrop != (requested, dark, style) && PresentationSource.FromVisual(this) is HwndSource source)
         {
-            var enabled = requested && AllowsBackdrop();
-            if (systemBackdrop) Set(38, 1); // DWMSBT_NONE
-            else if (GlassActive && !enabled) SetBlur(source.Handle, false, dark, style);
-            systemBackdrop = false;
-            GlassActive = enabled && SetBlur(source.Handle, true, dark, style);
-            if (enabled && !GlassActive && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621))
-            {
-                Set(20, dark ? 1 : 0); // DWMWA_USE_IMMERSIVE_DARK_MODE
-                GlassActive = systemBackdrop = Set(38, 3); // DWMSBT_TRANSIENTWINDOW
-            }
+            ApplyBackdrop(source, requested && AllowsBackdrop(), dark, style);
             backdrop = (requested, dark, style);
-
-            bool Set(int attribute, int option) =>
-                SetBackdropAttribute(source.Handle, attribute, ref option, sizeof(int)) >= 0;
-        }
-
-        // Full screen detaches the frame and restores it on exit.
-        if (WindowChrome.GetWindowChrome(this) is { } frame)
-        {
-            var margins = GlassActive ? WindowChrome.GlassFrameCompleteThickness : new Thickness(1);
-            if (frame.GlassFrameThickness != margins) frame.GlassFrameThickness = margins;
         }
         if (GlassActive)
         {
@@ -91,6 +71,7 @@ internal sealed partial class BrowserWindow
         }
         else
         {
+            SetGlassFrame(new Thickness(1));
             Design.Use(this, BackgroundProperty, ground);
             Design.Use(root, Panel.BackgroundProperty, ground);
             Design.Use(chrome, Panel.BackgroundProperty, ground);
@@ -103,6 +84,50 @@ internal sealed partial class BrowserWindow
             foreach (var tab in peekStacks.Values.SelectMany(stack => stack)) tab.RefreshGlassCanvas();
             peek?.RefreshGlassCanvas();
         }
+    }
+
+    private void ApplyBackdrop(HwndSource source, bool enabled, bool dark, GlassStyle style)
+    {
+        const int ImmersiveDarkMode = 20;
+        const int SystemBackdropType = 38;
+        const int NoBackdrop = 1;
+        const int DesktopAcrylic = 3;
+        var wasAccent = GlassActive && !systemBackdrop;
+        if (!enabled && systemBackdrop) Set(SystemBackdropType, NoBackdrop);
+        systemBackdrop = false;
+        if (enabled && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621))
+        {
+            // Extend the WPF frame before asking DWM to paint the material behind it.
+            SetGlassFrame(WindowChrome.GlassFrameCompleteThickness);
+            Set(ImmersiveDarkMode, dark ? 1 : 0);
+            systemBackdrop = Set(SystemBackdropType, DesktopAcrylic);
+        }
+
+        if (wasAccent && (!enabled || systemBackdrop)) SetBlur(source.Handle, false, dark, style);
+        GlassActive = systemBackdrop;
+        if (enabled && !GlassActive)
+        {
+            // Retract native glass while keeping WindowChrome's DWM frame and resize grips.
+            SetGlassFrame(new Thickness(1));
+            SetNativeGlassMargins(source.Handle, 0, 0);
+            GlassActive = SetBlur(source.Handle, true, dark, style);
+        }
+        if (GlassActive && source.CompositionTarget is { } target) target.BackgroundColor = Colors.Transparent;
+        if (!GlassActive && (enabled || wasAccent) && WindowChrome.GetWindowChrome(this) != null)
+        {
+            var dpi = VisualTreeHelper.GetDpi(this);
+            SetNativeGlassMargins(source.Handle, (int)Math.Ceiling(dpi.DpiScaleX),
+                (int)Math.Ceiling(dpi.DpiScaleY));
+        }
+
+        bool Set(int attribute, int option) =>
+            SetBackdropAttribute(source.Handle, attribute, ref option, sizeof(int)) >= 0;
+    }
+
+    private void SetGlassFrame(Thickness margins)
+    {
+        if (WindowChrome.GetWindowChrome(this) is { } frame && frame.GlassFrameThickness != margins)
+            frame.GlassFrameThickness = margins;
     }
 
     private void PaintPageGround(CardEdge card)
@@ -149,9 +174,7 @@ internal sealed partial class BrowserWindow
         }
     }
 
-    // The full-window DWM backdrop can return success but remain opaque on
-    // custom frames. Prefer the acrylic accent when available. It accepts a
-    // base tint as ABGR, independent of the space's colour and grain.
+    // Older versions of Windows use an acrylic accent with a base tint in ABGR.
     [StructLayout(LayoutKind.Sequential)]
     private struct AccentPolicy
     {
@@ -192,6 +215,21 @@ internal sealed partial class BrowserWindow
 
     [DllImport("dwmapi.dll", EntryPoint = "DwmSetWindowAttribute")]
     private static extern int SetBackdropAttribute(IntPtr handle, int attribute, ref int value, int size);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct GlassMargins(int horizontal, int vertical)
+    {
+        public int Left = horizontal, Right = horizontal, Top = vertical, Bottom = vertical;
+    }
+
+    private static void SetNativeGlassMargins(IntPtr handle, int horizontal, int vertical)
+    {
+        var margins = new GlassMargins(horizontal, vertical);
+        _ = DwmExtendFrameIntoClientArea(handle, ref margins);
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmExtendFrameIntoClientArea(IntPtr handle, ref GlassMargins margins);
 }
 
 internal sealed partial class TabPage

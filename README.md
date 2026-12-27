@@ -22,7 +22,9 @@ Press `Alt+F` for the Search menu or `Ctrl+,` for Settings. The tray menu also o
 
 - **One field.** Search completes addresses from your history. Turn on **Settings › Browsing › Suggestions from your search engine** for live suggestions. Set a second engine for `Shift+Enter` if you use two.
 - **Tabs that stay out of the way.** Drag a tab into the pin grid. By default, pins show site icons. Choose **Letters** under **Appearance › Tabs show** to see initials instead. `Ctrl+K` finds an open tab by name.
-- **A narrow sidebar.** Drag the column inward for an icon strip. If you previously hid navigation, search Settings for **Back, forward and reload in the strip**. When the address bar is above the page, its navigation buttons stay there.
+- **A narrow sidebar.** Drag the column inward for an icon strip. Back, Forward and Reload stack below the traffic lights. Older Windows profiles get these controls back once. To hide them, turn off **Back, forward and reload in the strip** in Settings. When the address bar is above the page, its navigation buttons stay there.
+- **Move a tab between windows.** Drag an unpinned tab outside Search to open it in a new window. Drop it back among the tabs of another window using the same sign-ins and privacy mode.
+- **Reading progress.** Turn on **Appearance › Show how far you've read** to fill the active tab as you scroll. It starts off.
 - **High-refresh displays.** Under **General › Pages at 120 Hz**, choose **On power** or **Always** to let WebView2 present every available frame. The default is **Never**. The actual frame rate depends on your display and PC.
 - **Keep an important site running.** Enable **Keep selected sites awake** in **Settings › Tabs**. Open the site card with `Ctrl+I` and choose **Keep this site awake**. Other tabs can sleep when idle.
 - **Up to four pages side by side.** Press `Ctrl+Alt+N` to open a blank pane beside the current page. To use pages you already have open, Ctrl-click two to four tabs first. Drag a divider to resize the panes or double-click it to give both sides equal room.

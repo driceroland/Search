@@ -141,7 +141,7 @@ internal static partial class SmokeTest
 
             bar = Named("Bookmarks bar");
             var middle = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Middle) { RoutedEvent = Mouse.MouseDownEvent };
-            ButtonIn(bar, titled.Label).RaiseEvent(middle);
+            PlainInput(() => ButtonIn(bar, titled.Label).RaiseEvent(middle));
             await Layout();
             Check(middle.Handled && window.Active == active && space.Tabs.Count(tab => tab.Url == titled.Url) == 1,
                 "Middle-click opens a bookmark behind the selected blank tab.");
@@ -200,7 +200,7 @@ internal static partial class SmokeTest
             prefs.Sidebar = SidebarState.Full;
             prefs.BookmarksFromMenu = false;
             await Layout(refresh: true);
-            bool TabMenuHasBookmark() => VisualChildren(window).OfType<Button>().Any(button => button.ContextMenu is { } context &&
+            bool TabMenuHasBookmark() => VisualChildren(window).OfType<Button>().Any(button => BrowserWindow.PrepareTabMenu(button) is { } context &&
                 context.Items.OfType<MenuItem>().Any(item => Equals(item.Header, "Edit bookmark…")));
             Check(!TabMenuHasBookmark(), "Bookmark commands are absent from tab menus when the setting is off.");
             prefs.BookmarksFromMenu = true;

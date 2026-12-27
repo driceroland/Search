@@ -83,7 +83,7 @@ internal sealed partial class BrowserWindow
             host.Children.Add(capsule);
         }
         var card = new CardEdge { Child = host, Tag = tab.Id };
-        PaintSplitCard(card, Prefs.DrawPageCard(top, barHidden, fullScreen));
+        PaintSplitCard(card, PageIsCard);
         return card;
     }
 
@@ -453,7 +453,7 @@ internal sealed partial class BrowserWindow
             ResizeBehavior = GridResizeBehavior.PreviousAndNext, Background = Brushes.Transparent,
             Template = upright ? splitDividerUpright : splitDividerAcross
         };
-        if (!Prefs.DrawPageCard(top, barHidden, fullScreen)) Design.Use(divider, Control.BorderBrushProperty, "Hairline");
+        if (!PageIsCard) Design.Use(divider, Control.BorderBrushProperty, "Hairline");
         AutomationProperties.SetName(divider, "Resize split pages");
         AutomationProperties.SetHelpText(divider, upright
             ? "Use Left and Right to resize. Press Home to make the two sides equal."

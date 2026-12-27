@@ -137,6 +137,31 @@ internal static partial class SmokeTest
             Check(Near(inline.ActualWidth, inlineList.ActualWidth) && Near(
                 inlineList.TranslatePoint(new Point(), window).Y - inline.TranslatePoint(new Point(), window).Y - inline.ActualHeight,
                 AddressLine.SuggestionGap), "Inline suggestions follow their anchor width and spacing.");
+            window.RunShortcut(Key.Escape, ModifierKeys.None);
+
+            var tab = window.OpenTab(origin + "/address-hit-test");
+            var page = window.GetPage(tab);
+            await WaitFor(page, "/address-hit-test", token);
+            var view = VisualChildren(page.View).OfType<Microsoft.Web.WebView2.Wpf.WebView2CompositionControl>().Single();
+            foreach (var floating in new[] { true, false })
+            {
+                window.FocusAddress(floating);
+                await Idle(window, token);
+                var editor = AddressEditor(window);
+                page.FocusPage();
+                await Idle(window, token);
+                Check(editor.IsKeyboardFocused && editor.SelectedText == tab.Url,
+                    "A deferred page focus leaves the current URL selected in the editor.");
+                var spot = view.TranslatePoint(new Point(view.ActualWidth - 40, view.ActualHeight - 80), window);
+                var target = window.InputHitTest(spot) as UIElement;
+                Check(target != null && (target == view || view.IsAncestorOf(target)),
+                    "The live page can receive pointer input while the address field has keyboard focus.");
+                var down = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+                    { RoutedEvent = Mouse.PreviewMouseDownEvent };
+                target!.RaiseEvent(down);
+                Check(!down.Handled && !editor.IsVisible, "The first outside click dismisses the editor and reaches the page.");
+            }
+            window.ExecuteCommand("closeTab");
         }
         finally
         {

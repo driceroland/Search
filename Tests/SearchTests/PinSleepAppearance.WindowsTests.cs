@@ -140,7 +140,7 @@ internal static partial class SmokeTest
                 await Poll(() => RowRing()?.BorderBrush is ImageBrush { Opacity: .55 } brush ? brush : null, token,
                     "A background row uses the favicon's colour field at 55 percent opacity.");
 
-            var putDown = Tile(square.Label).ContextMenu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Close tab"));
+            var putDown = BrowserWindow.PrepareTabMenu(Tile(square.Label))!.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Close tab"));
             putDown.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             await Idle(window, token);
             Check(square.PutDown && !window.HasLivePage(square) && Letter(square.Label).Opacity == .45 && !SquareRing(square.Label),

@@ -108,9 +108,8 @@ internal sealed partial class BrowserWindow
         return (HomeSiteBrush("Ground", floating ? .92 : .82), (Brush)FindResource("Hairline"));
     }
 
-    private void PaintHomeChrome(Panel? headerStrip)
+    private void PaintHomeChrome(Brush wall, bool hasHeaderStrip)
     {
-        if (!HomeCoversChrome(true) || HomeWall(new Size(chrome.ActualWidth, chrome.ActualHeight)) is not { } wall) return;
         Design.Use(chrome, Panel.BackgroundProperty, "Ground");
         var background = new Border { Background = wall, IsHitTestVisible = false };
         if (wall is LinearGradientBrush && Prefs.HomeTheme != null)
@@ -119,10 +118,22 @@ internal sealed partial class BrowserWindow
         Panel.SetZIndex(background, -10);
         chrome.Children.Insert(0, background);
         stageCard.Background = Brushes.Transparent;
-        var tint = ((Brush)FindResource("Ground")).Clone();
-        tint.Opacity = HomeBackground.ChromeTint;
-        sidebar.Background = tint;
-        if (headerStrip != null) headerStrip.Background = tint;
+        var tint = HomeSiteBrush("Ground", HomeBackground.ChromeTint);
+        Border TintLayer()
+        {
+            var layer = new Border { Background = tint, IsHitTestVisible = false };
+            System.Windows.Automation.AutomationProperties.SetAutomationId(layer, "HomeChromeTint");
+            return layer;
+        }
+        if (hasHeaderStrip) chrome.Children.Insert(1, TintLayer());
+        if (sidebar.Parent == scene)
+        {
+            // The tab controls are inset. Tint the entire cell underneath them.
+            var column = TintLayer();
+            Grid.SetColumn(column, Grid.GetColumn(sidebar));
+            Panel.SetZIndex(column, -1);
+            scene.Children.Add(column);
+        }
         foreach (var bar in cardBody.Children.OfType<Panel>().Where(panel => DockPanel.GetDock(panel) == Dock.Top))
             bar.Background = tint;
     }

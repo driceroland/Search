@@ -53,8 +53,10 @@ internal static partial class SmokeTest
             foreach (var path in new[] { "/get", "/foreign-action", "/submit-override", "/blank", "/read-only", "/unfocused", "/frame" })
             {
                 await Open(page, origin, path);
-                Check(await Fill(page) == SavedLoginFillResult.FieldsChanged && await page.Execute(clear) == "true",
-                    "Search rejects this fixture's sign-in fields: " + path);
+                var rejected = await Fill(page);
+                var empty = await page.Execute(clear) == "true";
+                Check(rejected == SavedLoginFillResult.FieldsChanged && empty,
+                    $"Search rejects {path} without filling fields (result {rejected}, empty {empty}).");
             }
 
             await Open(page, origin, "/occupied");
@@ -125,6 +127,8 @@ internal static partial class SmokeTest
             if (page.Tab.Url == Address.Blank) window.Navigate(host + path);
             else page.Core!.Navigate(host + path);
             await WaitFor(page, path, token);
+            // Let the page finish its queued WebView focus and layout work before focusing the test field.
+            await Idle(window, token);
             await page.Execute(path switch
             {
                 "/unfocused" => "document.querySelector('#name').focus()",

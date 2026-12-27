@@ -246,6 +246,9 @@ internal static class Design
         var layers = sidebar ? root : new FrameworkElementFactory(typeof(Grid));
         if (sidebar)
         {
+            // The selected background moves independently of the row hit area.
+            root.SetValue(Panel.BackgroundProperty, Brushes.Transparent);
+            border.SetValue(UIElement.IsHitTestVisibleProperty, false);
             edge.SetValue(UIElement.IsHitTestVisibleProperty, false);
             layers.AppendChild(border);
         }

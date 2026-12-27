@@ -1,5 +1,8 @@
 using System.Runtime.InteropServices;
+using System.Windows.Automation;
+using System.Windows.Documents;
 using System.Windows.Interop;
+using System.Windows.Markup;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
 
@@ -256,86 +259,77 @@ internal sealed partial class BrowserWindow
         if ((peek ?? ActivePage) is not { Source: { } uri } target || uri.Scheme is not ("http" or "https")) return;
         DismissOverlay();
         var site = Site(target, uri);
-        var panel = new StackPanel { Margin = new Thickness(8) };
+        var panel = new StackPanel { Margin = new Thickness(0, 5, 0, 5), UseLayoutRounding = true };
         var host = uri.IdnHost.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? uri.IdnHost[4..] : uri.IdnHost;
         var url = Design.Text(host, "Ink", 13);
         url.FontWeight = FontWeights.SemiBold;
         url.ToolTip = uri.AbsoluteUri;
+        url.Margin = new Thickness(SiteCardMenu.TextInset, 0, SiteCardMenu.TextInset, 0);
+        url.Height = SiteCardMenu.RowHeight;
         panel.Children.Add(url);
-        panel.Children.Add(Design.Text(uri.Scheme == "https" ? "HTTPS connection" : "Connection is not encrypted", "Muted", 12));
-        void Command(string title, string id, Action invoke)
+        panel.Children.Add(SiteCardMenu.Row(
+            uri.Scheme == "https" ? "HTTPS connection" : "Connection is not encrypted", "Muted"));
+        void Command(string title, Action invoke, string? id = null)
         {
-            var key = Prefs.Shortcuts.GetValueOrDefault(id, Shortcuts.First(s => s.Id == id).Default);
-            var button = Design.Button(title, title, () =>
+            panel.Children.Add(SiteCardMenu.Command(title, () => Run(invoke), id is null ? "" : SiteCardShortcut(id)));
+        }
+
+        void Run(Action invoke)
+        {
+            DismissOverlay();
+            _ = Dispatcher.BeginInvoke(() =>
             {
-                DismissOverlay();
-                if (target.Source == uri && !target.IsDisposed) invoke();
+                if (!target.IsDisposed && target.Source == uri && target == (peek ?? ActivePage)) invoke();
             });
-            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-            button.Height = 24;
-            button.Padding = new Thickness(0);
-            var row = new DockPanel();
-            var hint = Design.Text(key, "Muted", 13);
-            DockPanel.SetDock(hint, Dock.Right);
-            row.Children.Add(hint);
-            row.Children.Add(Design.Text(title, "Ink", 13));
-            button.Content = row;
-            panel.Children.Add(button);
         }
-        Command("Copy Address", "copy", () => CopyAddress(uri.AbsoluteUri));
-        if (ShareAddress(target.Tab) != null) Command("Share…", "file.share", () => ShareTabs([target.Tab]));
-        panel.Children.Add(Design.Line());
-        Command("Print…", "print", () => target.Core?.ShowPrintUI(CoreWebView2PrintDialogKind.System));
-        AddZoomControls(panel, target);
-        var ownShield = new CheckBox { Content = "Block ads and trackers", IsChecked = site?.BlockAds ?? Prefs.Shield };
-        if (Shield.Paused(Prefs.PausedShieldSites, uri.IdnHost))
-        {
-            ownShield.IsChecked = false;
-            ownShield.IsEnabled = false;
-            ownShield.Content = "Shield is paused in Privacy settings";
-        }
-        Design.Use(ownShield, Control.ForegroundProperty, "Ink");
-        ownShield.Click += (_, _) =>
-        {
-            if (Site(target, uri, true) is not { } options) return;
-            options.BlockAds = ownShield.IsChecked == true;
-            app.Dirty();
-            target.Reload();
-        };
-        panel.Children.Add(ownShield);
+
+        Command("Copy Address", () => CopyAddress(uri.AbsoluteUri), "copy");
+        if (ShareAddress(target.Tab) != null) Command("Share…", () => ShareTabs([target.Tab]), "file.share");
+        panel.Children.Add(SiteCardMenu.Separator());
+        Command("Print…", () => target.Core?.ShowPrintUI(CoreWebView2PrintDialogKind.System), "print");
+        AddZoomControls(panel, target, uri);
+        var paused = Shield.Paused(Prefs.PausedShieldSites, uri.IdnHost);
+        SiteCardMenu.AddSwitch(panel, "Block Ads and Trackers", !paused && (site?.BlockAds ?? Prefs.Shield), toggle =>
+            {
+                if (target.IsDisposed || target.Source?.IdnHost != uri.IdnHost ||
+                    Shield.Paused(Prefs.PausedShieldSites, uri.IdnHost) || Site(target, uri, true) is not { } options) return;
+                options.BlockAds = toggle.IsChecked == true;
+                app.Dirty();
+                target.Reload();
+            },
+            help: paused ? "Shield is paused in Privacy settings." : "Turn off here if the site breaks. The page reloads.",
+            enabled: !paused);
         AddAutoplayChoice(panel, target, uri);
         AddFloatChoice(panel, target, uri);
         if (target.CanDusk)
         {
-            const string label = "Darken This Site";
-            var row = new DockPanel { Height = 24 };
-            var toggle = Design.Toggle(label, target.DuskShown);
-            DockPanel.SetDock(toggle, Dock.Right);
-            row.Children.Add(toggle);
-            var key = Prefs.Shortcuts.GetValueOrDefault("view.dusk", Shortcuts.First(s => s.Id == "view.dusk").Default);
-            if (key.Length > 0)
-            {
-                var hint = Design.Text(key, "Muted", 13);
-                hint.Margin = new Thickness(0, 0, 8, 0);
-                DockPanel.SetDock(hint, Dock.Right);
-                row.Children.Add(hint);
-            }
-            row.Children.Add(Design.Text(label, "Ink", 13));
-            toggle.Click += (_, _) =>
+            SiteCardMenu.AddSwitch(panel, "Darken This Site", target.DuskShown, toggle =>
             {
                 if (target.Source == uri && target.CanDusk && toggle.IsChecked != target.DuskShown) target.ToggleDusk();
                 else toggle.IsChecked = target.DuskShown;
-            };
-            panel.Children.Add(row);
+            }, SiteCardMenu.Shortcut(SiteCardShortcut("view.dusk")));
         }
-        AddKeepAwake(panel, target);
         AddDeveloperModeChoice(panel, target, uri);
-        panel.Children.Add(Design.Button("Copy clean address", "Copy clean address", () => CopyAddress(target.Tab.Url, true)));
-        panel.Children.Add(Design.Button("Hidden elements", "Hidden elements", ShowHidden));
-        AddSiteStyleButton(panel, target);
-        if (target.Tab.Popups.Requests.Count > 0) PopupChoices(panel, target);
-        ShowCard(panel, anchor, 320, trailing: trailing);
+        AddKeepAwake(panel, target);
+        panel.Children.Add(SiteCardMenu.Separator());
+        Command("Copy clean address", () => CopyAddress(target.Tab.Url, true));
+        Command("Hidden elements", ShowHidden);
+        AddSiteStyleButton(panel, target, Run);
+        if (target.Tab.Popups.Requests.Count > 0)
+        {
+            panel.Children.Add(SiteCardMenu.Separator());
+            PopupChoices(panel, target, siteCard: true);
+        }
+        var viewport = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        ChromeScrollbars.Use(viewport);
+        ShowCard(viewport, anchor, 320, trailing: trailing, padding: 0);
     }
+
+    private string SiteCardShortcut(string id) =>
+        Prefs.Shortcuts.GetValueOrDefault(id, Shortcuts.First(s => s.Id == id).Default);
+
+    private string SiteCardShortcutHelp(string title, string id) =>
+        SiteCardShortcut(id) is { Length: > 0 } key ? $"{title} ({key})" : title;
 
     internal async Task<CoreWebView2Profile?> BrowserProfile()
     {
@@ -385,5 +379,130 @@ internal sealed partial class BrowserWindow
         foreach (var setting in await profile.GetNonDefaultPermissionSettingsAsync())
             await profile.SetPermissionStateAsync(setting.PermissionKind, setting.PermissionOrigin, CoreWebView2PermissionState.Default);
         Status("Site permissions cleared.");
+    }
+}
+
+internal static class SiteCardMenu
+{
+    internal const double RowHeight = 24;
+    internal const double TextInset = 16;
+    private const double HighlightInset = 4;
+
+    private static readonly Lazy<ControlTemplate> ButtonTemplate = new(() => (ControlTemplate)XamlReader.Parse("""
+        <ControlTemplate TargetType="Button"
+          xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+          xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+          <Border x:Name="Surface" Background="Transparent" CornerRadius="6">
+            <ContentPresenter Margin="{TemplateBinding Padding}"
+              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="IsMouseOver" Value="True" />
+                <Condition Property="IsEnabled" Value="True" />
+              </MultiTrigger.Conditions>
+              <Setter TargetName="Surface" Property="Background" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
+              <Setter TargetName="Surface" Property="TextElement.Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
+            </MultiTrigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Surface" Property="Opacity" Value=".55" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+        """));
+
+    internal static DockPanel Row(string title, string brush = "Ink", FrameworkElement? trailing = null)
+    {
+        var row = new DockPanel { Height = RowHeight, Margin = new Thickness(TextInset, 0, TextInset, 0) };
+        if (trailing is not null) AddTrailing(row, trailing);
+        row.Children.Add(Design.Text(title, brush));
+        return row;
+    }
+
+    internal static void AddSwitch(Panel panel, string title, bool on, Action<CheckBox> change, FrameworkElement? hint = null,
+        string? help = null, bool enabled = true)
+    {
+        var toggle = Design.Toggle(title, on);
+        toggle.IsEnabled = enabled;
+        var row = Row(title, enabled ? "Ink" : "Muted", toggle);
+        if (hint is not null)
+        {
+            hint.Margin = new Thickness(8, 0, 8, 0);
+            DockPanel.SetDock(hint, Dock.Right);
+            row.Children.Insert(1, hint);
+        }
+        if (help is not null)
+        {
+            row.ToolTip = toggle.ToolTip = help;
+            ToolTipService.SetShowOnDisabled(toggle, true);
+            AutomationProperties.SetHelpText(toggle, help);
+        }
+        toggle.Checked += Changed;
+        toggle.Unchecked += Changed;
+        panel.Children.Add(row);
+
+        void Changed(object sender, RoutedEventArgs args) => change(toggle);
+    }
+
+    internal static TextBlock? Shortcut(string key) => key.Length == 0 ? null : Design.Text(key, "Muted");
+
+    internal static Button Command(string title, Action run, string key = "")
+    {
+        var row = new DockPanel();
+        if (key.Length > 0)
+        {
+            var hint = Label(key);
+            hint.Margin = new Thickness(12, 0, 0, 0);
+            if (!SystemParameters.HighContrast) hint.Opacity = .72;
+            AddTrailing(row, hint);
+        }
+        row.Children.Add(Label(title));
+        var button = MakeButton(row, title, run);
+        button.Height = RowHeight;
+        button.Margin = new Thickness(HighlightInset, 0, HighlightInset, 0);
+        button.Padding = new Thickness(TextInset - HighlightInset, 0, TextInset - HighlightInset, 0);
+        button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        return button;
+    }
+
+    internal static Button ZoomStep(string label, string help, Action run, bool reset)
+    {
+        var text = Label(label);
+        if (reset) Typography.SetNumeralAlignment(text, FontNumeralAlignment.Tabular);
+        else text.FontWeight = FontWeights.SemiBold;
+        var button = MakeButton(text, help, run);
+        button.Width = reset ? 44 : 22;
+        button.Height = 18;
+        return button;
+    }
+
+    internal static FrameworkElement Separator()
+    {
+        var rule = new Border { Height = 1, VerticalAlignment = VerticalAlignment.Center };
+        Design.Use(rule, Border.BackgroundProperty, "Hairline");
+        return new Grid { Height = 11, Margin = new Thickness(15, 0, 15, 0), Children = { rule } };
+    }
+
+    private static Button MakeButton(object content, string label, Action run)
+    {
+        var button = Design.Button(content, label, run);
+        button.Template = ButtonTemplate.Value;
+        button.MinHeight = 0;
+        button.Padding = new Thickness(0);
+        return button;
+    }
+
+    private static TextBlock Label(string title)
+    {
+        var text = Design.Text(title);
+        text.ClearValue(TextBlock.ForegroundProperty);
+        return text;
+    }
+
+    private static void AddTrailing(DockPanel row, FrameworkElement element)
+    {
+        DockPanel.SetDock(element, Dock.Right);
+        row.Children.Add(element);
     }
 }

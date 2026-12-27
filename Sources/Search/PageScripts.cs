@@ -17,7 +17,7 @@ internal static class PageScripts
             new Dictionary<string, SitePreferences> { [privateHost] = privateSite };
         var options = JsonSerializer.Serialize(new
         {
-            channel, sites = siteMap.ToDictionary(entry => entry.Key, entry => new
+            channel, reading = prefs.ShowsReading, sites = siteMap.ToDictionary(entry => entry.Key, entry => new
             {
                 shield = entry.Value.BlockAds
             }),
@@ -40,7 +40,10 @@ internal static class PageScripts
         .Replace("__SEARCH_POPUP_GESTURE__", PopupGestureRelay.Script, StringComparison.Ordinal);
 
     private const string ReadingProgress = """
-        if (!config.peekWindow) {
+        let stopReading;
+        function setReading(enabled) {
+          if (config.peekWindow || !!stopReading === enabled) return;
+          if (!enabled) { stopReading(); stopReading = null; return; }
           let timer = null, lastReport = -Infinity, previous = -1;
           function measureReading() {
             timer = null;
@@ -57,18 +60,28 @@ internal static class PageScripts
             if (timer !== null) return;
             timer = setTimeout(measureReading, Math.max(0, 100 - (performance.now() - lastReport)));
           }
-          addEventListener('scroll', scheduleReading, { passive: true });
-          addEventListener('resize', scheduleReading, { passive: true });
-          addEventListener('pageshow', () => {
-            previous = -1;
-            scheduleReading();
-          });
-          document.addEventListener('DOMContentLoaded', () => {
-            const size = new ResizeObserver(scheduleReading);
-            size.observe(document.documentElement);
+          const size = new ResizeObserver(scheduleReading);
+          const watch = () => {
+            if (document.documentElement) size.observe(document.documentElement);
             if (document.body) size.observe(document.body);
-          }, { once: true });
+            scheduleReading();
+          };
+          const shown = () => { previous = -1; scheduleReading(); };
+          addEventListener('scroll', scheduleReading, { passive: true });
+          addEventListener('resize', scheduleReading);
+          addEventListener('pageshow', shown);
+          if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch, { once: true });
+          else watch();
+          stopReading = () => {
+            removeEventListener('scroll', scheduleReading);
+            removeEventListener('resize', scheduleReading);
+            removeEventListener('pageshow', shown);
+            document.removeEventListener('DOMContentLoaded', watch);
+            size.disconnect();
+            clearTimeout(timer);
+          };
         }
+        setReading(config.reading);
         """;
 
     private const string Start = """
@@ -143,6 +156,7 @@ internal static class PageScripts
               config.peek = event.data.peek;
               config.modifier = event.data.modifier;
               config.split = event.data.split;
+              setReading(!!event.data.reading);
             }
             if (event.data?.type === 'releasePointer' && document.pointerLockElement) releasePointer?.();
           });

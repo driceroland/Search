@@ -80,7 +80,7 @@ internal static partial class SmokeTest
 
             window.ExecuteCommand("site");
             await Idle(window, token);
-            var choice = VisualChildren(window).OfType<CheckBox>().Single(box => Equals(box.Content, "Developer Mode"));
+            var choice = VisualChildren(window).OfType<CheckBox>().Single(box => AutomationProperties.GetName(box) == "Developer Mode");
             Check(choice.IsChecked == true, "The site card reflects the current mode.");
             choice.IsChecked = false;
             Click(choice);

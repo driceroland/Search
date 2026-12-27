@@ -14,6 +14,31 @@ namespace Search.Windows;
 
 internal static partial class SmokeTest
 {
+    // WPF resolves Keyboard.Modifiers from the thread's input state even for
+    // synthetic routed events. Scope it to the synchronous test dispatch only.
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetKeyboardState([Out] byte[] keys);
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetKeyboardState(byte[] keys);
+
+    private static void PlainInput(Action dispatch)
+    {
+        if (Keyboard.Modifiers == ModifierKeys.None) { dispatch(); return; }
+        var state = new byte[256];
+        if (!GetKeyboardState(state)) throw new System.ComponentModel.Win32Exception();
+        var plain = (byte[])state.Clone();
+        foreach (var key in new[] { Key.LeftShift, Key.RightShift, Key.LeftCtrl, Key.RightCtrl,
+            Key.LeftAlt, Key.RightAlt, Key.LWin, Key.RWin })
+            plain[KeyInterop.VirtualKeyFromKey(key)] = 0;
+        plain[0x10] = plain[0x11] = plain[0x12] = 0; // VK_SHIFT, VK_CONTROL, VK_MENU
+        if (!SetKeyboardState(plain)) throw new System.ComponentModel.Win32Exception();
+        try { dispatch(); }
+        finally
+        {
+            if (!SetKeyboardState(state)) throw new System.ComponentModel.Win32Exception();
+        }
+    }
+
     internal static async Task Run(App app)
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -79,6 +104,7 @@ internal static partial class SmokeTest
             await ExerciseFolderHeadings(app, timeout.Token);
             ExerciseCardEdge();
             ExerciseSymbols();
+            ExerciseSiteCardControls();
             ExerciseWelcomeImportFixtures();
             ExerciseRestingLights();
             await ExerciseSettingsScroll(app, timeout.Token);
@@ -126,6 +152,7 @@ internal static partial class SmokeTest
             await ExerciseDeveloperMode(app, baseUrl, timeout.Token);
             await ExerciseOneWindow(app, baseUrl, timeout.Token);
             await ExercisePinlessWindow(app, baseUrl, timeout.Token);
+            await ExerciseTabDrag(app, baseUrl, timeout.Token);
             await ExerciseTwins(app, baseUrl, timeout.Token);
             await ExerciseProxy(timeout.Token);
             await ExerciseFolderSync(app, baseUrl, timeout.Token);

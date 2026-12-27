@@ -13,7 +13,10 @@ internal static partial class SmokeTest
         Check(app.IsTest, "Themes controls use a disposable profile.");
         var prefs = app.Prefs;
         var before = (prefs.Look, prefs.Layout, prefs.SidebarOnRight, prefs.HomeTheme, prefs.HomeTuning,
-            prefs.HomeImage, prefs.HomeColor, prefs.HomeThemeBehindSidebar);
+            prefs.HomeImage, prefs.HomeColor, prefs.HomeThemeBehindSidebar, prefs.Glass, prefs.Sidebar,
+            prefs.HideSidebarUntilHover);
+        prefs.Glass = prefs.HideSidebarUntilHover = false;
+        prefs.Sidebar = SidebarState.Full;
         prefs.Look = Look.Light;
         prefs.Layout = TabLayout.AcrossTop;
         prefs.HomeTheme = HomeTheme.Off;
@@ -32,6 +35,37 @@ internal static partial class SmokeTest
 
         try
         {
+            if (!SystemParameters.HighContrast)
+            {
+                prefs.HomeTheme = HomeTheme.Solid;
+                prefs.HomeTuning = new HomeTuning { Solid = "#267DA3" };
+                prefs.HomeThemeBehindSidebar = true;
+                prefs.Layout = TabLayout.Sidebar;
+                foreach (var right in new[] { false, true })
+                {
+                    prefs.SidebarOnRight = right;
+                    window.RefreshPreferences();
+                    await Layout();
+                    var image = RenderChrome();
+                    var edge = right ? image.PixelWidth - 1 : 0;
+                    var inside = edge + (right ? -20 : 20);
+                    var y = image.PixelHeight / 2;
+                    Check(Pixel(image, edge, y).SequenceEqual(Pixel(image, inside, y)) &&
+                        !Pixel(image, edge, y).SequenceEqual(Pixel(image, image.PixelWidth / 2, y)),
+                        "The tint fills the full sidebar from the window edge through the inset controls.");
+                }
+                prefs.Layout = TabLayout.AcrossTop;
+                prefs.SidebarOnRight = false;
+                window.RefreshPreferences();
+                await Layout();
+                var strip = RenderChrome();
+                Check(Pixel(strip, 0, 1).SequenceEqual(Pixel(strip, 20, 1)) &&
+                    !Pixel(strip, 0, 1).SequenceEqual(Pixel(strip, 0, strip.PixelHeight / 2)),
+                    "The tint fills the full tab strip through its side margins.");
+                prefs.HomeTheme = HomeTheme.Off;
+                prefs.HomeTuning = new HomeTuning();
+                prefs.HomeThemeBehindSidebar = false;
+            }
             window.ShowSettingsCategory("Themes");
             await Layout();
             var preview = Item<FrameworkElement>("ThemesPreview");
@@ -185,7 +219,8 @@ internal static partial class SmokeTest
         {
             window.CloseRequested();
             (prefs.Look, prefs.Layout, prefs.SidebarOnRight, prefs.HomeTheme, prefs.HomeTuning,
-                prefs.HomeImage, prefs.HomeColor, prefs.HomeThemeBehindSidebar) = before;
+                prefs.HomeImage, prefs.HomeColor, prefs.HomeThemeBehindSidebar, prefs.Glass, prefs.Sidebar,
+                prefs.HideSidebarUntilHover) = before;
             foreach (var path in copies.Append(original).Append(replacement))
                 if (!string.IsNullOrEmpty(path) &&
                     Path.GetFullPath(path).StartsWith(app.DataPath + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
@@ -193,6 +228,19 @@ internal static partial class SmokeTest
         }
 
         Task Layout() => window.Dispatcher.InvokeAsync(window.UpdateLayout, DispatcherPriority.ApplicationIdle, token).Task;
+        RenderTargetBitmap RenderChrome()
+        {
+            var content = (Grid)window.Content;
+            var image = new RenderTargetBitmap((int)content.ActualWidth, (int)content.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            image.Render(content);
+            return image;
+        }
+        static byte[] Pixel(BitmapSource image, int x, int y)
+        {
+            var pixel = new byte[4];
+            image.CopyPixels(new Int32Rect(x, y, 1, 1), pixel, 4, 0);
+            return pixel;
+        }
         WpfSettings Settings() => VisualChildren(window).OfType<WpfSettings>().Single();
         IEnumerable<T> Visible<T>() where T : FrameworkElement => VisualChildren(Settings()).OfType<T>().Where(item => item.IsVisible);
         T Item<T>(string id) where T : FrameworkElement => Visible<T>().Single(item => AutomationProperties.GetAutomationId(item) == id);

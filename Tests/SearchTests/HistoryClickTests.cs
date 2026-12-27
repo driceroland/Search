@@ -47,7 +47,7 @@ internal static partial class SmokeTest
                 .Single(box => box.IsVisible && AutomationProperties.GetName(box) == "Search history");
             search.Text = "history smoke";
             await Idle(window, token);
-            Invoke(window, old.Title);
+            PlainInput(() => Find(old.Title)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
             await Idle(window, token);
             Check(space.Tabs.Count == 4 && historyTab == window.Active && window.Active.Url == old.Url && Find(first.Title) == null,
                 "A plain History click opens the page in the History tab itself.");
@@ -68,7 +68,7 @@ internal static partial class SmokeTest
 
             Invoke(window, "Select history");
             await Idle(window, token);
-            Invoke(window, last.Title);
+            PlainInput(() => Find(last.Title)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
             await Idle(window, token);
             Invoke(window, "Remove selected history");
             await Idle(window, token);

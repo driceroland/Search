@@ -153,19 +153,18 @@ internal sealed partial class BrowserWindow
         Status("Zoom " + PageZoom.Percent(wanted));
     }
 
-    private void AddZoomControls(Panel panel, TabPage target)
+    private void AddZoomControls(Panel panel, TabPage target, Uri uri)
     {
-        var row = new DockPanel();
         var controls = new ZoomControls("Zoom out", PageZoom.ActualSizeTitle(Prefs), "Zoom in",
             () => target.PageScale, direction =>
             {
-                if (target.IsDisposed) return;
+                if (target.IsDisposed || target.Source != uri) return;
                 if (direction == 0) target.ResetZoom();
                 else target.ZoomBy(direction > 0 ? WheelZoom.Step : 1 / WheelZoom.Step);
-            });
-        DockPanel.SetDock(controls, Dock.Right);
-        row.Children.Add(controls);
-        row.Children.Add(Design.Text("Zoom"));
+            }, siteCard: true, shortcut: SiteCardShortcutHelp);
+        controls.VerticalAlignment = VerticalAlignment.Center;
+        var row = SiteCardMenu.Row("Zoom", trailing: controls);
+        row.Margin = new Thickness(SiteCardMenu.TextInset, 0, 8, 0);
         panel.Children.Add(row);
         target.AttachZoomControls(controls);
     }
@@ -193,28 +192,39 @@ internal sealed class ZoomControls : StackPanel
     private readonly Button reset;
     private readonly Func<double> current;
 
-    internal ZoomControls(string smaller, string home, string larger, Func<double> current, Action<int> change)
+    internal ZoomControls(string smaller, string home, string larger, Func<double> current, Action<int> change,
+        bool siteCard = false, Func<string, string, string>? shortcut = null)
     {
         this.current = current;
         Orientation = Orientation.Horizontal;
         Children.Add(Step("−", smaller, -1));
         reset = Step("", home, 0);
-        reset.MinWidth = 56;
+        if (!siteCard) reset.MinWidth = 56;
         Children.Add(reset);
         Children.Add(Step("+", larger, 1));
         Refresh();
 
-        Button Step(string label, string help, int direction) => Design.Button(label, help, () =>
+        Button Step(string label, string help, int direction)
         {
-            change(direction);
-            Refresh();
-        });
+            void Run()
+            {
+                change(direction);
+                Refresh();
+            }
+
+            if (!siteCard) return Design.Button(label, help, Run);
+            var button = SiteCardMenu.ZoomStep(label, help, Run, reset: direction == 0);
+            if (shortcut != null)
+                button.ToolTip = shortcut(help, direction switch { -1 => "zoomOut", 0 => "zoomReset", _ => "zoomIn" });
+            return button;
+        }
     }
 
     internal void Refresh()
     {
         var percent = PageZoom.Percent(current());
-        reset.Content = percent;
+        if (reset.Content is TextBlock label) label.Text = percent;
+        else reset.Content = percent;
         AutomationProperties.SetHelpText(reset, percent);
     }
 }

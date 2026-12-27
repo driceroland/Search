@@ -57,12 +57,16 @@ internal sealed partial class BrowserWindow
 {
     private TextBox? styleEditor;
 
-    private void AddSiteStyleButton(Panel panel, TabPage target)
+    private void AddSiteStyleButton(Panel panel, TabPage target, Action<Action> run)
     {
         if (!Prefs.SitesStyles) return;
-        var button = Design.Button("Edit Site Style…", "Edit site stylesheet", EditSiteStyle);
+        var button = SiteCardMenu.Command("Edit Site Style…", () => run(EditSiteStyle));
         button.IsEnabled = !target.Tab.Private && !PrivateWindow && SiteStyles.Host(target.Source) != null;
-        if (!button.IsEnabled) button.ToolTip = "Not in a private tab";
+        if (!button.IsEnabled)
+        {
+            button.ToolTip = "Not in a private tab";
+            ToolTipService.SetShowOnDisabled(button, true);
+        }
         panel.Children.Add(button);
     }
 

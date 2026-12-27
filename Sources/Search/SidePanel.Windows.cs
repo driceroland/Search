@@ -121,7 +121,7 @@ internal sealed partial class BrowserWindow
         var beside = Prefs.PanelBeside && Prefs.Toolbar && !PaneToolbarsShown;
         if (!presented || beside != beforeToolbar) return;
         var onLeft = !top && Prefs.SidebarOnRight;
-        var card = Prefs.DrawPageCard(top, barHidden, fullScreen);
+        var card = PageIsCard;
         panel.Arrange(onLeft, card, beside, beside && Prefs.PanelToolbar);
         DockPanel.SetDock(panel.View, onLeft ? Dock.Left : Dock.Right);
         if (beside) page.Children.Add(panel.View);

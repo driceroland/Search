@@ -34,7 +34,7 @@ internal static partial class SmokeTest
                 await offers[0].GetTextAsync() == other.Url, "Sharing the current address offers both a link and plain text.");
             var row = VisualChildren(window).OfType<Button>().Single(button =>
                 button.IsVisible && AutomationProperties.GetName(button) == first.Label);
-            var menu = row.ContextMenu!.Items.OfType<MenuItem>().Single(item => item.Header?.ToString() == "Share…");
+            var menu = BrowserWindow.PrepareTabMenu(row)!.Items.OfType<MenuItem>().Single(item => item.Header?.ToString() == "Share…");
             menu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Check(offers.Count == 2 && (await offers[1].GetWebLinkAsync()).AbsoluteUri == first.Url &&
                 window.Active == other, "Sharing a background tab preserves the active tab.");
@@ -49,6 +49,7 @@ internal static partial class SmokeTest
             var button = VisualChildren(window).OfType<Button>().Single(child =>
                 child.IsVisible && AutomationProperties.GetName(child) == "Share…");
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Idle(window, token); // Site commands run after the card closes.
             Check(offers.Count == 4 && (await offers[3].GetWebLinkAsync()).AbsoluteUri == other.Url,
                 "The site card shares its displayed page.");
         }

@@ -539,6 +539,25 @@ internal sealed partial class BrowserWindow : Window
         app.Dirty();
     }
 
+    private bool chromeRefreshPending;
+
+    // WebView2 can report history, title, loading and icon changes in a single
+    // turn. Rebuild once and leave an editor opened since the event intact.
+    private void QueuePageChrome()
+    {
+        if (chromeRefreshPending || EditingChrome) return;
+        chromeRefreshPending = true;
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
+        {
+            if (!chromeRefreshPending) return;
+            chromeRefreshPending = false;
+            if (!EditingChrome) DrawChrome();
+        });
+    }
+
+    private bool EditingChrome => nameEditor != null || address?.IsKeyboardFocusWithin == true ||
+        findBox?.IsKeyboardFocusWithin == true || overlay.Visibility == Visibility.Visible;
+
     internal void PageChanged(TabPage target)
     {
         if (closed) return;
@@ -549,8 +568,9 @@ internal sealed partial class BrowserWindow : Window
             if (target == peek)
             {
                 if (peekTitle != null) peekTitle.Text = Address.Display(target.Tab.Url);
-                if (address?.IsKeyboardFocusWithin != true && findBox?.IsKeyboardFocusWithin != true &&
-                    overlay.Visibility != Visibility.Visible) DrawChrome();
+                // Peek skips UpdateTitle, but its Stop/Reload state is shared by the split toolbars.
+                RefreshPaneNavigation();
+                QueuePageChrome();
             }
             return;
         }
@@ -559,9 +579,7 @@ internal sealed partial class BrowserWindow : Window
         if (space != null && Prefs.SaveHistory && !target.Tab.Private && target.Tab.Title is { Length: > 0 } title && !target.Loading)
             app.VisitLibrary(space).Retitle(target.Tab.Url, title);
         if (space != browser.Space) return;
-        if (nameEditor == null && address?.IsKeyboardFocusWithin != true && findBox?.IsKeyboardFocusWithin != true &&
-            overlay.Visibility != Visibility.Visible)
-            DrawChrome();
+        QueuePageChrome();
         UpdateTitle();
         app.Dirty();
     }

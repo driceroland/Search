@@ -1,4 +1,5 @@
 using System.Windows.Automation;
+using System.Windows.Interop;
 using System.Windows.Media.Imaging;
 using System.Windows.Shell;
 
@@ -71,8 +72,13 @@ internal static partial class SmokeTest
                 return;
             }
 
+            var source = (HwndSource)PresentationSource.FromVisual(window);
+            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621) &&
+                DwmGetWindowAttribute(source.Handle, 38, out var material, sizeof(int)) == 0)
+                Check(material == 3 && WindowChrome.GetWindowChrome(window)?.GlassFrameThickness ==
+                    WindowChrome.GlassFrameCompleteThickness, "DWM paints desktop acrylic across the extended frame.");
             Check(!Rule() && !window.PagesOnGlass && Sidebar()[3] is > 0 and < 90 &&
-                WindowChrome.GetWindowChrome(window)?.GlassFrameThickness == WindowChrome.GlassFrameCompleteThickness &&
+                source.CompositionTarget?.BackgroundColor == Colors.Transparent &&
                 view.DefaultBackgroundColor.A == 255, "Frosted glass clears the frame but leaves the site opaque.");
             p.GlassClear = 1;
             p.GlassGrain = 0;
@@ -138,6 +144,9 @@ internal static partial class SmokeTest
                 "Exiting full screen restores both pane clips without replacing the controls.");
             p.Glass = false;
             await Apply();
+            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621) &&
+                DwmGetWindowAttribute(source.Handle, 38, out var restored, sizeof(int)) == 0)
+                Check(restored == 1, "Turning Glass off removes the native backdrop.");
             Check(!window.GlassActive && !window.PagesOnGlass && view.DefaultBackgroundColor.A == 255 &&
                 await page.Execute("window.keptDocument") == "true", "No change of material reloads the document.");
         }

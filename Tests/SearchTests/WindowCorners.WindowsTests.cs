@@ -17,6 +17,9 @@ internal static partial class SmokeTest
     [DllImport("user32.dll")] private static extern bool GetClientRect(nint hwnd, out FrameRect bounds);
     [DllImport("user32.dll")] private static extern int GetWindowRgn(nint hwnd, nint region);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetFrameStyle(nint hwnd, int index);
+    [DllImport("user32.dll", EntryPoint = "PostMessageW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostCaptionMessage(nint hwnd, uint message, nint hit, nint point);
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(nint hwnd, int attribute, out int value, int size);
     [DllImport("gdi32.dll")] private static extern nint CreateRectRgn(int x, int y, int right, int bottom);
@@ -81,6 +84,19 @@ internal static partial class SmokeTest
                 CheckFrame(rounded: false);
             }
 
+            async Task ClickGreen(string name, bool releaseInside = true)
+            {
+                var button = VisualChildren(window).OfType<TrafficLightButton>().Single(item =>
+                    item.IsVisible && AutomationProperties.GetName(item) == name);
+                var center = button.PointToScreen(new Point(button.ActualWidth / 2, button.ActualHeight / 2));
+                static nint Pack(Point point) => (nint)((uint)(ushort)(short)point.X | (uint)(ushort)(short)point.Y << 16);
+                var release = releaseInside ? center : button.PointToScreen(new Point(button.ActualWidth + 4, button.ActualHeight + 4));
+                Check(SendMessage(handle, 0x0084, 0, Pack(center)) == 9, "The green light advertises its native Snap hit target.");
+                Check(PostCaptionMessage(handle, 0x00A1, 9, Pack(center)) && PostCaptionMessage(handle, 0x00A2, 9, Pack(release)),
+                    "Windows accepted the green light press and release messages.");
+                await Idle(window, token);
+            }
+
             CheckFrame(rounded: true);
             p.Sidebar = SidebarState.Hidden;
             window.RefreshPreferences();
@@ -94,7 +110,14 @@ internal static partial class SmokeTest
             Check(!window.HasSquareCorners, "Unfolding the column restores the original corner preference.");
             CheckFrame(rounded: true);
 
-            window.WindowState = WindowState.Maximized;
+            var snapAvailable = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000);
+            if (snapAvailable)
+            {
+                await ClickGreen("Maximize", releaseInside: false);
+                Check(window.WindowState == WindowState.Normal, "Releasing outside the green light cancels the click.");
+                await ClickGreen("Maximize");
+            }
+            else window.WindowState = WindowState.Maximized;
             await Idle(window, token);
             CheckMaximized();
             window.ExecuteCommand("fullscreen");
@@ -106,7 +129,8 @@ internal static partial class SmokeTest
             window.ExecuteCommand("fullscreen");
             await Idle(window, token);
             CheckMaximized();
-            window.WindowState = WindowState.Normal;
+            if (snapAvailable) await ClickGreen("Restore");
+            else window.WindowState = WindowState.Normal;
             await Idle(window, token);
             Check(window.RestoreBounds == restored, "Restoring from maximize returns the normal window bounds.");
             CheckFrame(rounded: true);

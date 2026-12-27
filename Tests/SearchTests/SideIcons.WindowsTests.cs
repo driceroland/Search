@@ -95,7 +95,7 @@ internal static partial class SmokeTest
                     "A muted background pill can be unmuted after playback stops.");
                 audio.PlayingAudio = true;
                 Check(HitButton(Bounds(Part(audio, "Title"))) == Row(audio), "A title press resolves to the tab button.");
-                Invoke(window, audio.Label);
+                PlainInput(() => Row(audio).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)));
                 await Idle(window, token);
                 Check(window.Active == audio, "Invoking the pill still selects its tab.");
                 window.Select(current, false);

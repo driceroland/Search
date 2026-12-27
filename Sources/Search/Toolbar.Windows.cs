@@ -100,7 +100,7 @@ internal sealed partial class BrowserWindow
 
     private Border MakePageToolbar()
     {
-        var card = Prefs.DrawPageCard(top, barHidden, fullScreen);
+        var card = PageIsCard;
         var row = new DockPanel { Margin = new Thickness(10, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
         void Add(FrameworkElement child, Dock side)
         {

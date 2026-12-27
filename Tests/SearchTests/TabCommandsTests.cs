@@ -41,7 +41,7 @@ internal static partial class SmokeTest
             await KeyPress(Key.W);
             Check(window.CopyText() == first.Url && space.Tabs.Count == 2, "Ctrl+W closes the peek first.");
             prefs.ClickKeepsName = true;
-            Invoke(window, first.Label);
+            PlainInput(() => Tile(first).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
             await Idle(window, token);
             Check(!window.FloatingAddressVisible && !VisualChildren(window).OfType<TextBox>().Any(box =>
                 box.IsVisible && AutomationProperties.GetName(box) == "Search or enter an address"),

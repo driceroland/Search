@@ -45,8 +45,8 @@ internal static partial class SmokeTest
             var divider = dividers[0];
             void Menu(string title) => divider.ContextMenu!.Items.OfType<MenuItem>()
                 .Single(item => Equals(item.Header, title)).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-            void KeyPress(Key key) => divider.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,
-                PresentationSource.FromVisual(window)!, Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            void KeyPress(Key key) => PlainInput(() => divider.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(window)!, Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent }));
             bool Shares(double a, double b, double c) => ids.Select(space.PaneShare).Zip(new[] { a, b, c })
                 .All(pair => Math.Abs(pair.First - pair.Second) < 1e-6);
 

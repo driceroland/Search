@@ -40,15 +40,25 @@ internal static class ExtensionStore
             });
 
             function place() {
-                if (!listing()) { action.remove(); return; }
+                if (action.isConnected) return;
                 const heading = Array.from(document.querySelectorAll('h1')).find(node => node.getClientRects().length);
-                if (heading && heading.nextElementSibling !== action) heading.after(action);
+                heading?.after(action);
             }
-            // The Store can navigate between listings without replacing the document.
-            new MutationObserver(place).observe(document, { childList: true, subtree: true });
-            window.addEventListener('popstate', place);
-            document.addEventListener('DOMContentLoaded', place);
-            place();
+            const observer = new MutationObserver(place);
+            let path;
+            function update() {
+                if (path === location.pathname) return;
+                path = location.pathname;
+                observer.disconnect();
+                action.remove();
+                // Search results and the Store's search box need no install UI.
+                if (!listing()) return;
+                observer.observe(document, { childList: true, subtree: true });
+                place();
+            }
+            // Same-document category and listing changes also fire this event.
+            navigation.addEventListener('currententrychange', update);
+            update();
         })();
         """;
 

@@ -29,6 +29,8 @@ internal sealed partial class BrowserWindow
     private bool WantsEdgeColumn => (RestingFolded || IconsAtEdge) && !little && !WebsitePopup;
     private bool OpeningIcons => IconsAtEdge && hiddenRevealed;
     private bool OverPage => WantsEdgeColumn && hiddenRevealed;
+    // A column that rests hidden on hover leaves the page's full card in place.
+    private bool PageIsCard => Prefs.DrawPageCard(top, little || barHidden && !Prefs.HideSidebarUntilHover, fullScreen);
     private bool WatchEdge => WantsEdgeColumn && !hiddenRevealed && WatchFoldEdge;
     internal bool IsFloatingColumn => edgeColumn.Parent == scene && !foldingAway;
     internal bool HasSquareCorners => windowCorners.Square;

@@ -532,6 +532,8 @@ internal sealed partial class WpfSettings : UserControl
                 Choice("Pinned square corners", Prefs.PinCorner, value => Prefs.PinCorner = value, "boxy sharp round pin corners", Prefs.ShowsPinSquares);
                 Choice("Pinned square size", Prefs.PinSize, value => Prefs.PinSize = value, "large compact zen tiles essentials", Prefs.ShowsPinSquares);
                 Toggle("High contrast tab titles", Prefs.HighContrastTabs, value => Prefs.HighContrastTabs = value);
+                Toggle("Show how far you've read", Prefs.ShowsReading, value => Prefs.ShowsReading = value,
+                    "tabs.reading reading progress scroll fill grey");
                 Pair("Tabs show", "Letters", "Site icons", Prefs.SiteIcons, value => Prefs.SiteIcons = value,
                     "glyph show site icons on tabs favicon monogram");
                 Section("Address bar", "\uE721");

@@ -5,11 +5,12 @@ internal static partial class SmokeTest
     private static async Task ExerciseTabReadingProgress(App app, string origin, CancellationToken token)
     {
         var prefs = app.Prefs;
-        var before = (prefs.Layout, prefs.Sidebar, prefs.HideSidebarUntilHover, prefs.InstantMotion);
+        var before = (prefs.Layout, prefs.Sidebar, prefs.HideSidebarUntilHover, prefs.InstantMotion, prefs.ShowsReading);
         prefs.Layout = TabLayout.Sidebar;
         prefs.Sidebar = SidebarState.Full;
         prefs.HideSidebarUntilHover = false;
         prefs.InstantMotion = true;
+        prefs.ShowsReading = false;
         var tab = new Tab { Name = "Reading progress fixture", Url = origin + "/reading" };
         var space = new Workspace { Tabs = [tab], ActiveId = tab.Id, Profile = "Reading-" + Guid.NewGuid().ToString("N") };
         var window = app.OpenWindow(new WindowSession { Width = 1040, Height = 730, SpaceId = space.Id, Spaces = [space] }, show: false);
@@ -24,6 +25,10 @@ internal static partial class SmokeTest
             await Idle(window, token);
             TabReadingFill Fill() => VisualChildren(window).OfType<TabReadingFill>().Single(item => item.IsVisible);
 
+            Check(!VisualChildren(window).OfType<TabReadingFill>().Any(), "Reading progress starts off.");
+            prefs.ShowsReading = true;
+            window.RefreshPreferences();
+            await Idle(window, token);
             var fill = Fill();
             await page.Execute("""
                 document.documentElement.style.overflowAnchor = 'none';
@@ -41,6 +46,12 @@ internal static partial class SmokeTest
             Check(expected is > 0 and < .45, "Growing the page changes the reading percentage.");
             await WaitForProgress(expected);
 
+            prefs.ShowsReading = false;
+            window.RefreshPreferences();
+            await Idle(window, token);
+            Check(!VisualChildren(window).OfType<TabReadingFill>().Any() && page.ReadingProgress == 0,
+                "Disabling reading progress clears the current tab on an already loaded page.");
+            prefs.ShowsReading = true;
             prefs.Layout = TabLayout.AcrossTop;
             window.RefreshPreferences();
             await Idle(window, token);
@@ -71,7 +82,7 @@ internal static partial class SmokeTest
         finally
         {
             window.Close();
-            (prefs.Layout, prefs.Sidebar, prefs.HideSidebarUntilHover, prefs.InstantMotion) = before;
+            (prefs.Layout, prefs.Sidebar, prefs.HideSidebarUntilHover, prefs.InstantMotion, prefs.ShowsReading) = before;
         }
     }
 }

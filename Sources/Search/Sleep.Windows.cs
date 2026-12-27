@@ -519,17 +519,14 @@ internal sealed partial class BrowserWindow
     private void AddKeepAwake(Panel panel, TabPage target)
     {
         if (!Prefs.KeepsSitesAwake || target.Tab.AwakeHost is not { } host) return;
-        var check = new CheckBox { Content = "Keep this site awake", IsChecked = Prefs.KeepsAwake(target.Tab),
-            Margin = new Thickness(0, 8, 0, 6) };
-        Design.Use(check, Control.ForegroundProperty, "Ink");
-        check.Click += (_, _) =>
+        SiteCardMenu.AddSwitch(panel, "Keep This Site Awake", Prefs.KeepsAwake(target.Tab), toggle =>
         {
             if (target.IsDisposed || target.Tab.AwakeHost != host) return;
-            Prefs.KeepAwake(target.Tab, check.IsChecked == true);
+            Prefs.KeepAwake(target.Tab, toggle.IsChecked == true);
             app.Dirty();
             DrawChrome();
-        };
-        panel.Children.Add(check);
+        }, help: target.Tab.Private ? "Only in this private tab, until it closes. Uses more memory." :
+            "Prevents sleep and automatic closure. You can still close the tab.");
     }
 }
 

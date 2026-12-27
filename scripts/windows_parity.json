@@ -38,7 +38,7 @@
     ],
     "Sources/Search/Side.swift": [
       "Partial",
-      "SideBar.WindowsTests.cs, ColumnDrag.WindowsTests.cs and FullScreenHelm.WindowsTests.cs cover headers, pins, the resize grip, footer controls, hover and title-bar gestures. Remaining checks include physical dragging and visual comparisons at other scales."
+      "SideBar.WindowsTests.cs, ColumnDrag.WindowsTests.cs and FullScreenHelm.WindowsTests.cs cover headers, pins, live resize, the strip, footer controls, hover and title-bar gestures. The active background glides between rows. Visual comparison at other scales remains."
     ],
     "Sources/Search/SideIcons.swift": [
       "Partial",
@@ -166,7 +166,7 @@
     ],
     "Sources/Search/TabDrag.swift": [
       "Partial",
-      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+      "TabDrag.Windows.cs and Pinless.Windows.cs handle the drag preview, window tear-off and return. TabDrag.WindowsTests.cs checks live page state, insertion, and profile and privacy boundaries. Pinned and grouped moves need wider comparisons."
     ],
     "Sources/Search/Sleep.swift": [
       "Partial",
@@ -2580,7 +2580,7 @@
     ],
     "sidebar.narrowIcons.helm": [
       "Verified",
-      "NarrowStripTests.cs and IconCloseTests.cs check the Windows default, the saved opt-out for a dragged strip and navigation in Icons only."
+      "NarrowStripTests.cs checks the Windows default, older profiles and the saved opt-out. SideBar.WindowsTests.cs checks navigation while dragging through the strip threshold."
     ],
     "sidebar.evenHelm": [
       "Verified",

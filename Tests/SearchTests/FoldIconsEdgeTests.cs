@@ -134,6 +134,23 @@ internal static partial class SmokeTest
             Check(window.RunShortcut(Key.S, ModifierKeys.Control), "A second Ctrl+S returns to automatic hiding.");
             await Idle(window, token);
             Check(hidden == await Bounds(), "The whole page width returns after undocking.");
+            p.PageCard = p.InstantMotion = true;
+            foreach (var right in new[] { false, true })
+            {
+                p.SidebarOnRight = right;
+                window.RefreshPreferences();
+                var inset = await Bounds();
+                var pageCard = VisualChildren(window).OfType<CardEdge>().Single(item =>
+                    AutomationProperties.GetAutomationId(item) == "PageCard");
+                Check(pageCard.Margin == new Thickness(Design.CardGap) && pageCard.HasCard && pageCard.Child?.Clip != null,
+                    "A sidebar hidden until hover leaves a rounded page inset on all four sides.");
+                window.ShowEdgeColumn(true);
+                Check(inset == await Bounds() && pageCard.HasCard && Card().CornerRadius.TopLeft > 0,
+                    "Revealing the sidebar leaves the same page card in place.");
+                window.ShowEdgeColumn(false);
+                Check(inset == await Bounds(), "Hiding the overlay leaves the same page bounds.");
+            }
+            p.PageCard = p.SidebarOnRight = false;
             p.HideSidebarUntilHover = p.FoldStaysPut = false;
             p.FoldToIcons = true;
             window.ExecuteCommand("sidebar");

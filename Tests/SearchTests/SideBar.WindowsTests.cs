@@ -231,6 +231,26 @@ internal static partial class SmokeTest
                 prefs.Look = Look.Dark;
             }
 
+            window.RefreshPreferences();
+            await Layout();
+            var thumb = VisualChildren(window).OfType<System.Windows.Controls.Primitives.Thumb>()
+                .Single(t => AutomationProperties.GetAutomationId(t) == "ColumnEdge");
+            window.ResizeColumn(Metrics.sideMin);
+            await Layout();
+            Check(Centre(Find(names[4])).Y > Centre(Find(names[0])).Y + 20,
+                "Navigation wraps during the resize without waiting for mouse-up.");
+            window.ResizeColumn(Metrics.iconColumn);
+            await Layout();
+            var stack = names.Skip(4).Select(name => Centre(Find(name))).ToArray();
+            Check(stack.All(point => Math.Abs(point.X - Centre(Find("Close")).X) < 1) &&
+                stack[0].Y > Centre(Find("Maximize")).Y && stack[0].Y < stack[1].Y && stack[1].Y < stack[2].Y,
+                "The strip stacks Back, Forward and Reload under the traffic lights during the drag.");
+            window.ResizeColumn(260);
+            await Layout();
+            // The lights are still turning. Compare to the original navigation band.
+            Check(thumb.IsVisible && Math.Abs(Centre(Find(names[4])).Y - controls[4].Y) < 1,
+                "The original grip stays mounted when navigation returns to the caption.");
+            window.FinishColumnResize();
             prefs.ShowSidebarButton = prefs.ShowForward = prefs.ShowBack = prefs.ShowReload = false;
             window.RefreshPreferences();
             await Layout();

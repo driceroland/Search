@@ -15,7 +15,7 @@ internal sealed partial class BrowserWindow
         var roots = Library.BookmarkTree();
         var bar = new Grid { Height = BookmarksBar.height, ClipToBounds = true, Background = Brushes.Transparent };
         AutomationProperties.SetName(bar, "Bookmarks bar");
-        if (!Prefs.DrawPageCard(top, barHidden, fullScreen) && !(Prefs.Toolbar && !PaneToolbarsShown))
+        if (!PageIsCard && !(Prefs.Toolbar && !PaneToolbarsShown))
         {
             var rule = Design.Line();
             rule.VerticalAlignment = VerticalAlignment.Bottom;

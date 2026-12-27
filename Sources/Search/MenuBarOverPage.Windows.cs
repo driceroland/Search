@@ -8,6 +8,8 @@ namespace Search.Windows;
 internal sealed partial class BrowserWindow
 {
     private const int FullScreenMenuBarHeight = 32;
+    private const int MouseActivateMessage = 0x0021;
+    private const int MouseNoActivate = 3;
     private readonly DispatcherTimer fullScreenMenuBarTimer = new(DispatcherPriority.Input)
     {
         Interval = TimeSpan.FromMilliseconds(50)
@@ -57,7 +59,7 @@ internal sealed partial class BrowserWindow
         // Foreground and hit HWNDs keep the reveal within this browser, its
         // monitor, and the active desktop, even over native web content.
         if (owner == 0 || MenuBarForegroundWindow() != owner ||
-            !GetMenuBarClientOrigin(owner, out var origin) || !GetMenuBarCursorPosition(out var pointer))
+            !GetClientScreenOrigin(owner, out var origin) || !GetMenuBarCursorPosition(out var pointer))
         {
             HideFullScreenMenuBar();
             return;
@@ -119,7 +121,7 @@ internal sealed partial class BrowserWindow
         var owner = new WindowInteropHelper(this).Handle;
         var scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
         var height = (int)Math.Ceiling(FullScreenMenuBarHeight * scale);
-        if (!GetMenuBarClientOrigin(owner, out var origin) ||
+        if (!GetClientScreenOrigin(owner, out var origin) ||
             !GetMenuBarClientRect(owner, out var rect) || rect.Right <= 0)
         {
             HideFullScreenMenuBar();
@@ -133,6 +135,7 @@ internal sealed partial class BrowserWindow
             ParentWindow = owner,
             WindowStyle = unchecked((int)0x80000000), // WS_POPUP, owned by the browser HWND.
             ExtendedWindowStyle = 0x08000000 | 0x00000080, // WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW.
+            HwndSourceHook = FullScreenMenuBarMessages,
             PositionX = origin.X, PositionY = origin.Y, Width = rect.Right, Height = height
         }) { RootVisual = MakeFullScreenMenuBar() };
         if (!SetFullScreenBounds(fullScreenMenuBar.Handle, 0, origin.X, origin.Y, rect.Right, height,
@@ -146,6 +149,14 @@ internal sealed partial class BrowserWindow
         if (root.Margin != margin) root.Margin = margin;
     }
 
+    private static nint FullScreenMenuBarMessages(nint window, int message, nint value, nint coordinates, ref bool handled)
+    {
+        // Keep the browser active while letting the command strip receive the click.
+        if (message != MouseActivateMessage) return 0;
+        handled = true;
+        return MouseNoActivate;
+    }
+
     private void HideFullScreenMenuBar()
     {
         if (fullScreenMenuBar is not { } menuBar) return;
@@ -154,21 +165,21 @@ internal sealed partial class BrowserWindow
         root.Margin = default;
     }
 
-    private static bool GetMenuBarClientOrigin(nint window, out MenuBarPoint point)
+    private static bool GetClientScreenOrigin(nint window, out ScreenPoint point)
     {
         point = default;
-        return MenuBarClientToScreen(window, ref point);
+        return ClientToScreen(window, ref point);
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct MenuBarPoint { public int X, Y; }
+    private struct ScreenPoint { public int X, Y; }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct MenuBarRect { public int Left, Top, Right, Bottom; }
 
-    [DllImport("user32.dll", EntryPoint = "ClientToScreen")]
+    [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool MenuBarClientToScreen(nint window, ref MenuBarPoint point);
+    private static extern bool ClientToScreen(nint window, ref ScreenPoint point);
 
     [DllImport("user32.dll", EntryPoint = "GetClientRect")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -176,13 +187,13 @@ internal sealed partial class BrowserWindow
 
     [DllImport("user32.dll", EntryPoint = "GetCursorPos")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetMenuBarCursorPosition(out MenuBarPoint point);
+    private static extern bool GetMenuBarCursorPosition(out ScreenPoint point);
 
     [DllImport("user32.dll", EntryPoint = "GetForegroundWindow")]
     private static extern nint MenuBarForegroundWindow();
 
     [DllImport("user32.dll", EntryPoint = "WindowFromPoint")]
-    private static extern nint MenuBarWindowAtPoint(MenuBarPoint point);
+    private static extern nint MenuBarWindowAtPoint(ScreenPoint point);
 
     [DllImport("user32.dll", EntryPoint = "GetAncestor")]
     private static extern nint MenuBarRootWindow(nint window, uint flags);

@@ -264,6 +264,7 @@ internal sealed partial class TabPage : IDisposable
 
     internal void ApplyPreferences(bool refreshScript = true)
     {
+        if (!app.Prefs.ShowsReading) SetReadingProgress(0);
         RefreshWebMIDI();
         if (!app.Prefs.SiteNotifications && notificationPrompt) CancelPermission();
         if (Core is not { } core) return;
@@ -354,7 +355,7 @@ internal sealed partial class TabPage : IDisposable
         if (Core is not { } core) return;
         var mode = IsPeek || !Tab.IsPin ? "off" : app.Prefs.PinLinksOpenTabs ? "tab" : app.Prefs.PinsPeek ? "peek" : "off";
         var prefs = app.Prefs;
-        var options = JsonSerializer.Serialize(new { type = "searchPinMode", mode,
+        var options = JsonSerializer.Serialize(new { type = "searchPinMode", mode, reading = prefs.ShowsReading,
             peek = prefs.PeekLinks, peekWindow = IsPeek, modifier = PageScripts.LinkModifier(prefs.PeekModifier),
             split = !IsPeek && prefs.AltClickSplits });
         if (options == pinMode) return;
@@ -371,7 +372,7 @@ internal sealed partial class TabPage : IDisposable
         if (!disposed && control.IsVisible)
             _ = control.Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
             {
-                if (!disposed && control.IsVisible && owner.IsActive && app.GlobalField == null &&
+                if (!disposed && control.IsVisible && owner.IsActive && !owner.AddressEditorOpen && app.GlobalField == null &&
                     (IsPeek || owner.Active == Tab)) control.Focus();
             });
     }
@@ -699,7 +700,7 @@ internal sealed partial class TabPage : IDisposable
             var value = body.GetString()!;
             if (kind.GetString() == "readingProgress")
             {
-                if (!IsPeek && from == Source &&
+                if (!IsPeek && app.Prefs.ShowsReading && from == Source &&
                     int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture,
                         out var percent) && percent is >= 0 and <= 100)
                     SetReadingProgress(percent / 100d);

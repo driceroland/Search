@@ -401,8 +401,54 @@ internal sealed partial class BrowserWindow
         return line;
     }
 
+    // Side.swift LiveMatch moves only the highlighted ground. Use coordinates
+    // inside the scroll content so restoring its offset does not move the label.
+    private (Button Row, Guid Space, Guid Tab, bool Icons)? sidebarSelection;
+    private (Rect Bounds, Guid Space, Guid Tab, bool Icons, bool Moving)? previousSelection;
+
+    private void RememberSidebarSelection()
+    {
+        if (sidebarSelection is { } current && current.Row.IsVisible &&
+            tabScroller?.Content is FrameworkElement run && run.IsAncestorOf(current.Row) &&
+            current.Row.Template.FindName("Surface", current.Row) is Border { ActualWidth: > 0 } surface)
+        {
+            var bounds = surface.TransformToAncestor(run).TransformBounds(new Rect(surface.RenderSize));
+            previousSelection = (bounds, current.Space, current.Tab, current.Icons,
+                surface.RenderTransform is TransformGroup group && group.Children.Any(child => child.HasAnimatedProperties));
+        }
+        else if (sidebarSelection == null) previousSelection = null;
+        sidebarSelection = null;
+    }
+
+    private void MatchSidebarSelection(Button row, Guid id)
+    {
+        sidebarSelection = (row, browser.Space.Id, id, icons);
+        if (previousSelection is not { } last || last.Space != browser.Space.Id || last.Icons != icons ||
+            last.Tab == id && !last.Moving || !Design.MotionAllowed || SystemParameters.HighContrast) return;
+
+        row.Loaded += SlideGround;
+        void SlideGround(object sender, RoutedEventArgs args)
+        {
+            row.Loaded -= SlideGround;
+            if (sidebarSelection?.Row != row || tabScroller?.Content is not FrameworkElement run ||
+                !run.IsAncestorOf(row) || row.Template.FindName("Surface", row) is not Border
+                    { ActualWidth: > 0, ActualHeight: > 0 } surface) return;
+            var at = surface.TranslatePoint(default, run);
+            var delta = last.Bounds.TopLeft - at;
+            if (Math.Abs(delta.Y) > tabScroller.ActualHeight) return;
+            var scale = new ScaleTransform();
+            var offset = new TranslateTransform(delta.X, delta.Y);
+            surface.RenderTransform = new TransformGroup { Children = { scale, offset } };
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, Design.Settle(last.Bounds.Width / surface.ActualWidth, 1, glide: true));
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, Design.Settle(last.Bounds.Height / surface.ActualHeight, 1, glide: true));
+            Design.Slide(offset, TranslateTransform.XProperty, 0, glide: true);
+            Design.Slide(offset, TranslateTransform.YProperty, 0, glide: true);
+        }
+    }
+
     private void WatchTabReading(Button button, Tab tab, Func<bool>? show = null)
     {
+        if (!Prefs.ShowsReading) return;
         var fill = new TabReadingFill
         {
             IsHitTestVisible = false,

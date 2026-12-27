@@ -102,7 +102,7 @@ internal static partial class SmokeTest
         static TextBlock Title(Button row, string text) => VisualChildren(row).OfType<TextBlock>().Single(item => item.Text == text);
         static void DoubleClick(Button row) => row.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
             { RoutedEvent = Control.PreviewMouseDoubleClickEvent });
-        void Press(UIElement element, Key key) => element.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,
-            PresentationSource.FromVisual(window)!, Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+        void Press(UIElement element, Key key) => PlainInput(() => element.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,
+            PresentationSource.FromVisual(window)!, Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent }));
     }
 }

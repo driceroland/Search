@@ -32,10 +32,10 @@ internal sealed partial class BrowserWindow
     private void AddDeveloperModeChoice(Panel panel, TabPage page, Uri source)
     {
         if (DevMode.Host(source) is null) return;
-        var choice = new CheckBox { Content = "Developer Mode", IsChecked = app.DeveloperMode.IsOn(source, page.Tab.Private) };
-        Design.Use(choice, Control.ForegroundProperty, "Ink");
-        choice.Click += (_, _) => page.SetDeveloperMode(choice.IsChecked == true, source);
-        panel.Children.Add(choice);
+        SiteCardMenu.AddSwitch(panel, "Developer Mode", app.DeveloperMode.IsOn(source, page.Tab.Private),
+            toggle => page.SetDeveloperMode(toggle.IsChecked == true, source),
+            SiteCardMenu.Shortcut(SiteCardShortcut("view.developerMode")),
+            "The page's whole address and quick tools for inspecting and reloading it.");
     }
 }
 

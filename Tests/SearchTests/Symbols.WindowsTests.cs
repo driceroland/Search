@@ -20,7 +20,7 @@ internal static partial class SmokeTest
             "camera.viewfinder", "doc.on.clipboard", "arrow.up.and.down.and.arrow.left.and.right",
             "chevron.left.forwardslash.chevron.right", "command", "arrow.triangle.2.circlepath",
             "circle.grid.2x1", "questionmark.square.dashed", "rectangle.portrait", "text.alignleft",
-            "speaker.wave.2.fill", "speaker.slash.fill"
+            "speaker.wave.2.fill", "speaker.slash.fill", "speedometer", "text.line.first.and.arrowtriangle.forward"
         ];
         var host = new Grid();
         var categoryRasters = new HashSet<string>();

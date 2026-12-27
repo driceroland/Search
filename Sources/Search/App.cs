@@ -336,6 +336,13 @@ internal sealed partial class App : Application
         FrameRateWindows.RefreshAll();
     }
 
+    // A column drag does not change any page or service settings.
+    internal void SidebarResized()
+    {
+        foreach (var window in windows.ToArray()) window.RefreshColumn();
+        Dirty();
+    }
+
     internal void PreferencesChanged()
     {
         RefreshFrameRate();

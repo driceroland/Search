@@ -40,7 +40,7 @@ internal static partial class SmokeTest
             Check(offer == tab && offer.Label == tidy, "Open-tab search matches omitted words and displays the tidy label.");
             var tabButton = VisualChildren(window).OfType<Button>()
                 .First(button => AutomationProperties.GetName(button) == tidy && button.ContextMenu is not null);
-            var addTile = tabButton.ContextMenu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Add to New Tabs"));
+            var addTile = BrowserWindow.PrepareTabMenu(tabButton)!.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Add to New Tabs"));
             addTile.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Check(window.Library.Tiles().Single().Title == TileName.Clean(raw),
                 "The tab context menu saves the page's full title to the test profile.");

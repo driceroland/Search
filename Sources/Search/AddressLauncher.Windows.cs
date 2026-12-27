@@ -26,7 +26,7 @@ internal sealed partial class BrowserWindow
     {
         if (tab == null) return null;
         var page = peek?.Tab == tab ? peek : web.GetValueOrDefault(tab.Id);
-        if (page != null) return page.Source;
+        if (page?.Source is { } source && source.AbsoluteUri != Address.Blank) return source;
         return Uri.TryCreate(tab.Url, UriKind.Absolute, out var saved) ? saved : null;
     }
 
@@ -435,10 +435,10 @@ internal sealed partial class BrowserWindow
         stack.Children.Add(suggestions);
         stack.HorizontalAlignment = HorizontalAlignment.Center;
         stack.VerticalAlignment = VerticalAlignment.Top;
-        overlay.Background = Brushes.Transparent;
-        overlay.Visibility = Visibility.Visible;
+        // A transparent fill still intercepts input over the page and browser chrome.
+        overlay.Background = null;
         overlay.MouseDown -= OutsideCard;
-        overlay.MouseDown += OutsideCard;
+        overlay.Visibility = Visibility.Visible;
         var cover = new Border { Opacity = .74, IsHitTestVisible = false };
         Design.Use(cover, Border.BackgroundProperty, "Ground");
         AutomationProperties.SetAutomationId(cover, "AddressPageCover");
@@ -587,18 +587,9 @@ internal sealed partial class BrowserWindow
             if (anchor.TryFindResource("Hover") is Brush fill) field.Background = fill;
             if (anchor.TryFindResource("Ink") is Brush ink) input.Foreground = input.CaretBrush = ink;
         }
-        MouseButtonEventHandler outside = (_, args) =>
-        {
-            if (args.ChangedButton is not (MouseButton.Left or MouseButton.Right) || field.IsMouseOver || popup.IsMouseOver ||
-                input.ContextMenu?.IsOpen == true) return;
-            DismissOverlay();
-        };
-        var down = Mouse.PreviewMouseDownEvent;
-        AddHandler(down, outside, handledEventsToo: true);
         anchor.LayoutUpdated += Place;
         releaseInlineAddress = () =>
         {
-            RemoveHandler(down, outside);
             anchor.LayoutUpdated -= Place;
             if (rest != null) { rest.ClearValue(OpacityProperty); rest.ClearValue(IsHitTestVisibleProperty); }
         };

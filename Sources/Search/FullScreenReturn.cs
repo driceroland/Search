@@ -126,6 +126,12 @@ internal sealed partial class BrowserWindow
             MinHeight = frame.MinHeight;
             ResizeMode = frame.Resize;
             WindowChrome.SetWindowChrome(this, frame.Chrome);
+            if (PresentationSource.FromVisual(this) is HwndSource source)
+            {
+                // Reattaching WindowChrome puts its hit test ahead of the green light.
+                source.RemoveHook(CaptionMessages);
+                source.AddHook(CaptionMessages);
+            }
             Left = frame.Normal.Left;
             Top = frame.Normal.Top;
             Width = frame.Normal.Width;

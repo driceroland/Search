@@ -605,7 +605,7 @@ internal static partial class SmokeTest
         {
             var args = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(button)!, 0, key)
                 { RoutedEvent = Keyboard.PreviewKeyDownEvent };
-            button.RaiseEvent(args);
+            PlainInput(() => button.RaiseEvent(args));
             return args;
         }
         void AssertInline(Orientation orientation)

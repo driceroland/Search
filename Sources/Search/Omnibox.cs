@@ -56,6 +56,7 @@ internal sealed partial class BrowserWindow
         hint.InvalidateVisual();
     }
     internal bool FloatingAddressVisible => address != null && addressFloating;
+    internal bool AddressEditorOpen => address != null;
     internal bool Launching => launching;
     internal enum OfferKind { Place, Bookmark, Open, Pin, Search, Searched, Command, Blank, Extension }
     private record Offer(string Label, string Detail, Action Choose, OfferKind Kind = OfferKind.Place,
@@ -66,9 +67,8 @@ internal sealed partial class BrowserWindow
 
     private string FieldAddress()
     {
-        if (peek != null && Uri.TryCreate(peek.Tab.Url, UriKind.Absolute, out var shown)) return Address.Displayed(shown);
-        if (Active?.Url == Address.Blank) return Active.Draft;
-        return Uri.TryCreate(Active?.Url, UriKind.Absolute, out var link) ? Address.Displayed(link) : "";
+        if (peek == null && Active?.Url == Address.Blank) return Active.Draft;
+        return RestAddress(peek?.Tab ?? Active) is { } link ? Address.Displayed(link) : "";
     }
 
     internal void LaunchNewTab()
@@ -140,6 +140,7 @@ internal sealed partial class BrowserWindow
         else Design.Use(box, TextBox.SelectionBrushProperty, "Ink");
         AutomationProperties.SetAutomationId(box, "AddressEditor");
         address = box;
+        AddHandler(Mouse.PreviewMouseDownEvent, new MouseButtonEventHandler(OutsideAddress), handledEventsToo: true);
         UpdateHomeField();
         box.Loaded += (_, _) =>
         {
@@ -157,8 +158,7 @@ internal sealed partial class BrowserWindow
         };
         DataObject.AddCopyingHandler(box, (_, args) =>
         {
-            if (switchMode || launching || args.IsDragDrop ||
-                !Uri.TryCreate((peekInField?.Tab ?? Active)?.Url, UriKind.Absolute, out var link)) return;
+            if (switchMode || launching || args.IsDragDrop || RestAddress(peekInField?.Tab ?? Active) is not { } link) return;
             if (Address.Copied(box.Text, box.SelectionStart, box.SelectionLength, link, fullField: true) is { } original)
             {
                 args.DataObject.SetData(DataFormats.UnicodeText, original);
@@ -782,7 +782,7 @@ internal sealed partial class BrowserWindow
     }
 
     private void ShowCard(FrameworkElement content, FrameworkElement? anchor = null, double width = 400, bool dim = false,
-        bool trailing = false)
+        bool trailing = false, double padding = 7)
     {
         bookmarkRead?.Cancel();
         bookmarkRead = null;
@@ -795,7 +795,7 @@ internal sealed partial class BrowserWindow
         overlay.MouseDown += OutsideCard;
         var card = new Border
         {
-            CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(1), Padding = new Thickness(7),
+            CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(1), Padding = new Thickness(padding),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
             Width = Math.Min(width, Math.Max(240, ActualWidth - 30)), MaxHeight = Math.Max(180, ActualHeight - 35),
             Margin = new Thickness(0, dim ? Math.Min(ActualHeight * .20, 130) : 33, 0, 0), Child = content,
@@ -819,9 +819,19 @@ internal sealed partial class BrowserWindow
         if (args.OriginalSource == overlay) { DismissOverlay(); (peek ?? ActivePage)?.FocusPage(); }
     }
 
-    private void DismissOverlay()
+    private void OutsideAddress(object sender, MouseButtonEventArgs args)
     {
-        var returnKeys = address?.IsKeyboardFocusWithin == true;
+        if (address is not { } box || box.ContextMenu?.IsOpen == true || args.OriginalSource is not Visual source ||
+            source == overlay || overlay.IsAncestorOf(source)) return;
+        DismissOverlay(restorePageFocus: false);
+    }
+
+    private void DismissOverlay() => DismissOverlay(restorePageFocus: true);
+
+    private void DismissOverlay(bool restorePageFocus)
+    {
+        var returnKeys = restorePageFocus && address?.IsKeyboardFocusWithin == true;
+        if (address != null) RemoveHandler(Mouse.PreviewMouseDownEvent, new MouseButtonEventHandler(OutsideAddress));
         DismissInlineAddress();
         EndSwitcher();
         peekInField = null;

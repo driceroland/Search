@@ -94,7 +94,7 @@ internal static partial class SmokeTest
             prefs.OffersOtherBrowsers = true;
             MenuItem? BrowserChoice(Button target)
             {
-                var menu = target.ContextMenu!;
+                var menu = BrowserWindow.PrepareTabMenu(target)!;
                 menu.RaiseEvent(new RoutedEventArgs(ContextMenu.OpenedEvent, menu));
                 return menu.Items.OfType<MenuItem>().SingleOrDefault(item => item.Header?.ToString() == "Open in Another Browser")?
                     .Items.OfType<MenuItem>().Single();

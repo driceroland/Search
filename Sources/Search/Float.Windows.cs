@@ -254,18 +254,11 @@ internal sealed partial class BrowserWindow
     private void AddFloatChoice(StackPanel panel, TabPage target, Uri uri)
     {
         if (!FloatPolicy.OffersChoice(Prefs, uri, target.Tab.Private)) return;
-        var toggle = new CheckBox
-        {
-            Content = "Float videos here", Margin = new Thickness(0, 7, 0, 0),
-            IsChecked = Site(target, uri)?.NoFloat != true
-        };
-        Design.Use(toggle, Control.ForegroundProperty, "Ink");
-        toggle.Click += (_, _) =>
+        SiteCardMenu.AddSwitch(panel, "Don't Float Videos Here", Site(target, uri)?.NoFloat == true, toggle =>
         {
             if (!target.IsDisposed && target.Source?.IdnHost == uri.IdnHost)
-                SetGround(target.Profile, uri, toggle.IsChecked != true);
-        };
-        panel.Children.Add(toggle);
+                SetGround(target.Profile, uri, toggle.IsChecked == true);
+        });
     }
 
     private void AddGroundCommand(ContextMenu menu, Tab tab)

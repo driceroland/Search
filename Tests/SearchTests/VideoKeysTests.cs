@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 
@@ -129,7 +130,7 @@ internal static partial class SmokeTest
             window.ExecuteCommand("site");
             await Idle(window, token);
             var allow = VisualChildren(window).OfType<CheckBox>().Single(box =>
-                box.IsVisible && Equals(box.Content, "Allow auto-play with sound"));
+                box.IsVisible && AutomationProperties.GetName(box) == "Play Sound by Itself");
             var peer = new CheckBoxAutomationPeer(allow);
             ((IToggleProvider)peer.GetPattern(PatternInterface.Toggle)).Toggle();
             await Idle(window, token);

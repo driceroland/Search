@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows.Automation;
 using System.Windows.Interop;
 using System.Windows.Media.Animation;
@@ -8,10 +9,17 @@ namespace Search.Windows;
 internal sealed partial class BrowserWindow
 {
     private TrafficLightButton? maximizeButton;
+    private TrafficLightButton? pressedMaximizeButton;
     private TrafficLights? lights;
+    private const int CancelMode = 0x001F;
     private const int NcHitTest = 0x0084;
     private const int NcMouseMove = 0x00A0;
+    private const int NcLeftButtonDown = 0x00A1;
+    private const int NcLeftButtonUp = 0x00A2;
+    private const int NcLeftButtonDoubleClick = 0x00A3;
+    private const int LeftButtonUp = 0x0202;
     private const int NcMouseLeave = 0x02A2;
+    private const int CaptureChanged = 0x0215;
     private const int HitMaximize = 9;
 
     protected override void OnSourceInitialized(EventArgs args)
@@ -58,25 +66,58 @@ internal sealed partial class BrowserWindow
 
     private IntPtr CaptionMessages(IntPtr window, int message, IntPtr value, IntPtr coordinates, ref bool handled)
     {
-        if (maximizeButton is not { IsLoaded: true, IsVisible: true } button || fullScreen ||
+        if (message is CancelMode or CaptureChanged) pressedMaximizeButton = null;
+        if (pressedMaximizeButton is { } pressed && message is LeftButtonUp or NcLeftButtonUp)
+        {
+            pressedMaximizeButton = null;
+            if (GetCapture() == window) _ = ReleaseCapture();
+            handled = true;
+            var point = CaptionPoint(coordinates);
+            if (message == LeftButtonUp)
+            {
+                if (!GetClientScreenOrigin(window, out var origin)) return IntPtr.Zero;
+                point.Offset(origin.X, origin.Y);
+            }
+            if (!fullScreen && pressed == maximizeButton && CaptionContains(pressed, point)) ToggleMaximize();
+            return IntPtr.Zero;
+        }
+        if (maximizeButton is not { IsLoaded: true, IsVisible: true, IsEnabled: true } button || fullScreen ||
             !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
             return IntPtr.Zero;
-        if (message == NcHitTest)
+        if (value == HitMaximize && message is NcLeftButtonDown or NcLeftButtonDoubleClick)
         {
-            var screen = coordinates.ToInt64();
-            var point = button.PointFromScreen(new Point((short)(screen & 0xFFFF), (short)((screen >> 16) & 0xFFFF)));
-            if (point.X >= 0 && point.Y >= 0 && point.X < button.ActualWidth && point.Y < button.ActualHeight)
-            {
-                handled = true;
-                return new IntPtr(HitMaximize);
-            }
+            // Snap needs a native hit result. Track the click ourselves so Windows
+            // never tries to press or draw a system caption button for this hit.
+            pressedMaximizeButton = button;
+            _ = SetCapture(window);
+            handled = true;
+            return IntPtr.Zero;
+        }
+        if (message == NcHitTest && CaptionContains(button, CaptionPoint(coordinates)))
+        {
+            handled = true;
+            return new IntPtr(HitMaximize);
         }
         // Windows handles pointer tracking over the green button for Snap Layouts.
         // Forward that hover to the group, just like WPF pointer and focus events.
-        else if (message is NcMouseMove or NcMouseLeave)
+        if (message is NcMouseMove or NcMouseLeave)
             lights?.SetSnapHover(message == NcMouseMove && value.ToInt64() == HitMaximize);
         return IntPtr.Zero;
     }
+
+    private static bool CaptionContains(TrafficLightButton button, Point screen)
+    {
+        if (!button.IsLoaded || !button.IsVisible || !button.IsEnabled) return false;
+        var point = button.PointFromScreen(screen);
+        return new Rect(button.RenderSize).Contains(point);
+    }
+
+    private static Point CaptionPoint(nint coordinates) =>
+        new((short)coordinates.ToInt64(), (short)(coordinates.ToInt64() >> 16));
+
+    [DllImport("user32.dll")] private static extern nint SetCapture(nint window);
+    [DllImport("user32.dll")] private static extern nint GetCapture();
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool ReleaseCapture();
 }
 
 internal enum LightKind { Close, Minimize, Zoom, Restore }

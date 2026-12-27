@@ -114,23 +114,15 @@ internal sealed partial class BrowserWindow
 {
     private void AddAutoplayChoice(StackPanel panel, TabPage target, Uri uri)
     {
-        if (target.Tab.Private) return;
-        var allow = new CheckBox { Content = "Allow auto-play with sound", IsChecked = Site(target, uri)?.AllowAutoplay == true };
-        Design.Use(allow, Control.ForegroundProperty, "Ink");
-        allow.Margin = new Thickness(0, 7, 0, 0);
-        allow.IsEnabled = Autoplay.SiteSwitch(Prefs.Autoplay, uri, target.Tab.Private);
-        if (!allow.IsEnabled) allow.ToolTip = "Only with Stop Media with Sound in Browsing settings.";
-        void Changed(object sender, RoutedEventArgs args)
+        if (!Autoplay.SiteSwitch(Prefs.Autoplay, uri, target.Tab.Private)) return;
+        SiteCardMenu.AddSwitch(panel, "Play Sound by Itself", Site(target, uri)?.AllowAutoplay == true, toggle =>
         {
             if (target.IsDisposed || target.Source?.IdnHost != uri.IdnHost ||
                 !Autoplay.SiteSwitch(Prefs.Autoplay, uri, target.Tab.Private) ||
                 Site(target, uri, create: true) is not { } site) return;
-            site.AllowAutoplay = allow.IsChecked == true;
+            site.AllowAutoplay = toggle.IsChecked == true;
             app.AutoplayChanged(target.Profile, uri.IdnHost);
-        }
-        allow.Checked += Changed;
-        allow.Unchecked += Changed;
-        panel.Children.Add(allow);
+        });
     }
 
     internal void RefreshSitePlayback(string profile, string host)

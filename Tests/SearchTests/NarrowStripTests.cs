@@ -11,6 +11,10 @@ public sealed class NarrowStripTests
         var prefs = new Preferences { SidebarWidth = 260 };
         Assert.True(prefs.NarrowsToIcons);
         Assert.True(prefs.StripNavigation);
+        var legacy = System.Text.Json.JsonSerializer.Deserialize<Preferences>("""{"StripNavigation":false,"Narrowed":true}""")!;
+        Assert.True(legacy.StripNavigation && legacy.NarrowStrip);
+        Assert.False(prefs.ShowsReading);
+        prefs.ShowsReading = true;
         prefs.StripNavigation = false;
         prefs.HoldSidebar(Metrics.narrowLine - 1);
         Assert.True(prefs.IconColumn);
@@ -19,6 +23,7 @@ public sealed class NarrowStripTests
         var saved = System.Text.Json.JsonSerializer.Serialize(prefs);
         prefs = System.Text.Json.JsonSerializer.Deserialize<Preferences>(saved)!;
         Assert.True(!prefs.StripNavigation && prefs.NarrowStrip);
+        Assert.True(prefs.ShowsReading);
         prefs.Narrowed = false;
         Assert.Equal(260, prefs.ColumnWidth);
         prefs.NarrowsToIcons = false;

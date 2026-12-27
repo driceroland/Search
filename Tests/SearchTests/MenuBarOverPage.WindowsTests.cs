@@ -39,9 +39,12 @@ internal static partial class SmokeTest
 
             var surface = window.MenuBarPointerForSmoke(0)!;
             await Idle(window, token);
-            Check(PresentationSource.FromVisual(surface) is HwndSource source && source.Handle != 0 &&
-                GetMenuBarOwnerForSmoke(source.Handle, 4) == new WindowInteropHelper(window).Handle,
+            var source = (HwndSource)PresentationSource.FromVisual(surface);
+            var owner = new WindowInteropHelper(window).Handle;
+            Check(source.Handle != 0 && GetMenuBarOwnerForSmoke(source.Handle, 4) == owner,
                 "The live strip has a native surface owned by this browser above the WebView2 content.");
+            Check(SendMessage(source.Handle, 0x0021, source.Handle, 0x02010001) == 3,
+                "A client-area click on the strip keeps the browser active and is delivered to the strip.");
             var commands = VisualChildren(surface).OfType<Button>().ToDictionary(AutomationProperties.GetName);
             Check(commands.Keys.ToHashSet().SetEquals(["New tab", "Find on page", "Settings", "Exit full screen"]),
                 "The strip contains live Search commands.");
