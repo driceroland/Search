@@ -388,6 +388,52 @@ final class ExtensionWorkerPortTests: XCTestCase {
         recovery.cancel("first", token: "fresh")
     }
 
+    /// A context whose worker is whatever view the test gives it.
+    private final class StubContext: WKWebExtensionContext {
+        var view: WKWebView?
+        var asked = 0
+        override var isLoaded: Bool { true }
+        override func loadBackgroundContent(completionHandler: @escaping ((any Swift.Error)?) -> Void) {
+            asked += 1
+            completionHandler(nil)
+        }
+        @objc(_backgroundWebView) func stubbedBackground() -> WKWebView? { view }
+    }
+
+    /// #2592: a worker with a port to an app is held, but holding never
+    /// starts one that has gone, nor holds the one after it.
+    @MainActor
+    func testHoldingAsksOnlyForTheWorkerThatOpenedThePort() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("hold-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data(#"{"manifest_version":3,"name":"Hold","version":"1.0","background":{"service_worker":"bg.js"}}"#.utf8)
+            .write(to: folder.appendingPathComponent("manifest.json"))
+        try Data().write(to: folder.appendingPathComponent("bg.js"))
+        let context = StubContext(for: try await WKWebExtension(resourceBaseURL: folder))
+        let recovery = ExtensionWorkerRecovery(), id = context.uniqueIdentifier
+        _ = recovery.register(context)
+        XCTAssertNil(recovery.worker(of: id), "No worker runs yet")
+
+        context.view = WKWebView()
+        let worker = try XCTUnwrap(recovery.worker(of: id))
+        recovery.hold(id, worker: worker)
+        recovery.hold(id, worker: worker)
+        XCTAssertEqual(context.asked, 2)
+        XCTAssertEqual(recovery.worker(of: id), worker, "Held, it is the same worker")
+
+        context.view = nil
+        recovery.hold(id, worker: worker)
+        XCTAssertEqual(context.asked, 2, "A worker that has gone isn't started again")
+
+        context.view = WKWebView()
+        recovery.hold(id, worker: worker)
+        XCTAssertEqual(context.asked, 2, "Nor is the next one held for the last one's port")
+        recovery.unregister(id)
+        recovery.hold(id, worker: worker)
+        XCTAssertEqual(context.asked, 2)
+    }
+
     @MainActor
     func testUnregisterCancelsPendingObserversWithoutClaimingRestart() {
         let recovery = ExtensionWorkerRecovery()
