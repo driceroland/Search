@@ -26,7 +26,12 @@ final class ExtensionPortHurryTests: XCTestCase {
               port.onDisconnect.addListener(() => { gone++; if (gone < 5000) connectPort(); });
             };
             const keyOf = (p) => p.connectName.split('\\u2060search-port:')[1];
-            const say = (p, m) => p.onMessage.fire(\(content) ? { __searchKey: keyOf(p), message: m } : m);
+            let spoken = 0;
+            const say = (p, m) => {
+              const keyed = { __searchKey: keyOf(p), message: m };
+              // Between the extension's own ends, numbered too.
+              p.onMessage.fire(\(content) ? keyed : { __searchPort: ['worker', ++spoken], message: keyed });
+            };
             // WebKit closes every port that opened and is still open.
             let closed = 0;
             const closeAll = () => { for (let n = 0; closed < native.length && n < 2000; n++) native[closed++].nativeDisconnect.fire(); };
@@ -154,5 +159,20 @@ final class ExtensionPortHurryTests: XCTestCase {
             XCTAssertTrue(js.evaluateScript("JSON.stringify(native[5].posts)")?.toString().contains("last") == true)
             XCTAssertEqual(js.evaluateScript("let threw = false; try { p.postMessage(1); } catch (e) { threw = true; } threw")?.toBool(), true)
         }
+    }
+
+    /// One of the extension's own pages hears its worker close a port as a
+    /// goodbye in words, not from WebKit (#2858): it slows down all the same.
+    func testAnOwnPagesPortClosedInWordsSlowsDownToo() throws {
+        let js = try page(content: false)
+        js.evaluateScript("""
+            const goodbye = () => { for (let n = 0; closed < native.length && n < 2000; n++) {
+              const p = native[closed++]; p.onMessage.fire({ __searchPort: ['w' + closed, 1], message: { __searchKey: keyOf(p), __searchBye: true } });
+            } };
+            connectPort(); goodbye(); turn(60000, goodbye);
+            """)
+        XCTAssertNil(js.exception?.toString())
+        XCTAssertGreaterThan(int(js, "native.length"), 8)
+        XCTAssertLessThan(int(js, "native.length"), 20)
     }
 }

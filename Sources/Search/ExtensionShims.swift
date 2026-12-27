@@ -3057,13 +3057,23 @@ enum ExtensionShims {
           hurry.wait = said ? 250 : Math.min(longest, hurry.wait ? hurry.wait * 2 : 250);
           hurry.until = now + hurry.wait;
         };
-        const watched = (port) => {
+        // `key`: a port of the extension's own pages, keyed only further
+        // out, which hears the other end's goodbye here as a message.
+        const watched = (port, key = null) => {
           const opened = Date.now();
-          let said = false;
+          let said = false, over = false;
+          const ended = () => { if (!over) { over = true; closedByOther(opened, said); } };
           try {
-            const first = () => { said = true; port.onMessage.removeListener(first); };
-            port.onMessage.addListener(first);
-            port.onDisconnect.addListener(() => closedByOther(opened, said));
+            const hear = (message) => {
+              if (key !== null) {
+                const m = message && message.__searchPort ? message.message : message;
+                if (!m || m.__searchKey !== key) return;
+                if (m.__searchBye === true) ended(); else said = true;
+              } else said = true;
+              if (said || over) port.onMessage.removeListener(hear);
+            };
+            port.onMessage.addListener(hear);
+            port.onDisconnect.addListener(ended);
           } catch (e) {}
           return port;
         };
@@ -3076,7 +3086,7 @@ enum ExtensionShims {
           // One that asks without end, whatever it is told, gets ports
           // that never open past this many.
           const refused = hurry.waiting >= 50;
-          let open = true, inner = null, lost = false;
+          let open = true, inner = null, lost = false, left = false;
           if (!refused) hurry.waiting++;
           const port = {
             name: info && typeof info.name === "string" ? info.name : "", sender: undefined, onMessage, onDisconnect,
@@ -3115,8 +3125,16 @@ enum ExtensionShims {
               inner.onDisconnect.addListener(end);
               for (const message of posts.splice(0)) inner.postMessage(message);
               if (!open) inner.disconnect();
+              else if (left) workerRelease.get(inner)?.();
             } catch (e) { end(); }
           }, wait);
+          // Let go by a goodbye in words (see `keyed`), as its own pages'
+          // are: with nothing said before, it never opens at all.
+          workerRelease.set(port, () => {
+            if (inner) workerRelease.get(inner)?.();
+            else if (posts.length) left = true;
+            else open = false;
+          });
           return port;
         };
         put(runtime, "connect", (...args) => {
@@ -3131,7 +3149,11 @@ enum ExtensionShims {
           // bound to the next creation, never to a retired worker.
           // One of the extension's own pages: keyed further down, once
           // its messages are numbered (see `number`).
-          if (!inContent) return watched(track(connect(...args)));
+          if (!inContent) {
+            const info = args.find((a) => a && typeof a === "object"), name = String(info && info.name || "");
+            const mark = name.lastIndexOf(keyMark);
+            return watched(track(connect(...args)), mark < 0 ? null : name.slice(mark + keyMark.length));
+          }
           const { given, key, name } = withKey(args);
           return watched(keyed(track(connect(...given)), key, name, true));
         };
