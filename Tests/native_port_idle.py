@@ -26,6 +26,10 @@ second port and lets it go, and then nothing. After `IDLE` seconds:
 - the worker is the same one (it wrote when it started; no second start);
 - the port still answers: a message sent now comes back.
 
+And nothing is kept past its port: once the worker lets it go, or its host
+dies, the worker is unloaded when idle like any other; turned off, the
+extension's host goes with it and none is started again.
+
 Without the browser holding the worker (ExtensionWorkerRecovery.hold), WebKit
 unloads it about 30 seconds after the second port has gone: this probe then
 fails the checks on the worker and its port.
@@ -33,6 +37,7 @@ fails the checks on the worker and its port.
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -46,6 +51,8 @@ sv.use("native-port-idle")
 BUNDLE = "com.officecommun.search.nativeportidle"
 HOST = "com.officecommun.search.probe.echo"
 IDLE = int(os.environ.get("IDLE", "170"))
+# Past the 30 idle seconds after which WebKit unloads a worker.
+AFTER = int(os.environ.get("AFTER", "75"))
 work = Path(tempfile.mkdtemp(prefix="search-nativeportidle-"))
 log = work / "host.log"
 
@@ -85,7 +92,7 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {{
   if (m === "go" && !port) {{
     port = chrome.runtime.connectNative({HOST!r});
     port.onMessage.addListener(m => chrome.storage.local.set({{ ["echo_" + (m.echo && m.echo.n)]: Date.now() - started }}));
-    port.onDisconnect.addListener(() => chrome.storage.local.set({{ gone: Date.now() - started }}));
+    port.onDisconnect.addListener(() => {{ port = null; chrome.storage.local.set({{ gone: Date.now() - started }}); }});
     port.postMessage({{ n: "hello" }});
   }}
   if (m === "other") {{
@@ -94,6 +101,7 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {{
     other.postMessage({{ n: "other" }});
   }}
   if (m === "ping" && port) port.postMessage({{ n: "ping" }});
+  if (m === "leave" && port) {{ port.disconnect(); port = null; }}
   reply(started);
 }});
 """,
@@ -207,6 +215,52 @@ def main():
              (first, later))
         t.ok("the port still answers", "echo_ping" in later and "gone" not in later, later)
         t.ok("no host started again", len([n for n in notes() if n["what"] == "start"]) == 2, notes())
+
+        def ended(pid, within=10):
+            for _ in range(within * 2):
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    return True
+                time.sleep(0.5)
+            return False
+
+        def tell(word):
+            sv.ev(page, f"chrome.runtime.sendMessage({word!r}).catch(() => {{}});1")
+
+        def fresh():
+            """The pid of a host started for a port opened now."""
+            before = {n["pid"] for n in notes()}
+            tell("go")
+            for _ in range(40):
+                new = [n["pid"] for n in notes() if n["what"] == "start" and n["pid"] not in before]
+                if new:
+                    time.sleep(3)
+                    return new[0]
+                time.sleep(0.5)
+            return None
+
+        tell("leave")
+        t.ok("let go by the worker after another had closed, its host ends", ended(host), notes())
+        time.sleep(AFTER)
+        tell("nothing"); time.sleep(1.5)
+        starts = stored(page).get("starts")
+        t.ok("and the worker is unloaded once idle", starts == later.get("starts") + 1, (starts, later))
+
+        second = fresh()
+        os.kill(second, signal.SIGKILL)
+        time.sleep(1.5)
+        t.ok("its host killed, the port closes", "gone" in stored(page), stored(page))
+        time.sleep(AFTER)
+        tell("nothing"); time.sleep(1.5)
+        t.ok("and that worker is unloaded too", stored(page).get("starts") == starts + 1, stored(page))
+
+        third = fresh()
+        count = len([n for n in notes() if n["what"] == "start"])
+        sv.cmd({"do": "ext-enable", "id": ext["id"], "on": False})
+        time.sleep(AFTER)
+        t.ok("turned off, its host has gone and none is started", ended(third, 1)
+             and len([n for n in notes() if n["what"] == "start"]) == count, notes())
     finally:
         sv.finish()
         for kind in ("WebKit", "Caches", "HTTPStorages"):
