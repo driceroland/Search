@@ -2019,14 +2019,6 @@ final class Preferences: ObservableObject {
             Float.minimizes = floatMinimizes
         }
     }
-    /// A player's controls on the floating video (see FloatPlayer.swift). Off
-    /// unless turned on.
-    @Published var floatPlayer: Bool {
-        didSet {
-            store.set(floatPlayer, forKey: FloatPlayer.key)
-            Float.player = floatPlayer
-        }
-    }
     /// A video playing floats out when another app comes to the front, and
     /// back when Search does (see Browser.appLeft). Off unless asked for.
     @Published var floatsAway: Bool {
@@ -2788,9 +2780,6 @@ final class Preferences: ObservableObject {
         let minimizes = Retired.on("float.minimize", store)
         floatMinimizes = minimizes
         Float.minimizes = minimizes
-        let player = store.bool(forKey: FloatPlayer.key)
-        floatPlayer = player
-        Float.player = player
         floatsAway = store.bool(forKey: "float.away")
         floatsScrolled = store.bool(forKey: ScrolledPast.key)
         floatsOnLeave = store.object(forKey: "float.leave") as? Bool ?? true
