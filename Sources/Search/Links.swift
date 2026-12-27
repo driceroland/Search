@@ -618,12 +618,14 @@ final class Links: NSObject, NSApplicationDelegate {
 
     /// Reuse a small window only when external links are allowed there.
     /// Then look for the page in each browser window's current space
-    /// (Browser.openTab), starting with the window in front. False when
-    /// none has it.
+    /// (Browser.openTab), starting with the window in front: the tab found
+    /// goes to the link's section. False when none has it.
     @MainActor
     private static func goToOpen(_ url: URL, includingSmallWindows: Bool, markdown: Bool) -> Bool {
-        if includingSmallWindows, let little = LittleWindow.all.last(where: { !$0.tab.shy && Browser.shows(url, in: $0.tab) }) {
+        let page = Browser.pageKey(url)
+        if includingSmallWindows, let little = LittleWindow.all.last(where: { !$0.tab.shy && Browser.shows(page: page, in: $0.tab) }) {
             if !Store.testing { StayBehind.smallWindowComing() }
+            little.tab.goToSection(of: url)
             little.front()
             return true
         }
@@ -633,6 +635,7 @@ final class Links: NSObject, NSApplicationDelegate {
             // Windows a small window's launch kept off screen come back
             // first, all of them, as Open in Search brings them.
             Browsers.bringBack()
+            tab.goToSection(of: url)
             browser.bringForward(tab.id)
             comeForward()
             return true

@@ -504,6 +504,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         } else if let open = openTab(for: url, in: target) {
             // Already open — typed out, finished by the grey ending, or a row
             // lower than the open pages reach: that tab, not a second one.
+            open.tab.goToSection(of: url)
             go(to: open.tab.id, in: open.owner)
         } else {
             Links.land(url)

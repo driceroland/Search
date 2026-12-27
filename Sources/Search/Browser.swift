@@ -9556,6 +9556,7 @@ final class Browser: NSObject, ObservableObject {
         if prefs.sideBookmarksReuse, !behind, let tab = openTab(for: url) {
             editing = false
             typed = ""
+            tab.goToSection(of: url)
             select(entry(tab), taking: true)
         } else {
             openBookmark(url)
