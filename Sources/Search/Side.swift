@@ -718,6 +718,7 @@ struct SideBar: View {
         .animation(Motion.quick, value: spotifyHere)
         .animation(Motion.quick, value: prefs.spotifyRowStyle)
         // Only the live ground glides on a switch, not the whole column.
+        .animation(Motion.glide, value: browser.foldedPicks)
         .animation(Motion.glide, value: browser.editingTab)
         .animation(Motion.settle, value: browser.tabs.map(\.id))
         .animation(Motion.settle, value: browser.pinnedCount)

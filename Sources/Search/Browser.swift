@@ -75,6 +75,12 @@ final class Browser: NSObject, ObservableObject {
     /// TabDrag puts this one back to split with.
     private(set) var cameFrom: (id: Tab.ID?, at: TimeInterval)?
 
+    /// Picks that moved the rows themselves: a folded group shows the tab
+    /// in front alone, so going from it takes its row away, and going to
+    /// another opens the group. The column and the strip glide for those;
+    /// any other pick moves only the live ground (SideBar, TabBar).
+    private(set) var foldedPicks = 0
+
     @Published var activeID: Tab.ID? {
         didSet {
             // The tab just left is the tab just looked at. Whether a tab has
@@ -85,6 +91,12 @@ final class Browser: NSObject, ObservableObject {
                 DispatchQueue.main.async { held.forEach { $0.present() } }
             }
             guard oldValue != activeID else { return }
+            if prefs.usesTabGroups {
+                let folded = Set(tabGroups.filter(\.collapsed).map(\.id))
+                if !folded.isEmpty, tabs.contains(where: { tab in
+                    (tab.id == oldValue || tab.id == activeID) && tab.groupID.map(folded.contains) == true
+                }) { foldedPicks += 1 }
+            }
             leavePrivateWords()
             if let oldValue { tabs.first { $0.id == oldValue }?.built?.clearMessageCodeHint() }
             cameFrom = (oldValue, ProcessInfo.processInfo.systemUptime)
@@ -7052,6 +7064,7 @@ final class Browser: NSObject, ObservableObject {
         if unfoldGroup, prefs.usesTabGroups, let id = tab.groupID,
            let index = tabGroups.firstIndex(where: { $0.id == id }), tabGroups[index].collapsed {
             tabGroups[index].collapsed = false
+            foldedPicks += 1
             writeSession(now: true)
         }
         // A peek is over the tab it was opened from; another tab puts it
