@@ -11,7 +11,8 @@ never came. Here a script in each frame asks the worker to write to it:
 - by both, a message is answered by that frame, and only that one hears it;
 - by both, a port opens to that frame;
 - by either alone, as before;
-- by a document that isn't there any more, nothing hears it.
+- by a document that isn't there any more, or one that isn't in the frame of
+  that number, nothing hears it.
 """
 import json
 import shutil
@@ -58,6 +59,14 @@ chrome.runtime.onMessage.addListener((m, { tab, frameId, documentId }, reply) =>
     frame: await tell('frame' + frameId, { frameId }),
     document: await tell('document' + frameId, { documentId }),
     gone: await tell('gone' + frameId, { frameId, documentId: '00000000-0000-4000-8000-000000000000' }),
+    // A document that is there, with a number that isn't its frame's.
+    apart: await tell('apart' + frameId, { frameId: frameId + 1, documentId }),
+    apartPort: await new Promise((done) => {
+      setTimeout(() => done('nothing'), 3000);
+      const port = chrome.tabs.connect(tab.id, { name: 'apart', frameId: frameId + 1, documentId });
+      port.onMessage.addListener(done);
+      port.onDisconnect.addListener(() => done('closed'));
+    }),
     port: await new Promise((done) => {
       setTimeout(() => done('nothing'), 3000);
       try { chrome.tabs.connect(tab.id, { name: 'p', frameId, documentId }).onMessage.addListener(done); }
@@ -96,6 +105,8 @@ def main():
                  and str(got.get("document")).startswith(frame + " heard document"), got)
             t.ok(f"{frame}: by both, a port opens to it", got.get("port") == frame + " on p", got)
             t.ok(f"{frame}: a document that has gone isn't answered for", "heard" not in str(got.get("gone")), got)
+            t.ok(f"{frame}: a number and a document that don't go together reach nobody",
+                 "Receiving end does not exist" in str(got.get("apart")) and str(got.get("apartPort")).startswith("closed"), got)
         heard = json.loads(said.get("heard") or "[]")
         t.ok("the page heard its own only", heard == ["both0", "frame0", "document0"], heard)
     finally:

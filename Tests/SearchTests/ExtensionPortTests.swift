@@ -17,6 +17,7 @@ final class ExtensionPortTests: XCTestCase {
             const untabbed = (sender) => sender;
             // Defined before the content-script return; ExtensionWorkerPortTests covers them.
             const keyMark = "\u{2060}search-port:", keyed = (port) => port;
+            const noteDocument = () => {};
             const withKey = (args) => ({ given: args, key: "", name: "" });
             const makeEvent = () => {
               const listeners = new Set();

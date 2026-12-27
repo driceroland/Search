@@ -2089,6 +2089,16 @@ enum ExtensionShims {
       // Pathfinder — has them found this way instead. A framed page says it
       // is there as it starts, and that it is going as it goes.
       const framedPages = new Map();
+      // Which frame holds which document, from whoever this page or worker
+      // has heard: what names a frame by both is checked against it. A
+      // document never moves to another frame.
+      const documents = new Map();
+      const noteDocument = (sender) => {
+        if (!sender || typeof sender.documentId !== "string" || typeof sender.frameId !== "number") return;
+        documents.delete(sender.documentId);
+        documents.set(sender.documentId, sender.frameId);
+        if (documents.size > 1000) documents.delete(documents.keys().next().value);
+      };
       let ownFrame = null, sharedWrites = Promise.resolve();
       if (embedded && runtime && typeof Object.getPrototypeOf(runtime).sendMessage === "function") {
         const say = (here) => Promise.resolve(Object.getPrototypeOf(runtime).sendMessage.call(runtime, { __searchFramed: here }));
@@ -2466,6 +2476,7 @@ enum ExtensionShims {
         const listeners = new Set();
         let attached = false;
         const dispatch = function (message, sender, respond, local = false) {
+          if (internalMessages && !local) noteDocument(sender);
           // The worker notes each of the extension's pages framed in a
           // website's tab that it hears from (see framedPages), and the
           // page's word that it is there, or going.
@@ -3606,16 +3617,19 @@ enum ExtensionShims {
         if (typeof tabId !== "number") return answer;
         const own = runtime.getURL("");
         const wanted = options && typeof options.frameId === "number" ? options.frameId : null;
+        // By its document too, or alone: that frame's only, never another's.
+        const named = options && typeof options.documentId === "string" ? options.documentId : null;
+        const holds = (frameId, documentId) => named === null || documentId === named || documents.get(named) === frameId;
         const hand = (envelope) => Object.getPrototypeOf(runtime).sendMessage.call(runtime, { __searchToFrame: { tabId, ...envelope, message } });
         let framed;
         if (nav && typeof nav.getAllFrames === "function") {
           framed = Promise.resolve(nav.getAllFrames({ tabId })).then((frames) => {
-            const urls = (frames || []).filter((f) => f.url && f.url.startsWith(own) && f.frameId !== 0 && (wanted === null || f.frameId === wanted)).map((f) => f.url);
+            const urls = (frames || []).filter((f) => f.url && f.url.startsWith(own) && f.frameId !== 0 && (wanted === null || f.frameId === wanted) && holds(f.frameId, f.documentId)).map((f) => f.url);
             if (!urls.length) return undefined;
             return hand({ urls });
           }, () => undefined);
         } else {
-          const ids = [...(framedPages.get(tabId) || new Map()).keys()].filter((id) => wanted === null || id === wanted);
+          const ids = [...(framedPages.get(tabId) || new Map()).keys()].filter((id) => (wanted === null || id === wanted) && holds(id));
           if (!ids.length) return answer;
           framed = Promise.resolve(hand({ frames: ids }));
         }
@@ -3632,20 +3646,38 @@ enum ExtensionShims {
         // WebKit refuses the two ("cannot specify both"). pCloud Pass sends
         // the login you pick that way, and nothing was filled (#2664). The
         // document's id alone names the one frame, and only while it still
-        // holds that document, which is what the two ask for.
+        // holds that document, which is what the two ask for. Two that are
+        // known not to go together reach nobody, as in Chrome.
+        const nobody = "Could not establish connection. Receiving end does not exist.";
+        const both = (options) => !!options && typeof options === "object" && typeof options.documentId === "string" && typeof options.frameId === "number";
+        const apart = (options) => both(options) && documents.has(options.documentId) && documents.get(options.documentId) !== options.frameId;
         const exact = (options) => {
-          if (!options || typeof options !== "object" || typeof options.documentId !== "string" || options.frameId == null) return options;
+          if (!both(options)) return options;
           const { frameId, ...rest } = options;
           return rest;
         };
         if (typeof chrome.tabs.connect === "function") {
           const connect = chrome.tabs.connect.bind(chrome.tabs);
-          put(chrome.tabs, "connect", (tabId, info) => info === undefined ? connect(tabId) : connect(tabId, exact(info)));
+          put(chrome.tabs, "connect", (tabId, info) => {
+            if (!apart(info)) return info === undefined ? connect(tabId) : connect(tabId, exact(info));
+            let open = true;
+            const port = { name: typeof info.name === "string" ? info.name : "", sender: undefined, onMessage: event(), onDisconnect: event(),
+              postMessage: () => { if (!open) throw new Error("Attempting to use a disconnected port object"); }, disconnect: () => { open = false; } };
+            setTimeout(() => {
+              if (!open) return;
+              open = false;
+              put(runtime, "lastError", { message: nobody });
+              try { for (const f of [...port.onDisconnect.listeners]) { try { f(port); } catch (e) { setTimeout(() => { throw e; }); } } }
+              finally { try { delete runtime.lastError; } catch (e) {} }
+            });
+            return port;
+          });
         }
         put(chrome.tabs, "sendMessage", (tabId, message, options, callback) => {
           if (typeof options === "function") { callback = options; options = undefined; }
+          if (apart(options)) return replied(Promise.reject(new Error(nobody)), callback, nobody);
           const p = options === undefined ? send(tabId, message) : send(tabId, message, exact(options));
-          return replied(background ? alsoFramed(p, tabId, message, options) : p, callback, "Could not establish connection. Receiving end does not exist.");
+          return replied(background ? alsoFramed(p, tabId, message, options) : p, callback, nobody);
         });
       }
 
@@ -6739,6 +6771,7 @@ enum ExtensionShims {
           if (!w) {
             w = (port) => {
               const given = port && port.sender, sender = untabbed(given);
+              noteDocument(given);
               // The last mark: the key goes after the extension's own name, which
               // may itself hold the mark (taken from a page, say).
               const full = port ? String(port.name) : "", mark = full.lastIndexOf(keyMark);
