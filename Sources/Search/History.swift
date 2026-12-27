@@ -396,9 +396,7 @@ final class History: ObservableObject {
         let now = Date()
         let newest = visits.values.sorted { $0.last > $1.last }.prefix(History.slack)
         var kept = Set(newest.map(\.key))
-        let best = visits.values
-            .filter { !kept.contains($0.key) }
-            .sorted { History.score($0, now: now) > History.score($1, now: now) }
+        let best = History.ranked(visits.values.filter { !kept.contains($0.key) }, now: now)
             .prefix(History.cap - History.slack)
         kept.formUnion(best.map(\.key))
         let dropped = Set(visits.keys).subtracting(kept)
@@ -872,6 +870,11 @@ final class History: ObservableObject {
         return Double(visit.count) * exp(-days / 30)
     }
 
+    /// Highest score first. Each page is scored once, not on every compare.
+    nonisolated private static func ranked<S: Sequence>(_ visits: S, now: Date) -> [Visit] where S.Element == Visit {
+        visits.map { ($0, score($0, now: now)) }.sorted { $0.1 > $1.1 }.map(\.0)
+    }
+
     private func strip(_ typed: String) -> String { History.stripped(typed) }
 
     // MARK: - the file
@@ -1032,7 +1035,7 @@ final class History: ObservableObject {
         // by score on its own.
         let snapshot = visits
         Disk.write(file, now: now) {
-            let list = Array(snapshot.values.sorted { History.score($0, now: date) > History.score($1, now: date) }.prefix(History.cap))
+            let list = Array(History.ranked(snapshot.values, now: date).prefix(History.cap))
             return try? JSONEncoder().encode(list)
         }
     }
