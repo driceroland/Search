@@ -266,12 +266,34 @@ extension Browser {
 
     /// Shown over the window, and kept by the tab asking, so that it goes
     /// with the tab (dropQuestions): ended, it answers as dismissed.
+    ///
+    /// `while (true) alert()` kept the window under its sheet, OK after OK,
+    /// only closing the tab getting you out. A page past its third question
+    /// in a row, each asked the moment the last was answered, gets a box to
+    /// tick that stops it, as in Chrome: from then on it is answered as
+    /// dismissed until it has let a second go by. Never without the tick: a
+    /// guessing game or a form made of prompts asks just as fast.
     private func showAsked(
         _ alert: NSAlert, over webView: WKWebView, then finish: @escaping (NSApplication.ModalResponse) -> Void
     ) {
+        let page = ObjectIdentifier(webView)
+        var inARow = 1
+        if let last = askedLast, last.page == page, Date().timeIntervalSince(last.at) < 1 {
+            guard !last.stopped else {
+                askedLast?.at = Date()
+                return finish(.cancel)
+            }
+            inARow = last.inARow + 1
+        }
+        if inARow > 3 {
+            alert.showsSuppressionButton = true
+            alert.suppressionButton?.title = "Stop this page from asking"
+        }
         let tab = (tabs + parkedTabs).first { $0.built === webView }?.id
         if let tab { askedOver[tab] = alert }
         Dialogs.show(alert, over: webView) { [weak self] answer in
+            let stopped = alert.showsSuppressionButton && alert.suppressionButton?.state == .on
+            self?.askedLast = (page, Date(), inARow, stopped)
             if let tab, self?.askedOver[tab] === alert { self?.askedOver[tab] = nil }
             finish(answer)
         }
@@ -657,6 +679,9 @@ enum Dialogs {
     /// A test run's questions, in the order they would have been shown.
     static var askedInTest: [String] = []
 
+    /// For tests: "Stop this page from asking" ticked wherever it is offered.
+    static var stopsInTest = false
+
     static func show(
         _ alert: NSAlert,
         over webView: WKWebView,
@@ -668,6 +693,7 @@ enum Dialogs {
         // and it is answered as if cancelled.
         if Store.testing {
             askedInTest.append(alert.messageText)
+            if stopsInTest, alert.showsSuppressionButton { alert.suppressionButton?.state = .on }
             finish(.cancel)
             return
         }

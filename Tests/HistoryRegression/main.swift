@@ -499,6 +499,24 @@ private func testTitleChurnWaitsForTheNextWrite() {
     Checks.expect(quit.contains("(3) Inbox"), "quitting should write the latest title")
 }
 
+@MainActor
+private func testEverythingMatchesTitleOrAddress() {
+    Store.use("everything-matching")
+    let history = History()
+    let page = url("https://docs.example.test/q3")
+    history.record(page, title: "Weekly Report")
+    history.record(url("https://travel.example.test/trip"), title: "Straße nach İstanbul")
+    func titles(_ typed: String) -> [String] { history.everything(matching: typed).map(\.title) }
+
+    Checks.expect(titles("REPORT") == ["Weekly Report"], "a title should match whatever its case, got \(titles("REPORT"))")
+    Checks.expect(titles("docs.example") == ["Weekly Report"], "the address should match, got \(titles("docs.example"))")
+    Checks.expect(titles("report docs").isEmpty, "the end of a title and the start of its address are not one match")
+    Checks.expect(titles("İstanbul").count == 1 && titles("straße").count == 1, "a title that lowercases to other bytes should match")
+
+    history.retitle(page, "Monthly Summary")
+    Checks.expect(titles("summary") == ["Monthly Summary"] && titles("weekly").isEmpty, "a new title should replace the old one")
+}
+
 @main
 private struct HistoryRegression {
     @MainActor
@@ -515,6 +533,7 @@ private struct HistoryRegression {
         testTitlesPathsAndSlipsFillWhatTheAddressLeaves()
         testTitleChurnWaitsForTheNextWrite()
         testTrailingSlashIsOnePage()
+        testEverythingMatchesTitleOrAddress()
 
         guard Checks.failures.isEmpty else {
             fputs("\(Checks.failures.count) History regression assertion(s) failed.\n", stderr)

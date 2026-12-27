@@ -3878,6 +3878,9 @@ final class Browser: NSObject, ObservableObject {
 
     /// The names extensions asked their downloads to be saved under.
     var namedDownloads: [URL: String] = [:]
+    /// Files a page made itself, on their way through Search's own temporary
+    /// folder (see Browser.staging).
+    var stagedDownloads: [ObjectIdentifier: URL] = [:]
     /// The page each view last loaded again after WebKit handed it an empty
     /// answer (see decidePolicyFor response), so it is asked for only once.
     private var emptyAnswerRetried: [ObjectIdentifier: URL] = [:]
@@ -3988,6 +3991,10 @@ final class Browser: NSObject, ObservableObject {
     /// The alert(), confirm() or prompt() up over the window, by the tab
     /// that asked it: it goes with its tab (see Dialogs.swift).
     var askedOver: [Tab.ID: NSAlert] = [:]
+    /// The last page that asked over the window, when it was answered, how
+    /// many it asked in a row, each the moment the one before was answered,
+    /// and whether you told it to stop (Dialogs.swift, showAsked).
+    var askedLast: (page: ObjectIdentifier, at: Date, inARow: Int, stopped: Bool)?
     /// Questions asked by a page of the pair on screen, each drawn over its
     /// own page, oldest first (see Dialogs.swift).
     @Published var paneQuestions: [PaneQuestion] = []
@@ -13314,6 +13321,9 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     func relinquish(_ download: WKDownload) {
         downloading.removeAll { $0 === download }
         unlisted.remove(ObjectIdentifier(download))
+        if let staged = stagedDownloads.removeValue(forKey: ObjectIdentifier(download)) {
+            try? FileManager.default.removeItem(at: staged.deletingLastPathComponent())
+        }
     }
 
     private func finderCancelled(_ download: WKDownload) {
@@ -14164,8 +14174,46 @@ extension Browser: WKDownloadDelegate {
         if chosen == nil { fetches.entry(for: download)?.retryName = prefs.asksWhereToSave || askedInstead ? file.lastPathComponent : name }
         if chosen == nil { fetches.entry(for: download)?.inDefaultFolder = !prefs.asksWhereToSave && !askedInstead }
         if chosen == nil, prefs.asksWhereToSave || askedInstead { fetches.entry(for: download)?.heldForAnswer = true }
-        completionHandler(file)
+        let staged = listed ? Browser.staging(download.originalRequest?.url ?? response.url, for: file) : nil
+        if let staged { stagedDownloads[ObjectIdentifier(download)] = staged }
+        completionHandler(staged ?? file)
         announce("Downloading \(file.lastPathComponent)", symbol: "arrow.down.circle.fill")
+    }
+
+    /// Where WebKit puts a file the page made itself (a blob: address), before
+    /// Search moves it to `file`. macOS can keep WebKit's process out of a
+    /// folder Search may write to (idea 1324). A file from a server is then
+    /// asked for again, elsewhere; the page's is often gone by then, let go
+    /// the moment it was clicked, and WebKit says "cancelled", not that the
+    /// folder refused. So its bytes land first where nothing refuses them.
+    /// Only where the move is a rename: a folder on another disk gets the
+    /// file straight from WebKit, as before.
+    nonisolated static func staging(_ source: URL?, for file: URL) -> URL? {
+        guard source?.scheme?.lowercased() == "blob" else { return nil }
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appendingPathComponent("Search-page-file-\(UUID().uuidString)", isDirectory: true)
+        func volume(_ url: URL) -> NSObject? {
+            (try? url.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? NSObject
+        }
+        guard let here = volume(files.temporaryDirectory), here == volume(file.deletingLastPathComponent()),
+              (try? files.createDirectory(at: folder, withIntermediateDirectories: false,
+                                          attributes: [.posixPermissions: 0o700])) != nil
+        else { return nil }
+        return folder.appendingPathComponent("file")
+    }
+
+    /// A page's own file, all of it here, moved to where it was going; asked
+    /// where, once, if that folder refuses Search too. Nil when it has
+    /// nowhere to go.
+    private func land(_ staged: URL, at file: URL, entry: FetchEntry?) -> URL? {
+        let folder = file.deletingLastPathComponent()
+        // Another of the same name may have landed meanwhile.
+        let target = Browser.free(file.lastPathComponent, in: folder)
+        if (try? FileManager.default.moveItem(at: staged, to: target)) != nil { return target }
+        guard let picked = askWhere(file.lastPathComponent),
+              (try? FileManager.default.moveItem(at: staged, to: picked)) != nil else { return nil }
+        if entry?.inDefaultFolder == true { keepDownloadsFolder(picked.deletingLastPathComponent(), for: folder) }
+        return picked
     }
 
     // The name an extension's downloads.download asked for is kept
@@ -14187,7 +14235,15 @@ extension Browser: WKDownloadDelegate {
     func downloadDidFinish(_ download: WKDownload) {
         let entry = fetches.entry(for: download)
         let source = download.originalRequest?.url ?? entry?.request?.url
-        let file = download.progress.fileURL ?? entry?.destination
+        var file = download.progress.fileURL ?? entry?.destination
+        if let staged = stagedDownloads[ObjectIdentifier(download)], let going = entry?.destination {
+            guard let landed = land(staged, at: going, entry: entry) else {
+                entry?.askedAfterRefusal = true
+                self.download(download, didFailWithError: URLError(.cannotCreateFile), resumeData: nil)
+                return
+            }
+            file = landed
+        }
         let listed = !unlisted.contains(ObjectIdentifier(download))
         let ended = fetches.finish(download, file: file)
         (ended?.owner ?? self).relinquish(download)
@@ -14350,7 +14406,20 @@ extension Browser: WKDownloadDelegate {
 
     private static func fileName(_ name: String) -> String {
         let last = (name as NSString).lastPathComponent
-        return ["", ".", "..", "/"].contains(last) ? "download" : last
+        return ["", ".", "..", "/"].contains(last) ? "download" : shortened(last)
+    }
+
+    /// A name macOS can write: 255 UTF-16 units at most, fewer here for the
+    /// " 2" a second one takes. Cut before its extension; longer, WebKit
+    /// failed the download at once.
+    nonisolated static func shortened(_ name: String) -> String {
+        let limit = 240
+        guard name.utf16.count > limit else { return name }
+        let ext = (name as NSString).pathExtension
+        let tail = ext.isEmpty || ext.utf16.count > 20 ? "" : "." + ext
+        var stem = tail.isEmpty ? name : (name as NSString).deletingPathExtension
+        while stem.utf16.count + tail.utf16.count > limit { stem.removeLast() }
+        return stem + tail
     }
 
     /// A file written here from a page (the PDF bar's download, Save Page

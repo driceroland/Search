@@ -168,7 +168,7 @@ enum AddressCommand: Equatable {
     /// there is nothing found to step through, or they are shortcut-only.
     private static let unoffered: Set<String> = [
         "file.openAddress", "edit.findNext", "edit.findPrevious", Command.recentTabs, "tabs.search",
-        Command.downloadsPanel,
+        Command.downloadsPanel, Command.extensions,
     ]
     /// Those the menu greys out without a web page in front.
     private static let needsPage: Set<String> = [
