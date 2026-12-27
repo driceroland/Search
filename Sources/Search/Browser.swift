@@ -13845,6 +13845,9 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     @objc(_webView:navigationDidFinishDocumentLoad:)
     func webView(_ webView: WKWebView, navigationDidFinishDocumentLoad navigation: WKNavigation?) {
         (webView as? PageView)?.documentIn = true
+        // Its icon now, if it names one, rather than once its last picture
+        // is in: asked again then (didFinish), for a page that didn't.
+        if let tab = anyTab(for: webView) { Favicons.shared.fetch(for: tab, early: true) }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
