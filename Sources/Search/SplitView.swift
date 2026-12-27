@@ -173,6 +173,13 @@ struct SplitStage: View {
     }
 }
 
+/// The shape and margin the bands and the panes of the preview share, so
+/// nothing shifts as one gives way to the other.
+enum SplitDropSurface {
+    static let inset: CGFloat = 6
+    static var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 10, style: .continuous) }
+}
+
 /// A page's two sides while a tab is carried over it: the bands that split
 /// it, as wide as TabDrag reads them, tinted with the accent colour and
 /// outlined so they show on any page, white or dark, and the page shows
@@ -210,7 +217,7 @@ struct SplitDropHint: View {
             Image(systemName: "rectangle.split.2x1")
                 .font(.system(size: 15, weight: .medium))
         }
-        .padding(6)
+        .padding(SplitDropSurface.inset)
         .frame(width: TabDrag.band(for: width))
     }
 
@@ -219,7 +226,7 @@ struct SplitDropHint: View {
             Image(systemName: "rectangle.split.1x2")
                 .font(.system(size: 15, weight: .medium))
         }
-        .padding(6)
+        .padding(SplitDropSurface.inset)
         .frame(height: TabDrag.downBand(for: height))
     }
 }
@@ -233,7 +240,7 @@ struct SplitDropMark<Label: View>: View {
     @ViewBuilder let label: () -> Label
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = SplitDropSurface.shape
         ZStack {
             shape.fill(Color.accentColor.opacity(emphasis ? 0.22 : 0.14))
             shape.strokeBorder(Color.black.opacity(0.28), lineWidth: emphasis ? 4.5 : 3.5)
@@ -424,7 +431,7 @@ struct SplitDropPreview: View {
         let made = self.made
         let label: (Tab.ID) -> String = { id in tabs.first { $0.id == id }?.label ?? "Page" }
         GeometryReader { geo in
-            let laid = made.geometry(in: geo.size, gutter: 2)
+            let laid = made.geometry(in: geo.size, gutter: PaneStage.gutter)
             ZStack(alignment: .topLeading) {
                 ForEach(Array(made.tabs.enumerated()), id: \.element) { index, id in
                     let frame = index < laid.pages.count ? laid.pages[index] : .zero
@@ -435,7 +442,9 @@ struct SplitDropPreview: View {
                 }
             }
         }
-        .padding(10)
+        // Once round the whole, not round each pane: between two, the gap
+        // is the one the split will have.
+        .padding(SplitDropSurface.inset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.ground.opacity(0.12))
     }
@@ -448,13 +457,10 @@ struct SplitDropPreview: View {
             if proposed {
                 // Where the carried tab goes: tinted and outlined, on any page.
                 SplitDropMark(emphasis: true) { name }
-                    .padding(6)
             } else {
                 // The page that stays: veiled, so the carried one stands out.
-                Rectangle().fill(Palette.ground.opacity(0.55))
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Palette.ink.opacity(0.14), lineWidth: 1)
-                    .padding(6)
+                SplitDropSurface.shape.fill(Palette.ground.opacity(0.55))
+                SplitDropSurface.shape.strokeBorder(Palette.ink.opacity(0.14), lineWidth: 1)
                 name.foregroundStyle(Palette.ink.opacity(0.55))
                     .padding(.horizontal, 20)
             }
