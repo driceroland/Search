@@ -87,6 +87,71 @@ final class RowCarryTests: XCTestCase {
         XCTAssertNotNil(browser.split(for: t[1]), "the pair stays a pair")
     }
 
+    // MARK: - scrolled by the edges (EdgeScroll)
+
+    func testTheEdgesScrollFasterTheCloserTheHand() {
+        // A flipped column 300 tall: its top is its start.
+        let frame = CGRect(x: 0, y: 0, width: 200, height: 300)
+        func step(_ y: CGFloat, x: CGFloat = 100) -> CGFloat {
+            EdgeScroll.pull(hand: CGPoint(x: x, y: y), in: frame, vertical: true, flipped: true)
+        }
+        XCTAssertEqual(step(150), 0, "the middle stays")
+        XCTAssertLessThan(step(5), 0, "near the top: up")
+        XCTAssertGreaterThan(step(295), 0, "near the bottom: down")
+        XCTAssertGreaterThan(step(298), step(270), "faster nearer the edge")
+        XCTAssertEqual(step(320), 1, "past the edge: fastest")
+        XCTAssertEqual(step(295, x: 250), 0, "out to the side: still")
+        // Not flipped: the top is the high edge.
+        XCTAssertLessThan(EdgeScroll.pull(hand: CGPoint(x: 100, y: 295), in: frame, vertical: true, flipped: false), 0)
+        // Across the top: the right end is its end.
+        let run = CGRect(x: 0, y: 0, width: 600, height: 30)
+        XCTAssertGreaterThan(EdgeScroll.pull(hand: CGPoint(x: 590, y: 15), in: run, vertical: false, flipped: false), 0)
+        XCTAssertLessThan(EdgeScroll.pull(hand: CGPoint(x: 10, y: 15), in: run, vertical: false, flipped: false), 0)
+    }
+
+    /// The first of thirty tabs carried to the bottom of the column and held
+    /// there: the column scrolls on to its end, and the tab lands last.
+    func testATabHeldAtTheColumnsFootScrollsItAndLandsLast() async throws {
+        let browser = makeBrowser()
+        for index in 6...30 {
+            browser.newTab()
+            browser.tabs.last?.restore(url: URL(string: "about:blank#\(index)")!, title: "\(index)")
+        }
+        browser.select(browser.tabs[0])
+        let first = browser.tabs[0].id
+        let window = makeWindow(browser)
+        try await settle()
+        let content = try XCTUnwrap(window.contentView)
+        let scroll = try XCTUnwrap(scrollView(in: content), "thirty rows scroll")
+        let frame = scroll.convert(scroll.bounds, to: nil)
+        let start = point(y: 14, in: window)
+        defer { EdgeScroll.testHand = nil }
+        EdgeScroll.testHand = (window, start)
+        try await send(.leftMouseDown, at: start, in: window)
+        var y = start.y
+        while y > frame.minY + 6 {
+            y = max(frame.minY + 6, y - 8)
+            EdgeScroll.testHand = (window, NSPoint(x: start.x, y: y))
+            try await send(.leftMouseDragged, at: NSPoint(x: start.x, y: y), in: window)
+        }
+        // Held until the column has gone all the way down.
+        let end = (scroll.documentView?.frame.height ?? 0) - scroll.contentView.bounds.height
+        let deadline = Date().addingTimeInterval(5)
+        while scroll.contentView.bounds.origin.y < end - 1, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertGreaterThan(scroll.contentView.bounds.origin.y, end - 1, "scrolled to the end")
+        try await send(.leftMouseUp, at: NSPoint(x: start.x, y: y), in: window)
+        try await settle()
+        XCTAssertEqual(browser.tabs.last?.id, first, "landed last")
+    }
+
+    private func scrollView(in view: NSView) -> NSScrollView? {
+        if let scroll = view as? NSScrollView { return scroll }
+        for sub in view.subviews { if let found = scrollView(in: sub) { return found } }
+        return nil
+    }
+
     /// The column mid-carry, with a red line where the hand is, for looking
     /// at by eye: only when ROW_CARRY_SHOTS names a folder. "five" is
     /// carried up past "four", the pair and "one", and back down.
