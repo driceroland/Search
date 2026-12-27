@@ -7786,14 +7786,13 @@ enum ExtensionShims {
             return nil
         case "history.deleteUrl":
             let url = (first as? [String: Any])?["url"] as? String ?? ""
-            if let trace = browser.history.trace(at: url) { browser.history.forget(trace.key) }
+            browser.history.forget(at: url)
             return nil
         case "history.deleteRange":
             let spec = first as? [String: Any] ?? [:]
             let start = Date(timeIntervalSince1970: (spec["startTime"] as? Double ?? 0) / 1000)
             let end = Date(timeIntervalSince1970: (spec["endTime"] as? Double ?? 0) / 1000)
-            // One batch, so the change is published once, not once a page.
-            browser.history.forget(keys: Set(browser.history.everything().filter { $0.last >= start && $0.last <= end }.map(\.key)))
+            browser.history.forget(from: start, to: end)
             return nil
         case "history.deleteAll":
             browser.history.forget()
@@ -8820,7 +8819,7 @@ enum ExtensionShims {
         if what["history"] == true, origins == nil {
             // Tabs Backups kept copies of are history too, whatever the range.
             await MainActor.run { Backups.wipe() }
-            for trace in browser.history.everything() where trace.last >= since { browser.history.forget(trace.key) }
+            browser.history.forget(since: since)
             Shared.forgetDownloadAddresses(of: browser.profileID)
         }
     }

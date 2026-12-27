@@ -641,6 +641,27 @@ final class History: ObservableObject {
         forget(keys: [key])
     }
 
+    /// The page at `address`, however it is spelled and whether or not the
+    /// list shows it: a front door with no title is offered in the field all
+    /// the same. By its key, so one still being read from the file goes too.
+    func forget(at address: String) {
+        guard let url = URL(string: address) else { return }
+        forget(keys: [History.identity(for: url)])
+    }
+
+    /// Every visit from `start` to `end`, both included, in one batch: the
+    /// front doors the list leaves out too, as `forget(since:)` takes them,
+    /// but with the icon a bookmark may wear left.
+    func forget(from start: Date, to end: Date) {
+        if loading != nil { duringLoad.append { $0.forget(from: start, to: end) } }
+        let doomed = visits.values.filter { $0.last >= start && $0.last <= end }
+        let keys = Set(doomed.map(\.key))
+        // As in forget(keys:): not told from half a history.
+        let homes = loading == nil ? unreferencedHomes(removing: keys).subtracting(keys) : []
+        let hidden = doomed.filter { $0.title.isEmpty && pageText[$0.key]?.homepage == true }.map(\.key)
+        removeVisits(doomed + homes.compactMap { visits[$0] }, iconless: homes.union(hidden))
+    }
+
     /// A deep page also gave its home a visit that the History list hides.
     /// Remove that credit with the last page that could have earned it.
     /// A named home is a visit of its own. Use the full home key here:
