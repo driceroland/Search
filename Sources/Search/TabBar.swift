@@ -27,6 +27,7 @@ struct TabBar: View {
     /// Which tab is under the hand, where it started, and how far it has come.
     @State private var landing = false
     @State private var groupFrames: [UUID: GroupDropFrame] = [:]
+    @State private var topPinFrames = LooseFrames()
     @State private var looseFrames = LooseFrames()
     @State private var insertion: RowPlacement?
     /// A tab of the run is being carried along it (see Carried).
@@ -527,7 +528,7 @@ struct TabBar: View {
             Group {
                 switch line {
                 case .pin(let tab, _):
-                    topTab(tab, index: index, steps: steps, group: nil, strip: strip, each: each)
+                    topTab(tab, index: index, steps: steps, group: nil, strip: strip, each: each, folderPin: true)
                         .environment(\.insidePinFolder, band != nil)
                 case .folder(let folder, let depth):
                     PinFolderHeading(browser: browser, prefs: browser.prefs, folder: folder,
@@ -539,6 +540,9 @@ struct TabBar: View {
                         .frame(width: Metrics.pinWidth)
                         .transition(Motion.reduced ? .identity : .opacity)
                 }
+            }
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("strip")) }) { [topPinFrames] rect in
+                topPinFrames.rects[line.id] = rect
             }
             .background {
                 if let band { StripFolderBand(piece: band, gap: runGap) }
@@ -553,7 +557,7 @@ struct TabBar: View {
     /// `band`: the open group it is drawn in, whose band it carries a piece
     /// of (GroupBand); `last`, the piece that ends it.
     private func topTab(_ tab: Tab, index: Int, steps: [CGFloat], group: UUID?, strip: CGFloat, each: CGFloat,
-                        band: TabGroup? = nil, last: Bool = false) -> some View {
+                        band: TabGroup? = nil, last: Bool = false, folderPin: Bool = false) -> some View {
         let pair = browser.prefs.splitView ? browser.split(for: tab) : nil
         let isPairRepresentative = pair?.left == tab.id
         let room = strip - lights - leading - 12
@@ -573,11 +577,11 @@ struct TabBar: View {
                                   loose: group == nil && tab.pin == nil ? looseFrames : nil,
                                   outside: { lifted in browser.dragOut(tab, at: TabDrag.shared.pointer(in: browser), tearing: lifted) },
                                   browser: browser, tab: tab,
+                                  land: folderPin ? { browser.landTopPin(tab, at: $0, frames: topPinFrames.rects) } : nil,
+                                  showPlace: folderPin ? { _ in } : nil,
                                   holding: { carrying = $0 },
-                                  placement: tab.pin == nil ? rowPlacement(tab: tab) : nil) {
-                    if tab.pin != nil, browser.topPinLines != nil {
-                        browser.moveTopPin(tab, to: $0)
-                    } else if browser.prefs.usesTabGroups && tab.pin == nil {
+                                  placement: tab.pin == nil ? rowPlacement(tab: tab) : nil, cancelsOnEscape: folderPin) {
+                    if browser.prefs.usesTabGroups && tab.pin == nil {
                         browser.move(tab, within: group, to: $0)
                     } else {
                         // Its place in the run, past any pins the run leaves

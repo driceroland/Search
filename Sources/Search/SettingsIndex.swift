@@ -666,9 +666,6 @@ enum SettingsIndex {
               title: "Open sized pop-ups in small windows", detail: "A site that asks for a small window gets one, not a tab",
               more: "A call, a sign-in or a chat asking for a window its size gets one, as in Safari. Pop-up blocking still applies.",
               keys: ["tabs.popupWindows"], words: ["popup", "pop-up", "window"], kind: .note, findOnly: true),
-        .init(id: "tabs.horizontalPinFolders", group: "tabbar", icon: "folder",
-              title: "Show pin folders in the horizontal tab bar", detail: "Group pinned tabs into folders when tabs are across the top",
-              keys: ["tabs.horizontalPinFolders"], words: ["pin folders", "pinned tabs", "top tab bar", "horizontal"], advanced: true),
         .init(id: "tabs.sleep", group: "memory", icon: "moon.zzz",
               title: "Sleep tabs you aren't using", detail: "A resting tab lets its page go and comes back where you left it",
               more: "Pinned tabs in the space you're in (unless there's a memory limit), sound, calls and anything typed stay awake. Right-click a site's card to keep it awake.",
@@ -1010,9 +1007,11 @@ enum SettingsIndex {
         .init(id: "pins.folders", group: "pins", icon: "folder",
               title: "Folders in pinned rows", detail: "Group pins in folders in the sidebar or across the top",
               more: "Right-click a pinned tab across the top or a pinned row in the sidebar and choose New Folder, or drag a pin onto a folder. Right-click the folder › Colour… to give it a colour, or None to clear it. A folder folds with a click and holds up to five levels. Bringing Arc over keeps its folders as folders here. New Live Folder… fills one from a site's RSS or Atom feed, kept fresh every half hour.",
-              keys: ["pins.folders"],
               words: ["arc", "folder", "folders", "nested", "subfolder", "pinned folder", "pinned tabs", "organise", "organize",
-                      "live folder", "feed", "rss", "atom", "color", "colour"], kind: .note, findOnly: true),
+                      "live folder", "feed", "rss", "atom", "color", "colour"], kind: .wide, advanced: true),
+        .init(id: "tabs.horizontalPinFolders", group: "pins", icon: "folder",
+              title: "Show pin folders in the horizontal tab bar", detail: "Group pinned tabs into folders when tabs are across the top",
+              keys: ["tabs.horizontalPinFolders"], words: ["pin folders", "pinned tabs", "top tab bar", "horizontal"], advanced: true, within: "pins.folders"),
         .init(id: "pins.clicks", group: "pins", icon: "pin",
               title: "Clicks on pins", detail: "⌘-click opens a tab, and links from a pin open beside it",
               kind: .wide, advanced: true),
@@ -1021,19 +1020,19 @@ enum SettingsIndex {
               more: "After half a second, a small list beside the column shows the pages in the folder itself, not in the folders inside it, the one opened last at the top and any not opened yet after them, in the folder's order. A click opens one and the folder stays folded. Live folders are left out. A folded tab group's heading does the same, listing the group's tabs, below the heading when the tabs are along the top.",
               keys: ["pins.folderPeek"],
               words: ["arc", "folder", "folded", "collapsed", "peek", "preview", "hover", "list", "pinned folder", "recent", "tab group", "group"],
-              parent: "pins.list", advanced: true),
+              parent: "pins.list", advanced: true, within: "pins.folders"),
         .init(id: "tabs.preview", group: "pins", icon: "rectangle.on.rectangle",
               title: "Preview every tab on hover", detail: "The card pins show, for any tab in the column too",
               more: "Rest the pointer on a tab's row, its tile in the column of icons or a page in a peek list, and after a moment a small card shows its page as it is, or as it was left if it's asleep, with its title and unread count. Never for the tab in front. Pins show it without this switch.",
               keys: ["tabs.preview"],
               words: ["preview", "hover", "hover card", "glance", "thumbnail", "tab preview", "tab hover", "chrome"],
-              advanced: true, within: "pins.folderPeek"),
+              advanced: true, within: "pins.folders"),
         .init(id: "pins.folderKeepsOpen", group: "pins", icon: "eye",
               title: "Open pins stay under a folded folder", detail: "Its pages you have open stay listed under its heading, as in Arc, until ⌘W",
               more: "A folded pin folder keeps listing, under its heading, its own pins that are open, and those Search put to sleep after a while or that you put to sleep. One closed with ⌘W, or not opened since Search started, goes back in, still in the folder. Those in a folder inside it stay listed too, and live folders are left as they are. Off, only the page you are on shows under a folded folder.",
               keys: ["pins.folderKeepsOpen"],
               words: ["arc", "folder", "folded", "collapsed", "open", "opened", "loaded", "awake", "visible", "keep", "pinned folder", "tabs"],
-              advanced: true, within: "pins.folderPeek"),
+              advanced: true, within: "pins.folders"),
         .init(id: "pins.slash", group: "pins", icon: "slash.circle",
               title: "A slash on a pinned row away from its page",
               detail: "Between its icon and its title, while the pin is somewhere else",
@@ -1523,7 +1522,8 @@ enum SettingsIndex {
         case "window.glass.pages", "window.glass.dark": return prefs.glass
         // With spaces on they are in the space's Colour…, beside its colour.
         case "window.glass.clear", "window.glass.grain": return prefs.glass && !prefs.usesSpaces
-        case "pins.folders", "pins.folderKeepsOpen": return !prefs.sidebar || prefs.listsPins
+        case "tabs.horizontalPinFolders": return !prefs.sidebar
+        case "pins.folderKeepsOpen": return !prefs.sidebar || prefs.listsPins
         case "pins.slash", "pins.listedTiles": return prefs.sidebar && prefs.listsPins
         case "pins.folderPeek": return prefs.sidebar || prefs.usesTabGroups
         case "tabs.preview": return prefs.sidebar
@@ -1606,7 +1606,7 @@ enum SettingsIndex {
         case "inspector.dark": return "Only while Search isn't set to Dark"
         case "downloads.rememberFolder": return "Turn on Ask where to save each file in General › Downloads"
         case YouTubePiPSkip.key: return "Choose Search’s window under Browsing › The floating video"
-        case "toolbar.left", "tabs.compact", "address.width", "window.top": return "Only with the tabs across the top"
+        case "toolbar.left", "tabs.compact", "address.width", "window.top", "tabs.horizontalPinFolders": return "Only with the tabs across the top"
         case "bookmarks.extras": return "Only with the bookmarks bar shown"
         case "tabs.click": return "Only with titles in the column or tabs across the top"
         case "sidebar.roomy", "sidebar.doorsUp", "sidebar.foldButton", "sidebar.narrowIcons", "sidebar.arc": return "Only with titles in the column"

@@ -1243,7 +1243,6 @@ struct SettingsPanel: View {
         case "tabs.mirror": Switch(on: $prefs.mirrorsTabs)
         case "tabs.livePages": Switch(on: $prefs.movesLivePages)
         case "tabs.lazy": Switch(on: $prefs.lazyTabs)
-        case "tabs.horizontalPinFolders": Switch(on: $prefs.horizontalPinFolders)
         case "tabs.sleep":
             VStack(alignment: .leading, spacing: 7) {
                 Segmented(options: SleepChoice.allCases.map { ($0, $0.title) }, selection: $prefs.sleepChoice, wide: true)
@@ -1405,6 +1404,7 @@ struct SettingsPanel: View {
         case "pins.sameTab": Switch(on: $prefs.pinsSameTab)
         case "pins.list": Switch(on: $prefs.listsPins)
         case "pins.listedTiles": Switch(on: $prefs.listedPinsTiles)
+        case "tabs.horizontalPinFolders": Switch(on: $prefs.horizontalPinFolders)
         case "pins.folderPeek": Switch(on: $prefs.pinFolderPeek)
         case "tabs.preview": Switch(on: $prefs.tabPreviews)
         case "pins.folderKeepsOpen": Switch(on: $prefs.folderKeepsOpen)

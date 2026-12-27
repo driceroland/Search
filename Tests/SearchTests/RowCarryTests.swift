@@ -322,6 +322,90 @@ final class RowCarryTests: XCTestCase {
         try await settle()
     }
 
+    /// Pulling the first pin inside a top-strip folder out to the left of the
+    /// heading unfiles it while keeping it pinned and leaving sibling pins filed.
+    func testFirstFolderPinPulledOutLeftUnfiles() async throws {
+        try await assertFirstFolderPinPulledOutLeft { heading in
+            heading.lowerBound - 12
+        }
+    }
+
+    /// Releasing the first folder pin inside the heading's leading quarter
+    /// also unfiles it.
+    func testFirstFolderPinPulledToHeadingLeadingQuarterUnfiles() async throws {
+        try await assertFirstFolderPinPulledOutLeft { heading in
+            heading.lowerBound + (heading.upperBound - heading.lowerBound) * 0.125
+        }
+    }
+
+    private func assertFirstFolderPinPulledOutLeft(dropX: (ClosedRange<CGFloat>) -> CGFloat) async throws {
+        let browser = makeBrowser()
+        let (travel, one, two, three) = try setupHorizontalPinFolder(browser)
+        defer {
+            PinFolders.set(browser.spaceID, [], from: nil)
+            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+        }
+        let window = try makeTopRow(browser)
+        try await settle()
+        TabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
+        defer { TabDrag.testPointer = nil }
+
+        let lines = try XCTUnwrap(browser.topPinLines)
+        XCTAssertEqual(lines.map(\.id), [travel, one.id, two.id, three.id])
+        XCTAssertEqual(one.pinFolder, travel)
+        XCTAssertEqual(two.pinFolder, travel)
+        XCTAssertNil(three.pinFolder)
+
+        let runStart = browser.topRun.frame.minX
+        XCTAssertGreaterThan(runStart, 0, "strip run laid out")
+        let heading = try XCTUnwrap(itemSpan(for: travel, in: lines, runStart: runStart))
+        let firstPin = try XCTUnwrap(itemSpan(for: one.id, in: lines, runStart: runStart))
+        let grabX = (firstPin.lowerBound + firstPin.upperBound) / 2
+        let releaseX = dropX(heading)
+        let y = Metrics.strip / 2
+
+        try await send(.leftMouseDown, at: NSPoint(x: grabX, y: y), in: window)
+        for x in stride(from: grabX - 4, through: releaseX, by: -4) {
+            try await send(.leftMouseDragged, at: NSPoint(x: x, y: y), in: window)
+        }
+        try await send(.leftMouseDragged, at: NSPoint(x: releaseX, y: y), in: window)
+        XCTAssertEqual(one.pinFolder, travel, "No filing while the pointer is moving")
+        XCTAssertEqual(browser.topPinLines?.map(\.id), lines.map(\.id))
+        try await send(.leftMouseUp, at: NSPoint(x: releaseX, y: y), in: window)
+        try await settle()
+
+        XCTAssertNotNil(one.pin, "stays pinned")
+        XCTAssertNil(one.pinFolder, "first folder pin pulled out left unfiles")
+        XCTAssertEqual(two.pinFolder, travel, "other pin stays in folder")
+        XCTAssertNil(three.pinFolder, "unfiled pin stays unfiled")
+        let after = try XCTUnwrap(browser.topPinLines)
+        XCTAssertNil(PinFolderBand.pieces(after, horizontal: true)[one.id], "left the folder band")
+        XCTAssertEqual(PinFolderBand.pieces(after, horizontal: true)[two.id]?.folder, travel)
+    }
+
+    private func setupHorizontalPinFolder(_ browser: Browser) throws -> (UUID, Search.Tab, Search.Tab, Search.Tab) {
+        browser.prefs.listsPins = true
+        browser.prefs.pinFolders = true
+        browser.prefs.horizontalPinFolders = true
+        browser.prefs.folderKeepsOpen = false
+        let one = browser.tabs[0], two = browser.tabs[1], three = browser.tabs[2]
+        for tab in [one, two, three] { browser.pin(tab, listed: true) }
+        let travel = try XCTUnwrap(browser.newPinFolder(named: "Travel", holding: one, rename: false))
+        browser.movePin(two, into: travel)
+        browser.select(three)
+        return (travel, one, two, three)
+    }
+
+    private func itemSpan(for id: UUID, in lines: [PinRowLine], runStart: CGFloat) -> ClosedRange<CGFloat>? {
+        var x = runStart
+        for line in lines {
+            let width = line.stripWidth
+            if line.id == id { return x...(x + width) }
+            x += width + Metrics.tabGap
+        }
+        return nil
+    }
+
     /// The rows are set in from the column's edges, and measured from there:
     /// the same few points past either edge lift the tab.
     func testTheColumnLiftsAtItsOwnEdges() async throws {
@@ -478,9 +562,11 @@ final class RowCarryTests: XCTestCase {
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
         let prefs = Shared.prefs
-        let previous = (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs)
+        let previous = (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs,
+                        prefs.pinFolders, prefs.horizontalPinFolders, prefs.folderKeepsOpen)
         restorePreferences = {
-            (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs) = previous
+            (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs,
+             prefs.pinFolders, prefs.horizontalPinFolders, prefs.folderKeepsOpen) = previous
         }
         let browser = Browser(record: WindowRecord())
         browsers.append(browser)

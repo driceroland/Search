@@ -82,6 +82,26 @@ final class PinFolderColumnTests: XCTestCase {
         XCTAssertEqual(browser.topPinLines?.first { $0.id == folder }?.stripWidth, 166)
     }
 
+    func testFarLeftDropDoesNotFileIntoFoldedHeading() throws {
+        let browser = makeBrowser()
+        let (one, two, three, four) = try pinned(browser)
+        let folder = try XCTUnwrap(browser.newPinFolder(holding: one, rename: false))
+        browser.movePin(two, into: folder)
+        browser.select(three)
+        browser.prefs.folderKeepsOpen = false
+        browser.prefs.sidebar = false
+        browser.prefs.horizontalPinFolders = true
+        browser.togglePinFolder(folder)
+        let lines = try XCTUnwrap(browser.topPinLines)
+        XCTAssertEqual(lines.map(\.id), [folder, three.id, four.id])
+        let frames = Dictionary(uniqueKeysWithValues: lines.enumerated().map {
+            ($0.element.id, CGRect(x: 50 + $0.offset * 100, y: 0, width: 100, height: 28))
+        })
+        XCTAssertTrue(browser.landTopPin(four, at: CGPoint(x: 40, y: 12), frames: frames))
+        XCTAssertNil(four.pinFolder)
+        XCTAssertEqual(browser.topPinLines?.map(\.id), [folder, four.id, three.id])
+    }
+
     func testStripFoldersUseTheSameTreeAndKeepTheActivePin() throws {
         let browser = makeBrowser()
         let (one, two, three, four) = try pinned(browser)
@@ -102,12 +122,15 @@ final class PinFolderColumnTests: XCTestCase {
         browser.prefs.usesTabGroups = true
         browser.filePins([one], into: UUID()) { XCTFail("stale destination") }
         XCTAssertFalse(one.listed)
-        browser.moveTopPin(one, to: 1)
+        let frames = Dictionary(uniqueKeysWithValues: try XCTUnwrap(browser.topPinLines).enumerated().map {
+            ($0.element.id, CGRect(x: $0.offset * 100, y: 0, width: 100, height: 28))
+        })
+        XCTAssertTrue(browser.landTopPin(one, at: CGPoint(x: 150, y: 12), frames: frames))
         XCTAssertTrue(browser.canUndoMove)
         browser.undoMove()
         XCTAssertFalse(one.listed)
         XCTAssertNil(one.pinFolder)
-        browser.moveTopPin(one, to: 1)
+        XCTAssertTrue(browser.landTopPin(one, at: CGPoint(x: 150, y: 12), frames: frames))
         XCTAssertTrue(one.listed)
         XCTAssertEqual(one.pinFolder, folder)
         browser.togglePinFolder(folder)

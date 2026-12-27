@@ -309,7 +309,7 @@ extension Browser {
         if let folder, !pinFolders.contains(where: { $0.id == folder && !$0.isLive }) { return }
         let current = Set(tabs.map(ObjectIdentifier.init))
         guard pins.allSatisfy({ current.contains(ObjectIdentifier($0)) }) else { return }
-        undoableMove {
+        undoableMove(.folder) {
             for tab in pins where tab.pin != nil && !tab.listed {
                 if editingPin == tab.id { editingPin = nil }
                 tab.listed = true
@@ -319,26 +319,42 @@ extension Browser {
         }
     }
 
-    /// The drag index includes headings and skips folded children. Resolve
-    /// the current destination by identity before changing the stored row.
-    func moveTopPin(_ tab: Tab, to index: Int) {
-        guard let lines = topPinLines, lines.indices.contains(index),
-              let from = lines.firstIndex(where: { $0.id == tab.id }), from != index else { return }
+    /// Resolve only on release. Transpose the measured strip into the same
+    /// coordinates the sidebar uses, ignoring drops between neighbours.
+    func landTopPin(_ tab: Tab, at point: CGPoint?, frames: [UUID: CGRect]) -> Bool {
+        guard let point, let lines = topPinLines, let first = lines.first,
+              let start = frames[first.id], (start.minY - 8...start.maxY + 8).contains(point.y), lines.contains(where: { $0.id == tab.id }) else { return false }
+        var folders: [UUID: UUID?] = [:]
+        var measured: [(line: PinTree.Line, frame: CGRect)] = []
+        for line in lines {
+            guard let rect = frames[line.id] else { return false }
+            let frame = CGRect(x: 0, y: rect.minX, width: 1, height: rect.width)
+            switch line {
+            case .pin(let pin, let depth):
+                folders[pin.id] = pin.pinFolder
+                measured.append((.pin(pin.id, depth: depth), frame))
+            case .folder(let folder, let depth):
+                measured.append((.folder(folder, depth: depth), frame))
+            case .item(let item, let folder, let depth):
+                measured.append((.item(item, folder: folder, depth: depth), frame))
+            }
+        }
         let pins = carried(with: tab)
-        switch lines[index] {
-        case .folder(let folder, _):
-            filePins(pins, into: folder.id) { movePins(pins, into: folder.id) }
-        case .pin(let anchor, _):
-            if anchor.listed, takesFolder(anchor), pins.allSatisfy({ canFilePin($0) }) {
-                guard !pins.contains(where: { $0.id == anchor.id }) else { return }
-                filePins(pins, into: anchor.pinFolder) {
-                    movePins(pins, into: anchor.pinFolder, anchor: anchor.id, after: index > from)
-                }
-            } else if pins.allSatisfy({ $0.pinFolder == nil }),
-                      let at = displayedTabs.firstIndex(where: { $0.id == anchor.id }) {
+        // Leave a reachable leading edge even when scrolled all the way left.
+        var x = point.x
+        if case .folder = first, x < start.minX + start.width / 4 { x = start.minX - 1 }
+        guard let place = PinTree.place(y: x, lines: measured, folders: folders, carrying: tab.id) else { return true }
+        if let id = place.anchor, let anchor = tabs.first(where: { $0.id == id }), !takesFolder(anchor) {
+            if pins.allSatisfy({ $0.pinFolder == nil }), let at = displayedTabs.firstIndex(where: { $0.id == id }) {
                 moveDisplayedTab(tab, to: at)
             }
-        case .item: break
+            return true
         }
+        guard !pins.contains(where: { $0.id == place.anchor }),
+              place.anchor != nil || pins.contains(where: { $0.pinFolder != place.folder }) else { return true }
+        filePins(pins, into: place.folder) {
+            movePins(pins, into: place.folder, anchor: place.anchor, after: place.after)
+        }
+        return true
     }
 }
