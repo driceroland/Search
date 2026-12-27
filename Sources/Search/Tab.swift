@@ -3509,6 +3509,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             return
         }
         web.stopLoading()
+        if dnsRetryMade { dnsRetry.stopped() }
     }
 
     /// WebKit has no entry on this side. Reopen the page across a native

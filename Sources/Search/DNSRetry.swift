@@ -105,6 +105,7 @@ final class DNSRetry {
     private(set) var done = 0
     /// Whether this page may be tried at all, judged when it first failed.
     private var eligible = false
+    private var reason = DNSRetryPolicy.Reason.lookup
     /// The try waiting for its time to come.
     private var timer: DispatchWorkItem?
     /// Out of sight when its time came: it goes as the tab is looked at.
@@ -132,7 +133,8 @@ final class DNSRetry {
     func going(to url: URL, method: String?, form: Bool) {
         asked = (url, method, form)
         if let guessed, guessed.host()?.lowercased() != url.host()?.lowercased() { self.guessed = nil }
-        if let tried = self.url, !Self.same(tried, url) { stop() }
+        // Nor is a form sent to that same address one of its tries.
+        if let tried = self.url, !Self.same(tried, url) || form || !["GET", "HEAD"].contains((method ?? "GET").uppercased()) { stop() }
     }
 
     /// The field sent the tab to an address it made from what was typed.
@@ -151,7 +153,11 @@ final class DNSRetry {
             let guess = reason == .lookup && guessed.map { $0.host()?.lowercased() == url.host()?.lowercased() } ?? false
             eligible = DNSRetryPolicy.mayRetry(url, method: ask?.method, form: ask?.form ?? false,
                                                guessed: guess, known: guess ? known(url.host()?.lowercased() ?? "") : true)
+            // Cut off, what was asked may have reached the site: only a
+            // load seen to be a plain one is asked for again.
+            if reason == .lost, ask == nil { eligible = false }
         }
+        self.reason = reason
         cancelTimer()
         waitingForNetwork = false
         nextWait = eligible ? DNSRetryPolicy.delay(after: done) : nil
@@ -176,6 +182,13 @@ final class DNSRetry {
             waitingForSight = true
         }
         return DNSRetryPolicy.trying(reason)
+    }
+
+    /// The person stopped the page: no more tries, and it says so.
+    func stopped() {
+        guard let tab, url != nil, tab.failure != nil else { return }
+        stop()
+        tab.failure = DNSRetryPolicy.gaveUp(reason)
     }
 
     /// Nothing more to try: a page came, or the tab went elsewhere.

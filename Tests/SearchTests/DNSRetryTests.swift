@@ -224,6 +224,48 @@ final class DNSRetryTests: XCTestCase {
         }
     }
 
+    func testACutLoadNobodySawAskedForIsNotSentAgain() {
+        let (tab, retry, counter) = tab()
+        fail(tab, site, .lost)
+        XCTAssertEqual(tab.failure, DNSRetryPolicy.lost)
+        XCTAssertFalse(retry.pending)
+        XCTAssertEqual(counter.loads, 0)
+    }
+
+    func testAPostToTheAddressBeingTriedEndsItsTries() {
+        let (tab, retry, counter) = tab()
+        retry.going(to: site, method: "GET", form: false)
+        fail(tab, site, .lost)
+        XCTAssertTrue(retry.pending)
+        retry.going(to: site, method: "POST", form: false)
+        XCTAssertFalse(retry.pending)
+        fail(tab, site, .lost)
+        XCTAssertEqual(tab.failure, DNSRetryPolicy.lost)
+        XCTAssertFalse(retry.pending)
+        XCTAssertEqual(counter.loads, 0)
+    }
+
+    func testStoppingEndsTheTriesAndSaysSo() {
+        let (tab, retry, counter) = tab()
+        for _ in 0..<3 { fail(tab, site, .offline); retry.fire() }
+        fail(tab, site, .offline)
+        retry.stopped()
+        XCTAssertEqual(tab.failure, DNSRetryPolicy.offline)
+        DNSRetry.networkChanged()
+        XCTAssertFalse(retry.pending)
+        XCTAssertEqual(counter.loads, 3)
+    }
+
+    /// A network that comes and goes: one load for each change at most, and
+    /// none while one is under way.
+    func testAFlappingNetworkAsksOncePerFailure() {
+        let (tab, retry, counter) = tab()
+        for _ in 0..<3 { fail(tab, site, .offline); retry.fire() }
+        fail(tab, site, .offline)
+        for _ in 0..<20 { DNSRetry.networkChanged() }
+        XCTAssertEqual(counter.loads, 4)
+    }
+
     func testWithNoNetworkThePageWaitsForItToComeBack() {
         let (tab, retry, counter) = tab()
         for _ in 0..<3 {
