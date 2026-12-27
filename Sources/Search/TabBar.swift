@@ -1762,6 +1762,7 @@ struct Carried: ViewModifier {
                                 callOff()
                                 escaped = true
                             } : nil, end: callOff)
+                            EdgeScroll.shared.begin(vertical: vertical)
                         }
                         if !overPage || guided { travel = vertical ? value.translation.height : value.translation.width }
                         // Asked every move, so the block it left lets go
@@ -1780,6 +1781,7 @@ struct Carried: ViewModifier {
                         // After the update, which works out the half of a
                         // pair that was picked up.
                         lift(at: value.location)
+                        EdgeScroll.shared.follow(paused: crossed || overPage || lifted)
                         if guided {
                             placement?.preview(crossed || lifted || (splitting && TabMerge.shared.shown != nil) ? nil : value.location)
                             return
@@ -1814,7 +1816,11 @@ struct Carried: ViewModifier {
                             let grab = origin.map { value.startLocation.y - $0 } ?? (steps.indices.contains(index) ? steps[index] / 2 : 0)
                             target = Carried.slot(pointer: start + grab + travel, carrying: index, in: steps)
                         } else {
-                            target = Carried.slot(at: start + travel, carrying: index, in: steps)
+                            // Across the top the hand's travel is counted
+                            // outside the scroll: the rows it has gone by
+                            // are added (EdgeScroll).
+                            let scrolled = vertical ? 0 : EdgeScroll.shared.shift
+                            target = Carried.slot(at: start + travel + scrolled, carrying: index, in: steps)
                         }
                         if let showPlace {
                             showPlace(target)
@@ -1825,6 +1831,7 @@ struct Carried: ViewModifier {
                     }
                     .onEnded { value in
                         escaped = false
+                        EdgeScroll.shared.stop()
                         TabLift.shared.put()
                         // Already put down (see callOff): a press that
                         // came after can't be where it was let go.
@@ -1914,6 +1921,7 @@ struct Carried: ViewModifier {
             }
             .onReceive(TabDrag.shared.$cancelledID) { id in
                 guard let id, id == tab?.id, held else { return }
+                EdgeScroll.shared.stop()
                 CarryGuard.close(ticket)
                 escaped = true
                 TabLift.shared.put()
@@ -2113,6 +2121,7 @@ struct Carried: ViewModifier {
         CarryGuard.close(ticket)
         escaped = false
         guard held else { return }
+        EdgeScroll.shared.stop()
         holding?(false)
         TabLift.shared.put()
         if let browser, let tab, browser.prefs.splitView { TabDrag.shared.callOff(tab) }
