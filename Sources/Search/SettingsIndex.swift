@@ -840,6 +840,9 @@ enum SettingsIndex {
               more: "As in Safari. Stop Media with Sound lets a muted video start and keeps sound waiting for a click; a site's card can let it play sound. Allow All lets every site play with sound, Never lets none start until clicked.",
               keys: [Preferences.waitsKey, Preferences.soundKey],
               words: ["autoplay", "auto-play", "videos wait for a click", "sound", "allow all", "never auto-play", "stop media with sound"]),
+        .init(id: Preferences.smoothSpeedKey, group: "video", icon: "gauge.with.dots.needle.67percent",
+              title: "Smoother speed changes (may use more energy)", detail: "Reduces pauses when changing playback speed. Reopen the tab after changing this setting.",
+              keys: [Preferences.smoothSpeedKey], words: ["playback speed", "playback rate", "stutter", "freeze", "2x", "video speed controller"], within: "media.click"),
         .init(id: "video.keys", group: "video", icon: "space",
               title: "Space and arrow keys control videos", detail: "Space plays or pauses a clicked video, and ← → skip five seconds, as in Chrome",
               more: "For videos with the browser's own controls. Players a site draws itself, as on YouTube, keep their own keys.",
@@ -1906,6 +1909,7 @@ extension SettingsIndex {
             "tabs.groupCommandLinks": prefs.groupsCommandLinks,
             "links.peek": prefs.peekChoice.rawValue,
             "media.click": prefs.autoplay.rawValue,
+            Preferences.smoothSpeedKey: prefs.smoothSpeed,
             "pages.120": prefs.fastPages.rawValue,
             "swipe.history": prefs.holdsHistory,
             "tabs.address": prefs.showsAddress,
@@ -2056,6 +2060,9 @@ extension SettingsIndex {
         case "media.click":
             guard let choice = (value as? String).flatMap(AutoplayChoice.init) else { return false }
             prefs.autoplay = choice
+        case Preferences.smoothSpeedKey:
+            guard let on = value as? Bool else { return false }
+            prefs.smoothSpeed = on
         case InWindowFullScreen.key:
             guard let on = value as? Bool else { return false }
             prefs.fullScreenInWindow = on

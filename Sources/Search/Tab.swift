@@ -259,6 +259,26 @@ enum Web {
         unsafeBitCast(method, to: Setter.self)(preferences, set, false)
     }
 
+    @MainActor private static let smoothed = NSHashTable<WKPreferences>.weakObjects()
+
+    @MainActor static func smoothSpeed(_ preferences: WKPreferences) {
+        let on = Store.settings.bool(forKey: Preferences.smoothSpeedKey)
+        guard on || smoothed.contains(preferences) else { return }
+        let get = NSSelectorFromString("_lowPowerVideoAudioBufferSizeEnabled")
+        let set = NSSelectorFromString("_setLowPowerVideoAudioBufferSizeEnabled:")
+        guard preferences.responds(to: get), preferences.responds(to: set) else { return }
+        typealias Getter = @convention(c) (AnyObject, Selector) -> Bool
+        typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+        let setter = unsafeBitCast(preferences.method(for: set), to: Setter.self)
+        if !on {
+            setter(preferences, set, true)
+            smoothed.remove(preferences)
+        } else if unsafeBitCast(preferences.method(for: get), to: Getter.self)(preferences, get) {
+            setter(preferences, set, false)
+            smoothed.add(preferences)
+        }
+    }
+
     static func inspector(_ preferences: WKPreferences, on: Bool = true) {
         let set = NSSelectorFromString("_setDeveloperExtrasEnabled:")
         guard preferences.responds(to: set) else { return }
@@ -1748,6 +1768,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // extension can hand over one of its own.
         Web.systemAndWebFonts(configuration.preferences)
         FrameRate.apply(to: configuration.preferences)
+        Web.smoothSpeed(configuration.preferences)
         ClickIDs.apply(to: configuration.preferences, shy: shy)
         // Born at the size pages last had in a window, not at none: WebKit's
         // PDF viewer fits the pages to the width it has as it first lays
