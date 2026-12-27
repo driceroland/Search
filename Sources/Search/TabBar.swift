@@ -577,7 +577,7 @@ struct TabBar: View {
                                   loose: group == nil && tab.pin == nil ? looseFrames : nil,
                                   outside: { lifted in browser.dragOut(tab, at: TabDrag.shared.pointer(in: browser), tearing: lifted) },
                                   browser: browser, tab: tab,
-                                  land: folderPin ? { browser.landTopPin(tab, at: $0, frames: topPinFrames.rects) } : nil,
+                                  land: browser.topPinLines != nil ? { browser.landTopPin(tab, at: $0, frames: topPinFrames.rects) } : nil,
                                   showPlace: folderPin ? { _ in } : nil,
                                   holding: { carrying = $0 },
                                   placement: tab.pin == nil ? rowPlacement(tab: tab) : nil, cancelsOnEscape: folderPin) {

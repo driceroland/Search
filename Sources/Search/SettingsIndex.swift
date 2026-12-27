@@ -1525,7 +1525,7 @@ enum SettingsIndex {
         case "tabs.horizontalPinFolders": return !prefs.sidebar
         case "pins.folderKeepsOpen": return !prefs.sidebar || prefs.listsPins
         case "pins.slash", "pins.listedTiles": return prefs.sidebar && prefs.listsPins
-        case "pins.folderPeek": return prefs.sidebar || prefs.usesTabGroups
+        case "pins.folderPeek": return prefs.sidebar || prefs.usesTabGroups || prefs.horizontalPinFolders
         case "tabs.preview": return prefs.sidebar
         case "sidebar.foldIcons", "sidebar.foldStays": return prefs.sidebar && !prefs.sideHides
         case "sidebar.icons.pills": return prefs.sidebar && !prefs.sideHides && prefs.foldsToIcons
