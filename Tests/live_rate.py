@@ -17,7 +17,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 source = (ROOT / "Sources/Search/LiveRate.swift").read_text()
-script = source.split('static let script = """', 1)[1].split('"""', 1)[0]
+script = source.split('static func script(everySite: Bool) -> String { """', 1)[1].split('"""', 1)[0]
+assert script.count("\\(everySite)") == 1
 
 CHECKS = r"""
 var out = [], v = new HTMLMediaElement();
@@ -47,6 +48,23 @@ t('only on a media element, as before', wrong);
 out.join('\n');
 """
 
+# On YouTube, and on every site with Smoother speed changes on
+# (SpeedChanges.swift): any speed starts it.
+ANY_SPEED = r"""
+var out = [], v = new HTMLMediaElement();
+function t(name, ok) { out.push((ok ? 'ok   ' : 'FAIL ') + name); }
+v.playbackRate = 1;
+t('WHERE: a 1 before any other speed is played as 1', v.real === 1 && v.playbackRate === 1);
+v.playbackRate = 2;
+t('WHERE: a chosen speed is played as asked', v.real === 2 && v.playbackRate === 2);
+v.playbackRate = 1;
+t('WHERE: back to 1 is played off 1, and read back as 1', v.real === 1.0001 && v.playbackRate === 1);
+var w = new HTMLMediaElement();
+w.playbackRate = 1;
+t('WHERE: another video is untouched', w.real === 1);
+out.join('\n');
+"""
+
 STAND_IN = r"""
 var HTMLMediaElement = function () { this.real = 1; };
 Object.defineProperty(HTMLMediaElement.prototype, 'playbackRate', {
@@ -64,9 +82,18 @@ Object.defineProperty(HTMLMediaElement.prototype, 'playbackRate', {
 });
 """
 
-result = subprocess.run(["osascript", "-l", "JavaScript", "-e", STAND_IN + script + CHECKS],
-                        capture_output=True, text=True)
-print(result.stdout.strip() or result.stderr.strip())
-failed = result.returncode != 0 or "FAIL" in result.stdout or not result.stdout.strip()
+RUNS = [
+    ("false", "", CHECKS),
+    ("true", "", ANY_SPEED.replace("WHERE", "every site")),
+    ("false", "var location = { hostname: 'www.youtube.com' };", ANY_SPEED.replace("WHERE", "YouTube")),
+    ("false", "var location = { hostname: 'notyoutube.com' };", CHECKS),
+]
+failed = False
+for every, where, checks in RUNS:
+    result = subprocess.run(["osascript", "-l", "JavaScript", "-e",
+                             STAND_IN + where + script.replace("\\(everySite)", every) + checks],
+                            capture_output=True, text=True)
+    print(result.stdout.strip() or result.stderr.strip())
+    failed = failed or result.returncode != 0 or "FAIL" in result.stdout or not result.stdout.strip()
 print("failed" if failed else "all passed")
 sys.exit(1 if failed else 0)

@@ -28,6 +28,21 @@ final class SpeedChangesTests: XCTestCase {
         XCTAssertEqual(SpeedChanges.largeBuffer(preferences), false)
     }
 
+    /// Any speed keeps a video off exactly 1 on every site while on; off,
+    /// only on YouTube, as before (Tests/live_rate.py runs the script).
+    func testOnlyAPageMadeWhileOnStaysOffOneOnEverySite() {
+        let original = SpeedChanges.smooth
+        defer { SpeedChanges.smooth = original }
+        for on in [false, true] {
+            SpeedChanges.smooth = on
+            let tab = Search.Tab(bench: true)
+            let scripts = tab.web.configuration.userContentController.userScripts.map(\.source)
+            XCTAssertTrue(scripts.contains(LiveRate.script(everySite: on)))
+            XCTAssertFalse(scripts.contains(LiveRate.script(everySite: !on)))
+            tab.close()
+        }
+    }
+
     func testSitsUnderAutoPlay() {
         XCTAssertEqual(SettingsIndex.item(SpeedChanges.key)?.within, "media.click")
     }

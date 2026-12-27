@@ -18,13 +18,15 @@ import Foundation
 // anyone can see or hear — and the page still reads back the 1 it asked for.
 // A speed picked from a menu (1.25, 1.5, 2) never starts it, and a page that
 // never nudges is never touched, except on YouTube, where any speed starts it
-// (its hold for 2x lets go straight to 1). Measured on a hidden probe with X's pattern:
+// (its hold for 2x lets go straight to 1), and on every site with Smoother
+// speed changes on (SpeedChanges.swift). Measured on a hidden probe with X's pattern:
 // eleven pauses in 26 seconds before, one after — the first nudge.
 
 enum LiveRate {
     /// In the page's own world, before any of its scripts: the player sets
-    /// the speed through this very property.
-    static let script = """
+    /// the speed through this very property. `everySite`: any speed starts
+    /// it wherever the page is, as on YouTube.
+    static func script(everySite: Bool) -> String { """
     (function () {
       var proto = HTMLMediaElement.prototype;
       var plain = Object.getOwnPropertyDescriptor(proto, 'playbackRate');
@@ -32,7 +34,7 @@ enum LiveRate {
       // Off 1 by this much at most: a player catching up, not a choice.
       var nudge = 0.1, beside = 1.0001;
       // YouTube's hold for 2x drops straight back to 1 on release: any speed starts it there.
-      var anySpeed = typeof location !== 'undefined' && /(^|[.])youtube(-nocookie)?[.]com$/.test(location.hostname);
+      var anySpeed = \(everySite) || typeof location !== 'undefined' && /(^|[.])youtube(-nocookie)?[.]com$/.test(location.hostname);
       var nudged = new WeakSet(), asked = new WeakMap();
       var smooth = {
         get playbackRate() {
@@ -58,5 +60,5 @@ enum LiveRate {
         });
       } catch (e) {}
     })();
-    """
+    """ }
 }

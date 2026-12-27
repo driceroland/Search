@@ -2166,7 +2166,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         add(MiddleRelay.watch, .atDocumentStart, mainFrameOnly: true, in: Web.world)
         // Every frame, in the page's own world and ahead of its scripts: a
         // live player's speed nudges go through it (see LiveRate.swift).
-        add(LiveRate.script, .atDocumentStart, mainFrameOnly: false, in: .page)
+        add(LiveRate.script(everySite: SpeedChanges.smooth), .atDocumentStart, mainFrameOnly: false, in: .page)
         // Only on Meet, with Settings › Videos › Google Meet's own mini
         // window on: Chrome's little window for a call (see MeetPiP.swift).
         if MeetPiP.applies(url ?? pageAddress) {

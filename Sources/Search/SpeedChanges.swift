@@ -7,6 +7,12 @@ import WebKit
 // that buffer, and the picture freezes for a moment (#2851). Turning the
 // large buffer off costs energy, so it is off unless asked for, and off,
 // WebKit's own choice is not touched.
+//
+// Over Bluetooth the buffer is small already (1024 frames at most, on the
+// earbuds measured), and what is left is the sound built again each time the
+// speed crosses exactly 1: about a third of a second there. So while this is
+// on, any speed keeps a video off exactly 1 from then on, on every site
+// (LiveRate.swift), as it always does on YouTube.
 
 enum SpeedChanges {
     static let key = "video.smoothSpeed"
