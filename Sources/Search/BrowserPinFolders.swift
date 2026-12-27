@@ -309,6 +309,7 @@ extension Browser {
         if let folder, !pinFolders.contains(where: { $0.id == folder && !$0.isLive }) { return }
         let current = Set(tabs.map(ObjectIdentifier.init))
         guard pins.allSatisfy({ current.contains(ObjectIdentifier($0)) }) else { return }
+        guard pins.allSatisfy({ $0.pin != nil }) else { return change() }
         undoableMove(.folder) {
             for tab in pins where tab.pin != nil && !tab.listed {
                 if editingPin == tab.id { editingPin = nil }
@@ -381,8 +382,17 @@ extension Browser {
             }
             return true
         }
+        if !pins.allSatisfy({ canFilePin($0) }) {
+            let lastPin = displayedTabs.lastIndex(where: { $0.pin != nil }) ?? 0
+            if let id = place.anchor, let at = displayedTabs.firstIndex(where: { $0.id == id }) {
+                moveDisplayedTab(tab, to: at)
+            } else if place.folder == nil {
+                moveDisplayedTab(tab, to: lastPin)
+            }
+            return true
+        }
         guard !pins.contains(where: { $0.id == place.anchor }),
-              place.anchor != nil || pins.contains(where: { $0.pinFolder != place.folder }) else { return true }
+              place.anchor != nil || place.folder == nil || pins.contains(where: { $0.pinFolder != place.folder }) else { return true }
         filePins(pins, into: place.folder) {
             movePins(pins, into: place.folder, anchor: place.anchor, after: place.after)
         }

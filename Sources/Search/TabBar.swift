@@ -164,14 +164,16 @@ struct TabBar: View {
                                                 ForEach(Array(members.enumerated()), id: \.element.id) { index, tab in
                                                     topTab(tab, index: index, steps: memberSteps,
                                                            group: group.id, strip: geo.size.width, each: each,
-                                                           band: banded ? group : nil, last: index == members.count - 1)
+                                                           band: banded ? group : nil, last: index == members.count - 1,
+                                                           hasPinFolders: row.pinLines != nil)
                                                 }
                                                 if spaced.contains(group.id) { GroupBand.Air() }
                                             }
                                             let ungroupedSteps = steps(ungrouped, each: each)
                                             ForEach(Array(ungrouped.enumerated()), id: \.element.id) { index, tab in
                                                 topTab(tab, index: index, steps: ungroupedSteps,
-                                                       group: nil, strip: geo.size.width, each: each)
+                                                       group: nil, strip: geo.size.width, each: each,
+                                                       hasPinFolders: row.pinLines != nil)
                                             }
                                         } else {
                                             // Drawn before the first tab that isn't a pin,
@@ -184,7 +186,8 @@ struct TabBar: View {
                                             ForEach(Array(shown.enumerated()), id: \.element.id) { index, tab in
                                                 if row.pinLines == nil, row.line, index == firstLoose { PinLine() }
                                                 topTab(tab, index: index, steps: shownSteps,
-                                                       group: nil, strip: geo.size.width, each: each)
+                                                       group: nil, strip: geo.size.width, each: each,
+                                                       hasPinFolders: row.pinLines != nil)
                                             }
                                         }
                                     }
@@ -528,7 +531,7 @@ struct TabBar: View {
             Group {
                 switch line {
                 case .pin(let tab, _):
-                    topTab(tab, index: index, steps: steps, group: nil, strip: strip, each: each, folderPin: true)
+                    topTab(tab, index: index, steps: steps, group: nil, strip: strip, each: each, folderPin: true, hasPinFolders: true)
                         .environment(\.insidePinFolder, band != nil)
                 case .folder(let folder, let depth):
                     PinFolderHeading(browser: browser, prefs: browser.prefs, folder: folder,
@@ -557,7 +560,7 @@ struct TabBar: View {
     /// `band`: the open group it is drawn in, whose band it carries a piece
     /// of (GroupBand); `last`, the piece that ends it.
     private func topTab(_ tab: Tab, index: Int, steps: [CGFloat], group: UUID?, strip: CGFloat, each: CGFloat,
-                        band: TabGroup? = nil, last: Bool = false, folderPin: Bool = false) -> some View {
+                        band: TabGroup? = nil, last: Bool = false, folderPin: Bool = false, hasPinFolders: Bool = false) -> some View {
         let pair = browser.prefs.splitView ? browser.split(for: tab) : nil
         let isPairRepresentative = pair?.left == tab.id
         let room = strip - lights - leading - 12
@@ -577,7 +580,7 @@ struct TabBar: View {
                                   loose: group == nil && tab.pin == nil ? looseFrames : nil,
                                   outside: { lifted in browser.dragOut(tab, at: TabDrag.shared.pointer(in: browser), tearing: lifted) },
                                   browser: browser, tab: tab,
-                                  land: browser.topPinLines != nil ? { browser.landTopPin(tab, at: $0, frames: topPinFrames.rects) } : nil,
+                                  land: hasPinFolders ? { browser.landTopPin(tab, at: $0, frames: topPinFrames.rects) } : nil,
                                   showPlace: folderPin ? { _ in } : nil,
                                   holding: { carrying = $0 },
                                   placement: tab.pin == nil ? rowPlacement(tab: tab) : nil, cancelsOnEscape: folderPin) {

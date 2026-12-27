@@ -693,4 +693,53 @@ final class PinFolderColumnTests: XCTestCase {
         XCTAssertTrue(titles.contains("three.example"))
         XCTAssertTrue(titles.contains("four.example"))
     }
+
+    func testHorizontalDropLooseTabUndoStaysListedRow() throws {
+        let browser = makeBrowser()
+        let (one, _, _, _) = try pinned(browser)
+        let work = try XCTUnwrap(browser.newPinFolder(named: "Work", holding: one, rename: false))
+        let loose = try XCTUnwrap(browser.open(URL(string: "https://loose.example")!, foreground: true))
+        browser.prefs.sidebar = false
+        browser.prefs.pinFolders = true
+        browser.prefs.horizontalPinFolders = true
+
+        let lines = try XCTUnwrap(browser.topPinLines)
+        var frames: [UUID: CGRect] = [:]
+        var x: CGFloat = 0
+        for line in lines {
+            frames[line.id] = CGRect(x: x, y: 0, width: line.stripWidth, height: 28)
+            x += line.stripWidth + 6
+        }
+        let workFrame = try XCTUnwrap(frames[work])
+        XCTAssertTrue(browser.landTopPin(loose, at: CGPoint(x: workFrame.midX, y: workFrame.midY), frames: frames))
+        XCTAssertEqual(loose.pinFolder, work)
+        XCTAssertTrue(loose.listed)
+
+        browser.undoMove()
+        XCTAssertTrue(loose.pin != nil && loose.listed, "Undo must not convert a newly filed loose tab into a square pin")
+        XCTAssertNil(loose.pinFolder)
+    }
+
+    func testHorizontalDropPastLastPinMovesToEnd() throws {
+        let browser = makeBrowser()
+        let (one, two, three, four) = try pinned(browser)
+        let work = try XCTUnwrap(browser.newPinFolder(named: "Work", holding: one, rename: false))
+        for tab in [two, three, four] { browser.movePin(tab, into: nil) }
+        browser.prefs.sidebar = false
+        browser.prefs.pinFolders = true
+        browser.prefs.horizontalPinFolders = true
+
+        let lines = try XCTUnwrap(browser.topPinLines)
+        var frames: [UUID: CGRect] = [:]
+        var x: CGFloat = 0
+        for line in lines {
+            frames[line.id] = CGRect(x: x, y: 0, width: line.stripWidth, height: 28)
+            x += line.stripWidth + 6
+        }
+        let lastFrame = try XCTUnwrap(frames[lines.last!.id])
+        XCTAssertTrue(browser.landTopPin(two, at: CGPoint(x: lastFrame.maxX + 40, y: lastFrame.midY), frames: frames))
+        XCTAssertEqual(browser.topPinLines?.compactMap { if case .pin(let t, _) = $0, t.pinFolder == nil { return t.id }; return nil },
+                       [three.id, four.id, two.id])
+        XCTAssertEqual(one.pinFolder, work)
+    }
 }
