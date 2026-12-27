@@ -107,7 +107,7 @@ public sealed partial class Preferences
     public double SidebarWidth { get; set; } = Metrics.side;
     public bool NarrowsToIcons { get; set; } = true;
     public bool Narrowed { get; set; }
-    public bool StripNavigation { get; set; }
+    public bool StripNavigation { get; set; } = true;
     public bool ShowsPlayer { get; set; } = true;
     public bool ShowsSpotifyPlayer { get; set; }
     [System.Text.Json.Serialization.JsonPropertyName("media.click")] public bool WaitsForPlay { get; set; }
@@ -157,6 +157,7 @@ public sealed partial class Preferences
     public bool SquareFolded { get; set; }
     public bool SlidesColumn { get; set; }
     public bool ColumnStill { get; set; }
+    public FastPages FastPages { get; set; } = FastPages.Never;
     public bool InstantMotion { get; set; }
     [System.Text.Json.Serialization.JsonPropertyName(Scrollbars.PreferenceKey)]
     public bool ScrollbarsFade { get; set; }

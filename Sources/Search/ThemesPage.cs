@@ -435,16 +435,7 @@ internal sealed partial class WpfSettings
         presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
         presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         hit.AppendChild(presenter);
-        var ring = new FrameworkElementFactory(typeof(Border), "FocusRing");
-        ring.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
-        ring.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-        ring.SetValue(UIElement.IsHitTestVisibleProperty, false);
-        hit.AppendChild(ring);
-        var template = new ControlTemplate(typeof(Button)) { VisualTree = hit };
-        var focus = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
-        focus.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("Muted"), "FocusRing"));
-        template.Triggers.Add(focus);
-        return template;
+        return new ControlTemplate(typeof(Button)) { VisualTree = hit };
     }
 
     private static Button ThemePill(string caption, string label, Action click)
@@ -466,7 +457,7 @@ internal sealed partial class WpfSettings
             {
                 Template = ThemeSegmentTemplate.Value, Content = text, IsChecked = EqualityComparer<T>.Default.Equals(option, active),
                 Height = 22, MinWidth = 23, Padding = new Thickness(7, 0, 7, 0),
-                ToolTip = help, FocusVisualStyle = null
+                ToolTip = help
             };
             AutomationProperties.SetName(segment, name(option));
             AutomationProperties.SetAutomationId(segment, label + "/" + name(option));
@@ -521,11 +512,7 @@ internal sealed partial class WpfSettings
         template.Triggers.Add(pointer);
         var selected = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
         selected.Setters.Add(new Setter(Border.BackgroundProperty, new DynamicResourceExtension("Ground"), "Surface"));
-        selected.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("Hairline"), "Surface"));
         template.Triggers.Add(selected);
-        var focus = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
-        focus.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("Muted"), "Surface"));
-        template.Triggers.Add(focus);
         return template;
     }
 
@@ -546,45 +533,21 @@ internal sealed partial class WpfSettings
         reading.Typography.NumeralAlignment = FontNumeralAlignment.Tabular;
         DockPanel.SetDock(reading, Dock.Right);
         line.Children.Add(reading);
-        var slider = new Slider
-        {
-            Maximum = maximum, Value = value, SmallChange = 1, LargeChange = 10,
-            IsMoveToPointEnabled = true, VerticalAlignment = VerticalAlignment.Center, ToolTip = help
-        };
+        var slider = MakeSlider(value, maximum, 1, 10);
+        slider.ToolTip = help;
         AutomationProperties.SetName(slider, title);
         if (help != null) AutomationProperties.SetHelpText(slider, help);
-        var pointerHeld = false;
         var keyHeld = false;
         var applied = value;
         string Display(double amount) => Math.Round(amount, MidpointRounding.AwayFromZero).ToString(CultureInfo.CurrentCulture) + unit;
         void Apply()
         {
-            if (pointerHeld || keyHeld || applied == slider.Value) return;
+            if (slider.IsMouseCaptureWithin || keyHeld || applied == slider.Value) return;
             applied = slider.Value;
             commit(applied);
         }
         slider.ValueChanged += (_, _) => { reading.Text = Display(slider.Value); Apply(); };
-        slider.AddHandler(PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler((_, _) =>
-        {
-            pointerHeld = true;
-            slider.CaptureMouse();
-        }), handledEventsToo: true);
-        slider.AddHandler(PreviewMouseLeftButtonUpEvent, new MouseButtonEventHandler((_, _) =>
-        {
-            pointerHeld = false;
-            if (slider.IsMouseCaptured) slider.ReleaseMouseCapture();
-            Apply();
-        }), handledEventsToo: true);
-        slider.LostMouseCapture += (_, _) =>
-        {
-            // Capture can move from the slider to its thumb as a drag begins.
-            _ = slider.Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
-            {
-                if (slider.IsMouseCaptureWithin) return;
-                pointerHeld = false;
-                Apply();
-            });
-        };
+        slider.LostMouseCapture += (_, _) => Apply();
         slider.PreviewKeyDown += (_, e) =>
         {
             if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down or Key.PageUp or Key.PageDown or Key.Home or Key.End)

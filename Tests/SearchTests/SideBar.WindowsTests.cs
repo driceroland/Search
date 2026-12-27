@@ -38,7 +38,7 @@ internal static partial class SmokeTest
             tab.SetPin(true);
             return tab;
         }).ToArray();
-        var home = new Tab { Name = "Sidebar Home" };
+        var home = new Tab();
         var loose = new Tab { Name = "A long background row with a title that reaches the close action", Url = "http://127.0.0.1/background" };
         var folder = new TabGroup { Name = "Reference folder", PinFolder = true, Collapsed = true };
         var space = new Workspace
@@ -125,14 +125,31 @@ internal static partial class SmokeTest
                 "Idle tabs and captions do not inherit an outline from the system button style.");
             Check(row.ActualHeight == 28 && row.Tag is CornerRadius { TopLeft: 9 },
                 "The compact page row has the release height of 28 and nine-point corners.");
-            Check(Math.Abs(Centre(Find(space.Name)).X - Centre(row).X) < 1, "The space button sits at the center of the sidebar.");
+            var shortTitle = VisualChildren(row).OfType<PullRequestTitlePanel>().Single();
+            row.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseEnterEvent });
+            Check(shortTitle.ContentWidth > 0 && shortTitle.OpacityMask is null && shortTitle.Clip is null,
+                "The New Tab title stays fully visible while the close action appears in an inactive window.");
+            row.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseLeaveEvent });
             var bookmarks = Find("Bookmarks");
             var profileDoor = VisualChildren(window).OfType<Button>().FirstOrDefault(button =>
                 button.IsVisible && AutomationProperties.GetName(button) == "Profiles");
-            var bookmarkLeft = profileDoor == null ? 10 : Bounds(profileDoor).Right + 2;
+            var extensions = Find("Extensions (Ctrl+Alt+E)");
+            var firstDoor = profileDoor ?? extensions;
+            var footer = VisualChildren(window).OfType<FrameworkElement>()
+                .Single(item => AutomationProperties.GetAutomationId(item) == "SidebarFooter");
+            Check(Math.Abs(Centre(footer).X - Centre(row).X) < 1, "The footer spans the same column as the tabs.");
+            var spread = VisualChildren(footer).OfType<Button>().FirstOrDefault(button =>
+                AutomationProperties.GetName(button) == "Every space side by side");
+            var left = spread == null ? Bounds(footer).Left : Bounds(spread).Right + 2;
+            var right = Bounds(footer).Right;
+            Check(Math.Abs(Bounds(firstDoor).Left - left - (right - Bounds(Find(space.Name)).Right)) < 3,
+                "With one button per space the entire group is centered between the corner actions.");
+            if (profileDoor != null) Check(Math.Abs(Bounds(extensions).Left - Bounds(profileDoor).Right - 2) < 1,
+                "The extension door follows the profile control.");
+            var bookmarkLeft = Bounds(extensions).Right + 2;
             Check(bookmarks.ActualWidth == 26 && bookmarks.ActualHeight == 26 &&
                 Math.Abs(Bounds(bookmarks).Left - bookmarkLeft) < 1 && Math.Abs(window.ActualHeight - Bounds(bookmarks).Bottom - 10) < 1,
-                "The 26-point bookmark door sits in the leading footer after the profile control, ten points above the bottom.");
+                "The 26-point bookmark door sits in the leading footer after Extensions, ten points above the bottom.");
             Check(AutomationProperties.GetItemStatus(bookmarks) == "", "A blank page leaves the bookmark outline empty.");
 
             var backgroundRow = Find(loose.Label);
@@ -148,7 +165,8 @@ internal static partial class SmokeTest
                 (SystemParameters.HighContrast || title.OpacityMask is LinearGradientBrush),
                 "Hover overlays a full-height close action and fades the title without moving it.");
             backgroundRow.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseLeaveEvent });
-            Check(close.Visibility == Visibility.Hidden && title.OpacityMask is null,
+            Check(!close.IsHitTestVisible && CaptureButton(Centre(close)) == backgroundRow && title.OpacityMask is null &&
+                (double)close.GetAnimationBaseValue(UIElement.OpacityProperty) == 0,
                 "Leaving the row restores the full title and removes the close hit region.");
             backgroundRow.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseEnterEvent });
             close.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -240,7 +258,7 @@ internal static partial class SmokeTest
             var captionClose = Centre(Find("Close"));
             Check(Math.Abs(minimize.X - captionClose.X) < 1 && Math.Abs(captionClose.Y - 22) < 1 &&
                 Math.Abs(minimize.Y - 45) < 1 && Math.Abs(Centre(Find("Maximize")).Y - 68) < 1,
-                "The narrow strip stacks the lights vertically with the close button at the top.");
+                $"The narrow strip stacks the lights vertically. Close {captionClose}, minimize {minimize}, maximize {Centre(Find("Maximize"))}.");
             var narrowDoor = Find("Bookmarks");
             var narrowSpace = Find(space.Name);
             Check(Math.Abs(Centre(narrowDoor).X - Centre(narrowSpace).X) < 1 &&

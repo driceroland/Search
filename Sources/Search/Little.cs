@@ -13,32 +13,34 @@ namespace Search.Windows;
 
 internal sealed partial class TabPage
 {
-    private const BindingFlags LittleMembers = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
-    private static readonly FieldInfo? LittleWebViewBase = typeof(WebView2CompositionControl).GetField("m_webview2Base", LittleMembers);
-    private static readonly FieldInfo? LittleLocationWindow = typeof(WebView2CompositionControl).GetField("_parentWindow", LittleMembers);
-    private static readonly MethodInfo? LittleLocationChanged = typeof(WebView2CompositionControl)
-        .GetMethod("WebView2CompositionControl_LocationChanged", LittleMembers);
-    private static readonly FieldInfo? LittleCloseWindow = LittleWebViewBase?.FieldType.GetField("_parentWindow", LittleMembers);
-    private static readonly PropertyInfo? LittleController = LittleWebViewBase?.FieldType.GetProperty("CoreWebView2Controller", LittleMembers);
-    private static readonly MethodInfo? LittleWindowClosed = LittleWebViewBase?.FieldType.GetMethod("ParentWindow_Closed", LittleMembers);
+    private const BindingFlags WebViewMembers = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+    private static readonly FieldInfo? WebViewBase = typeof(WebView2CompositionControl).GetField("m_webview2Base", WebViewMembers);
+    private static readonly FieldInfo? WebViewLocationWindow = typeof(WebView2CompositionControl).GetField("_parentWindow", WebViewMembers);
+    private static readonly MethodInfo? WebViewLocationChanged = typeof(WebView2CompositionControl)
+        .GetMethod("WebView2CompositionControl_LocationChanged", WebViewMembers);
+    private static readonly FieldInfo? WebViewCloseWindow = WebViewBase?.FieldType.GetField("_parentWindow", WebViewMembers);
+    private static readonly PropertyInfo? WebViewController = WebViewBase?.FieldType.GetProperty("CoreWebView2Controller", WebViewMembers);
+    private static readonly MethodInfo? WebViewWindowClosed = WebViewBase?.FieldType.GetMethod("ParentWindow_Closed", WebViewMembers);
 
-    internal bool ReparentLittleController(BrowserWindow destination)
+    internal bool ReparentWebView(Window destination)
     {
         // The WPF composition wrapper in the pinned SDK keeps subscriptions on
         // its first window. Move them along with the native controller so that
         // closing that window cannot uninitialize the live page.
-        if (LittleWebViewBase?.GetValue(control) is not { } basis || LittleCloseWindow == null || LittleLocationWindow == null ||
-            LittleController?.GetValue(basis) is not CoreWebView2CompositionController controller ||
-            LittleWindowClosed == null || LittleLocationChanged == null) return false;
+        if (WebViewBase?.GetValue(control) is not { } basis || WebViewCloseWindow == null || WebViewLocationWindow == null ||
+            WebViewController?.GetValue(basis) is not CoreWebView2CompositionController controller ||
+            WebViewWindowClosed == null || WebViewLocationChanged == null) return false;
         try
         {
-            var closedHandler = LittleWindowClosed.CreateDelegate<EventHandler>(basis);
-            var locationHandler = LittleLocationChanged.CreateDelegate<EventHandler>(control);
+            if (ReferenceEquals(WebViewCloseWindow.GetValue(basis), destination) &&
+                ReferenceEquals(WebViewLocationWindow.GetValue(control), destination)) return true;
+            var closedHandler = WebViewWindowClosed.CreateDelegate<EventHandler>(basis);
+            var locationHandler = WebViewLocationChanged.CreateDelegate<EventHandler>(control);
             controller.ParentWindow = new WindowInteropHelper(destination).EnsureHandle();
-            if (LittleCloseWindow.GetValue(basis) is Window oldClose) oldClose.Closed -= closedHandler;
-            if (LittleLocationWindow.GetValue(control) is Window oldLocation) oldLocation.LocationChanged -= locationHandler;
-            LittleCloseWindow.SetValue(basis, destination);
-            LittleLocationWindow.SetValue(control, destination);
+            if (WebViewCloseWindow.GetValue(basis) is Window oldClose) oldClose.Closed -= closedHandler;
+            if (WebViewLocationWindow.GetValue(control) is Window oldLocation) oldLocation.LocationChanged -= locationHandler;
+            WebViewCloseWindow.SetValue(basis, destination);
+            WebViewLocationWindow.SetValue(control, destination);
             destination.Closed += closedHandler;
             destination.LocationChanged += locationHandler;
             return true;
@@ -153,7 +155,7 @@ internal sealed partial class App
 internal sealed partial class BrowserWindow
 {
     private const double LittleHeaderHeight = 34;
-    private bool littleCascaded;
+    private LittleFrame? lastLittleBounds;
     private bool littleKeeping;
     private nint littleCameOver;
     private uint littlePreviousProcess;
@@ -178,19 +180,21 @@ internal sealed partial class BrowserWindow
 
     internal static Rect LittlePlacement(Rect area, LittleFrame? prior, IEnumerable<Rect>? available = null)
     {
-        if (prior is { Width: >= 420, Height: >= 320 } && double.IsFinite(prior.Left) && double.IsFinite(prior.Top) &&
-            double.IsFinite(prior.Width) && double.IsFinite(prior.Height))
+        var savedSize = prior is { Width: >= 420, Height: >= 320 } &&
+            double.IsFinite(prior.Width) && double.IsFinite(prior.Height);
+        if (savedSize && prior is { } saved && double.IsFinite(saved.Left) && double.IsFinite(saved.Top))
         {
-            var kept = new Rect(prior.Left, prior.Top, prior.Width, prior.Height);
+            var kept = new Rect(saved.Left, saved.Top, saved.Width, saved.Height);
             foreach (var workArea in available ?? [area])
             {
                 var seen = Rect.Intersect(kept, workArea);
                 if (!seen.IsEmpty && seen.Width * seen.Height > .6 * kept.Width * kept.Height) return kept;
             }
         }
-        var width = Math.Max(0, Math.Min(900, area.Width - 48));
-        var height = Math.Max(0, Math.Min(640, area.Height - 48));
-        return new Rect(area.Right - 24 - width, area.Top + Math.Ceiling((area.Height - height) / 3), width, height);
+        var width = Math.Min(savedSize ? prior!.Width : 900, Math.Max(Math.Min(420, area.Width), area.Width - 48));
+        var height = Math.Min(savedSize ? prior!.Height : 640, Math.Max(Math.Min(320, area.Height), area.Height - 48));
+        var inset = Math.Min(24, area.Width - width);
+        return new Rect(area.Right - inset - width, area.Top + Math.Ceiling((area.Height - height) / 3), width, height);
     }
 
     internal static Rect CascadeLittle(Rect previous, Rect area, Size size)
@@ -206,8 +210,6 @@ internal sealed partial class BrowserWindow
     {
         little = LittlePreview = true;
         WindowStartupLocation = WindowStartupLocation.Manual;
-        MinWidth = 420;
-        MinHeight = 320;
         var screens = Forms.Screen.AllScreens.Select(LittleWorkArea).ToArray();
         var cursorArea = LittleWorkArea(Forms.Screen.FromPoint(Forms.Cursor.Position));
         var placement = LittlePlacement(cursorArea, Prefs.LastLittleFrame, screens);
@@ -216,11 +218,10 @@ internal sealed partial class BrowserWindow
             var previousArea = previous.OpenerWorkArea();
             var frame = new Rect(previous.Left, previous.Top, previous.ActualWidth, previous.ActualHeight);
             if (previousArea == cursorArea && !Rect.Intersect(cursorArea, frame).IsEmpty)
-            {
                 placement = CascadeLittle(frame, cursorArea, placement.Size);
-                littleCascaded = true;
-            }
         }
+        MinWidth = Math.Min(420, placement.Width);
+        MinHeight = Math.Min(320, placement.Height);
         Left = placement.Left;
         Top = placement.Top;
         Width = placement.Width;
@@ -237,16 +238,15 @@ internal sealed partial class BrowserWindow
         };
         Deactivated += (_, _) => CloseLittleMenu();
 
-        // Ignore the framework's initial layout and placement events, which also fire on Show.
-        var initialized = false;
-        // A resize can arrive between Loaded and the first composition frame.
-        Loaded += (_, _) => initialized = true;
-        LocationChanged += (_, _) => { if (initialized) ChangedFrame(); };
-        SizeChanged += (_, _) => { if (initialized) ChangedFrame(); };
+        // Establish a baseline after WPF places the window. An untouched
+        // cascaded preview must never replace the user's remembered frame.
+        Loaded += (_, _) => lastLittleBounds ??= CurrentLittleFrame();
+        LocationChanged += (_, _) => RememberLittleFrame();
+        SizeChanged += (_, _) => RememberLittleFrame();
         Closing += (_, args) =>
         {
             if (args.Cancel) return;
-            if (!littleCascaded) SaveFrame();
+            RememberLittleFrame();
             if (!app.IsExiting && !LittleTransferred)
             {
                 HandBackLittleForeground();
@@ -254,21 +254,23 @@ internal sealed partial class BrowserWindow
             }
             if (!app.IsExiting && LiftedSpace.HasValue && Active is { } tab) app.ForgetParkedLittleTab(tab.Id);
         };
+    }
 
-        void ChangedFrame()
-        {
-            if (!IsVisible || WindowState != WindowState.Normal || fullScreen) return;
-            littleCascaded = false;
-            SaveFrame();
-        }
+    internal void RememberLittleFrame()
+    {
+        if (lastLittleBounds == null || CurrentLittleFrame() is not { } current || current == lastLittleBounds) return;
+        lastLittleBounds = Prefs.LastLittleFrame = current;
+        app.Dirty();
+    }
 
-        void SaveFrame()
-        {
-            if (!IsLoaded || WindowState != WindowState.Normal || fullScreen || !LittlePreview ||
-                !double.IsFinite(Left) || !double.IsFinite(Top) || ActualWidth < MinWidth || ActualHeight < MinHeight) return;
-            Prefs.LastLittleFrame = new LittleFrame(Left, Top, ActualWidth, ActualHeight);
-            app.Dirty();
-        }
+    private LittleFrame? CurrentLittleFrame()
+    {
+        if (!IsVisible || WindowState != WindowState.Normal || fullScreen || changingFullScreenFrame) return null;
+        var bounds = RestoreBounds;
+        if (bounds.IsEmpty || bounds.Width < MinWidth || bounds.Height < MinHeight ||
+            !double.IsFinite(bounds.X) || !double.IsFinite(bounds.Y) ||
+            !double.IsFinite(bounds.Width) || !double.IsFinite(bounds.Height)) return null;
+        return new LittleFrame(bounds.X, bounds.Y, bounds.Width, bounds.Height);
     }
 
     private static Rect LittleWorkArea(Forms.Screen screen)
@@ -371,7 +373,7 @@ internal sealed partial class BrowserWindow
             page.Dispose();
             return true;
         }
-        if (!page.ReparentLittleController(destination))
+        if (!page.ReparentWebView(destination))
         {
             Status("The page couldn't be moved to another window.");
             return false;

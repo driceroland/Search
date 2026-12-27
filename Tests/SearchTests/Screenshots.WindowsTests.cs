@@ -59,5 +59,24 @@ internal static partial class SmokeTest
             Check(recorded.Count == 2 && !recorded.Contains(prior),
                 "Only the new capture arrives, once, without an older file or activity from the stopped watcher.");
         }
+
+        var staging = Directory.CreateDirectory(Path.Combine(root, "staging")).FullName;
+        var stale = Path.Combine(staging, "Screenshot (5).png");
+        File.WriteAllBytes(stale, [6]);
+        File.SetCreationTimeUtc(stale, DateTime.UtcNow.AddDays(-1));
+        var movedFolder = Path.Combine(root, "moved folder");
+        var movedShot = Path.Combine(movedFolder, "Screenshot (6).png");
+        using (var watcher = new Screenshots(movedFolder, app.Dispatcher, recorded.Add))
+        {
+            var incoming = Path.Combine(staging, Path.GetFileName(movedShot));
+            File.WriteAllBytes(incoming, [7]);
+            File.SetCreationTimeUtc(incoming, DateTime.UtcNow.AddMilliseconds(-5));
+            Directory.Move(staging, movedFolder);
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(token);
+            wait.CancelAfter(TimeSpan.FromSeconds(10));
+            await Poll(() => recorded.Contains(movedShot) ? movedShot : null, wait.Token,
+                "The new screenshot was missed when its containing folder was renamed into place.");
+            Check(recorded.Count == 3, "Moving a folder into place skips captures made before watching started.");
+        }
     }
 }

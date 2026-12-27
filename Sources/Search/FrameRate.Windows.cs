@@ -1,3 +1,6 @@
+using Microsoft.Web.WebView2.Wpf;
+using Microsoft.Win32;
+using System.Windows.Interop;
 using System.Runtime.InteropServices;
 using Forms = System.Windows.Forms;
 
@@ -8,8 +11,66 @@ internal static class FrameRateWindows
     private const int CurrentSettings = -1;
     private const uint DisplayFrequency = 0x00400000;
 
-    // The WPF composition control's internal divider is applied to its capture
-    // image. WebView2 has no public control for Chromium's page cadence.
+    // FpsDivider is a registered WPF property in the pinned SDK, but the
+    // wrapper is internal. If it disappears, retain native rendering and
+    // disable the choice. Never replace requestAnimationFrame in page scripts.
+    private static readonly DependencyProperty? DividerProperty =
+        typeof(WebView2CompositionControl).GetField("FpsDividerProperty",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public |
+            System.Reflection.BindingFlags.Static)?.GetValue(null) as DependencyProperty;
+    private static readonly object DividerKey = new();
+    internal static bool Supported => DividerProperty?.PropertyType == typeof(int);
+
+    internal static void Install(App app)
+    {
+        if (!Supported) return;
+        EventManager.RegisterClassHandler(typeof(WebView2CompositionControl), FrameworkElement.LoadedEvent,
+            new RoutedEventHandler((sender, _) =>
+            {
+                if (sender is WebView2CompositionControl view && Window.GetWindow(view) is BrowserWindow)
+                    view.SetResourceReference(DividerProperty!, DividerKey);
+            }));
+        void Changed(object? sender, EventArgs e) => app.Dispatcher.InvokeAsync(RefreshAll);
+        SystemEvents.PowerModeChanged += Changed;
+        SystemEvents.DisplaySettingsChanged += Changed;
+        app.Exit += (_, _) =>
+        {
+            SystemEvents.PowerModeChanged -= Changed;
+            SystemEvents.DisplaySettingsChanged -= Changed;
+        };
+    }
+
+    internal static void Watch(BrowserWindow window)
+    {
+        if (!Supported) return;
+        var handle = new WindowInteropHelper(window).Handle;
+        var monitor = Forms.Screen.FromHandle(handle).DeviceName;
+        Apply(window, Read(handle));
+        window.LocationChanged += (_, _) =>
+        {
+            var next = Forms.Screen.FromHandle(handle).DeviceName;
+            if (monitor == next) return;
+            monitor = next;
+            Apply(window, Read(handle));
+        };
+    }
+
+    internal static void RefreshAll()
+    {
+        if (!Supported) return;
+        foreach (var window in Application.Current.Windows.OfType<BrowserWindow>())
+            Apply(window, Read(new WindowInteropHelper(window).Handle));
+    }
+
+    internal static void Apply(BrowserWindow window, PageFrameRateStatus status)
+    {
+        var divider = FrameRate.Divider(window.Prefs.FastPages, status);
+        if (!Equals(window.Resources[DividerKey], divider)) window.Resources[DividerKey] = divider;
+    }
+
+    internal static int? Divider(WebView2CompositionControl view) =>
+        Supported ? (int)view.GetValue(DividerProperty!) : null;
+
     internal static PageFrameRateStatus Read(nint window)
     {
         var displayHz = RefreshRate(window);

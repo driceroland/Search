@@ -179,6 +179,12 @@ internal sealed partial class BrowserWindow
                 list.Children.Add(row);
             }
             if (list.Children.Count == 1) list.Children.Add(Design.Text("No enabled extensions in this profile.", "Muted"));
+            if (!ProxyWindows.Active)
+                list.Children.Add(Design.Button("Add extension…", "Add extension…", () =>
+                {
+                    DismissOverlay();
+                    OpenExtensionStore();
+                }));
             list.Children.Add(Design.Button("Manage extensions", "Manage extensions", () => ShowSettingsCategory("Extensions")));
             ShowCard(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 MaxHeight = Math.Min(420, Math.Max(120, ActualHeight - 80)) }, anchor, 322);

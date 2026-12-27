@@ -118,7 +118,7 @@ public static class MarkdownDocument
         :root { color-scheme:light dark; --line:color-mix(in srgb, CanvasText 20%, transparent);
             --panel:color-mix(in srgb, CanvasText 5%, Canvas); background:Canvas; color:CanvasText; }
         body { margin:0; padding:1.5em clamp(16px, 3vw, 32px) 5em;
-            font:16px/1.55 "SF Pro Text","SF Pro",Inter,system-ui,sans-serif; overflow-wrap:anywhere; }
+            font:16px/1.55 "SF Pro Text","SF Pro","Segoe UI",system-ui,sans-serif; overflow-wrap:anywhere; }
         main { margin-inline:auto; max-inline-size:708px; }
         h1,h2,h3,h4,h5,h6 { line-height:1.24; margin:1.5em 0 .5em; }
         main > :first-child { margin-top:0; }

@@ -59,8 +59,17 @@ internal static partial class SmokeTest
             CheckRow(26, [25.33, 60, 94.67], "Navigation spreads when the fold control no longer fits.");
 
             prefs.ShowSidebarButton = false;
-            prefs.SidebarWidth = 172;
+            prefs.SidebarWidth = 202;
             prefs.ButtonsAtTop = true;
+            await Refresh();
+            Check(Named("Extensions (Ctrl+Alt+E)") is { } door && Near(Center(door).Y, 26) &&
+                Named("Bookmarks") is { } adjacent && Near(Center(adjacent).Y, 26),
+                "Both footer controls fit in the title band with space reserved for a download.");
+            prefs.SidebarWidth = 172;
+            await Refresh();
+            Check(Named("Bookmarks") is { } below && Center(below).Y > 26,
+                "The additional Extensions button keeps the group together in the footer when space runs out.");
+            prefs.HideExtensionsButton = true;
             await Refresh();
             Check(Named("Bookmarks") is { } bookmarks && Near(Center(bookmarks).Y, 26), "The bookmarks button fits in the title band.");
             CheckRow(26, [23, 53, 83], "Navigation stays packed when footer buttons come up to the title band.");
@@ -70,6 +79,7 @@ internal static partial class SmokeTest
             CheckRow(26, [30.33, 75, 119.67], "Navigation spreads when the footer buttons cannot fit in the title band.");
 
             prefs.ButtonsAtTop = false;
+            prefs.HideExtensionsButton = false;
             prefs.SidebarWidth = 176;
             await Refresh();
             CheckRow(26, [23, 53, 83], "At the width that fits the lights, full screen keeps navigation packed.");

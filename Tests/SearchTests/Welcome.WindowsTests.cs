@@ -123,12 +123,13 @@ internal static partial class SmokeTest
             "Finishing Welcome retains choices and returns to the browser.");
         var footer = VisualChildren(window).OfType<WrapPanel>().Single(item =>
             AutomationProperties.GetAutomationId(item) == "SidebarFooter");
-        var bookmark = VisualChildren(footer).OfType<Button>().Single(button => button.IsVisible);
-        var origin = bookmark.TranslatePoint(new Point(), window);
-        Check(AutomationProperties.GetName(bookmark) == "Bookmarks" && bookmark.ActualWidth == 26 &&
-            bookmark.ActualHeight == 26 && Math.Abs(origin.X - 10) < 1 &&
+        var doors = VisualChildren(footer).OfType<Button>().Where(button => button.IsVisible).ToArray();
+        Check(doors.Select(AutomationProperties.GetName).SequenceEqual(["Extensions (Ctrl+Alt+E)", "Bookmarks"]),
+            "A fresh profile exposes both Extensions and Bookmarks at the foot of the sidebar.");
+        var origin = doors[0].TranslatePoint(new Point(), window);
+        Check(doors.All(button => button.ActualWidth == 26 && button.ActualHeight == 26) && Math.Abs(origin.X - 10) < 1 &&
             Math.Abs(window.ActualHeight - origin.Y - 36) < 1,
-            "On a fresh profile the foot contains just Bookmarks, ten points from the left and bottom edges.");
+            "The fresh profile's footer buttons stay ten points from the left and bottom edges.");
         foreach (var look in new[] { Look.Dark, Look.Light })
         {
             prefs.Look = look;

@@ -158,7 +158,7 @@ internal sealed partial class BrowserWindow
         private void Paint()
         {
             var pointed = IsMouseOver || IsKeyboardFocusWithin;
-            var opacity = siteOnly && !pointed ? pill ? .6 : 0 : 1;
+            var opacity = pointed ? 1 : siteOnly ? pill ? .6 : 0 : .65;
             if (SystemParameters.HighContrast && opacity > 0) opacity = 1;
             var keepLink = pill && siteOnly && !pointed && !copied;
             link.Visibility = siteOnly && !keepLink ? Visibility.Visible : Visibility.Collapsed;
@@ -422,6 +422,7 @@ internal sealed partial class BrowserWindow
     {
         var field = AddressMotion.Card(editor, 0, 24, .06, 8);
         Design.Use(field, Border.BorderBrushProperty, "FieldEdge");
+        AddressMotion.HoverField(field);
         field.Padding = new Thickness(21, 0, 21, 0);
         field.Height = Omnibox.FieldHeight;
         addressSurface = field;
@@ -558,7 +559,8 @@ internal sealed partial class BrowserWindow
             BorderThickness = new Thickness(1)
         };
         Design.Use(field, Border.BackgroundProperty, "Hover");
-        Design.Use(field, Border.BorderBrushProperty, "Hover");
+        Design.Use(field, Border.BorderBrushProperty, "FieldEdge");
+        AddressMotion.HoverField(field);
         addressSurface = field;
         AutomationProperties.SetAutomationId(field, "InlineAddressField");
         var list = addressOffers;
@@ -640,6 +642,48 @@ internal static class AddressMotion
         FillBehavior = FillBehavior.Stop,
         EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
     };
+
+    internal static void HoverField(FrameworkElement field, string restingKey = "FieldEdge")
+    {
+        if (SystemParameters.HighContrast) return;
+        var edge = field is Border ? Border.BorderBrushProperty : Control.BorderBrushProperty;
+        SolidColorBrush? transition = null;
+        field.MouseEnter += (_, _) => Paint(true);
+        field.MouseLeave += (_, _) => Paint(false);
+
+        void Paint(bool over)
+        {
+            if (field.TryFindResource(restingKey) is not SolidColorBrush normal ||
+                field.TryFindResource("Faint") is not SolidColorBrush hover) return;
+
+            // A validation brush or a theme update takes precedence over hover.
+            if (field.GetValue(edge) is SolidColorBrush current &&
+                (current == transition || current == normal))
+            {
+                var brush = transition = new SolidColorBrush(over ? hover.Color : normal.Color);
+                field.SetCurrentValue(edge, brush);
+                void Restore()
+                {
+                    if (field.GetValue(edge) == brush) Design.Use(field, edge, restingKey);
+                    if (transition == brush) transition = null;
+                }
+                if (Design.MotionAllowed)
+                {
+                    var color = new ColorAnimation(current.Color, brush.Color, TimeSpan.FromMilliseconds(140))
+                        { FillBehavior = FillBehavior.Stop };
+                    if (!over) color.Completed += (_, _) => Restore();
+                    brush.BeginAnimation(SolidColorBrush.ColorProperty, color);
+                }
+                else if (!over) Restore();
+            }
+            if (field.Effect is not DropShadowEffect shadow || shadow.IsFrozen) return;
+            var atRest = (double)shadow.GetAnimationBaseValue(DropShadowEffect.OpacityProperty);
+            var to = over ? Math.Min(.22, atRest * 2.5) : atRest;
+            var animation = Tween(shadow.Opacity, to);
+            animation.FillBehavior = over ? FillBehavior.HoldEnd : FillBehavior.Stop;
+            shadow.BeginAnimation(DropShadowEffect.OpacityProperty, Design.MotionAllowed ? animation : null);
+        }
+    }
 
     internal static DropShadowEffect FieldShadow(double clarity) => new()
     {

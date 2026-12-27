@@ -70,6 +70,12 @@ internal static partial class SmokeTest
                 "Applying a preset commits both pigments and the angle.");
 
             var intensity = Control<Slider>("Intensity");
+            var track = (System.Windows.Controls.Primitives.Track)intensity.Template.FindName("PART_Track", intensity);
+            Check(track.ActualWidth > track.Thumb.ActualWidth &&
+                WpfSettings.SliderFraction(track, -20, 0) == 0 &&
+                WpfSettings.SliderFraction(track, track.ActualWidth + 20, 0) == 1 &&
+                Math.Abs(WpfSettings.SliderFraction(track, track.ActualWidth / 2 + 5, 5) - .5) < .001,
+                "Dragging past either end clamps and grabbing the thumb off center preserves its offset.");
             var source = PresentationSource.FromVisual(intensity) ?? throw new InvalidOperationException("The slider has no presentation source.");
             intensity.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Left) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
             intensity.Value = 37;

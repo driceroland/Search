@@ -194,7 +194,7 @@ internal sealed partial class BrowserWindow
         {
             IsHitTestVisible = false, CornerRadius = new(20), BorderThickness = new(1), BorderBrush = MissedEdge, Opacity = 0
         };
-        private readonly ContextMenu menu = new() { Placement = PlacementMode.Bottom };
+        private readonly ContextMenu menu = SearchMenu.Create();
         private readonly MenuItem casing = new() { Header = "Match case", IsCheckable = true };
         private readonly MenuItem words = new() { Header = "Whole words", IsCheckable = true };
         private readonly Button previous;
@@ -307,11 +307,12 @@ internal sealed partial class BrowserWindow
             options = Step(ellipsis, "Search options", "Search options", () =>
             {
                 returnToField = Field.IsKeyboardFocused;
-                SearchPicker.StylePopup(this, menu);
+                SearchMenu.Apply(menu, this);
                 menu.IsOpen = true;
             }, dots: true);
             AutomationProperties.SetHelpText(options, "Choose whether to match case or whole words.");
             menu.PlacementTarget = options;
+            menu.Placement = PlacementMode.Bottom;
             options.ContextMenu = menu;
             menu.Closed += (_, _) =>
             {

@@ -1,18 +1,14 @@
 namespace Search.Windows;
 
-// SwiftUI chooses text and display optical sizes for its system font. Use
-// those faces when installed and keep the fallback private to the app.
+// Use the installed optical sizes where available. A clean Windows install
+// has Segoe UI even when SF Pro is unavailable.
 internal static class ChromeFonts
 {
-    internal static readonly FontFamily BundledText = Bundled("Inter");
-    internal static readonly FontFamily BundledDisplay = Bundled("Inter Display");
-    internal static readonly FontFamily Text = Installed("SF Pro Text") ?? Installed("SF Pro") ?? BundledText;
+    internal static readonly FontFamily Text = Installed("SF Pro Text") ?? Installed("SF Pro") ??
+        new FontFamily("Segoe UI");
     internal static readonly FontFamily Display = Installed("SF Pro Display", heading: true) ??
-        (Text == BundledText ? BundledDisplay : Text);
+        Text;
     internal static readonly FontFamily Mono = Installed("SF Mono") ?? new FontFamily("Consolas");
-
-    private static FontFamily Bundled(string name) =>
-        new(new Uri("pack://application:,,,/"), "./Fonts/#" + name);
 
     private static FontFamily? Installed(string name, bool heading = false)
     {

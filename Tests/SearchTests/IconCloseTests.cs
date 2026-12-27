@@ -24,12 +24,13 @@ internal static partial class SmokeTest
         try
         {
             await Idle(window, token);
-            Check(CaptionOrientation(window) == Orientation.Vertical && Find("Back (Ctrl+[)") == null,
-                "The strip stacks native controls and leaves navigation on the keyboard by default.");
-            prefs.StripNavigation = true;
+            Check(CaptionOrientation(window) == Orientation.Vertical &&
+                new[] { "Back (Ctrl+[)", "Forward (Ctrl+])", "Reload (Ctrl+R)" }.All(name => Find(name) is { IsVisible: true }),
+                "A new strip stacks the window controls and navigation below them.");
+            prefs.StripNavigation = false;
             window.RefreshPreferences();
             await Idle(window, token);
-            Check(Find("Back (Ctrl+[)") is { IsVisible: true }, "Back, forward and reload can appear in the strip.");
+            Check(Find("Back (Ctrl+[)") == null, "The strip navigation preference can hide the buttons.");
             window.RunShortcut(Key.S, ModifierKeys.Control);
             await Idle(window, token);
             Check(prefs.ColumnWidth == 260 && !prefs.IconColumn && CaptionOrientation(window) == Orientation.Horizontal,

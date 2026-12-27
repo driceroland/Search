@@ -55,7 +55,9 @@ internal static partial class SmokeTest
                 window.Select(tab, focus: false);
                 await Idle(window, token);
                 var buttons = new[] { ButtonNamed("Back (Ctrl+[)"), ButtonNamed("Forward (Ctrl+])"), Reload() };
-                Check(buttons.All(button => !button.IsEnabled && button.Opacity == buttons[0].Opacity) &&
+                Check(buttons.All(button => !button.IsEnabled &&
+                    button.Opacity == (SystemParameters.HighContrast ? 1 : .5) &&
+                    button.Template.FindName("Surface", button) is Border { Opacity: 1 }) &&
                     Reload().ContextMenu == null, "Blank and internal pages dim all navigation buttons and have no reload menu.");
                 window.ExecuteCommand("reload");
                 window.ExecuteCommand("reloadOrigin");

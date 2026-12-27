@@ -35,6 +35,54 @@ internal static partial class SmokeTest
                 await window.PageHasEdgeTarget(view.View.TranslatePoint(new Point(10, 175), window)) == false,
                 "The wider edge leaves an interactive button to the website and detects blank space.");
 
+            p.PageCard = false;
+            p.HideSidebarUntilHover = true;
+            foreach (var right in new[] { false, true })
+            {
+                p.SidebarOnRight = right;
+                window.RefreshPreferences();
+                await Idle(window, token);
+                var edge = new Point(right ? window.ActualWidth - 1 : 1, 150);
+                Task Sample(Point point, long now, bool onWindow = true, bool pressed = false) =>
+                    window.UpdateFoldPointer(point, right ? window.ActualWidth - point.X : point.X,
+                        Core.Fold.HiddenEdge, onWindow, false, pressed, now);
+                await Sample(edge, 0, onWindow: false);
+                await Sample(edge, 60, onWindow: false);
+                await Sample(edge, 80, pressed: true);
+                await Sample(edge, 150, pressed: true);
+                Check(!window.IsFloatingColumn, "A covered or pressed edge does not reveal the column.");
+                await Sample(edge, 200);
+                await Sample(edge + new Vector(0, 5), 225);
+                Check(!window.IsFloatingColumn, "The pointer must dwell in the reveal band.");
+                await Sample(edge + new Vector(0, 10), 260);
+                Check(!window.IsActive && window.IsFloatingColumn,
+                    "Moving within either edge does not restart the dwell, even in an inactive window.");
+                await Sample(edge, 280);
+                var outside = new Point(window.ActualWidth / 2, 150);
+                await Sample(outside, 300);
+                await Sample(outside, 375);
+                Check(!window.IsFloatingColumn, "Leaving the revealed column dismisses it after a short grace period.");
+
+                await Idle(window, token);
+                var side = right ? "right" : "left";
+                await view.Execute($"document.querySelector('button').style.cssText = 'position:fixed;{side}:0;top:0;width:45px;height:60px'");
+                var near = right ? view.View.ActualWidth - 11 : 11;
+                var siteButton = view.View.TranslatePoint(new Point(near, 25), window);
+                var emptyPage = view.View.TranslatePoint(new Point(near, 175), window);
+                await Sample(siteButton, 400);
+                await Sample(siteButton, 460);
+                Check(!window.IsFloatingColumn, "An interactive WebView target keeps the wider hover band.");
+                await Sample(emptyPage, 500);
+                await window.UpdateFoldPointer(emptyPage, right ? window.ActualWidth - emptyPage.X : emptyPage.X,
+                    Core.Fold.HiddenEdge, true, false, false, 560, () => true);
+                Check(!window.IsFloatingColumn, "A click during the page hit test cancels the pending reveal.");
+                await Sample(emptyPage, 600);
+                await Sample(emptyPage, 660);
+                Check(window.IsFloatingColumn, $"Blank space in the wider {side} WebView band reveals the column at {emptyPage}.");
+                window.ShowEdgeColumn(false);
+            }
+            p.HideSidebarUntilHover = false;
+
             async Task<Rect> Bounds()
             {
                 await Idle(window, token);

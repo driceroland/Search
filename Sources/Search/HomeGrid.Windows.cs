@@ -49,6 +49,7 @@ internal sealed partial class BrowserWindow
         resting.Padding = new Thickness(22 * (tuning?.Scale ?? 1), 0, 22 * (tuning?.Scale ?? 1), 0);
         resting.Tag = new CornerRadius(14 * (tuning?.Scale ?? 1));
         if (tuning != null) resting.Background = HomeFieldBrush(tuning.FieldClarity);
+        AddressMotion.HoverField(resting);
         home.Tag = resting;
         var hidden = tab == Active && FloatingAddressVisible;
         if (hidden) resting.Visibility = Visibility.Hidden;

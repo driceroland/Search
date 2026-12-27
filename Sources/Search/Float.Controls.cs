@@ -50,7 +50,7 @@ internal sealed class FloatingVideo : Window
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.CanResize;
         WindowStartupLocation = WindowStartupLocation.Manual;
-        _ = new WindowCorners(this, layer, movie.Meeting ? 7 : 0, 14, dark: true);
+        _ = new WindowCorners(this, movie.Meeting ? 7 : 0);
         Design.Apply(this, Look.Dark);
         if (!SystemParameters.HighContrast)
         {

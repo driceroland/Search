@@ -181,7 +181,7 @@ internal sealed partial class TabPage
 
 internal sealed partial class BrowserWindow
 {
-    private FrameworkElement PullRequestTitle(Tab tab, TextBlock label, bool showAddress, DockPanel row)
+    private PullRequestTitlePanel PullRequestTitle(Tab tab, TextBlock label, bool showAddress, DockPanel row)
     {
         var initial = label.Text;
         var title = new PullRequestTitlePanel(label,
@@ -220,6 +220,8 @@ internal sealed class PullRequestTitlePanel : Panel
     private double shortcutRoom;
     private double naturalTitleWidth;
     private double minimumTitleWidth;
+    internal double ContentWidth { get; private set; }
+    internal event Action? ContentWidthChanged;
 
     internal PullRequestTitlePanel(TextBlock title, Func<bool> fullTitle, double spacing)
     {
@@ -269,6 +271,12 @@ internal sealed class PullRequestTitlePanel : Panel
         title.Arrange(new Rect(0, 0, width, size.Height));
         badge.Visibility = fits ? Visibility.Visible : Visibility.Hidden;
         if (fits) badge.Arrange(new Rect(width + spacing, 0, PullRequestSign.Size, size.Height));
+        var contentWidth = fits ? width + spacing + PullRequestSign.Size : Math.Min(naturalTitleWidth, width);
+        if (ContentWidth != contentWidth)
+        {
+            ContentWidth = contentWidth;
+            ContentWidthChanged?.Invoke();
+        }
         return size;
     }
 }

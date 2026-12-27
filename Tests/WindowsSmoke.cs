@@ -48,6 +48,7 @@ internal static partial class SmokeTest
             await ExerciseFold(window, app, timeout.Token);
             await ExerciseQuitConfirmation(app, window, timeout.Token);
             await ExerciseNarrowStrip(app, timeout.Token);
+            await ExerciseSettingsSwitcher(app, timeout.Token);
             await ExercisePlayerRows(app, baseUrl, timeout.Token);
             await ExerciseHistory(app, baseUrl, timeout.Token);
             CheckTypography();
@@ -59,6 +60,7 @@ internal static partial class SmokeTest
             await ExerciseHistoryCache(app, baseUrl, timeout.Token);
             await ExerciseSleepActivity(app, baseUrl, timeout.Token);
             await ExerciseTabCommands(app, baseUrl, timeout.Token);
+            await ExerciseTabReadingProgress(app, baseUrl, timeout.Token);
             await ExerciseTabHistory(app, baseUrl, timeout.Token);
             await ExerciseTabShare(app, baseUrl, timeout.Token);
             await ExerciseShortcutHints(app, timeout.Token);
@@ -81,6 +83,8 @@ internal static partial class SmokeTest
             ExerciseRestingLights();
             await ExerciseSettingsScroll(app, timeout.Token);
             await ExerciseSettingsParity(app, timeout.Token);
+            await ExerciseExtensionStore(app, timeout.Token);
+            await ExerciseSearchMenus(window, timeout.Token);
             await ExerciseMotionSettings(app, timeout.Token);
             await ExerciseGlassSettings(app, timeout.Token);
             await ExerciseGlass(app, baseUrl, timeout.Token);

@@ -167,7 +167,7 @@ internal sealed partial class TabPage
         var navigation = currentNavigationId;
         var command = "window." + mediaTransport + "?.(" + (play ? "true" : "false");
         var frames = new List<Func<string, Task<string>>> { core.ExecuteScriptAsync };
-        frames.AddRange(mediaFrames.Select(frame => new Func<string, Task<string>>(frame.ExecuteScriptAsync)));
+        frames.AddRange(mediaFrames.Values.Select(frame => frame.Run));
         // Ask each frame for a timestamp. Only the most recent matching player
         // receives the command, even when both the page and a child contain media.
         var candidates = await Task.WhenAll(frames.Select(async run =>

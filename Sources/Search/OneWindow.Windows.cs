@@ -257,7 +257,7 @@ internal sealed partial class BrowserWindow
     {
         foreach (var owner in new[] { this }.Concat(app.TuckedPlayerWindows(this)))
             foreach (var tab in owner.Players.Rows(Prefs, owner.SpaceRows, owner.browser.Space,
-                owner.PrivateWindow || owner.Active?.Private == true, includeActive: owner != this))
+                owner.PrivateWindow || owner.Active?.Private == true, includeActive: true))
                 if (owner.web.TryGetValue(tab.Id, out var page) && !page.IsDisposed && page.Profile == owner.CurrentProfile)
                     yield return (owner, tab, page);
     }

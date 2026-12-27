@@ -1223,9 +1223,6 @@ internal sealed partial class BrowserWindow
             border.SetValue(IsHitTestVisibleProperty, false);
             grid.AppendChild(border);
             var template = new ControlTemplate(typeof(Button)) { VisualTree = grid };
-            var focus = new Trigger { Property = IsKeyboardFocusedProperty, Value = true };
-            focus.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("Muted"), "Focus"));
-            template.Triggers.Add(focus);
             return template;
         }
 

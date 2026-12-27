@@ -22,7 +22,7 @@
     ],
     "Sources/Search/WindowCorners.swift": [
       "Verified",
-      "WindowCorners.cs and WindowCorners.WindowsTests.cs check the native region, 17.5-point rounding, device-pixel outline, resize grips, exterior shadow, folding and full screen. Windows rounds to physical pixels."
+      "WindowCorners.cs and WindowCorners.WindowsTests.cs cover native Windows rounding, the outline, resize grips and square maximized and full-screen frames. Desktop composition controls the exterior shadow."
     ],
     "Sources/Search/WindowTitle.swift": [
       "Partial",
@@ -1626,7 +1626,7 @@
     ],
     "Sources/Search/FrameRate.swift": [
       "Partial",
-      "The system and WebView2 control presentation. Windows reports display and power state, with native callbacks tested on a 100 Hz display. No supported capture-rate setter is exposed."
+      "FrameRate.Windows.cs sets a WebView2 presentation divider by monitor and power state. FrameRate.WindowsTests.cs checks a live control with simulated 120 Hz inputs. Physical 120 Hz output remains unverified."
     ],
     "Sources/Search/Inspector.swift": [
       "Partial",
@@ -1670,7 +1670,7 @@
     ],
     "Tests/SearchTests/SitePanelFrameRateTests.swift": [
       "Partial",
-      "SitePanelFrameRateTests.cs checks real panel animation, visibility and text selection. An explicit cadence change is unavailable."
+      "SitePanelFrameRateTests.cs checks panel animation, visibility, selection and the WebView2 frame divider. Hardware refresh measurements remain unverified."
     ],
     "Tests/SearchTests/EmailTypoTests.swift": [
       "Partial",
@@ -1778,7 +1778,7 @@
     ],
     "Tests/SearchTests/WindowCornersTests.swift": [
       "Verified",
-      "WindowCorners.cs and WindowCorners.WindowsTests.cs check the native region, 17.5-point rounding, device-pixel outline, resize grips, exterior shadow, folding and full screen. Windows rounds to physical pixels."
+      "WindowCorners.cs and WindowCorners.WindowsTests.cs cover native Windows rounding, the outline, resize grips and square maximized and full-screen frames. Desktop composition controls the exterior shadow."
     ],
     "Sources/Search/AgentControl.swift": [
       "Partial",
@@ -2580,7 +2580,7 @@
     ],
     "sidebar.narrowIcons.helm": [
       "Verified",
-      "IconCloseTests.cs checks navigation is optional for the strip and retained for Icons only."
+      "NarrowStripTests.cs and IconCloseTests.cs check the Windows default, the saved opt-out for a dragged strip and navigation in Icons only."
     ],
     "sidebar.evenHelm": [
       "Verified",
@@ -2640,7 +2640,7 @@
     ],
     "sidebar.spotify": [
       "Partial",
-      "The sidebar can control a Windows Spotify session. Tests simulate the live service."
+      "PlayerRowTests.cs checks simulated Spotify sessions and a cross-origin HTML audio player. Live Spotify remains unverified."
     ],
     "media.click": [
       "Partial",
@@ -2968,7 +2968,7 @@
     ],
     "pages.120": [
       "Partial",
-      "Settings reports the current screen rate and power. The native WebView2 presentation rate is browser-managed."
+      "Never, On power and Always apply to tabs and side panels. Tests exercise a simulated high-refresh display and power changes. Physical 120 Hz output remains unverified."
     ],
     "tabs.outPinless": [
       "Partial",
@@ -3170,7 +3170,7 @@
     ],
     "Extension installation and management": [
       "Partial",
-      "CRX3 and unpacked extensions, enable/disable, removal and manifest site details. Store updates and per-site enforcement remain."
+      "ExtensionStore.WindowsTests.cs checks Add to Search on a WebView2 Store fixture, listing navigation and origin validation. Live Store installation, updates and per-site enforcement remain unverified."
     ],
     "Extension toolbar, popup and side panel": [
       "Partial",
@@ -3210,7 +3210,7 @@
     ],
     "Background audio and system media controls": [
       "Partial",
-      "Tabbed and frame playback, paused sessions and Windows transport controls are wired. Live Spotify, physical media keys and multi-window sessions need verification."
+      "PlayerRowTests.cs checks the sidebar with a cross-origin audio frame, background tabs, paused sessions and simulated Windows transport controls. Live Spotify, physical media keys and multi-window sessions need verification."
     ],
     "Session-cookie restoration and sign-in policy": [
       "Partial",

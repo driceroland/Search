@@ -141,11 +141,10 @@ internal sealed partial class BrowserWindow
                 video.PreviewKeyDown += VideoKeyDown;
                 video.PreviewKeyUp += VideoKeyUp;
                 video.PreviewMouseMove += (_, args) => RevealFullScreenExit(args.GetPosition(video));
-                video.Closed += (_, _) =>
+                video.SourceInitialized += (_, _) => WindowCorners.DisableFrame(new WindowInteropHelper(video).Handle);
+                video.Closing += (_, _) =>
                 {
-                    if (fullScreenVideo != video) return;
-                    fullScreenVideo = null;
-                    EndPageFullScreen(requestExit: true);
+                    if (fullScreenVideo == video) EndPageFullScreen(requestExit: true, closeVideo: false);
                 };
                 // Place it on the correct monitor (or offscreen in smoke tests)
                 // before creating its HWND, avoiding a flash on another display.
@@ -156,6 +155,8 @@ internal sealed partial class BrowserWindow
                 video.Height = screen.Bounds.Height / dpi.DpiScaleY;
                 video.Show();
                 CoverMonitor(video, screen);
+                if (!target.ReparentWebView(video))
+                    throw new InvalidOperationException("The live page could not move to the full-screen window.");
             }
 
             target.PresentFullScreen(layer, () => FrontFullScreenPage(target.Tab), () => EndPageFullScreen(requestExit: true));
@@ -177,7 +178,7 @@ internal sealed partial class BrowserWindow
         }
     }
 
-    private void EndPageFullScreen(bool requestExit)
+    private void EndPageFullScreen(bool requestExit, bool closeVideo = true)
     {
         if (fullScreenPage is not { } target || fullScreenLayer is not { } layer) return;
         var video = fullScreenVideo;
@@ -193,6 +194,7 @@ internal sealed partial class BrowserWindow
         videoKeepsBrowser = false;
         ResetFullScreenEscape();
         if (requestExit && !closed) _ = target.LeaveDocumentFullScreen();
+        var returned = closed || video == null || target.IsDisposed || target.ReparentWebView(this);
         target.ReturnFromFullScreen(layer);
         root.Children.Remove(layer);
         if (video != null)
@@ -200,11 +202,22 @@ internal sealed partial class BrowserWindow
             video.PreviewKeyDown -= VideoKeyDown;
             video.PreviewKeyUp -= VideoKeyUp;
             video.Content = null;
-            video.Close();
+            if (closeVideo) video.Close();
         }
         if (closed) return;
         if (savedState.HasValue && WindowState == WindowState.Minimized) WindowState = savedState.Value;
         if (restoreWindow) LeaveWindowFullScreen();
+        if (!returned)
+        {
+            if (web.GetValueOrDefault(target.Tab.Id) == target)
+            {
+                web.Remove(target.Tab.Id);
+                target.Dispose();
+                RenderPanes();
+            }
+            else if (target == peek) DismissPeek();
+            return;
+        }
         if (!target.IsDisposed)
         {
             target.SetVisible(target == peek || SplitPaneIsVisible(target.Tab.Id));

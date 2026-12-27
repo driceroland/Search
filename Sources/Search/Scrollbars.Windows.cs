@@ -7,8 +7,11 @@ internal sealed partial class App
 {
     private readonly List<WeakReference<WebScrollbars>> webScrollbars = [];
 
+    private (bool Fade, bool Motion) appliedScrollbars;
+
     internal void InstallScrollbars()
     {
+        appliedScrollbars = (Prefs.ScrollbarsFade, Design.MotionAllowed);
         ChromeScrollbars.Install(Resources, Prefs.ScrollbarsFade);
         SystemParameters.StaticPropertyChanged += ScrollbarSystemSettingsChanged;
         Exit += (_, _) => SystemParameters.StaticPropertyChanged -= ScrollbarSystemSettingsChanged;
@@ -30,6 +33,7 @@ internal sealed partial class App
 
     internal Task ApplyScrollbarPreference()
     {
+        appliedScrollbars = (Prefs.ScrollbarsFade, Design.MotionAllowed);
         ChromeScrollbars.SetFade(Resources, Prefs.ScrollbarsFade);
         var updates = new List<Task>();
         webScrollbars.RemoveAll(reference =>
@@ -144,10 +148,10 @@ internal sealed class WebScrollbars
             appearance.replaceSync(`
                 i {
                     position: fixed; box-sizing: border-box; z-index: 2147483647;
-                    background: rgba(91, 91, 91, .66); border: 1px solid rgba(255, 255, 255, .54);
+                    background: rgba(128, 128, 128, .7); border: none;
                     border-radius: 999px; touch-action: none; user-select: none;
                 }
-                @media (forced-colors: active) { i { background: CanvasText; border-color: Canvas; } }
+                @media (forced-colors: active) { i { background: CanvasText; } }
             `);
             shadow.adoptedStyleSheets.push(appearance);
             const active = new Map();

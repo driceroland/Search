@@ -2,11 +2,11 @@
 
 A small, fast, quiet web browser for Windows. This fork brings [Office Commun](https://officecommun.com)’s Search 1.0.30 to Windows with C# and WebView2.
 
-![Search for Windows with four pins, tabs on the left and the Dusk theme on a new tab](.github/screenshot-windows.png)
+![Search with its tabs down the left in the original Mac version](.github/screenshot.png)
 
 **[Build for Windows →](#building-it)** · Windows 10 version 2004 or later and Windows 11 · x64 and ARM64
 
-Already have the ZIP? Extract the whole folder and open `Search.exe`. The standard packages include .NET. If Search asks for the [WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download), install it and open Search again.
+Already have the ZIP? Extract the whole folder and open `Search.exe`. Search uses the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/8.0) and [WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download) installed on your PC. If either is missing, install the version for your processor.
 
 ---
 
@@ -21,7 +21,9 @@ Press `Alt+F` for the Search menu or `Ctrl+,` for Settings. The tray menu also o
 ## What it does
 
 - **One field.** Search completes addresses from your history. Turn on **Settings › Browsing › Suggestions from your search engine** for live suggestions. Set a second engine for `Shift+Enter` if you use two.
-- **Tabs that stay out of the way.** Drag a tab into the pin grid. By default, pins show site icons. Choose **Letters** under **Appearance › Tabs show** for the look above. `Ctrl+K` finds an open tab by name.
+- **Tabs that stay out of the way.** Drag a tab into the pin grid. By default, pins show site icons. Choose **Letters** under **Appearance › Tabs show** to see initials instead. `Ctrl+K` finds an open tab by name.
+- **A narrow sidebar.** Drag the column inward for an icon strip. If you previously hid navigation, search Settings for **Back, forward and reload in the strip**. When the address bar is above the page, its navigation buttons stay there.
+- **High-refresh displays.** Under **General › Pages at 120 Hz**, choose **On power** or **Always** to let WebView2 present every available frame. The default is **Never**. The actual frame rate depends on your display and PC.
 - **Keep an important site running.** Enable **Keep selected sites awake** in **Settings › Tabs**. Open the site card with `Ctrl+I` and choose **Keep this site awake**. Other tabs can sleep when idle.
 - **Up to four pages side by side.** Press `Ctrl+Alt+N` to open a blank pane beside the current page. To use pages you already have open, Ctrl-click two to four tabs first. Drag a divider to resize the panes or double-click it to give both sides equal room.
 - **Spaces and profiles.** Give each project its own tabs, pins and color. Spaces in one profile normally share sign-ins. Choose **New space with separate sign-ins…** when you need two accounts on the same site.
@@ -32,9 +34,9 @@ Press `Alt+F` for the Search menu or `Ctrl+,` for Settings. The tray menu also o
 - **Saved sign-ins.** On a regular HTTPS page, choose **Manage saved login for this site…** from the Search menu. Search keeps one login per profile and site origin. Choose **Fill saved login** in an empty password field. On Windows 11 you can require Windows Hello before filling.
 - **Verification codes.** Enable **Passwords › Offer codes from Messages**. Copy a code from Phone Link or another messaging app, then right-click an eligible one-time-code field and choose **Paste copied verification code**.
 - **Light, dark or Windows’ own setting.** Pages open in a rounded card by default. Choose **Edge to edge** in **Appearance** to remove the gap. Turn on **Glass** to blur the desktop behind the tabs and frame.
-- **A background for new tabs.** Choose a solid color, a gradient or your own picture under **Themes**. The screenshot uses Dusk. A fresh profile starts with a plain background.
+- **A background for new tabs.** Choose a solid color, a gradient or your own picture under **Themes**. A fresh profile starts with a plain background.
 - **Bookmarks, history and downloads.** Each has a searchable view. Press `Ctrl+Alt+B`, `Ctrl+Y` or `Ctrl+Shift+J`. Downloads can open in a floating list, a side panel or a tab.
-- **Extensions.** Paste a Chrome Web Store link or extension ID in **Settings › Extensions**, or load an unpacked folder. Press `Ctrl+Alt+E` to open the extensions menu. Compatibility depends on which Chromium APIs WebView2 supports.
+- **Extensions.** In **Settings › Extensions**, choose **Add extension…** to open the Chrome Web Store. Open a listing and choose **Add to Search**, or load an unpacked folder from Settings. Press `Ctrl+Alt+E` to open the extensions menu. Compatibility depends on which Chromium APIs WebView2 supports.
 
 ## What it doesn't do
 
@@ -123,7 +125,7 @@ To make a portable ZIP, choose the command for your processor.
 .\build-windows.ps1 -Runtime win-arm64
 ```
 
-The archives are in `build\windows\`. The default build includes the .NET runtime. For machines that already have the .NET 8 Desktop Runtime, add `-FrameworkDependent`.
+The archives are in `build\windows\`. Both ZIPs use the installed runtimes. They include the WebView2 loader and API libraries. Fonts come from Windows or your installed font collection.
 
 ### How it's put together
 
@@ -169,4 +171,4 @@ For a bug report, include your Windows version, processor architecture, WebView2
 
 The code is available under the [MIT license](LICENSE). Office Commun owns the Search name and app icon. Please rename your fork and use your own icon before distributing it.
 
-The Windows package includes [Inter and Inter Display](https://github.com/rsms/inter/releases/tag/v4.1) under the SIL Open Font License and a copy of the [Public Suffix List](https://publicsuffix.org/list/public_suffix_list.dat) under the [Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/).
+The Windows package includes a copy of the [Public Suffix List](https://publicsuffix.org/list/public_suffix_list.dat) under the [Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/).

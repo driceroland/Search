@@ -23,26 +23,24 @@ internal sealed partial class BrowserWindow
 
     private void ShowDownloads(bool toggle)
     {
-        if (TakeBySpacesSpread(SpreadPlace.Downloads)) return;
-        if (HasFloatingDownloads)
+        var opening = Prefs.DownloadsOpening;
+        if (opening == DownloadsOpening.Tab && toggle) CloseSpacesSpread();
+        else if (TakeBySpacesSpread(SpreadPlace.Downloads)) return;
+
+        if (opening == DownloadsOpening.Tab)
         {
-            if (toggle) CloseDownloadsPopup();
+            OpenDownloadsTab();
             return;
         }
         DismissOverlay();
-        if (Prefs.DownloadsOpening == DownloadsOpening.Tab)
-        {
-            if (toggle && Active is { Url: Address.Downloads } active) CloseTab(active, single: true);
-            else OpenDownloadsTab();
-            return;
-        }
-        if (Prefs.DownloadsOpening == DownloadsOpening.SidePanel)
+        if (opening == DownloadsOpening.SidePanel)
         {
             ShowDownloadsSidePanel(toggle);
             return;
         }
 
-        OpenDownloadsPopup();
+        if (!HasFloatingDownloads) OpenDownloadsPopup();
+        else if (toggle) CloseDownloadsPopup();
     }
 
     private void ShowDownloadsSidePanel(bool toggle)
@@ -133,13 +131,11 @@ internal sealed partial class BrowserWindow
         var floating = new FloatingDownloads(layer, card, list);
         downloadsPopup = floating;
         UpdateDownloadDoor();
-        if (OverPage) edgeTicket++;
 
         list.ListChanged += () =>
         {
             if (downloadsPopup == floating) PlaceDownloadsPopup(animate: true);
         };
-        card.MouseEnter += (_, _) => { if (OverPage) edgeTicket++; };
         root.Children.Add(layer);
         root.UpdateLayout();
         PlaceDownloadsPopup();

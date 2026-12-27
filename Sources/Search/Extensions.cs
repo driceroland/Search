@@ -1,11 +1,57 @@
 using System.Net;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace Search.Windows;
 
 internal static class ExtensionStore
 {
+    internal const string Home = "https://chromewebstore.google.com/category/extensions";
+    private const string Host = "chromewebstore.google.com";
+
+    internal static string? ListingId(Uri? source, Uri? sender)
+    {
+        if (source is not { IsAbsoluteUri: true, IdnHost: Host } || sender is not { IsAbsoluteUri: true, IdnHost: Host })
+            return null;
+        var id = ChromeExtensionPackage.StoreId(source.AbsoluteUri);
+        return id != null && id == ChromeExtensionPackage.StoreId(sender.AbsoluteUri) ? id : null;
+    }
+
+    internal static string DocumentStart(string channel) => $$"""
+
+        (() => {
+            if (window !== window.top || location.origin !== 'https://{{Host}}' || !window.chrome?.webview) return;
+            const hook = Symbol.for('search.extensionStore');
+            if (window[hook]) return;
+            window[hook] = true;
+            const bridge = window.chrome.webview;
+            const post = bridge.postMessage.bind(bridge);
+            const listing = () => /^\/detail\/(?:[^/]+\/)?[a-p]{32}\/*$/.test(location.pathname);
+            const action = document.createElement('button');
+            action.type = 'button';
+            action.textContent = 'Add to Search';
+            action.style.cssText = 'background:#0b57d0;color:white;border:0;border-radius:20px;padding:10px 24px;' +
+                'font:500 14px system-ui;cursor:pointer;margin-block:8px;align-self:start';
+            action.addEventListener('click', event => {
+                if (!event.isTrusted || !listing()) return;
+                event.stopPropagation();
+                post({ channel: {{JsonSerializer.Serialize(channel)}}, kind: 'storeAdd', value: '' });
+            });
+
+            function place() {
+                if (!listing()) { action.remove(); return; }
+                const heading = Array.from(document.querySelectorAll('h1')).find(node => node.getClientRects().length);
+                if (heading && heading.nextElementSibling !== action) heading.after(action);
+            }
+            // The Store can navigate between listings without replacing the document.
+            new MutationObserver(place).observe(document, { childList: true, subtree: true });
+            window.addEventListener('popstate', place);
+            document.addEventListener('DOMContentLoaded', place);
+            place();
+        })();
+        """;
+
     private static readonly HttpClient Client = new(new HttpClientHandler
     {
         UseCookies = false, AllowAutoRedirect = false
@@ -86,6 +132,85 @@ internal static class ExtensionStore
             if (obj.TryGetProperty(property, out var array) && array.ValueKind == JsonValueKind.Array)
                 grants.AddRange(array.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String)
                     .Select(item => item.GetString()!).Where(value => value.Length < 250));
+        }
+    }
+}
+
+internal sealed partial class TabPage
+{
+    private bool OffersStoreInstall => !IsPeek && !popup && !Tab.Private && !owner.Transient && !ProxyWindows.Active;
+
+    internal bool StillOnStoreListing(string id, ulong navigation) =>
+        OffersStoreInstall && !disposed && visible && currentNavigationId == navigation &&
+        ExtensionStore.ListingId(Source, Source) == id;
+}
+
+internal sealed partial class App
+{
+    internal HashSet<(string Profile, string Id)> StoreInstalls { get; } = [];
+}
+
+internal sealed partial class BrowserWindow
+{
+    internal void OpenExtensionStore()
+    {
+        if (!ExtensionButtonsVisible || ProxyWindows.Active) return;
+        CloseSpacesSpread();
+        OpenTab(ExtensionStore.Home);
+    }
+
+    internal async Task InstallStoreExtension(TabPage page, string id, ulong navigation)
+    {
+        bool StillHere() => !closed && !ProxyWindows.Active && ExtensionButtonsVisible && ActivePage == page &&
+            page.StillOnStoreListing(id, navigation);
+
+        if (!IsActive || !StillHere() || page.Core is not { } core) return;
+        var key = (page.RuntimeProfile, id);
+        if (!app.StoreInstalls.Add(key)) return;
+
+        var library = app.Library(page.Profile);
+        var directory = Path.Combine(app.DataPath, "Extensions");
+        string? install = null;
+        try
+        {
+            var profile = core.Profile;
+            var installed = await profile.GetBrowserExtensionsAsync();
+            if (!StillHere()) return;
+            if (installed.Any(extension => extension.Id == id))
+            {
+                Status("This extension is already installed in the current profile.");
+                return;
+            }
+
+            Status("Downloading extension…");
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            var package = await ExtensionStore.Fetch(id, app.Runtime.BrowserVersionString, timeout.Token);
+            if (!StillHere()) return;
+            install = await Task.Run(() => package.Unpack(directory), timeout.Token);
+            var (name, access) = ExtensionStore.Manifest(install);
+            if (!IsActive || !StillHere() || MessageBox.Show(this, $"Add {name}?\n\n{access}", "Search",
+                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes || !StillHere()) return;
+
+            var extension = await profile.AddBrowserExtensionAsync(install);
+            if (!string.Equals(extension.Id, id, StringComparison.Ordinal))
+            {
+                await extension.RemoveAsync();
+                throw new InvalidDataException("WebView2 loaded the extension under a different ID.");
+            }
+            library.ExtensionFolders[id] = install;
+            app.RegisterExtension(library, extension, install);
+            install = null;
+            if (StillHere()) Status(extension.Name + " installed.");
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or HttpRequestException or
+            JsonException or InvalidOperationException or OperationCanceledException or COMException)
+        {
+            if (StillHere()) Status(error is OperationCanceledException ? "The extension download timed out." : error.Message);
+        }
+        finally
+        {
+            if (install is not null) ChromeExtensionPackage.RemoveInstall(directory, install);
+            app.StoreInstalls.Remove(key);
         }
     }
 }

@@ -182,20 +182,24 @@ internal static partial class SmokeTest
 
         async Task CheckOutline(string title, BitmapSource icon)
         {
-            var tile = await Poll(() => Tile(title) is { BorderBrush: ImageBrush { Opacity: .65 } } target ? target : null,
+            // Rasterizing can yield while an icon event rebuilds the column.
+            // Look up the live tile after the await so its window resources still resolve.
+            var expected = await IconRaster.Border(icon);
+            var tile = await Poll(() => Tile(title) is { BorderBrush: ImageBrush { Opacity: .65 } brush } target &&
+                ReferenceEquals(brush.ImageSource, expected) ? target : null,
                 token, "The active pin uses its visible favicon's colour field.");
             var field = (ImageBrush)tile.BorderBrush;
             var edge = (Border)tile.Template.FindName("Edge", tile);
             var hover = tile.Template.Triggers.OfType<Trigger>().Single(trigger => trigger.Property == UIElement.IsMouseOverProperty);
-            Check(ReferenceEquals(field.ImageSource, await IconRaster.Border(icon)) &&
+            Check(ReferenceEquals(field.ImageSource, expected) &&
                 ReferenceEquals(tile.Background, tile.FindResource("Ground")),
                 "The active square uses the same image as its rim and the window ground at rest.");
             Check(Math.Abs(edge.BorderThickness.Left - Math.Min(tile.ActualHeight, tile.ActualWidth) * 1.5 / 34) < .001 &&
                 edge.CornerRadius.Equals(tile.Tag), "The rim follows the configured radius and scale.");
-            Check(hover.Setters.OfType<Setter>().Any(setter => setter.TargetName == "Surface" &&
-                    setter.Property == Border.BackgroundProperty &&
-                    setter.Value is DynamicResourceExtension { ResourceKey: "PinColourHover" }),
-                "The active square's hover trigger targets the ground's colour field.");
+            var highlight = (Border)tile.Template.FindName("HoverFill", tile);
+            Check(hover.Setters.OfType<Setter>().Any(setter => setter.TargetName == "HoverFill") &&
+                ReferenceEquals(highlight.Background, tile.FindResource("PinColourHover")),
+                "The active square animates its own colour field over the resting ground.");
             Check(tile.TryFindResource("PinColourHover") is DrawingBrush { Drawing: DrawingGroup drawing } &&
                 drawing.Children[0] is GeometryDrawing ground && ReferenceEquals(ground.Brush, tile.Background) &&
                 drawing.Children[1] is DrawingGroup { ClipGeometry: RectangleGeometry clip } inside &&

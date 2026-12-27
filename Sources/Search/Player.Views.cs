@@ -1,128 +1,23 @@
-using System.Runtime.InteropServices;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
-using Microsoft.Web.WebView2.Core;
 
 namespace Search.Windows;
-
-internal sealed partial class TabPage
-{
-    private readonly HashSet<CoreWebView2Frame> mediaFrames = [];
-    private readonly string heldMedia = "__searchHeld" + Guid.NewGuid().ToString("N");
-    private bool noisy;
-    private DateTimeOffset? lastHeard;
-    private int playerRevision;
-    private bool changingPlayer;
-
-    private void MediaFrameCreated(object? sender, CoreWebView2FrameCreatedEventArgs args)
-    {
-        if (disposed || !mediaFrames.Add(args.Frame)) return;
-        var frame = args.Frame;
-        frame.Destroyed += (_, _) => mediaFrames.Remove(frame);
-        try { frame.FrameCreated += MediaFrameCreated; }
-        catch (Exception error) when (error is COMException or InvalidOperationException or NotImplementedException) { }
-    }
-
-    private void PlayerSoundChanged()
-    {
-        if (disposed || Tab.PlayingAudio == noisy) return;
-        noisy = Tab.PlayingAudio;
-        lastHeard = DateTimeOffset.UtcNow;
-        app.MediaSoundChanged(this, noisy);
-        owner.Players.Heard(Tab.Id, noisy);
-        owner.RefreshPlayers();
-    }
-
-    internal bool LeftLongEnough(DateTimeOffset now, TimeSpan wait) =>
-        Player.LeftLongEnough(Tab.LastUsed, lastHeard, now, wait);
-
-    private void ForgetPlayer()
-    {
-        owner.ForgetFloatingVideo(this);
-        playerRevision++;
-        changingPlayer = false;
-        noisy = false;
-        app.ForgetMediaKeys(this);
-        Tab.PlayingAudio = false;
-        lastHeard = null;
-        owner.Players.Forget(Tab.Id);
-        owner.RefreshPlayers();
-    }
-
-    internal void PutAwayPlayer()
-    {
-        if (!owner.Players.IsPaused(Tab.Id)) return;
-        playerRevision++;
-        changingPlayer = false;
-        owner.Players.PutAway(Tab.Id);
-        // Detach the references without playing the page's paused media.
-        _ = RunOnMediaFrames("delete window." + heldMedia);
-        owner.RefreshPlayers();
-    }
-
-    internal async Task TogglePlayer()
-    {
-        if (disposed || changingPlayer || visible && !owner.IsTucked || !app.Prefs.ShowsPlayer || Core is not { IsSuspended: false }) return;
-        var resume = owner.Players.IsPaused(Tab.Id);
-        if (!resume && !noisy) return;
-        changingPlayer = true;
-        var request = ++playerRevision;
-        if (!resume) owner.Players.Pause(Tab.Id);
-        try
-        {
-            var script = (resume ? Player.Again : Player.Script).Replace("__officeStilled", heldMedia, StringComparison.Ordinal);
-            var count = await RunOnMediaFrames(script);
-            if (disposed || request != playerRevision) return;
-            if (count == 0)
-            {
-                owner.Players.PutAway(Tab.Id);
-                owner.Players.Heard(Tab.Id, noisy);
-                owner.Status("Control this audio from its tab.");
-            }
-            else if (resume)
-            {
-                owner.Players.PutAway(Tab.Id);
-                owner.Players.Heard(Tab.Id, true);
-            }
-            owner.RefreshPlayers();
-        }
-        finally
-        {
-            if (request == playerRevision) changingPlayer = false;
-        }
-    }
-
-    private async Task<int> RunOnMediaFrames(string code)
-    {
-        if (Core is not { } core) return 0;
-        var tasks = new List<Task<int>> { Run(core.ExecuteScriptAsync) };
-        tasks.AddRange(mediaFrames.ToArray().Select(frame => Run(frame.ExecuteScriptAsync)));
-        return (await Task.WhenAll(tasks)).Sum();
-
-        async Task<int> Run(Func<string, Task<string>> script)
-        {
-            var response = await RunMediaScript(script, code);
-            return int.TryParse(response, out var count) && count > 0 ? Math.Min(count, 100000) : 0;
-        }
-    }
-
-    private static async Task<string?> RunMediaScript(Func<string, Task<string>> script, string code)
-    {
-        try { return await script(code).WaitAsync(TimeSpan.FromSeconds(3)); }
-        catch (Exception error) when (error is COMException or InvalidOperationException or NotImplementedException
-            or TimeoutException or OperationCanceledException) { return null; }
-    }
-}
 
 internal sealed partial class BrowserWindow
 {
     internal PlayerStack Players { get; } = new();
     private StackPanel? playerRows;
     private bool playerUpdatePending;
+    private readonly List<object> playerCards = [];
+
+    private sealed record TabPlayerCard(BrowserWindow Owner, Tab Tab, TabPage Page, string Label,
+        bool Paused, bool Previous, bool Next, ImageSource? Icon);
+    private sealed record SpotifyPlayerCard(SpotifyTrack Track, bool Paused, bool Art, bool ShowsLabels, ImageSource? Cover);
 
     private void AddPlayerRows()
     {
         playerRows = null;
+        playerCards.Clear();
         if (icons || top || !Prefs.ShowsPlayer || Transient) return;
         var rows = new StackPanel();
         playerRows = rows;
@@ -161,39 +56,79 @@ internal sealed partial class BrowserWindow
     private void DrawPlayers()
     {
         if (playerRows == null) return;
-        playerRows.Children.Clear();
+        var index = 0;
         foreach (var (owner, tab, target) in ProfilePlayerRows())
         {
             var paused = owner.Players.IsPaused(tab.Id);
-            var contents = new DockPanel();
-            var badge = owner.MakeTabBadge(tab);
-            badge.Margin = new Thickness(0, 0, 8, 0);
-            DockPanel.SetDock(badge, Dock.Left);
-            contents.Children.Add(badge);
-            contents.Children.Add(Design.Text(tab.Label, "Muted", Prefs.RoomyTabs ? 14 : 12.5));
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal };
-            Button? dismiss = null;
-            if (paused)
-            {
-                dismiss = TransportButton("\uE711", "Put away " + tab.Label, target.PutAwayPlayer);
-                buttons.Children.Add(dismiss);
-            }
-            buttons.Children.Add(TransportButton(paused ? "\uE768" : "\uE769",
-                (paused ? "Play " : "Pause ") + tab.Label, () => _ = target.TogglePlayer()));
-            var card = PlayerCard(contents, buttons, "Go to playing tab " + tab.Label, () => ShowProfilePlayer(owner, tab),
-                Prefs.RoomyTabs ? 36 : 30);
-            if (dismiss != null)
-            {
-                dismiss.Opacity = 0;
-                card.MouseEnter += (_, _) => dismiss.Opacity = 1;
-                card.MouseLeave += (_, _) => dismiss.Opacity = dismiss.IsKeyboardFocused ? 1 : 0;
-                dismiss.IsKeyboardFocusedChanged += (_, _) =>
-                    dismiss.Opacity = dismiss.IsKeyboardFocused || card.IsMouseOver ? 1 : 0;
-            }
-            playerRows.Children.Add(card);
+            var track = target.CurrentPlayerTrack;
+            var label = track.Title.Length == 0 ? tab.Label :
+                track.Artist.Length == 0 ? track.Title : $"{track.Title} · {track.Artist}";
+            var card = new TabPlayerCard(owner, tab, target, label, paused, track.Previous, track.Next, target.Favicon);
+            if (Changed(card)) playerRows.Children.Insert(index, TabPlayerRow(card));
+            index++;
         }
-        if (!PrivateWindow && Active?.Private != true && SpotifyPlayer.HasRoom(Prefs) && app.Spotify.Player.ShowsRow)
-            playerRows.Children.Add(SpotifyRow());
+        var spotify = app.Spotify.Player;
+        if (!PrivateWindow && Active?.Private != true && SpotifyPlayer.HasRoom(Prefs) && spotify.ShowsRow)
+        {
+            var card = new SpotifyPlayerCard(spotify.Track!, spotify.PausedFromHere,
+                Prefs.SpotifyRowStyle == SpotifyRowStyle.AlbumArt && LiveColumnWidth >= 192,
+                LiveColumnWidth >= 165, app.Spotify.Cover);
+            if (Changed(card)) playerRows.Children.Insert(index, SpotifyRow());
+            index++;
+        }
+        if (index < playerCards.Count)
+        {
+            playerRows.Children.RemoveRange(index, playerCards.Count - index);
+            playerCards.RemoveRange(index, playerCards.Count - index);
+        }
+
+        bool Changed(object state)
+        {
+            if (index == playerCards.Count)
+            {
+                playerCards.Add(state);
+                return true;
+            }
+            if (state.Equals(playerCards[index])) return false;
+            playerCards[index] = state;
+            playerRows.Children.RemoveAt(index);
+            return true;
+        }
+    }
+
+    private FrameworkElement TabPlayerRow(TabPlayerCard state)
+    {
+        var (owner, tab, target, label, paused, previous, next, _) = state;
+        var contents = new DockPanel();
+        var badge = owner.MakeTabBadge(tab);
+        badge.Margin = new Thickness(0, 0, 8, 0);
+        DockPanel.SetDock(badge, Dock.Left);
+        contents.Children.Add(badge);
+        contents.Children.Add(Design.Text(label, "Muted", Prefs.RoomyTabs ? 14 : 12.5));
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+        Button? dismiss = null;
+        if (paused)
+        {
+            dismiss = TransportButton("\uE711", "Put away " + label, target.PutAwayPlayer);
+            buttons.Children.Add(dismiss);
+        }
+        if (previous)
+            buttons.Children.Add(TransportButton("\uE892", "Previous track in " + label, () => _ = target.StepPlayer(false)));
+        buttons.Children.Add(TransportButton(paused ? "\uE768" : "\uE769",
+            (paused ? "Play " : "Pause ") + label, () => _ = target.TogglePlayer()));
+        if (next)
+            buttons.Children.Add(TransportButton("\uE893", "Next track in " + label, () => _ = target.StepPlayer(true)));
+        var card = PlayerCard(contents, buttons, "Go to playing tab " + label, () => ShowProfilePlayer(owner, tab),
+            Prefs.RoomyTabs ? 36 : 30);
+        if (dismiss != null)
+        {
+            dismiss.Opacity = 0;
+            card.MouseEnter += (_, _) => dismiss.Opacity = 1;
+            card.MouseLeave += (_, _) => dismiss.Opacity = dismiss.IsKeyboardFocused ? 1 : 0;
+            dismiss.IsKeyboardFocusedChanged += (_, _) =>
+                dismiss.Opacity = dismiss.IsKeyboardFocused || card.IsMouseOver ? 1 : 0;
+        }
+        return card;
     }
 
     private void GoToPlayer(Tab tab)

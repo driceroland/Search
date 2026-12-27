@@ -96,13 +96,13 @@ internal sealed partial class BrowserWindow
 
     private ContextMenu BookmarkBarMenu()
     {
-        var menu = BookmarkPopup(Design.Menu([
+        var menu = Design.Menu([
             ("New folder…", () => NewBookmarkFolder()),
             ("", null),
             ("Show icons only", () => { Prefs.BookmarksIconsOnly = !Prefs.BookmarksIconsOnly; app.PreferencesChanged(); }),
             ("Show bookmarks…", () => ShowLibrary(LibraryPage.Bookmarks)),
             ("Hide bookmarks bar", () => ExecuteCommand("bookmarks.bar"))
-        ]));
+        ]);
         var iconsOnly = (MenuItem)menu.Items[2];
         iconsOnly.IsCheckable = true;
         iconsOnly.IsChecked = Prefs.BookmarksIconsOnly;
@@ -252,24 +252,6 @@ internal sealed partial class BrowserWindow
             library.BookmarkTree().Any(root => ReferenceEquals(root, node) || root.Descendants().Contains(node));
     }
 
-    private ContextMenu BookmarkPopup(ContextMenu menu)
-    {
-        if (Prefs.InstantMotion || !SystemParameters.ClientAreaAnimation)
-            menu.Resources[SystemParameters.MenuPopupAnimationKey] = PopupAnimation.None;
-        menu.Opened += (_, _) =>
-        {
-            if (SystemParameters.HighContrast) return;
-            menu.Background = (Brush)FindResource("Ground");
-            menu.Foreground = (Brush)FindResource("Ink");
-            menu.BorderBrush = (Brush)FindResource("Hairline");
-            menu.Resources["Ground"] = menu.Resources[SystemColors.MenuBrushKey] = menu.Background;
-            menu.Resources["Ink"] = menu.Resources[SystemColors.MenuTextBrushKey] = menu.Foreground;
-            menu.Resources["Muted"] = FindResource("Muted");
-            menu.Resources["Tile"] = FindResource("Tile");
-        };
-        return menu;
-    }
-
     private static void ShowBookmarkMenu(FrameworkElement anchor, ContextMenu menu, PlacementMode placement = PlacementMode.Bottom)
     {
         void Detach(object sender, RoutedEventArgs args) => menu.IsOpen = false;
@@ -295,7 +277,7 @@ internal sealed partial class BrowserWindow
     private ContextMenu BookmarkMenu(IEnumerable<BookmarkNode> nodes, BookmarkNode? folder = null)
     {
         var library = Library;
-        var menu = BookmarkPopup(new ContextMenu());
+        var menu = SearchMenu.Create();
         Populate(menu, nodes, folder);
         return menu;
 
@@ -346,7 +328,7 @@ internal sealed partial class BrowserWindow
         Action ForCurrent(Action run) => () => { if (BookmarkIsCurrent(library, node)) run(); };
         if (node.Site is { } site)
         {
-            var menu = BookmarkPopup(Design.Menu([
+            var menu = Design.Menu([
                 ("Open in new tab", ForCurrent(() => PickBookmark(site, separate: true))),
                 ("Open in new window", ForCurrent(() => OpenBookmarksWindow([site]))),
                 ("Open in Split View", ForCurrent(() => OpenBookmarkSplit(site))),
@@ -358,7 +340,7 @@ internal sealed partial class BrowserWindow
                 ("Copy clean address", ForCurrent(() => CopyAddress(site.Url, true))),
                 ("", null),
                 ("Remove bookmark", ForCurrent(() => { if (library.RemoveBookmark(site)) BookmarksChanged(); }))
-            ]));
+            ]);
             AddBrowserMenu(menu, null, () => BookmarkIsCurrent(library, node) ? site.Url : null, 4);
             var split = (MenuItem)menu.Items[2];
             split.IsEnabled = CanOpenBookmarkSplit;
@@ -366,7 +348,7 @@ internal sealed partial class BrowserWindow
             AddMove(menu);
             return menu;
         }
-        var actions = BookmarkPopup(Design.Menu([
+        var actions = Design.Menu([
             ("Open all in new tabs", ForCurrent(() => OpenFolder(node))),
             ("Open all in new window", ForCurrent(() => OpenBookmarksWindow(DirectBookmarks(node)))),
             ("Open all in tab group", ForCurrent(() => OpenFolder(node, group: true))),
@@ -380,7 +362,7 @@ internal sealed partial class BrowserWindow
                 if (node.Children.Count != 0) RemoveBookmarkFolder(node);
                 else if (library.RemoveBookmarkFolder(node.Path)) BookmarksChanged();
             }))
-        ]));
+        ]);
         var hasSites = node.Children.Any(child => child.Site != null);
         for (var index = 0; index < 3; index++) ((MenuItem)actions.Items[index]).IsEnabled = hasSites;
         if (CanConvertBookmarkFolder)

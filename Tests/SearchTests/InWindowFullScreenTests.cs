@@ -171,9 +171,17 @@ internal static partial class SmokeTest
             await Enter();
             Check(window.FullScreenVideo?.IsVisible == true && window.WindowState == WindowState.Minimized,
                 "By default the video has its own full-screen window and Search steps aside.");
+            await Expect(ViewportMatches,
+                "The full-screen WebView fills the detached player while the browser is minimized.");
             VideoEscape(window.FullScreenVideo!);
             await Exited();
             Restored();
+
+            bool ViewportMatches() => window.FullScreenVideo is { } videoWindow && VisualChildren(videoWindow)
+                .OfType<Microsoft.Web.WebView2.Wpf.WebView2CompositionControl>()
+                .Any(view => view.CoreWebView2 == controller && view.IsVisible &&
+                    Math.Abs(view.ActualWidth - videoWindow.ActualWidth) < 1 &&
+                    Math.Abs(view.ActualHeight - videoWindow.ActualHeight) < 1);
 
             prefs.KeepsWindow = true;
             await Enter();

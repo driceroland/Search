@@ -296,7 +296,7 @@ internal sealed partial class BrowserWindow
 
     private void AddAddressContextMenu(TextBox box)
     {
-        var menu = new ContextMenu();
+        var menu = SearchMenu.Create();
         var pasteAndGo = new MenuItem { Header = "Paste and Go" };
         menu.Opened += (_, _) => pasteAndGo.Visibility =
             address == box && ClipboardAddress() != null ? Visibility.Visible : Visibility.Collapsed;

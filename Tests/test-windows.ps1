@@ -12,7 +12,8 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 if ($Smoke) {
-    $data = Join-Path $root ('build/windows/smoke/' + [Guid]::NewGuid().ToString('N'))
+    # WebView2 appends a profile, origin and IndexedDB filenames subject to MAX_PATH.
+    $data = Join-Path $root ('build/windows/smoke/' + [Guid]::NewGuid().ToString('N').Substring(0, 12))
     $app = Join-Path $root 'build/windows/bin/Search.Windows/Debug/net8.0-windows10.0.19041.0/Search.exe'
     $child = Start-Process -FilePath $app -ArgumentList @('--smoke-test', '--data-dir', ('"' + $data + '"')) `
         -WorkingDirectory $root -WindowStyle Hidden -PassThru

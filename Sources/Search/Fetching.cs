@@ -43,10 +43,12 @@ internal sealed class Fetches(App app) : IDisposable
     private readonly DownloadFolders folders = new();
     private readonly Dictionary<string, DateTimeOffset> completed = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<Transfer> refused = new();
+    private bool rowIcons = app.Prefs.DownloadIcons;
     private bool asking;
     private bool disposed;
 
     internal event Action<string>? Changed;
+    internal event Action? RowButtonsChanged;
     internal Func<SaveFileDialog, string?>? ChooseForTest { get; set; }
     internal Func<OpenFolderDialog, string?>? FolderForTest { get; set; }
     internal Func<Download, DownloadRepeat>? ConfirmRepeatForTest { get; set; }
@@ -103,6 +105,9 @@ internal sealed class Fetches(App app) : IDisposable
     {
         if (!app.Prefs.AskToSaveDownloads || !app.Prefs.RememberDownloadFolder)
             folders.Clear();
+        if (rowIcons == app.Prefs.DownloadIcons) return;
+        rowIcons = app.Prefs.DownloadIcons;
+        RowButtonsChanged?.Invoke();
     }
 
     internal void ForgetFolder(Guid space)

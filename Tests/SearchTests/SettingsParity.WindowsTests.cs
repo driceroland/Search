@@ -4,6 +4,29 @@ namespace Search.Windows;
 
 internal static partial class SmokeTest
 {
+    private static async Task ExerciseSettingsSwitcher(App app, CancellationToken token)
+    {
+        var window = app.OpenWindow(new WindowSession());
+        try
+        {
+            var previous = window.OpenTab(Address.Blank);
+            window.OpenSettings();
+            await Idle(window, token);
+            var view = VisualChildren(window).OfType<WpfSettings>().Single();
+            view.FocusSearch();
+            Check(!window.SettingsTabKey(ModifierKeys.None, false), "Tab still navigates inside Settings.");
+            Check(window.SettingsTabKey(ModifierKeys.Control, false) && window.PickedCard == previous,
+                "Ctrl+Tab from Settings search selects the previous tab.");
+            window.AcceptSwitcher();
+            Check(window.Active == previous, "Releasing Ctrl leaves Settings.");
+            window.OpenSettings();
+            await Idle(window, token);
+            Check(window.SettingsTabKey(ModifierKeys.Control | ModifierKeys.Shift, false) &&
+                window.PickedCard is { Url: not Address.Settings }, "Reverse switching also leaves Settings.");
+        }
+        finally { window.CloseRequested(); }
+    }
+
     private static async Task ExerciseSettingsParity(App app, CancellationToken token)
     {
         var prefs = app.Prefs;

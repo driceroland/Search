@@ -53,6 +53,13 @@ internal static partial class SmokeTest
             if (SystemParameters.HighContrast) return;
 
             var columnRail = Rail(column, "PART_VerticalScrollBar");
+            foreach (var rail in new[] { vertical, horizontal, columnRail })
+            {
+                var thumb = ScrollbarThumb(rail);
+                Check(thumb.Template.FindName("Pill", thumb) is Border { Background: SolidColorBrush paint } pill &&
+                    paint.Color.A > 0 && pill.BorderThickness == new Thickness(0),
+                    "The scrollbar thumb is filled without an outline, including in popups.");
+            }
             Check(vertical.ActualWidth == Scrollbars.Thickness && horizontal.ActualHeight == Scrollbars.Thickness &&
                 vertical.Opacity == 1 && horizontal.Opacity == 1 && viewer.ViewportWidth == viewer.ActualWidth &&
                 viewer.ViewportHeight == viewer.ActualHeight, "The idle Search rails overlay both axes without using viewport space.");

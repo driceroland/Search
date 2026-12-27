@@ -1,7 +1,9 @@
+using System.Runtime.InteropServices;
 using System.Windows.Automation;
 using System.Windows.Interop;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
+using System.Windows.Threading;
 using FoldGesture = Search.Core.Fold;
 
 namespace Search.Windows;
@@ -9,8 +11,14 @@ namespace Search.Windows;
 internal sealed partial class BrowserWindow
 {
     private readonly Border edgeColumn = new();
+    private readonly DispatcherTimer edgeTimer = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(25) };
     private bool dockedOverride;
-    private int edgeTicket;
+    private Point? edgeCandidate;
+    private long edgeSince;
+    private bool edgeAsked;
+    private bool crossedEdge;
+    private bool pointerWasInside;
+    private long? leaveAt;
     private int motionTicket;
     private bool? wasColumnVisible;
     private bool foldingAway;
@@ -28,79 +36,152 @@ internal sealed partial class BrowserWindow
     private void SetupEdgeColumn()
     {
         AutomationProperties.SetAutomationId(edgeColumn, "FoldedColumn");
-        edgeColumn.MouseLeave += (_, _) => LeaveColumn(FoldGesture.GraceMilliseconds);
-        edgeColumn.MouseEnter += (_, _) => edgeTicket++;
-        edgeColumn.LostKeyboardFocus += (_, _) =>
-        {
-            if (!edgeColumn.IsMouseOver) LeaveColumn(FoldGesture.GraceMilliseconds);
-        };
-        Deactivated += (_, _) =>
-        {
-            if (!edgeColumn.IsMouseOver) LeaveColumn(FoldGesture.GraceMilliseconds);
-        };
+        edgeTimer.Tick += PollFoldPointer;
+        IsVisibleChanged += (_, _) => RefreshEdgeTracking();
+        Closed += (_, _) => edgeTimer.Stop();
     }
 
-    private async void LeaveColumn(int delay)
+    private void RefreshEdgeTracking()
     {
-        if (!OverPage) return;
-        var ticket = ++edgeTicket;
-        await Task.Delay(delay);
-        if (closed || ticket != edgeTicket || !OverPage || HasFloatingDownloads || edgeColumn.IsMouseOver ||
-            edgeColumn.IsMouseCaptureWithin || nameEditor?.IsKeyboardFocusWithin == true ||
-            overlay.Visibility == Visibility.Visible || folderPopup != null) return;
-        ShowEdgeColumn(false);
-    }
-
-    private async void ReachEdge(bool flung)
-    {
-        if (!WatchEdge || !IsActive || Mouse.LeftButton == MouseButtonState.Pressed) return;
-        var ticket = ++edgeTicket;
-        if (Prefs.HideSidebarUntilHover || top || flung || IconsAtEdge)
+        if (!closed && IsVisible && WindowState != WindowState.Minimized && (WatchEdge || OverPage))
         {
-            await Task.Delay(FoldGesture.DwellMilliseconds);
-            if (closed || !IsActive || ticket != edgeTicket || !WatchEdge || Mouse.LeftButton == MouseButtonState.Pressed) return;
-            var point = Mouse.GetPosition(this);
-            var distance = top ? point.Y : Prefs.SidebarOnRight ? ActualWidth - point.X : point.X;
-            if (top)
-            {
-                if (distance is < 0 or >= FoldGesture.Edge || point.X < 0 || point.X >= ActualWidth) return;
-            }
-            else if (IconsAtEdge)
-            {
-                if (!FoldGesture.IconsOpen(false, IsMouseOver, distance, 0, 0, false)) return;
-            }
-            else if (Prefs.HideSidebarUntilHover)
-            {
-                if (distance < -FoldGesture.Overshoot || distance >= EdgeWidth(point) ||
-                    point.Y < 0 || point.Y >= ActualHeight) return;
-                if (FoldGesture.EdgeComes(distance, null) == null)
-                {
-                    var target = await PageHasEdgeTarget(point);
-                    if (closed || !IsActive || !WatchEdge || ticket != edgeTicket ||
-                        (Mouse.GetPosition(this) - point).Length > 3 || Mouse.LeftButton == MouseButtonState.Pressed ||
-                        FoldGesture.EdgeComes(distance, target) != true) return;
-                }
-            }
-            else if (distance >= FoldGesture.Edge) return;
+            // The test profile supplies pointer samples directly. A chrome
+            // refresh while awaiting a page hit test must not discard them.
+            if (!app.IsTest) edgeTimer.Start();
         }
-        ShowEdgeColumn(true);
-        if (flung || !edgeColumn.IsMouseOver) LeaveColumn(450);
+        else
+        {
+            edgeTimer.Stop();
+            ResetFoldPointer();
+        }
     }
 
-    private double EdgeWidth(Point point)
+    private void ResetFoldPointer()
+    {
+        edgeCandidate = null;
+        edgeAsked = crossedEdge = pointerWasInside = false;
+        leaveAt = null;
+    }
+
+    private void LeaveColumn(int delay) => leaveAt = Environment.TickCount64 + delay;
+
+    private async void PollFoldPointer(object? sender, EventArgs args)
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle == 0 || !GetFoldCursor(out var cursor)) return;
+        var hit = FoldWindowRoot(FoldWindowAtPoint(cursor), 2); // GA_ROOT includes native child content.
+        var point = PointFromScreen(new Point(cursor.X, cursor.Y));
+        var bounds = new Rect(0, 0, ActualWidth, ActualHeight);
+        var monitor = System.Windows.Forms.Screen.FromHandle(handle);
+        if (WindowState == WindowState.Maximized)
+        {
+            // A maximized HWND extends its resize frame beyond the visible monitor.
+            var area = fullScreen ? monitor.Bounds : monitor.WorkingArea;
+            bounds.Intersect(new Rect(PointFromScreen(new Point(area.Left, area.Top)),
+                PointFromScreen(new Point(area.Right, area.Bottom))));
+        }
+        if (bounds.IsEmpty) return;
+        var distance = top ? point.Y - bounds.Top :
+            Prefs.SidebarOnRight ? bounds.Right - point.X : point.X - bounds.Left;
+        var along = top ? point.X >= bounds.Left && point.X < bounds.Right :
+            point.Y >= bounds.Top && point.Y < bounds.Bottom;
+        var width = IconsAtEdge ? Metrics.iconColumn : FoldGesture.Edge;
+        if (!top && Prefs.HideSidebarUntilHover && along && distance is >= 0 and < FoldGesture.HiddenEdge)
+            width = EdgeWidth(bounds, monitor, cursor.Y);
+        var beside = hit != handle && IsActive && distance is < 0 and > -FoldGesture.Overshoot &&
+            System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(cursor.X, cursor.Y)).WorkingArea.Contains(cursor.X, cursor.Y);
+        await UpdateFoldPointer(point, along ? distance : double.PositiveInfinity, width, hit == handle, beside,
+            FoldButtonDown(), Environment.TickCount64, FoldButtonDown);
+    }
+
+    internal async Task UpdateFoldPointer(Point point, double distance, double width, bool onWindow,
+        bool beside, bool pressed, long now, Func<bool>? stillPressed = null)
+    {
+        if (closed) return;
+        if (OverPage)
+        {
+            var reach = top ? edgeColumn.ActualHeight : edgeColumn.Width + edgeColumn.Margin.Left + edgeColumn.Margin.Right;
+            if (onWindow && distance >= 0 && distance < reach || edgeColumn.IsMouseCaptureWithin ||
+                HasFloatingDownloads || nameEditor?.IsKeyboardFocusWithin == true ||
+                overlay.Visibility == Visibility.Visible || folderPopup != null)
+                leaveAt = null;
+            else if (now >= (leaveAt ??= now + FoldGesture.GraceMilliseconds))
+                ShowEdgeColumn(false, pointerFold: true);
+            return;
+        }
+
+        crossedEdge = !pressed && !top && !IconsAtEdge && beside && distance is < 0 and > -FoldGesture.Overshoot &&
+            (pointerWasInside || crossedEdge);
+        pointerWasInside = !pressed && onWindow && distance >= 0 && double.IsFinite(distance);
+        if (!WatchEdge || pressed || !(pointerWasInside && distance < width || crossedEdge))
+        {
+            edgeCandidate = null;
+            return;
+        }
+
+        var dwell = top || Prefs.HideSidebarUntilHover || IconsAtEdge;
+        // Staying in the band keeps the dwell running, even if the pointer moves along the edge.
+        if (edgeCandidate is not { } previous || edgeAsked && (point - previous).Length > 3)
+        {
+            edgeCandidate = point;
+            edgeSince = now;
+            edgeAsked = false;
+        }
+        if (dwell && now - edgeSince < FoldGesture.DwellMilliseconds) return;
+
+        if (!top && Prefs.HideSidebarUntilHover && distance >= FoldGesture.TrueEdge)
+        {
+            if (edgeAsked) return;
+            edgeAsked = true;
+            edgeCandidate = point;
+            var since = edgeSince;
+            var target = await PageHasEdgeTarget(point);
+            if (closed || !WatchEdge || edgeCandidate != point || edgeSince != since) return;
+            if (target == null || stillPressed?.Invoke() == true)
+            {
+                // A busy renderer or a click during the async hit test should
+                // not disable this edge until the cursor leaves the window.
+                edgeCandidate = null;
+                return;
+            }
+            if (FoldGesture.EdgeComes(distance, target) != true) return;
+        }
+        ShowEdgeColumn(true, pointerFold: true);
+        leaveAt = now + 450; // Give the pointer time to follow the entering column.
+    }
+
+    private double EdgeWidth(Rect bounds, System.Windows.Forms.Screen screen, int y)
     {
         static FoldGesture.Display Bounds(System.Windows.Forms.Screen monitor)
         {
             var rect = monitor.Bounds;
             return new(rect.Left, rect.Top, rect.Right, rect.Bottom);
         }
-        var first = PointToScreen(new Point());
-        var last = PointToScreen(new Point(ActualWidth, ActualHeight));
+        var first = PointToScreen(bounds.TopLeft);
+        var last = PointToScreen(bounds.BottomRight);
         var window = new FoldGesture.Display(first.X, first.Y, last.X, last.Y);
-        var screen = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle);
         return FoldGesture.HiddenZone(window, Bounds(screen), System.Windows.Forms.Screen.AllScreens.Select(Bounds),
-            Prefs.SidebarOnRight, PointToScreen(point).Y);
+            Prefs.SidebarOnRight, y);
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FoldScreenPoint { public int X, Y; }
+
+    [DllImport("user32.dll", EntryPoint = "GetCursorPos")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetFoldCursor(out FoldScreenPoint point);
+
+    [DllImport("user32.dll", EntryPoint = "WindowFromPoint")]
+    private static extern nint FoldWindowAtPoint(FoldScreenPoint point);
+
+    [DllImport("user32.dll", EntryPoint = "GetAncestor")]
+    private static extern nint FoldWindowRoot(nint window, uint flags);
+
+    [DllImport("user32.dll", EntryPoint = "GetAsyncKeyState")]
+    private static extern short FoldKeyState(int key);
+
+    private static bool FoldButtonDown() => FoldKeyState(1) < 0 || FoldKeyState(2) < 0 ||
+        FoldKeyState(4) < 0 || FoldKeyState(5) < 0 || FoldKeyState(6) < 0;
 
     internal async Task<bool?> PageHasEdgeTarget(Point point)
     {
@@ -133,28 +214,34 @@ internal sealed partial class BrowserWindow
             }
             catch (TimeoutException) { return null; }
         }
-        return null;
+        return false;
     }
 
-    internal void ShowEdgeColumn(bool open)
+    internal void ShowEdgeColumn(bool open, bool pointerFold = false)
     {
         if (closed || open == hiddenRevealed || open && !WatchEdge) return;
-        edgeTicket++;
         hiddenRevealed = open;
-        lastFoldPoint = null;
-        DrawChrome();
+        ResetFoldPointer();
+        DrawChrome(pointerFold);
     }
 
     // The WPF overlay sits above the composition surface. The page keeps its
     // exact bounds while the pointer visits the folded column or top strip.
-    private void PresentFold(bool wasVisible)
+    private void PresentFold(bool wasVisible, bool pointerFold)
     {
         var visible = !top && !little && !WebsitePopup && (!barHidden || OverPage);
         var changed = wasColumnVisible.HasValue && wasVisible != visible;
         wasColumnVisible = visible;
         var fades = !SystemParameters.ClientAreaAnimation;
         var duration = FoldGesture.Duration(visible, Prefs.SlidesColumn, Prefs.InstantMotion, fades);
-        if (top || little || WebsitePopup || fullScreen || duration == TimeSpan.Zero)
+        var oldElement = foldingAway || edgeColumn.RenderTransform is TranslateTransform ||
+            edgeColumn.HasAnimatedProperties ? (FrameworkElement)edgeColumn : sidebar;
+        var wasMoving = fades ? oldElement.HasAnimatedProperties : oldElement.RenderTransform is TranslateTransform;
+        var before = fades ? oldElement.Opacity : (oldElement.RenderTransform as TranslateTransform)?.X ?? 0;
+        if (duration == TimeSpan.Zero && !Prefs.InstantMotion && !fades && (pointerFold || wasMoving))
+            duration = TimeSpan.FromMilliseconds(visible ? 180 : 145);
+        var animate = !top && !little && !WebsitePopup && !fullScreen && duration != TimeSpan.Zero;
+        if (!animate || visible && !OverPage && foldingAway)
         {
             motionTicket++;
             foldingAway = false;
@@ -163,10 +250,10 @@ internal sealed partial class BrowserWindow
             edgeColumn.BeginAnimation(OpacityProperty, null);
             edgeColumn.RenderTransform = Transform.Identity;
         }
-        else if (changed)
+        if (animate && changed)
         {
             motionTicket++;
-            foldingAway = !visible;
+            foldingAway = !visible && barHidden;
         }
         if (OverPage || foldingAway)
         {
@@ -193,13 +280,14 @@ internal sealed partial class BrowserWindow
             Panel.SetZIndex(edgeColumn, 3);
             scene.Children.Add(edgeColumn);
         }
-        if (!changed || duration == TimeSpan.Zero || top || fullScreen || little || WebsitePopup) return;
+        if (!changed || !animate) return;
         FrameworkElement element = OverPage || foldingAway ? edgeColumn : sidebar;
         var ticket = motionTicket;
         var travel = (Prefs.SidebarOnRight ? 1 : -1) * (Prefs.SidebarWidth + Design.CardGap * 2);
         var start = fades ? 0 : travel;
         var end = fades ? 1 : 0;
-        var movement = new DoubleAnimation(visible ? start : end, visible ? end : start, duration)
+        var movement = new DoubleAnimation(wasMoving && element == oldElement ? before : visible ? start : end,
+            visible ? end : start, duration)
         {
             EasingFunction = new QuadraticEase { EasingMode = visible ? EasingMode.EaseOut : EasingMode.EaseIn },
             FillBehavior = FillBehavior.HoldEnd
@@ -230,6 +318,6 @@ internal sealed partial class BrowserWindow
     private void UpdateFoldCorners()
     {
         var square = Prefs.SquareFolded && Prefs.Layout == TabLayout.Sidebar && RestingFolded && !fullScreen;
-        windowCorners.Update(square, fullScreen, Design.IsDark(Prefs.Look));
+        windowCorners.Update(square, fullScreen);
     }
 }

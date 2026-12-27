@@ -20,50 +20,9 @@ internal sealed partial class BrowserWindow
     private bool top;
     private bool barHidden;
     private bool renderTopBar;
-    private FoldGesture.Pointer? lastFoldPoint;
     private bool WatchFoldEdge => FoldGesture.EdgeWatched(!top, Prefs.HideSidebarUntilHover, Prefs.FoldStaysPut, hiddenRevealed);
 
-    private void TrackFoldPointer(Point location)
-    {
-        if (closed || !WatchEdge || !IsActive || !FoldGesture.EdgeBrings(Mouse.LeftButton == MouseButtonState.Pressed ? 1 : 0))
-        {
-            lastFoldPoint = null;
-            return;
-        }
-        var current = new FoldGesture.Pointer(location.X, location.Y);
-        var previous = lastFoldPoint;
-        lastFoldPoint = current;
-        if (top)
-        {
-            if (location.Y < 0 || location.Y >= FoldGesture.Edge) return;
-            if (previous == null || previous.Value.Y >= FoldGesture.Edge ||
-                FoldGesture.Rising(new(previous.Value.X, -previous.Value.Y), new(current.X, -current.Y)))
-                ReachEdge(false);
-            return;
-        }
-        var right = Prefs.SidebarOnRight;
-        var distance = right ? ActualWidth - current.X : current.X;
-        if (IconsAtEdge)
-        {
-            if (FoldGesture.IconsOpen(false, current.Y >= 0 && current.Y < ActualHeight, distance, 0, 0, false))
-                ReachEdge(false);
-            return;
-        }
-        if (Prefs.HideSidebarUntilHover && current.Y >= 0 && current.Y < ActualHeight &&
-            distance is >= 0 and < FoldGesture.HiddenEdge)
-        {
-            ReachEdge(false);
-            return;
-        }
-        if (distance >= FoldGesture.Edge) return;
-        var screen = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).Bounds;
-        var edge = FoldGesture.AgainstScreenEdge(PointToScreen(new Point()).X, PointToScreen(new Point(ActualWidth, 0)).X,
-            screen.Left, screen.Right, right);
-        if (!FoldGesture.Reveal(previous, current, new(ActualWidth, ActualHeight), right, edge)) return;
-        ReachEdge(right ? location.X > ActualWidth : location.X < 0);
-    }
-
-    private void DrawChrome()
+    private void DrawChrome(bool pointerFold = false)
     {
         if (closed || Welcoming) return;
         var wasVisible = wasColumnVisible == true;
@@ -172,20 +131,6 @@ internal sealed partial class BrowserWindow
             Grid.SetColumn(page, 0);
         }
         scene.Children.Add(page);
-        if (WatchEdge && !IconsAtEdge)
-        {
-            var reveal = new Border { Background = Brushes.Transparent, ToolTip = "Show tabs" };
-            if (top) { reveal.Height = 5; reveal.VerticalAlignment = VerticalAlignment.Top; }
-            else
-            {
-                reveal.Width = Prefs.HideSidebarUntilHover ? FoldGesture.ScreenEdge : FoldGesture.Edge;
-                reveal.HorizontalAlignment = Prefs.SidebarOnRight ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-            }
-            reveal.MouseEnter += (_, _) => ReachEdge(false);
-            Grid.SetColumnSpan(reveal, Math.Max(1, scene.ColumnDefinitions.Count));
-            scene.Children.Add(reveal);
-        }
-
         DockWebPanel(beforeToolbar: true);
         if (!little && Prefs.Toolbar && !PaneToolbarsShown)
         {
@@ -223,7 +168,8 @@ internal sealed partial class BrowserWindow
             headerStrip = MakeTopStrip();
             chrome.Children.Add(headerStrip);
         }
-        PresentFold(wasVisible);
+        PresentFold(wasVisible, pointerFold);
+        RefreshEdgeTracking();
         PaintHomeChrome(headerStrip as Panel);
         if (!top && !barHidden && !GlassActive && (!card || sidebar.Background != Brushes.Transparent))
         {
@@ -1021,7 +967,7 @@ internal sealed partial class BrowserWindow
             }
         }
         TextBlock? titleText = null;
-        FrameworkElement? titleContent = null;
+        PullRequestTitlePanel? titleContent = null;
         Button? stripCross = null;
         Button? sidebarCross = null;
         Button? sidebarPeek = null;
@@ -1175,6 +1121,8 @@ internal sealed partial class BrowserWindow
                 if (!titleActive && !Prefs.HighContrastTabs) ApplyHoverInk(button, "RowText");
             }
         }
+        else if (top && splitMember && !compact)
+            button.Template = (selected ? Design.SidebarSelection : Design.SidebarRow).Value;
         if (sidebarRow && picked)
         {
             if (!live) Design.Use(button, Control.BackgroundProperty, "Wash");
@@ -1245,6 +1193,7 @@ internal sealed partial class BrowserWindow
         }
         if (top && pinned) SizeStripPin(button);
         else if (stripCross != null) ConfigureStripTab(button, row, mark, stripCross, tab, selected);
+        else if (live && !compact && (!top || splitMember)) WatchTabReading(button, tab);
         if (openedIcon) ConfigureOpenedIconRow(button, tab, mark, selected, pinned && !listedTile);
         if (icons && Prefs.HasIconClose(tab, Active) && CanCloseTab(tab))
             AttachIconClose(button, row, tab, Prefs.IconCloseInMiddle && tab == Active);
@@ -1321,46 +1270,80 @@ internal sealed partial class BrowserWindow
         button.MinHeight = button.Height = SidebarRowHeight;
         button.Padding = new Thickness(0);
         button.Visibility = Visibility.Hidden;
+        button.Opacity = 0;
+        button.IsHitTestVisible = button.IsTabStop = false;
         button.MouseEnter += (_, _) => Design.Use(face, Border.BackgroundProperty, "PinHover");
         button.MouseLeave += (_, _) => Design.Use(face, Border.BackgroundProperty, "Wash");
         return button;
     }
 
-    private static void ConfigureSidebarRowEnd(Button button, Button? cross, Button? peekBadge,
-        FrameworkElement? ring, FrameworkElement title)
+    private void ConfigureSidebarRowEnd(Button button, Button? cross, Button? peekBadge,
+        FrameworkElement? ring, PullRequestTitlePanel title)
     {
         if (cross == null) return;
-        const double fadeEnd = 26, fadeStart = fadeEnd + 16;
+        const double fadeEnd = 25, fadeStart = fadeEnd + 14;
         var exposed = false;
+        var transition = 0;
         button.MouseEnter += (_, _) => Show(true);
-        button.MouseLeave += (_, _) => Show(false);
+        button.MouseLeave += (_, _) => Show(button.IsKeyboardFocusWithin);
         button.IsKeyboardFocusWithinChanged += (_, _) => Show(button.IsKeyboardFocusWithin || button.IsMouseOver);
         button.Loaded += (_, _) => Show(button.IsMouseOver || button.IsKeyboardFocusWithin);
         title.SizeChanged += (_, _) => FadeTitle();
+        title.ContentWidthChanged += FadeTitle;
 
         void Show(bool reveal)
         {
-            exposed = reveal || cross.IsKeyboardFocused;
-            cross.Visibility = exposed ? Visibility.Visible : Visibility.Hidden;
-            if (ring != null) ring.Opacity = exposed ? 0 : 1;
+            reveal |= cross.IsKeyboardFocused;
+            if (exposed == reveal) return;
+            exposed = reveal;
+            var ticket = ++transition;
+            cross.IsHitTestVisible = cross.IsTabStop = reveal;
+            if (reveal) cross.Visibility = Visibility.Visible;
+            var before = cross.Opacity;
+            var opacity = reveal ? 1d : 0d;
+            cross.Opacity = opacity;
+            if (cross.IsLoaded && AddressMotion.Animates(Prefs))
+            {
+                var motion = AddressMotion.Tween(before, opacity);
+                if (!reveal) motion.Completed += (_, _) =>
+                {
+                    if (ticket == transition) cross.Visibility = Visibility.Hidden;
+                };
+                cross.BeginAnimation(OpacityProperty, motion);
+            }
+            else
+            {
+                cross.BeginAnimation(OpacityProperty, null);
+                if (!reveal) cross.Visibility = Visibility.Hidden;
+            }
+            if (ring != null) AddressMotion.Fade(ring, exposed ? 0 : 1, Prefs);
             if (peekBadge != null && ring == null) peekBadge.Visibility = exposed ? Visibility.Hidden : Visibility.Visible;
             FadeTitle();
         }
 
         void FadeTitle()
         {
-            if (!exposed || ring != null || title.ActualWidth <= 0 || SystemParameters.HighContrast)
+            var width = title.ActualWidth;
+            var available = exposed && width > 0 ? button.ActualWidth - title.TranslatePoint(new Point(), button).X : 0;
+            var end = available - fadeEnd;
+            if (!exposed || width <= 0 || title.ContentWidth <= end)
             {
                 title.ClearValue(OpacityMaskProperty);
+                title.ClearValue(ClipProperty);
                 return;
             }
-            var right = title.TranslatePoint(new Point(title.ActualWidth, 0), button).X;
-            var gap = button.ActualWidth - right;
-            var start = Math.Clamp(1 - (fadeStart - gap) / title.ActualWidth, 0, 1);
-            var end = Math.Clamp(1 - (fadeEnd - gap) / title.ActualWidth, start, 1);
-            title.OpacityMask = new LinearGradientBrush(Colors.Black, Colors.Transparent, 0)
+            if (SystemParameters.HighContrast)
             {
-                GradientStops = [new GradientStop(Colors.Black, start), new GradientStop(Colors.Transparent, end)]
+                title.Clip = new RectangleGeometry(new Rect(0, 0, Math.Max(0, end), title.ActualHeight));
+                return;
+            }
+            var start = Math.Max(0, available - fadeStart);
+            title.OpacityMask = new LinearGradientBrush
+            {
+                MappingMode = BrushMappingMode.Absolute,
+                StartPoint = new Point(start, 0),
+                EndPoint = new Point(Math.Max(start + .01, end), 0),
+                GradientStops = [new GradientStop(Colors.Black, 0), new GradientStop(Colors.Transparent, 1)]
             };
         }
     }
@@ -1456,8 +1439,7 @@ internal sealed partial class BrowserWindow
     private bool ShowProfileDoor => !browser.HidesPins && !PrivateWindow && !Prefs.HideProfileButton &&
         app.LinkSpaces().Any(space => App.ProfileName(space.Profile) != CurrentProfile);
 
-    private bool ShowExtensionDoor => ExtensionButtonsVisible && !Prefs.HideExtensionsButton &&
-        Library.ExtensionPages.Count != 0;
+    private bool ShowExtensionDoor => ExtensionButtonsVisible && !Prefs.HideExtensionsButton;
 
     private Button BookmarkDoor()
     {
@@ -1584,9 +1566,10 @@ internal sealed partial class BrowserWindow
         var doors = (spread ? 1 : 0) + (profile ? 1 : 0) + (bookmarks ? 1 : 0) + (extensions ? 1 : 0) + (downloadSlot ? 1 : 0);
         var separate = slots > 0 && doors * 28 + slots * 22 - 2 <= room;
         var dotSlot = spaces && !separate;
-        if (spread) Add(foot, Spread());
+        if (spread && !separate) Add(foot, Spread());
         if (profile) Add(foot, Profile());
         if (dotSlot) Add(foot, SpaceMenuButton());
+        var pinnedWidth = 0d;
         if (!PinnedAtAddress && !ExtensionsInToolbar)
         {
             // The puzzle still exposes any pins that cannot fit beside the permanent buttons.
@@ -1599,6 +1582,7 @@ internal sealed partial class BrowserWindow
                 {
                     var run = new WrapPanel { Width = 28 * Math.Min(across, pins.Length), VerticalAlignment = VerticalAlignment.Center };
                     foreach (var pin in pins) Add(run, pin);
+                    pinnedWidth = run.Width;
                     foot.Children.Add(run);
                 }
             }
@@ -1607,35 +1591,27 @@ internal sealed partial class BrowserWindow
         if (bookmarks) Add(foot, BookmarkDoor());
         if (separate)
         {
-            var end = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-            if (downloads) AddDownloadDoor(end);
-            var buttonRoom = room - doors * 28;
+            // Side.swift centers the entire group between the two corner
+            // actions. Without individual space buttons it stays leading.
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+            AutomationProperties.SetAutomationId(row, "SidebarFooter");
+            AutomationProperties.SetAutomationId(foot, "");
+            if (spread) Add(row, Spread());
+            var buttonRoom = room - doors * 28 - pinnedWidth;
             if (Prefs.SpacePlus)
             {
                 var plusWidth = Math.Clamp(buttonRoom - shown.Length * 22, 20, 26);
-                end.Children.Add(NewSpaceButton(plusWidth));
-                buttonRoom -= plusWidth;
+                var plus = NewSpaceButton(plusWidth);
+                DockPanel.SetDock(plus, Dock.Right);
+                row.Children.Add(plus);
+                buttonRoom -= plusWidth + 2;
             }
-            var middle = MakeSpaceButtons(shown, separatePlus: true, room: buttonRoom);
-            var row = new Grid { Margin = new Thickness(0, 0, 0, 4) };
-            AutomationProperties.SetAutomationId(foot, "");
-            AutomationProperties.SetAutomationId(row, "SidebarFooter");
             foot.Margin = new Thickness(0);
-            foot.VerticalAlignment = middle.VerticalAlignment = end.VerticalAlignment = VerticalAlignment.Center;
-            var unconstrained = new Size(double.PositiveInfinity, double.PositiveInfinity);
-            foot.Measure(unconstrained);
-            end.Measure(unconstrained);
-            middle.Measure(unconstrained);
-            var remaining = room - middle.DesiredSize.Width;
-            var sideRoom = Math.Max(0, Math.Min(remaining / 2, remaining - Math.Max(foot.DesiredSize.Width, end.DesiredSize.Width)));
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = sideRoom });
-            row.ColumnDefinitions.Add(new ColumnDefinition());
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = sideRoom });
-            Grid.SetColumn(middle, 1);
-            Grid.SetColumn(end, 2);
+            foot.HorizontalAlignment = HorizontalAlignment.Center;
+            foot.VerticalAlignment = VerticalAlignment.Center;
+            foot.Children.Add(MakeSpaceButtons(shown, separatePlus: true, room: buttonRoom));
+            if (downloads) AddDownloadDoor(foot);
             row.Children.Add(foot);
-            row.Children.Add(middle);
-            row.Children.Add(end);
             return row;
         }
         if (downloads) AddDownloadDoor(foot);

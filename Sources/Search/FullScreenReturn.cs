@@ -8,10 +8,11 @@ namespace Search.Windows;
 
 internal sealed partial class BrowserWindow
 {
-    private sealed record FullScreenFrame(Rect Normal, WindowState State, WindowStyle Style, ResizeMode Resize,
-        WindowChrome? Chrome);
+    private sealed record FullScreenFrame(Rect Normal, WindowState State, ResizeMode Resize,
+        WindowChrome? Chrome, double MinWidth, double MinHeight);
 
     private FullScreenFrame? savedFullScreenFrame;
+    private bool changingFullScreenFrame;
     private WindowState? stateBehindVideo;
     private bool videoKeepsBrowser;
     private long lastFullScreenReturn;
@@ -93,15 +94,21 @@ internal sealed partial class BrowserWindow
         var normal = RestoreBounds;
         if (normal.IsEmpty || normal.Width <= 0 || normal.Height <= 0)
             normal = new Rect(Left, Top, ActualWidth, ActualHeight);
-        savedFullScreenFrame = new(normal, WindowState, WindowStyle, ResizeMode, WindowChrome.GetWindowChrome(this));
+        savedFullScreenFrame = new(normal, WindowState, ResizeMode, WindowChrome.GetWindowChrome(this), MinWidth, MinHeight);
         var screen = Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle);
         fullScreen = true;
         ResetFullScreenEscape();
-        WindowState = WindowState.Normal;
-        WindowChrome.SetWindowChrome(this, null);
-        ResizeMode = ResizeMode.NoResize;
-        WindowStyle = WindowStyle.None;
-        CoverMonitor(this, screen);
+        changingFullScreenFrame = true;
+        try
+        {
+            UpdateFoldCorners();
+            WindowState = WindowState.Normal;
+            WindowChrome.SetWindowChrome(this, null);
+            ResizeMode = ResizeMode.NoResize;
+            MinWidth = MinHeight = 0;
+            CoverMonitor(this, screen);
+        }
+        finally { changingFullScreenFrame = false; }
         DrawChrome();
         RefreshFullScreenMenuBar();
         if (fullScreenPage == null && (!Prefs.LightsInFullScreen || barHidden)) ShowFullScreenMessage();
@@ -111,17 +118,23 @@ internal sealed partial class BrowserWindow
     {
         if (savedFullScreenFrame is not { } frame || closed) return;
         ResetFullScreenEscape();
-        fullScreen = false;
-        WindowState = WindowState.Normal;
-        ResizeMode = frame.Resize;
-        WindowStyle = frame.Style;
-        WindowChrome.SetWindowChrome(this, frame.Chrome);
-        Left = frame.Normal.Left;
-        Top = frame.Normal.Top;
-        Width = frame.Normal.Width;
-        Height = frame.Normal.Height;
-        WindowState = frame.State;
-        savedFullScreenFrame = null;
+        changingFullScreenFrame = true;
+        try
+        {
+            WindowState = WindowState.Normal;
+            MinWidth = frame.MinWidth;
+            MinHeight = frame.MinHeight;
+            ResizeMode = frame.Resize;
+            WindowChrome.SetWindowChrome(this, frame.Chrome);
+            Left = frame.Normal.Left;
+            Top = frame.Normal.Top;
+            Width = frame.Normal.Width;
+            Height = frame.Normal.Height;
+            WindowState = frame.State;
+            fullScreen = false;
+            savedFullScreenFrame = null;
+        }
+        finally { changingFullScreenFrame = false; }
         DrawChrome();
         RefreshFullScreenMenuBar();
     }
@@ -137,7 +150,7 @@ internal sealed partial class BrowserWindow
         // with custom chrome only fills the work area above the taskbar.
         if (!app.IsTest && SetFullScreenBounds(new WindowInteropHelper(window).Handle, IntPtr.Zero,
             bounds.Left, bounds.Top, bounds.Width, bounds.Height, 0x0004 | 0x0010)) return;
-        var scale = VisualTreeHelper.GetDpi(this);
+        var scale = VisualTreeHelper.GetDpi(window);
         window.Left = app.IsTest ? -30000 : bounds.X / scale.DpiScaleX;
         window.Top = app.IsTest ? -30000 : bounds.Y / scale.DpiScaleY;
         window.Width = bounds.Width / scale.DpiScaleX;

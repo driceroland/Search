@@ -56,7 +56,9 @@ internal sealed partial class BrowserWindow
     private void SetWindowMaterial(string ground)
     {
         glassSurface = null;
-        var requested = Prefs.Glass && !fullScreen && !Welcoming && !SystemParameters.HighContrast;
+        // Keep the maximized frame opaque as it occupies the entire work area.
+        var requested = Prefs.Glass && WindowState == WindowState.Normal && !fullScreen &&
+            !Welcoming && !SystemParameters.HighContrast;
         var dark = requested && Design.IsDark(Prefs.Look);
         var style = Prefs.GlassStyle;
         if (backdrop != (requested, dark, style) && PresentationSource.FromVisual(this) is HwndSource source)
@@ -141,7 +143,7 @@ internal sealed partial class BrowserWindow
             };
             surface.Children.Add(new Border
             {
-                Background = light, CornerRadius = new CornerRadius(windowCorners.Square || WindowState != WindowState.Normal ? 0 : Design.WindowRadius),
+                Background = light,
                 BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Color.FromArgb(42, 255, 255, 255))
             });
         }

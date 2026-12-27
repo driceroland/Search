@@ -8,13 +8,14 @@ on:
       - 'Search.Windows.sln'
       - 'Directory.Build.props'
       - 'Sources/Search/Reader.js'
+      - 'Sources/Search/Player.js'
       - 'Sources/Search/Shield.json'
       - 'Sources/Search/app.manifest'
       - 'Icon/Search.ico'
       - 'README.md'
       - 'README.Mac.md'
       - 'build-windows.ps1'
-      - '.github/screenshot-windows.png'
+      - '.github/screenshot.png'
       - 'WINDOWS-PARITY.md'
       - 'scripts/windows_parity*'
       - 'scripts/windows_*.py'
@@ -29,13 +30,14 @@ on:
       - 'Search.Windows.sln'
       - 'Directory.Build.props'
       - 'Sources/Search/Reader.js'
+      - 'Sources/Search/Player.js'
       - 'Sources/Search/Shield.json'
       - 'Sources/Search/app.manifest'
       - 'Icon/Search.ico'
       - 'README.md'
       - 'README.Mac.md'
       - 'build-windows.ps1'
-      - '.github/screenshot-windows.png'
+      - '.github/screenshot.png'
       - 'WINDOWS-PARITY.md'
       - 'scripts/windows_parity*'
       - 'scripts/windows_*.py'
@@ -72,3 +74,12 @@ jobs:
           python scripts/windows_parity.py --check
       - shell: pwsh
         run: ./Tests/test-windows.ps1
+      - name: Check Windows packages
+        shell: pwsh
+        run: |
+          foreach ($runtime in 'win-x64', 'win-arm64') {
+            ./build-windows.ps1 -Runtime $runtime
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $zip = Get-Item "build/windows/Search-*-$runtime.zip"
+            if ($zip.Length -gt 11000000) { throw "$runtime ZIP exceeds 11 MB" }
+          }

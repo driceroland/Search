@@ -202,6 +202,12 @@ internal sealed partial class WpfSettings
                 items.Children.Add(row);
             }
             var card = SettingsCard(items);
+            // The theme gallery already has framed previews, swatches and segments.
+            if (page == "Themes" && !searching)
+            {
+                card.BorderThickness = new Thickness(0);
+                card.Background = Brushes.Transparent;
+            }
             var block = new StackPanel
             {
                 Margin = new Thickness(0, contentRows.Children.Count == 0 || !titled ? 0 : widePanel && !searching ? 8 : 22, 0, 0),
@@ -576,17 +582,11 @@ internal sealed partial class WpfSettings
         {
             if (shortcutRecording?.Button == button) StopShortcutRecording();
         };
-        var menu = new ContextMenu();
+        var menu = SearchMenu.Create();
         var remove = new MenuItem { Header = "Clear Shortcut", IsEnabled = value.Length != 0 };
         var reset = new MenuItem { Header = "Reset to Default", IsEnabled = changed };
         remove.Click += (_, _) => SaveShortcut(command, Key.None, ModifierKeys.None, "");
         reset.Click += (_, _) => SaveShortcut(command, command.Key, command.Modifiers, command.Default);
-        menu.Opened += (_, _) =>
-        {
-            menu.Background = (Brush)FindResource("Ground");
-            menu.Foreground = (Brush)FindResource("Ink");
-            menu.BorderBrush = (Brush)FindResource("Hairline");
-        };
         menu.Items.Add(remove);
         menu.Items.Add(reset);
         button.ContextMenu = menu;
@@ -832,7 +832,17 @@ internal sealed partial class WpfSettings
 
     internal static Slider GlassSlider(string title, string key, double value, Action<double> change)
     {
-        var slider = new Slider { Maximum = 1, Value = value, SmallChange = .01, LargeChange = .1, IsMoveToPointEnabled = true };
+        var slider = MakeSlider(value, 1, .01, .1);
+        AutomationProperties.SetName(slider, title);
+        AutomationProperties.SetAutomationId(slider, key);
+        slider.ValueChanged += (_, args) => change(args.NewValue);
+        return slider;
+    }
+
+    private static ScrubSlider MakeSlider(double value, double maximum, double small, double large)
+    {
+        var slider = new ScrubSlider { Maximum = maximum, Value = value, SmallChange = small,
+            LargeChange = large, VerticalAlignment = VerticalAlignment.Center };
         // Keep the native Slider track, commands, focus and automation peer.
         if (!SystemParameters.HighContrast)
         {
@@ -851,10 +861,57 @@ internal sealed partial class WpfSettings
             slider.Template = template;
             slider.IsEnabledChanged += (_, _) => slider.Opacity = slider.IsEnabled ? 1 : .45;
         }
-        AutomationProperties.SetName(slider, title);
-        AutomationProperties.SetAutomationId(slider, key);
-        slider.ValueChanged += (_, args) => change(args.NewValue);
         return slider;
+    }
+
+    // IsMoveToPointEnabled handles only the initial click on the track. Keep
+    // capture from pointer down to release, even when starting outside the thumb.
+    internal static double SliderFraction(Track track, double pointer, double grabOffset)
+    {
+        var width = track.Thumb.ActualWidth;
+        if (track.ActualWidth <= width) return double.NaN;
+        return Math.Clamp((pointer - grabOffset - width / 2) / (track.ActualWidth - width), 0, 1);
+    }
+
+    private sealed class ScrubSlider : Slider
+    {
+        private double grabOffset;
+
+        protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e)
+        {
+            if (Template.FindName("PART_Track", this) is not Track track || !CaptureMouse())
+            {
+                base.OnPreviewMouseLeftButtonDown(e);
+                return;
+            }
+            e.Handled = true;
+            Focus();
+            grabOffset = track.Thumb.IsMouseOver ? e.GetPosition(track.Thumb).X - track.Thumb.ActualWidth / 2 : 0;
+            MoveTo(track, e);
+        }
+
+        protected override void OnPreviewMouseMove(MouseEventArgs e)
+        {
+            base.OnPreviewMouseMove(e);
+            if (!IsMouseCaptured) return;
+            if (e.LeftButton != MouseButtonState.Pressed) ReleaseMouseCapture();
+            else if (Template.FindName("PART_Track", this) is Track track) MoveTo(track, e);
+        }
+
+        protected override void OnPreviewMouseLeftButtonUp(MouseButtonEventArgs e)
+        {
+            if (!IsMouseCaptured) { base.OnPreviewMouseLeftButtonUp(e); return; }
+            e.Handled = true;
+            if (Template.FindName("PART_Track", this) is Track track) MoveTo(track, e);
+            ReleaseMouseCapture();
+        }
+
+        private void MoveTo(Track track, MouseEventArgs e)
+        {
+            var fraction = SliderFraction(track, e.GetPosition(track).X, grabOffset);
+            if (double.IsNaN(fraction)) return;
+            SetCurrentValue(ValueProperty, Minimum + (IsDirectionReversed ? 1 - fraction : fraction) * (Maximum - Minimum));
+        }
     }
 
     private sealed class GlassTrack : Track
@@ -1276,7 +1333,7 @@ internal sealed partial class WpfSettings
         "Sidebar button" => "Bring the column back with Ctrl+S or move the pointer to the edge of the window, unless you’ve set the column to stay folded.",
         "Narrow to icons" => "Pull the column in to leave a strip of icons. It keeps the space’s color and your choice of letters or site icons.",
         "Back, forward and reload in the strip" => "When these buttons are hidden, you can still go back, go forward and reload with the keyboard.",
-        "What's playing in other tabs" => "When another tab plays sound, its controls appear above the buttons at the foot of the column.",
+        "What's playing in tabs" => "When a tab plays sound, its controls appear at the foot of the sidebar.",
         "Tabs show" => "This applies beside tab titles and on pinned squares.",
         "Show the bookmarks bar in the sidebar" => "Each bookmark or folder on the bar gets a row before your pinned tabs.",
         "Show icons only on the bookmarks bar" => "Folders keep their names. In the column the bookmark icons sit side by side.",

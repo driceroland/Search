@@ -121,6 +121,9 @@ internal sealed partial class App : Application
     {
         base.OnStartup(args);
         InstallScrollbars();
+        appliedRate = Prefs.FastPages;
+        FrameRateWindows.Install(this);
+        SearchMenu.Install();
         try
         {
             Directory.CreateDirectory(DataPath);
@@ -324,8 +327,18 @@ internal sealed partial class App : Application
         Dirty();
     }
 
+    private FastPages appliedRate;
+
+    internal void RefreshFrameRate()
+    {
+        if (appliedRate == Prefs.FastPages) return;
+        appliedRate = Prefs.FastPages;
+        FrameRateWindows.RefreshAll();
+    }
+
     internal void PreferencesChanged()
     {
+        RefreshFrameRate();
         UnmergeProfileWindows();
         RefreshTwins();
         ConfigureLauncher();
@@ -333,7 +346,8 @@ internal sealed partial class App : Application
         Fetches.PreferencesChanged();
         UpdateCaptivePortal();
         RefreshWebInspectors();
-        _ = ApplyScrollbarPreference();
+        if (appliedScrollbars != (Prefs.ScrollbarsFade, Design.MotionAllowed))
+            _ = ApplyScrollbarPreference();
         RefreshTidyTitles();
         MediaKeysSettingChanged();
         if (!Prefs.SaveHistory && RecentlyClosedWindows.Entries.Count != 0) RecentlyClosedWindows.Clear();
@@ -394,7 +408,7 @@ internal sealed partial class App : Application
 
     internal Forms.ContextMenuStrip CreateTrayMenu()
     {
-        var menu = new Forms.ContextMenuStrip();
+        var menu = SearchMenu.CreateTray(() => Prefs.Look);
         menu.Items.Add("Open Search", null, (_, _) => ShowFront());
         menu.Items.Add("New tab", null, (_, _) => TrayTab(Prefs.NewTabsPrivate));
         menu.Items.Add("New private tab", null, (_, _) => TrayTab(true));
@@ -423,6 +437,7 @@ internal sealed partial class App : Application
     {
         if (!ShouldQuit(Fetches.ActiveCount, front is { IsVisible: true } ? front : null)) return;
         if (!windows.All(window => window.ConfirmDocuments())) return;
+        foreach (var window in LittleWindows()) window.RememberLittleFrame();
         Save();
         exiting = true;
         Shutdown();

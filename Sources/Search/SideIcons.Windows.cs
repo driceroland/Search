@@ -200,9 +200,6 @@ internal sealed partial class BrowserWindow
         focus.SetValue(UIElement.IsHitTestVisibleProperty, false);
         surface.AppendChild(focus);
         var template = new ControlTemplate(typeof(Button)) { VisualTree = surface };
-        var focused = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
-        focused.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("Muted"), "FocusOutline"));
-        template.Triggers.Add(focused);
         return template;
     }
 }

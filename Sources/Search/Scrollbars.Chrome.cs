@@ -83,17 +83,15 @@ internal static class ChromeScrollbars
                               <Thumb.Template>
                                 <ControlTemplate TargetType="Thumb">
                                   <Border Background="Transparent">
-                                    <Border x:Name="Pill" Margin="1" Background="#99626262" BorderBrush="#70FFFFFF"
-                                      BorderThickness="1" CornerRadius="4" />
+                                    <Border x:Name="Pill" Margin="1" Background="#888888"
+                                      Opacity=".52" CornerRadius="4" />
                                   </Border>
                                   <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                      <Setter TargetName="Pill" Property="Background" Value="#DD626262" />
-                                      <Setter TargetName="Pill" Property="BorderBrush" Value="#A8FFFFFF" />
+                                      <Setter TargetName="Pill" Property="Opacity" Value=".77" />
                                     </Trigger>
                                     <Trigger Property="IsDragging" Value="True">
-                                      <Setter TargetName="Pill" Property="Background" Value="#EE626262" />
-                                      <Setter TargetName="Pill" Property="BorderBrush" Value="#BFFFFFFF" />
+                                      <Setter TargetName="Pill" Property="Opacity" Value=".9" />
                                     </Trigger>
                                   </ControlTemplate.Triggers>
                                 </ControlTemplate>

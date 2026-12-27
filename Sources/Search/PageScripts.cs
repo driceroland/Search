@@ -36,7 +36,40 @@ internal static class PageScripts
 
     private static readonly string StartWithScroll = Start.Replace("__SEARCH_BROWSER_SHEET__", BrowserSheetMarker, StringComparison.Ordinal)
         .Replace("__SEARCH_KEPT_SCROLL__", KeptScroll.Script, StringComparison.Ordinal)
+        .Replace("__SEARCH_READING_PROGRESS__", ReadingProgress, StringComparison.Ordinal)
         .Replace("__SEARCH_POPUP_GESTURE__", PopupGestureRelay.Script, StringComparison.Ordinal);
+
+    private const string ReadingProgress = """
+        if (!config.peekWindow) {
+          let timer = null, lastReport = -Infinity, previous = -1;
+          function measureReading() {
+            timer = null;
+            const page = document.scrollingElement;
+            if (!page) return;
+            lastReport = performance.now();
+            const extent = page.scrollHeight - page.clientHeight;
+            const percent = extent > 0 ? Math.round(100 * Math.max(0, Math.min(1, page.scrollTop / extent))) : 0;
+            if (percent === previous) return;
+            previous = percent;
+            send({ channel: config.channel, kind: 'readingProgress', value: String(percent) });
+          }
+          function scheduleReading() {
+            if (timer !== null) return;
+            timer = setTimeout(measureReading, Math.max(0, 100 - (performance.now() - lastReport)));
+          }
+          addEventListener('scroll', scheduleReading, { passive: true });
+          addEventListener('resize', scheduleReading, { passive: true });
+          addEventListener('pageshow', () => {
+            previous = -1;
+            scheduleReading();
+          });
+          document.addEventListener('DOMContentLoaded', () => {
+            const size = new ResizeObserver(scheduleReading);
+            size.observe(document.documentElement);
+            if (document.body) size.observe(document.body);
+          }, { once: true });
+        }
+        """;
 
     private const string Start = """
         (() => {
@@ -71,6 +104,7 @@ internal static class PageScripts
           }
           document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
           const send = chrome.webview.postMessage.bind(chrome.webview);
+          __SEARCH_READING_PROGRESS__
           const postGesture = value => send({channel: config.channel, kind: 'press', value});
           __SEARCH_POPUP_GESTURE__
           const releasePointer = document.exitPointerLock?.bind(document);

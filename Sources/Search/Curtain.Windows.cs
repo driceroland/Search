@@ -153,7 +153,7 @@ internal static class Veiling
               'border:2px solid rgba(23,23,23,.9);background:rgba(23,23,23,.07);' +
               'border-radius:4px;transition:all .07s ease-out;display:none';
             tag = document.createElement('div');
-            tag.style.cssText = 'position:absolute;font:500 11px "SF Pro Text","SF Pro",Inter,system-ui,' +
+            tag.style.cssText = 'position:absolute;font:500 11px "SF Pro Text","SF Pro","Segoe UI",system-ui,' +
               'sans-serif;color:#fff;background:#171717;padding:2px 7px;' +
               'border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
             frame.appendChild(tag);

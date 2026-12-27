@@ -29,6 +29,7 @@ internal sealed partial class TabPage : IDisposable
     private Uri? pending;
     private Uri? navigationSite;
     private ulong currentNavigationId;
+    private ulong readingNavigation;
     private bool disposed;
     private bool visible = true;
     private bool picking;
@@ -49,6 +50,8 @@ internal sealed partial class TabPage : IDisposable
     internal CoreWebView2? Core => disposed ? null : control.CoreWebView2;
     internal bool Loading { get; private set; }
     internal (ulong Navigation, double Fraction)? DocumentLoad { get; private set; }
+    internal double ReadingProgress { get; private set; }
+    internal event Action? ReadingProgressChanged;
     internal ImageSource? Favicon { get; private set; }
     private bool siteIconsEnabled;
     private int iconRevision;
@@ -129,7 +132,8 @@ internal sealed partial class TabPage : IDisposable
             await InstallSwipe(core);
             if (disposed) return;
             core.IsDocumentPlayingAudioChanged += (_, _) => { if (!disposed) Tab.PlayingAudio = core.IsDocumentPlayingAudio; };
-            if (!IsPeek) core.FrameCreated += MediaFrameCreated;
+            await InstallPlayer(core);
+            if (disposed) return;
             if (!IsPeek) await InstallSleepGuard(core);
             if (disposed) return;
             if (!IsPeek) await InstallFloatObserver(core);
@@ -142,6 +146,13 @@ internal sealed partial class TabPage : IDisposable
             core.FrameNavigationCompleted += (_, _) => { if (DuskShown) UpdateDuskFrames(); };
             core.ContentLoading += (_, args) =>
             {
+                if (args.NavigationId == currentNavigationId && args.NavigationId != readingNavigation)
+                {
+                    readingNavigation = args.NavigationId;
+                    SetReadingProgress(0);
+                }
+                if (!IsPeek) ForgetPlayer();
+                else if (mainMedia is { } media) ClearMediaDocument(media);
                 privacyNavigation.DocumentLoaded(args.NavigationId);
                 StartKnownDusk();
                 // WebView2 reports milestones for the main document and has no estimated progress value.
@@ -168,7 +179,6 @@ internal sealed partial class TabPage : IDisposable
                     iconRevision++;
                     Favicon = null;
                     InvalidatePullRequestDocument();
-                    if (!IsPeek) ForgetPlayer();
                     Gesture.Clear();
                     pointerLocked = false;
                     if (Tab.Popups.Requests.Count == 0) return;
@@ -302,6 +312,7 @@ internal sealed partial class TabPage : IDisposable
         config += MediaDocumentStart(location);
         config += InputDocumentStart();
         config += WebMIDIDocumentStart();
+        if (OffersStoreInstall) config += ExtensionStore.DocumentStart(channel);
         if (!IsPeek) config += PictureEvents() + WatchMediaKeys();
         if (config == currentScript) return;
         var revision = ++scriptRevision;
@@ -496,6 +507,13 @@ internal sealed partial class TabPage : IDisposable
         }
     }
 
+    private void SetReadingProgress(double fraction)
+    {
+        if (ReadingProgress == fraction) return;
+        ReadingProgress = fraction;
+        ReadingProgressChanged?.Invoke();
+    }
+
     private bool ShieldEnabled(Uri page) => !Shield.Paused(app.Prefs.PausedShieldSites, page.IdnHost) &&
         (owner.Site(this, page)?.BlockAds ?? app.Prefs.Shield);
 
@@ -679,6 +697,14 @@ internal sealed partial class TabPage : IDisposable
                 !data.TryGetProperty("kind", out var kind) || kind.ValueKind != JsonValueKind.String ||
                 !data.TryGetProperty("value", out var body) || body.ValueKind != JsonValueKind.String) return;
             var value = body.GetString()!;
+            if (kind.GetString() == "readingProgress")
+            {
+                if (!IsPeek && from == Source &&
+                    int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture,
+                        out var percent) && percent is >= 0 and <= 100)
+                    SetReadingProgress(percent / 100d);
+                return;
+            }
             if (!IsPeek && kind.GetString() == "picture")
             {
                 owner.Players.Picture(Tab.Id, value == "entered");
@@ -696,7 +722,14 @@ internal sealed partial class TabPage : IDisposable
                 return;
             }
             if (!visible) return;
-            if (kind.GetString() == "press" && PopupGestureRelay.Read(value) is { } press)
+            if (kind.GetString() == "storeAdd" && OffersStoreInstall && ExtensionStore.ListingId(Source, from) is { } id)
+            {
+                var storeOwner = owner;
+                var navigation = currentNavigationId;
+                // Leave the WebView2 callback before opening a modal confirmation.
+                _ = storeOwner.Dispatcher.BeginInvoke(() => _ = storeOwner.InstallStoreExtension(this, id, navigation));
+            }
+            else if (kind.GetString() == "press" && PopupGestureRelay.Read(value) is { } press)
                 Gesture.Record(PopupGesture.Origin(from), press.Kind, PopupGesture.Now, true,
                     press.Command, press.Shift, press.Mouse, press.Link);
             else if (kind.GetString() == "peek" && app.Prefs.PeekLinks &&

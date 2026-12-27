@@ -18,11 +18,30 @@ internal static partial class SmokeTest
             var tab = window.OpenTab(origin + path);
             var page = window.GetPage(tab);
             await WaitFor(page, path, token);
+            CheckFramePolicy(window, page.FindView);
             await CheckPageRefresh(window, page.Core!, token);
         }
         finally
         {
             window.CloseRequested();
+        }
+    }
+
+    private static void CheckFramePolicy(BrowserWindow window, Microsoft.Web.WebView2.Wpf.WebView2CompositionControl view)
+    {
+        var original = window.Prefs.FastPages;
+        try
+        {
+            window.Prefs.FastPages = FastPages.OnPower;
+            FrameRateWindows.Apply(window, new(120, PagePowerSource.Battery, false));
+            Check(FrameRateWindows.Divider(view) == 2, "Battery presentation limits capture on a fast screen.");
+            FrameRateWindows.Apply(window, new(120, PagePowerSource.PluggedIn, false));
+            Check(FrameRateWindows.Divider(view) == 1, "Plugging in presents every available frame.");
+        }
+        finally
+        {
+            window.Prefs.FastPages = original;
+            FrameRateWindows.RefreshAll();
         }
     }
 

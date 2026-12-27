@@ -194,7 +194,7 @@ internal sealed class Launcher : Window
         {
             if (ClipboardTarget() is { } target) Go(target.AbsoluteUri);
         };
-        var menu = new ContextMenu();
+        var menu = SearchMenu.Create();
         foreach (var command in new[] { ApplicationCommands.Cut, ApplicationCommands.Copy, ApplicationCommands.Paste })
             menu.Items.Add(new MenuItem { Command = command, CommandTarget = input });
         menu.Items.Add(pasteAndGo);

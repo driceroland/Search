@@ -243,13 +243,11 @@ internal sealed partial class TabPage
         {
             if (core.IsSuspended)
                 return wakeForActivity ? null : new SleepCheck(sleepHeldDraft, null, false, Tab.ScrollX, Tab.ScrollY, document.Activity);
-            // Some WebView2 builds leave a detached srcdoc frame in the set
-            // before (or without) delivering its Destroyed event.
-            mediaFrames.RemoveWhere(frame => frame.IsDestroyed() != 0);
-            var frames = mediaFrames.ToArray();
+            PruneMediaFrames();
+            var frames = mediaFrames.Keys.ToHashSet();
             var answers = await Task.WhenAll(frames.Select(frame => frame.ExecuteScriptAsync(script))
                 .Prepend(core.ExecuteScriptAsync(script))).WaitAsync(TimeSpan.FromSeconds(2));
-            if (disposed || SleepState != document || !mediaFrames.SetEquals(frames)) return null;
+            if (disposed || SleepState != document || !frames.SetEquals(mediaFrames.Keys)) return null;
             var typed = false;
             string? busy = null;
             bool notify = false;

@@ -88,8 +88,18 @@ internal sealed class DownloadsPanel : DockPanel
         scroll.ScrollChanged += (_, _) => FadeScrollEdges();
         Children.Add(scroll);
         Render();
-        Loaded += (_, _) => { app.Fetches.Changed += Changed; Render(); };
-        Unloaded += (_, _) => { app.Fetches.Changed -= Changed; timer.Stop(); };
+        Loaded += (_, _) =>
+        {
+            app.Fetches.Changed += Changed;
+            app.Fetches.RowButtonsChanged += Render;
+            Render();
+        };
+        Unloaded += (_, _) =>
+        {
+            app.Fetches.Changed -= Changed;
+            app.Fetches.RowButtonsChanged -= Render;
+            timer.Stop();
+        };
         timer.Tick += (_, _) => RefreshMeters();
     }
 
@@ -240,7 +250,7 @@ internal sealed class DownloadsPanel : DockPanel
         }
         if (transfer.CanRetry)
         {
-            var retry = SmallButton("Retry", "Retry", () => _ = app.Fetches.Retry(owner, transfer));
+            var retry = ActionButton("Retry", "\uE72C", () => _ = app.Fetches.Retry(owner, transfer));
             retry.ToolTip = "Start the download again from the beginning";
             tools.Children.Add(retry);
         }
@@ -270,7 +280,7 @@ internal sealed class DownloadsPanel : DockPanel
         var playable = exists && record.Status == "Completed";
         var icon = Design.Icon(exists ? "\uE8A5" : "\uE7C3", exists ? "Muted" : "Faint", 13);
         var row = NewRow(icon, record.Name, exists ? "Ink" : "Faint", out var beside, out var content);
-        var tools = beside;
+        var tools = app.Prefs.DownloadIcons ? beside : new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
         if (exists)
             tools.Children.Add(ActionButton("Show in File Explorer", "\uE8B7", () => Reveal(owner, record.Path)));
         tools.Children.Add(ActionButton("Remove", "\uE711", () =>
@@ -290,6 +300,11 @@ internal sealed class DownloadsPanel : DockPanel
         var detail = Design.Text(string.Join(" · ", details), "Muted", 11.5);
         detail.Margin = new Thickness(0, 2, 0, 0);
         content.Children.Add(detail);
+        if (tools != beside)
+        {
+            beside.Visibility = Visibility.Collapsed;
+            content.Children.Add(tools);
+        }
         row.Focusable = !floating;
         AutomationProperties.SetName(row, record.Name);
         row.MouseEnter += (_, _) => ShowActions();
@@ -304,15 +319,16 @@ internal sealed class DownloadsPanel : DockPanel
             else row.Background = Brushes.Transparent;
         }
 
-        AddAddressMenu(row, record.Url, playable ? () => Launch(record.Path) : null);
+        void Open() { if (!owner.OpenDownloadedMarkdown(record.Path)) Launch(record.Path); }
+        AddAddressMenu(row, record.Url, playable ? Open : null);
         if (playable)
         {
-            EnableOpenAndDrag(row, tools, record);
+            EnableOpenAndDrag(row, tools, record, Open);
             row.KeyDown += (_, args) =>
             {
                 if (args.OriginalSource != row || args.Key != Key.Enter) return;
                 args.Handled = true;
-                Launch(record.Path);
+                Open();
             };
         }
         return row;
@@ -401,12 +417,6 @@ internal sealed class DownloadsPanel : DockPanel
         if (address.Length != 0) actions.Add(("Copy address", () => owner.CopyDownloadAddress(address)));
         if (actions.Count == 0) return;
         row.ContextMenu = Design.Menu(actions);
-        row.ContextMenuOpening += (_, _) =>
-        {
-            if (row.TryFindResource("Ground") is Brush ground) row.ContextMenu.Background = ground;
-            if (row.TryFindResource("Ink") is Brush ink) row.ContextMenu.Foreground = ink;
-            if (row.TryFindResource("Hairline") is Brush edge) row.ContextMenu.BorderBrush = edge;
-        };
     }
 
     private void RefreshMeters()
@@ -430,7 +440,7 @@ internal sealed class DownloadsPanel : DockPanel
         if (!watch) timer.Stop();
     }
 
-    private void EnableOpenAndDrag(FrameworkElement row, FrameworkElement tools, Download record)
+    private void EnableOpenAndDrag(FrameworkElement row, FrameworkElement tools, Download record, Action open)
     {
         Point? pressed = null;
         bool OnAction(MouseButtonEventArgs args) => args.OriginalSource is DependencyObject source &&
@@ -444,7 +454,7 @@ internal sealed class DownloadsPanel : DockPanel
             if (pressed == null) return;
             pressed = null;
             row.ReleaseMouseCapture();
-            if (!OnAction(args) && new Rect(row.RenderSize).Contains(args.GetPosition(row))) Launch(record.Path);
+            if (!OnAction(args) && new Rect(row.RenderSize).Contains(args.GetPosition(row))) open();
         };
         row.LostMouseCapture += (_, _) => pressed = null;
         row.MouseMove += (_, args) =>

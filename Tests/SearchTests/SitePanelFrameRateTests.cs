@@ -26,6 +26,7 @@ internal static partial class SmokeTest
 
             var panel = Panel()!;
             var web = panel.CoreWebView2!;
+            CheckFramePolicy(window, panel);
             await CheckPageRefresh(window, web, token);
             Check(ReferenceEquals(Panel(), panel) && window.Active == tab, "Refresh status keeps the same website panel and foreground tab.");
             Check(window.CloseWebPanel() && Panel() == null, "Closing the website panel removes its WebView2 control.");

@@ -55,9 +55,6 @@ internal sealed partial class BrowserWindow : Window
     internal bool PrivateWindow => browser.Session.PrivateWindow;
     internal Library Library => app.Library(browser.Space.Profile);
     internal Tab? Active => browser.Active;
-    internal string? PreviousPageUrl => browser.Space.Tabs
-        .Where(tab => !tab.Private && Address.IsBookmark(tab.Url)).OrderByDescending(tab => tab.LastUsed)
-        .FirstOrDefault()?.Url;
     internal bool IsClosed => closed;
     internal bool AllowExit => forceClose || app.IsExiting;
 
@@ -72,6 +69,7 @@ internal sealed partial class BrowserWindow : Window
         browser.RefreshSharedPinReuse();
         Title = "Search";
         Icon = IconSource.Window();
+        WindowStyle = WindowStyle.None;
         // SceneRoot's minimum for a normal browser. Smaller work areas must still fit the window.
         var workArea = SystemParameters.WorkArea;
         MinWidth = Math.Min(640, workArea.Width);
@@ -81,10 +79,10 @@ internal sealed partial class BrowserWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         RestoreOneWindowPlacement(session);
         if (session.Maximized) WindowState = WindowState.Maximized;
-        windowCorners = new WindowCorners(this, root, 6, Design.WindowRadius, Design.IsDark(Prefs.Look), customCorners: true);
+        windowCorners = new WindowCorners(this, 6);
         FontFamily = Design.SmallText;
         Content = root;
-        SourceInitialized += (_, _) => WatchGlass();
+        SourceInitialized += (_, _) => { WatchGlass(); FrameRateWindows.Watch(this); };
         Design.Use(root, Panel.BackgroundProperty, "Frame");
         Design.Use(this, BackgroundProperty, "Frame");
         Design.Use(this, ForegroundProperty, "Ink");
@@ -140,13 +138,6 @@ internal sealed partial class BrowserWindow : Window
             args.Handled = true;
             DismissPeek();
         };
-        PreviewMouseMove += (_, args) => TrackFoldPointer(args.GetPosition(this));
-        MouseLeave += (_, args) =>
-        {
-            TrackFoldPointer(args.GetPosition(this));
-            lastFoldPoint = null;
-        };
-        Deactivated += (_, _) => lastFoldPoint = null;
         SetupEdgeColumn();
         SetupSleep();
         SetupFloatingVideo();
@@ -164,7 +155,12 @@ internal sealed partial class BrowserWindow : Window
                     if (Active?.Url == Address.Blank && IsActive) FocusAddress(true);
                 });
         };
-        StateChanged += (_, _) => { if (!closed) { DrawChrome(); app.Dirty(); } };
+        StateChanged += (_, _) =>
+        {
+            if (closed || changingFullScreenFrame) return;
+            DrawChrome();
+            app.Dirty();
+        };
         SizeChanged += (_, _) => app.Dirty();
         PreviewKeyDown += (_, args) =>
         {
@@ -189,6 +185,7 @@ internal sealed partial class BrowserWindow : Window
                 !Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
                 AcceptSwitcher();
         };
+        System.Windows.Interop.ComponentDispatcher.ThreadFilterMessage += SettingsSwitcherMessage;
         Closing += OnClosing;
         Closed += OnClosed;
         SystemEvents.UserPreferenceChanged += OnSystemPreferenceChanged;
@@ -216,6 +213,7 @@ internal sealed partial class BrowserWindow : Window
         session.Maximized = WindowState == WindowState.Maximized && !fullScreen;
         CaptureFullScreen(session);
         CaptureOneWindowPlacement(session);
+        CaptureRegularFrame(session);
         return session;
     }
 
@@ -241,6 +239,7 @@ internal sealed partial class BrowserWindow : Window
     private void OnClosed(object? sender, EventArgs args)
     {
         closed = true;
+        System.Windows.Interop.ComponentDispatcher.ThreadFilterMessage -= SettingsSwitcherMessage;
         RefreshLoadingLine();
         RemoveCaptivePortalBar();
         CloseWebInspector();
@@ -800,7 +799,9 @@ internal sealed partial class BrowserWindow : Window
 
     private WpfSettings SettingsView(Tab tab)
     {
-        var view = settingsViews.GetValue(tab, _ => new WpfSettings(this, app));
+        // The constructor performs the initial render.
+        if (!settingsViews.TryGetValue(tab, out var view))
+            return settingsViews.GetValue(tab, _ => new WpfSettings(this, app));
         view.Refresh();
         return view;
     }

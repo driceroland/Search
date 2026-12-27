@@ -37,7 +37,6 @@ internal sealed partial class WpfSettings : UserControl
     private string current = "General";
     private string renderedQuery = "";
     private readonly HashSet<string> expandedHelp = new();
-    private bool installingExtension;
     private Preferences Prefs => app.Prefs;
     private static readonly (string Name, string Icon)[] Categories =
     [
@@ -130,6 +129,7 @@ internal sealed partial class WpfSettings : UserControl
         AutomationProperties.SetAutomationId(searchFrame, "SettingsSearch");
         Design.Use(searchFrame, Border.BackgroundProperty, "Ground");
         Design.Use(searchFrame, Border.BorderBrushProperty, "Hairline");
+        AddressMotion.HoverField(searchFrame, "Hairline");
         DockPanel.SetDock(searchFrame, Dock.Top);
         nav.Children.Add(searchFrame);
         selection.RenderTransform = selectionOffset;
@@ -271,6 +271,7 @@ internal sealed partial class WpfSettings : UserControl
     {
         if (!pageButtons.ContainsKey(page)) return;
         message.Text = "";
+        var animate = current != page && contentRows.IsVisible && Design.MotionAllowed;
         if (current != page) expandedHelp.Clear();
         current = page;
         if (Prefs.SettingsPage != page)
@@ -280,6 +281,7 @@ internal sealed partial class WpfSettings : UserControl
         }
         if (search.Text.Length == 0) Render();
         else search.Clear();
+        if (animate) contentRows.BeginAnimation(OpacityProperty, AddressMotion.Tween(.68, 1));
     }
 
     private void BuildPageButtons()
@@ -416,6 +418,22 @@ internal sealed partial class WpfSettings : UserControl
                 if (Prefs.EmailLinks != Webmail.WindowsDefault)
                     DefaultAction("Make Search open email links", mail: true);
                 Button("Bring things over", "Bring Things Over…", () => { search.Text = "import"; FocusSearch(); });
+                if (Found("Page refresh rate Pages at 120 Hz Never On power Always display pages.120"))
+                {
+                    var mode = Design.Segmented(FrameRate.Title, ["Never", "On power", "Always"],
+                        Math.Clamp((int)Prefs.FastPages, 0, 2), index =>
+                        {
+                            Prefs.FastPages = (FastPages)index;
+                            app.RefreshFrameRate();
+                            app.Dirty();
+                            message.Text = "Saved";
+                        });
+                    var status = FrameRateWindows.Read(new System.Windows.Interop.WindowInteropHelper(browser).Handle);
+                    mode.IsEnabled = FrameRateWindows.Supported;
+                    Row(FrameRate.Title, mode, presentation: ("speedometer", mode.IsEnabled
+                        ? FrameRate.Describe(status) + " Allow full refresh on fast displays."
+                        : "The installed WebView2 control manages refresh automatically."));
+                }
                 Section("Sync and other devices", "\uE753");
                 if (Found("Sync devices through a folder shared folder bookmarks spaces pins settings"))
                     AddFolderSyncSettings();
@@ -447,11 +465,8 @@ internal sealed partial class WpfSettings : UserControl
                     Toggle("Always show the downloads button", Prefs.AlwaysShowDownloads, value => Prefs.AlwaysShowDownloads = value);
                     Toggle("Show download speed", Prefs.ShowDownloadSpeed, value => Prefs.ShowDownloadSpeed = value);
                     Toggle("Icons for a download's buttons", Prefs.DownloadIcons, value => Prefs.DownloadIcons = value);
-                    Toggle("Show screenshots in Downloads", Prefs.ScreenshotsInDownloads, value =>
-                    {
-                        Prefs.ScreenshotsInDownloads = value;
-                        Render();
-                    });
+                    Toggle("Show screenshots in Downloads", Prefs.ScreenshotsInDownloads,
+                        value => Prefs.ScreenshotsInDownloads = value, rerender: true);
                     if ((Prefs.ScreenshotsInDownloads || query.Length != 0) && Found("Screenshots folder capture directory"))
                     {
                         var folder = app.ScreenshotDownloadsFolder(Prefs.ScreenshotFolder);
@@ -509,7 +524,7 @@ internal sealed partial class WpfSettings : UserControl
                 if (sideTitles || query.Length != 0)
                     Toggle("Roomier tabs", Prefs.RoomyTabs, value => { Prefs.RoomyTabs = value; Render(); }, enabled: sideTitles);
                 if (sideTitles || query.Length != 0)
-                    Toggle("What's playing in other tabs", Prefs.ShowsPlayer, value => Prefs.ShowsPlayer = value, "sidebar media music audio", sideTitles);
+                    Toggle("What's playing in tabs", Prefs.ShowsPlayer, value => Prefs.ShowsPlayer = value, "sidebar media music audio", sideTitles);
                 Toggle("Show counts on pins", Prefs.ShowPinCounts, value => Prefs.ShowPinCounts = value,
                     "badge unread messages notifications pinned whatsapp");
                 Toggle("Bigger pinned squares", Prefs.RoomySquares, value => Prefs.RoomySquares = value,
@@ -731,14 +746,6 @@ internal sealed partial class WpfSettings : UserControl
                 if (Found("Show inline predictions suggestions Windows keyboard typing inlinePredictions"))
                     Row("Show inline predictions", Design.Button(Design.Text("Typing settings…"), "Open Windows typing settings",
                         () => App.OpenSystem(Typing.WindowsSettingsUri)));
-                if (Found("Page refresh rate Pages at 120 Hz power display pages.120"))
-                {
-                    var monitor = new System.Windows.Interop.WindowInteropHelper(browser).Handle;
-                    var info = Design.Text(FrameRate.Describe(FrameRateWindows.Read(monitor)), "Muted", 12);
-                    info.TextWrapping = TextWrapping.Wrap;
-                    info.MaxWidth = 315;
-                    Row(FrameRate.Title, info);
-                }
                 AddTranslationSettings(Found);
                 Toggle("Capture pages", Prefs.CapturesPages, value => { Prefs.CapturesPages = value; Render(); },
                     "screen shot capture selection image");
@@ -961,7 +968,7 @@ internal sealed partial class WpfSettings : UserControl
                     hint.MaxWidth = 250;
                     Row("Where an extension runs", hint);
                 }
-                Button("Install from the Chrome Web Store", "Add extension…", () => _ = InstallStoreExtension());
+                Button("Install from the Chrome Web Store", "Add extension…", browser.OpenExtensionStore);
                 Button("Install a trusted unpacked Chromium extension", "Load unpacked", () => _ = LoadExtension());
                 if (Found("Installed extensions site access compatibility extensions.sites"))
                 {
@@ -1018,12 +1025,17 @@ internal sealed partial class WpfSettings : UserControl
                 break;
         }
 
-        void Toggle(string title, bool value, Action<bool> set, string keywords = "", bool enabled = true)
+        void Toggle(string title, bool value, Action<bool> set, string keywords = "", bool enabled = true, bool rerender = false)
         {
             if (!MatchRow(title, keywords)) return;
             var control = Design.Toggle(title, value);
             control.IsEnabled = enabled;
-            control.Click += (_, _) => { set(control.IsChecked == true); Changed(); };
+            control.Click += (_, _) =>
+            {
+                set(control.IsChecked == true);
+                Changed();
+                if (rerender) Render();
+            };
             Row(title, control);
         }
 
@@ -1747,62 +1759,6 @@ internal sealed partial class WpfSettings : UserControl
     }
 
     private string ExtensionsDirectory => Path.Combine(app.DataPath, "Extensions");
-
-    private async Task InstallStoreExtension()
-    {
-        if (installingExtension) return;
-        var link = browser.AskText("Chrome Web Store link or extension ID", browser.PreviousPageUrl is { } source &&
-            ChromeExtensionPackage.StoreId(source) is not null ? source : "");
-        if (link is null) return;
-        if (ChromeExtensionPackage.StoreId(link) is not { } id)
-        {
-            message.Text = "Enter a Chrome Web Store listing or the extension ID.";
-            return;
-        }
-        installingExtension = true;
-        var library = browser.Library;
-        string? install = null;
-        try
-        {
-            if (await browser.BrowserProfile() is not { } profile)
-            {
-                message.Text = "Open a regular tab to manage extensions.";
-                return;
-            }
-            if ((await profile.GetBrowserExtensionsAsync()).Any(extension => extension.Id == id))
-            {
-                message.Text = "This extension is already installed in the current profile.";
-                return;
-            }
-            message.Text = "Downloading extension…";
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            var package = await ExtensionStore.Fetch(id, app.Runtime.BrowserVersionString, timeout.Token);
-            install = await Task.Run(() => package.Unpack(ExtensionsDirectory), timeout.Token);
-            var (name, access) = ExtensionStore.Manifest(install);
-            if (!IsVisible || !Confirm($"Add {name}?\n\n{access}")) return;
-            var installed = await profile.AddBrowserExtensionAsync(install);
-            if (!string.Equals(installed.Id, id, StringComparison.Ordinal))
-            {
-                await installed.RemoveAsync();
-                throw new InvalidDataException("WebView2 loaded the extension under a different ID.");
-            }
-            library.ExtensionFolders[id] = install;
-            app.RegisterExtension(library, installed, install);
-            install = null;
-            message.Text = installed.Name + " installed.";
-            Render();
-        }
-        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or HttpRequestException or
-                                      JsonException or InvalidOperationException or OperationCanceledException or COMException)
-        {
-            message.Text = error is OperationCanceledException ? "The extension download timed out." : error.Message;
-        }
-        finally
-        {
-            if (install is not null) ChromeExtensionPackage.RemoveInstall(ExtensionsDirectory, install);
-            installingExtension = false;
-        }
-    }
 
     private async Task LoadExtension()
     {

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Automation;
 using System.Windows.Interop;
 using System.Windows.Shell;
+using Forms = System.Windows.Forms;
 
 namespace Search.Windows;
 
@@ -13,19 +14,13 @@ internal static partial class SmokeTest
         public int Left, Top, Right, Bottom;
     }
 
-    [DllImport("user32.dll", EntryPoint = "GetWindowRect")] private static extern bool GetFrameRect(nint hwnd, out FrameRect bounds);
-    [DllImport("user32.dll", EntryPoint = "GetWindowRgn")] private static extern int GetFrameRegion(nint hwnd, nint region);
-    [DllImport("user32.dll", EntryPoint = "FindWindowExW", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    private static extern nint FindFrameWindow(nint parent, nint after, string? className, string title);
-    [DllImport("user32.dll", EntryPoint = "GetWindow")] private static extern nint GetFrameWindow(nint hwnd, uint command);
-    [DllImport("user32.dll", EntryPoint = "IsWindowVisible")] private static extern bool IsFrameVisible(nint hwnd);
-    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetFrameWindowStyle(nint hwnd, int index);
-    [DllImport("gdi32.dll", EntryPoint = "CreateRectRgn")] private static extern nint CreateFrameRegion(int x, int y, int right, int bottom);
-    [DllImport("gdi32.dll", EntryPoint = "CreateRoundRectRgn")]
-    private static extern nint CreateRoundFrameRegion(int x, int y, int right, int bottom, int width, int height);
-    [DllImport("gdi32.dll", EntryPoint = "GetRgnBox")] private static extern int GetFrameRegionBounds(nint region, out FrameRect bounds);
-    [DllImport("gdi32.dll", EntryPoint = "EqualRgn")] private static extern bool FrameRegionsEqual(nint first, nint second);
-    [DllImport("gdi32.dll", EntryPoint = "DeleteObject")] private static extern bool DeleteFrameRegion(nint region);
+    [DllImport("user32.dll")] private static extern bool GetClientRect(nint hwnd, out FrameRect bounds);
+    [DllImport("user32.dll")] private static extern int GetWindowRgn(nint hwnd, nint region);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetFrameStyle(nint hwnd, int index);
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(nint hwnd, int attribute, out int value, int size);
+    [DllImport("gdi32.dll")] private static extern nint CreateRectRgn(int x, int y, int right, int bottom);
+    [DllImport("gdi32.dll")] private static extern bool DeleteObject(nint handle);
 
     private static async Task ExerciseWindowCorners(App app, CancellationToken token)
     {
@@ -44,124 +39,77 @@ internal static partial class SmokeTest
         {
             window.Show();
             await Idle(window, token);
-            var border = VisualChildren(window).OfType<Border>().Single(item =>
-                AutomationProperties.GetAutomationId(item) == "WindowOutline");
-            var chrome = WindowChrome.GetWindowChrome(window)!;
             var handle = new WindowInteropHelper(window).Handle;
-            var radius = new CornerRadius(Design.WindowRadius);
-            nint ShadowWindow()
-            {
-                for (nint candidate = 0; (candidate = FindFrameWindow(0, candidate, null, "Search window shadow")) != 0;)
-                    if (GetFrameWindow(candidate, 4) == handle) return candidate; // GW_OWNER
-                return 0;
-            }
-            void CheckShape(bool rounded)
-            {
-                Check(GetFrameRect(handle, out var bounds), "The native browser frame has a screen rectangle.");
-                var region = CreateFrameRegion(0, 0, 0, 0);
-                try
-                {
-                    if (!rounded)
-                    {
-                        Check(GetFrameRegion(handle, region) != 3 && !IsFrameVisible(ShadowWindow()),
-                            "Square windows release their rounded region and replacement shadow.");
-                        return;
-                    }
+            var chrome = WindowChrome.GetWindowChrome(window)!;
+            var restored = window.RestoreBounds;
 
-                    var dpi = VisualTreeHelper.GetDpi(window);
-                    var width = bounds.Right - bounds.Left;
-                    var height = bounds.Bottom - bounds.Top;
-                    var expected = CreateRoundFrameRegion(0, 0, width + 1, height + 1,
-                        (int)Math.Round(2 * radius.TopLeft * dpi.DpiScaleX), (int)Math.Round(2 * radius.TopLeft * dpi.DpiScaleY));
-                    try
-                    {
-                        Check(GetFrameRegion(handle, region) == 3 && FrameRegionsEqual(region, expected),
-                            "The native window region matches the Search radius in device pixels.");
-                        Check(GetFrameRegionBounds(region, out var regionBounds) == 3 &&
-                            regionBounds.Left == 0 && regionBounds.Top == 0 &&
-                            regionBounds.Right == width && regionBounds.Bottom == height,
-                            "The native region reaches the outside outline on all four edges.");
-                    }
-                    finally { DeleteFrameRegion(expected); }
-
-                    var cornerX = bounds.Left + (int)Math.Round(radius.TopLeft * 0.4 * dpi.DpiScaleX);
-                    var cornerY = bounds.Top + (int)Math.Round(radius.TopLeft * 0.4 * dpi.DpiScaleY);
-                    var cornerPoint = unchecked((int)((ushort)cornerX | ((uint)(ushort)cornerY << 16)));
-                    Check(SendMessage(handle, 0x0084, 0, cornerPoint) == 13, // WM_NCHITTEST, HTTOPLEFT
-                        "The rounded corner keeps a diagonal resize grip inside the visible curve.");
-
-                    var shadow = ShadowWindow();
-                    const int shadowStyles = 0x080800A0; // WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT
-                    Check(shadow != 0 && IsFrameVisible(shadow) &&
-                        (GetFrameWindowStyle(shadow, -20) & shadowStyles) == shadowStyles &&
-                        GetFrameRect(shadow, out var shadowBounds) && shadowBounds.Left < bounds.Left &&
-                        shadowBounds.Top < bounds.Top && shadowBounds.Right > bounds.Right && shadowBounds.Bottom > bounds.Bottom,
-                        "A click-through compositor surface covers the exterior of the rounded browser.");
-                }
-                finally { DeleteFrameRegion(region); }
-            }
-            void CheckFrame(bool rounded = true, bool glass = false)
+            void CheckFrame(bool rounded, bool fullScreen = false)
             {
-                var dpi = VisualTreeHelper.GetDpi(window);
-                Check(border.IsVisible && !border.IsHitTestVisible && !border.Focusable &&
-                    border.RenderSize == window.RenderSize && border.TranslatePoint(new Point(), window) == new Point(),
-                    "The outer frame covers the browser without taking input from the page or resize handles.");
-                Check(Math.Abs(border.BorderThickness.Left * dpi.DpiScaleX - 1) < 0.001 &&
-                    Math.Abs(border.BorderThickness.Top * dpi.DpiScaleY - 1) < 0.001,
-                    "The outline is one device pixel at the current display scale.");
-                Check(border.CornerRadius == (rounded ? radius : new CornerRadius(0)),
-                    "The outline follows the window's native silhouette.");
-                Check(WindowChrome.GetWindowChrome(window) == chrome &&
-                    (glass ? chrome.GlassFrameThickness == WindowChrome.GlassFrameCompleteThickness : chrome.GlassFrameThickness.Left > 0) &&
-                    !window.AllowsTransparency &&
-                    chrome.CaptionHeight == 0 && chrome.ResizeBorderThickness.Left == 6,
-                    "The custom title bar keeps a compositor margin and its resize grips.");
-                CheckShape(rounded);
-            }
-            void CheckColor(byte channel)
-            {
-                Check(SystemParameters.HighContrast ? border.BorderBrush == SystemColors.WindowTextBrush :
-                    border.BorderBrush is SolidColorBrush brush && brush.Color.R == channel && brush.Color.A is > 0 and < 255,
-                    "The outline follows light, dark and high contrast colors.");
+                var region = CreateRectRgn(0, 0, 0, 0);
+                try { Check(GetWindowRgn(handle, region) == 0, "The browser leaves its window region to DWM."); }
+                finally { DeleteObject(region); }
+
+                const int caption = 0x00C00000, thickFrame = 0x00040000;
+                var style = GetFrameStyle(handle, -16);
+                Check((style & caption) == 0 && ((style & thickFrame) != 0) != fullScreen,
+                    "The browser has a native resize frame without legacy caption buttons.");
+                Check(!window.AllowsTransparency && (fullScreen
+                    ? WindowChrome.GetWindowChrome(window) == null
+                    : WindowChrome.GetWindowChrome(window) == chrome && chrome.GlassFrameThickness.Left != 0 &&
+                        chrome.CaptionHeight == 0 && !chrome.UseAeroCaptionButtons && chrome.ResizeBorderThickness.Left == 6),
+                    "The normal window keeps compositor chrome and resize grips.");
+                Check(DwmGetWindowAttribute(handle, 1, out var rendered, sizeof(int)) == 0 &&
+                    (rendered != 0) != fullScreen, "DWM draws the normal window frame and drops it in full screen.");
+                if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+                    Check(DwmGetWindowAttribute(handle, 33, out var value, sizeof(int)) == 0 && value == (rounded ? 2 : 1),
+                        "The native corner preference follows the window state.");
             }
 
-            CheckFrame();
-            CheckColor(255);
-            p.Look = Look.Light;
+            void CheckMaximized()
+            {
+                var work = Forms.Screen.FromHandle(handle).WorkingArea;
+                var origin = window.PointToScreen(new Point());
+                Check(GetClientRect(handle, out var client) && origin == new Point(work.Left, work.Top) &&
+                    client.Right == work.Width && client.Bottom == work.Height,
+                    $"The maximized client fills the monitor work area ({origin}, {client.Right}x{client.Bottom}, {work}).");
+                var close = VisualChildren(window).OfType<TrafficLightButton>().FirstOrDefault(button =>
+                    button.IsVisible && AutomationProperties.GetName(button) == "Close");
+                var surface = (Grid)window.Content;
+                Check(close != null && window.WindowState == WindowState.Maximized && !window.GlassActive &&
+                    surface.Background is SolidColorBrush brush && brush.Color.R is Design.DarkFrame or Design.DarkGround,
+                    "Maximized uses Search's caption controls and an opaque dark frame.");
+                CheckFrame(rounded: false);
+            }
+
+            CheckFrame(rounded: true);
             p.Sidebar = SidebarState.Hidden;
             window.RefreshPreferences();
             await Idle(window, token);
+            Check(window.HasSquareCorners, "A folded sidebar can request square corners.");
             CheckFrame(rounded: false);
-            CheckColor(0);
-            Check(window.HasSquareCorners && border.CornerRadius == new CornerRadius(0),
-                "The outline squares with a folded sidebar.");
             p.Sidebar = SidebarState.Full;
-            window.RefreshPreferences();
-            await Idle(window, token);
-            Check(!window.HasSquareCorners, "Unfolding the column restores the original frame.");
-            CheckFrame();
-            window.WindowState = WindowState.Maximized;
-            await Idle(window, token);
-            Check(!border.IsVisible, "A maximized window has no inset stroke.");
-            CheckShape(rounded: false);
-            window.WindowState = WindowState.Normal;
-            await Idle(window, token);
-            CheckFrame();
-            window.ExecuteCommand("fullscreen");
-            await Idle(window, token);
-            Check(window.WindowFillsScreen && !border.IsVisible, "Full screen hides the outer frame.");
-            CheckShape(rounded: false);
-            window.ExecuteCommand("fullscreen");
-            await Idle(window, token);
-            CheckFrame();
             p.Glass = true;
             window.RefreshPreferences();
             await Idle(window, token);
-            CheckFrame(glass: window.GlassActive);
-            p.Glass = false;
-            window.RefreshPreferences();
+            Check(!window.HasSquareCorners, "Unfolding the column restores the original corner preference.");
+            CheckFrame(rounded: true);
+
+            window.WindowState = WindowState.Maximized;
             await Idle(window, token);
-            CheckFrame();
+            CheckMaximized();
+            window.ExecuteCommand("fullscreen");
+            await Idle(window, token);
+            var saved = window.Capture();
+            Check(window.WindowFillsScreen && saved.Maximized &&
+                saved.Width == restored.Width && saved.Height == restored.Height, "Full screen preserves the maximized window's restored size.");
+            CheckFrame(rounded: false, fullScreen: true);
+            window.ExecuteCommand("fullscreen");
+            await Idle(window, token);
+            CheckMaximized();
+            window.WindowState = WindowState.Normal;
+            await Idle(window, token);
+            Check(window.RestoreBounds == restored, "Restoring from maximize returns the normal window bounds.");
+            CheckFrame(rounded: true);
         }
         finally
         {

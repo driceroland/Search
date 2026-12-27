@@ -11,7 +11,6 @@ internal static partial class SearchPicker
         picker.SetCurrentValue(FrameworkElement.HeightProperty, 24d);
         picker.SetCurrentValue(Control.FontFamilyProperty, Design.SmallText);
         picker.SetCurrentValue(Control.FontSizeProperty, 12d);
-        picker.FocusVisualStyle = null;
         Design.Use(picker, Control.ForegroundProperty, "Ink");
         if (picker.ItemContainerStyle == null && picker.ItemContainerStyleSelector == null)
             picker.ItemContainerStyle = Rows.Value;
@@ -71,10 +70,6 @@ internal static partial class SearchPicker
             </Trigger>
             <Trigger Property="IsDropDownOpen" Value="True">
               <Setter TargetName="Surface" Property="Background" Value="{DynamicResource Hover}" />
-              <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource Muted}" />
-            </Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True">
-              <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource Muted}" />
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter TargetName="Surface" Property="Opacity" Value=".55" />

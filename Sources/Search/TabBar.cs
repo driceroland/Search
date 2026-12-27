@@ -332,6 +332,7 @@ internal sealed partial class BrowserWindow
             Display();
         };
         Layout();
+        if (live) WatchTabReading(button, tab, () => !narrow);
 
         void HoldWidth()
         {
@@ -398,5 +399,61 @@ internal sealed partial class BrowserWindow
         AutomationProperties.SetAutomationId(line, "StripPinLine");
         Design.Use(line, Border.BackgroundProperty, "Hairline");
         return line;
+    }
+
+    private void WatchTabReading(Button button, Tab tab, Func<bool>? show = null)
+    {
+        var fill = new TabReadingFill
+        {
+            IsHitTestVisible = false,
+            Opacity = SystemParameters.HighContrast ? .24 : .055
+        };
+        AutomationProperties.SetAutomationId(fill, "TabReadingFill");
+        Design.Use(fill, Border.BackgroundProperty, "Ink");
+        fill.SetBinding(Border.CornerRadiusProperty, new Binding(nameof(FrameworkElement.Tag)) { Source = button });
+        TabPage? page = null;
+        button.Loaded += (_, _) =>
+        {
+            // The strip and split rows can replace the template before they load.
+            if (button.Template.FindName("Surface", button) is Border { Child: null } surface)
+                surface.Child = fill;
+            page = web.GetValueOrDefault(tab.Id);
+            if (page != null) page.ReadingProgressChanged += Refresh;
+            fill.Show(page?.ReadingProgress ?? 0, animate: false);
+            UpdateVisibility();
+        };
+        button.Unloaded += (_, _) =>
+        {
+            if (page != null) page.ReadingProgressChanged -= Refresh;
+            page = null;
+        };
+        if (show != null) button.SizeChanged += (_, _) => UpdateVisibility();
+
+        void Refresh() => fill.Show(page?.ReadingProgress ?? 0, AddressMotion.Animates(Prefs));
+        void UpdateVisibility() => fill.Visibility = show?.Invoke() == false ? Visibility.Hidden : Visibility.Visible;
+    }
+}
+
+internal sealed class TabReadingFill : Border
+{
+    private static readonly DependencyProperty FractionProperty = DependencyProperty.Register(
+        nameof(Fraction), typeof(double), typeof(TabReadingFill),
+        new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    internal double Fraction => (double)GetValue(FractionProperty);
+
+    internal void Show(double fraction, bool animate)
+    {
+        var before = Fraction;
+        SetValue(FractionProperty, fraction);
+        BeginAnimation(FractionProperty, animate ? AddressMotion.Tween(before, fraction) : null);
+    }
+
+    protected override void OnRender(DrawingContext drawingContext)
+    {
+        if (Fraction <= 0) return;
+        drawingContext.PushClip(new RectangleGeometry(new Rect(0, 0, ActualWidth * Fraction, ActualHeight)));
+        base.OnRender(drawingContext);
+        drawingContext.Pop();
     }
 }

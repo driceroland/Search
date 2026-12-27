@@ -45,8 +45,8 @@ internal static partial class SmokeTest
                 "The picker keeps the native ComboBox name, selection and expand/collapse automation.");
 
             picker.Focus();
-            Check(picker.IsKeyboardFocused && Equals(surface.BorderBrush, window.Resources["Muted"]),
-                "The native picker can take keyboard focus and draws a focus rim.");
+            Check(picker.IsKeyboardFocused && Equals(surface.BorderBrush, window.Resources["Hairline"]),
+                "The picker retains keyboard focus without permanently changing the control border.");
             Press(Key.Down);
             Check(ReferenceEquals(picker.SelectedItem, choices[1]) && selectionChanges == 1 && ShowsChoice(choices[1]),
                 "The native Down key changes the display member and raises SelectionChanged once.");

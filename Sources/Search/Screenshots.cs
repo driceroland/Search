@@ -14,6 +14,7 @@ internal sealed class Screenshots : IDisposable
 
     private readonly Dispatcher dispatcher;
     private readonly Action<string> add;
+    private readonly DateTime startedAt = DateTime.UtcNow;
     private readonly HashSet<string> pending = new(StringComparer.OrdinalIgnoreCase);
     private FileSystemWatcher? watch;
     private FileSystemWatcher? parentWatch;
@@ -61,18 +62,19 @@ internal sealed class Screenshots : IDisposable
         parentWatch = source;
         bool AffectsFolder(string path) => Folder.Equals(path, StringComparison.OrdinalIgnoreCase) ||
             Folder.StartsWith(Path.TrimEndingDirectorySeparator(path) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-        void ParentChanged(bool foundDirectory) => _ = dispatcher.BeginInvoke(() =>
+        void ParentChanged(bool foundDirectory, bool moved = false) => _ = dispatcher.BeginInvoke(() =>
         {
             if (disposed || parentWatch != source) return;
             var missing = watch is null;
             StartWatching();
-            if (missing && foundDirectory && watch is { } ready) CatchFirstFiles(ready);
+            if (missing && foundDirectory && watch is { } ready) CatchFirstFiles(ready, moved);
         });
         source.Created += (_, args) => { if (AffectsFolder(args.FullPath)) ParentChanged(true); };
         source.Deleted += (_, args) => { if (AffectsFolder(args.FullPath)) ParentChanged(false); };
         source.Renamed += (_, args) =>
         {
-            if (AffectsFolder(args.FullPath) || AffectsFolder(args.OldFullPath)) ParentChanged(false);
+            if (AffectsFolder(args.FullPath)) ParentChanged(true, moved: true);
+            else if (AffectsFolder(args.OldFullPath)) ParentChanged(false);
         };
         source.Error += (_, _) => ParentChanged(false);
         try { source.EnableRaisingEvents = true; }
@@ -107,13 +109,17 @@ internal sealed class Screenshots : IDisposable
     }
 
     // The first capture can create its Screenshots folder and finish before the file watcher starts.
-    private void CatchFirstFiles(FileSystemWatcher source)
+    private void CatchFirstFiles(FileSystemWatcher source, bool moved)
     {
         try
         {
             // Compare timestamps from the same volume. NTFS can stamp both the new directory
             // and its first capture a fraction of a tick before the process clock at startup.
             var created = Directory.GetCreationTimeUtc(Folder);
+            // File creation times can lag DateTime.UtcNow by one Windows
+            // clock tick. Allow that skew for a directory renamed into place,
+            // without importing its older screenshots.
+            if (moved) created = startedAt.AddMilliseconds(-16);
             foreach (var path in Directory.EnumerateFiles(Folder))
                 if (IsScreenshotName(Path.GetFileName(path)) && File.GetCreationTimeUtc(path) >= created)
                     _ = RecordWhenReady(source, path);

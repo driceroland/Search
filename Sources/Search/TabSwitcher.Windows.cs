@@ -96,6 +96,33 @@ internal sealed partial class BrowserWindow
             .Select(window => new Card(window, window.Active!, []));
     }
 
+    // Route Ctrl+Tab before WPF performs tab navigation in a Settings editor.
+    // Rebuilding a Settings row can also detach the focus owner before Ctrl-up.
+    private void SettingsSwitcherMessage(ref System.Windows.Interop.MSG message, ref bool handled)
+    {
+        if (handled || !IsActive || closed || (message.message != 0x100 && message.message != 0x101) ||
+            (Active?.Url != Address.Settings && spreadSettings == null) ||
+            message.hwnd != new System.Windows.Interop.WindowInteropHelper(this).Handle) return;
+        var key = KeyInterop.KeyFromVirtualKey((int)message.wParam);
+        if (message.message == 0x101)
+        {
+            if (cyclingRecent && key is Key.LeftCtrl or Key.RightCtrl &&
+                !Keyboard.Modifiers.HasFlag(Ctrl)) AcceptSwitcher();
+            return;
+        }
+        if (key == Key.Tab)
+            handled = SettingsTabKey(Keyboard.Modifiers, ((long)message.lParam & (1L << 30)) != 0);
+    }
+
+    internal bool SettingsTabKey(ModifierKeys modifiers, bool repeat)
+    {
+        if (!modifiers.HasFlag(Ctrl) || !IsSwitcherGesture(Key.Tab, modifiers) ||
+            (spreadSettings ?? settings)?.KeepsKey(Key.Tab, modifiers) == true) return false;
+        if (repeat) return true;
+        if (spreadSettings != null) CloseSpacesSpread();
+        return RunShortcut(Key.Tab, modifiers);
+    }
+
     private void CycleRecent(int direction)
     {
         if (cyclingRecent) { StepCard(direction); return; }
@@ -696,8 +723,8 @@ internal sealed partial class TabPage
         var screens = moon ? "document.scrollingElement?.scrollHeight / Math.max(1, innerHeight)" : "null";
         try
         {
-            mediaFrames.RemoveWhere(frame => frame.IsDestroyed() != 0);
-            var result = await Task.WhenAll(mediaFrames.Select(frame => frame.ExecuteScriptAsync(call))
+            PruneMediaFrames();
+            var result = await Task.WhenAll(mediaFrames.Values.Select(frame => frame.Run(call))
                 .Prepend(core.ExecuteScriptAsync($"[{call}, {screens}]"))).WaitAsync(TimeSpan.FromSeconds(2));
             if (disposed || navigation != SleepDocument) return default;
             using var json = JsonDocument.Parse(result[0]);

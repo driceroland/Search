@@ -1,5 +1,7 @@
 namespace Search.Core;
 
+public enum FastPages { Never, OnPower, Always }
+
 public enum PagePowerSource
 {
     Unknown,
@@ -11,7 +13,16 @@ public readonly record struct PageFrameRateStatus(int? DisplayRefreshHz, PagePow
 
 public static class FrameRate
 {
-    public const string Title = "Page refresh rate";
+    public const string Title = "Pages at 120 Hz";
+
+    // Capture only whole frames. A slower or unknown monitor should never
+    // lose frames just because the user has left high refresh off.
+    public static int Divider(FastPages mode, PageFrameRateStatus status)
+    {
+        if (mode == FastPages.Always || mode == FastPages.OnPower && status.PowerSource == PagePowerSource.PluggedIn)
+            return 1;
+        return status.DisplayRefreshHz is >= 119 and <= 1000 ? (status.DisplayRefreshHz.Value + 1) / 60 : 1;
+    }
 
     public static string Describe(PageFrameRateStatus status)
     {

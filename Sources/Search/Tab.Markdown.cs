@@ -30,6 +30,15 @@ internal sealed partial class BrowserWindow
     private bool AcceptsMarkdown(Uri address) =>
         Prefs.PreviewMarkdown && address.IsFile && MarkdownDocument.IsMarkdown(address);
 
+    internal bool OpenDownloadedMarkdown(string path)
+    {
+        if (!File.Exists(path) || !Uri.TryCreate(path, UriKind.Absolute, out var address) || !AcceptsMarkdown(address))
+            return false;
+        CloseDownloadsPopup();
+        OpenTab(address.AbsoluteUri);
+        return true;
+    }
+
     private bool MarkdownOpening => Active is { } tab && !documents.ContainsKey(tab.Id) &&
         markdownStates.TryGetValue(tab, out var state) && state.Document != null && state.Error == null;
 

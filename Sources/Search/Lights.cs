@@ -231,7 +231,6 @@ internal sealed class TrafficLightButton : Button
         Margin = new Thickness(TrafficLights.Inset);
         Background = BorderBrush = Brushes.Transparent;
         BorderThickness = Padding = new Thickness(0);
-        FocusVisualStyle = null;
         Template = Empty;
     }
 
@@ -261,8 +260,6 @@ internal sealed class TrafficLightButton : Button
         }
         else dc.DrawEllipse(face, null, center, radius, radius);
         if (IsPressed) dc.DrawEllipse(Down, null, center, radius, radius);
-        if (IsKeyboardFocused)
-            dc.DrawEllipse(null, new Pen((Brush)FindResource("Ink"), 1), center, radius + 2, radius + 2);
         if (!IsEnabled || !contrast && !group.Revealed) return;
         dc.PushTransform(new TranslateTransform(center.X, center.Y));
         var ink = contrast ? SystemColors.ControlTextBrush : Glyph;

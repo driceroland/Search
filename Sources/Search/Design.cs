@@ -38,6 +38,7 @@ internal static class Design
     internal static readonly FontFamily SmallText = ChromeFonts.Text;
     internal static readonly FontFamily DisplayText = ChromeFonts.Display;
     internal static readonly FontFamily Symbols = new("Segoe MDL2 Assets");
+    internal static readonly Lazy<ControlTemplate> NavigationButton = new(() => ButtonTemplate(false, dimDisabled: false));
     private static readonly Lazy<ControlTemplate> StandardButton = new(() => ButtonTemplate(false));
     private static readonly Lazy<ControlTemplate> CloseButton = new(() => ButtonTemplate(true));
 
@@ -134,7 +135,7 @@ internal static class Design
             FontFamily = SmallText, Content = content, MinHeight = 28, Padding = new Thickness(8, 2, 8, 2),
             BorderThickness = new Thickness(0), Background = Brushes.Transparent, BorderBrush = Brushes.Transparent,
             HorizontalContentAlignment = HorizontalAlignment.Center, ToolTip = label,
-            FocusVisualStyle = null, Template = (close ? CloseButton : StandardButton).Value, Tag = new CornerRadius(8)
+            Template = (close ? CloseButton : StandardButton).Value, Tag = new CornerRadius(8)
         };
         AutomationProperties.SetName(button, label);
         if (fill is not null) Use(button, Control.BackgroundProperty, fill);
@@ -210,7 +211,17 @@ internal static class Design
     internal static readonly Lazy<ControlTemplate> FilledPill = new(() => ButtonTemplate(false, null, sidebar: true, pill: true));
     internal static readonly Lazy<ControlTemplate> QuietPill = new(() => ButtonTemplate(false, "Hover", sidebar: true, pill: true));
 
-    internal static ControlTemplate ButtonTemplate(bool close, string? hoverKey = "Hover", bool sidebar = false, bool pill = false, bool capsule = false)
+    private static readonly DependencyProperty HighlightProperty = DependencyProperty.RegisterAttached(
+        "Highlight", typeof(double), typeof(Design), new PropertyMetadata(0d, (sender, args) =>
+        {
+            var wash = (Border)sender;
+            var from = wash.Opacity;
+            wash.Opacity = (double)args.NewValue;
+            wash.BeginAnimation(UIElement.OpacityProperty, wash.IsVisible && MotionAllowed && !SystemParameters.HighContrast
+                ? AddressMotion.Tween(from, (double)args.NewValue) : null);
+        }));
+
+    internal static ControlTemplate ButtonTemplate(bool close, string? hoverKey = "Hover", bool sidebar = false, bool pill = false, bool capsule = false, bool dimDisabled = true)
     {
         FrameworkElementFactory Shape(string name)
         {
@@ -227,31 +238,41 @@ internal static class Design
         var edge = sidebar ? Shape("Edge") : border;
         edge.SetValue(Border.BorderThicknessProperty, new Thickness(1));
         edge.SetBinding(Border.BorderBrushProperty, new Binding(nameof(Control.BorderBrush)) { RelativeSource = RelativeSource.TemplatedParent });
-        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        var presenter = new FrameworkElementFactory(typeof(ContentPresenter), "Label");
         presenter.SetBinding(FrameworkElement.MarginProperty, new Binding(nameof(Control.Padding)) { RelativeSource = RelativeSource.TemplatedParent });
         presenter.SetBinding(FrameworkElement.HorizontalAlignmentProperty, new Binding(nameof(Control.HorizontalContentAlignment)) { RelativeSource = RelativeSource.TemplatedParent });
         presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        FrameworkElementFactory root = border;
+        var root = sidebar ? new FrameworkElementFactory(typeof(Grid)) : border;
+        var layers = sidebar ? root : new FrameworkElementFactory(typeof(Grid));
         if (sidebar)
         {
-            root = new FrameworkElementFactory(typeof(Grid));
             edge.SetValue(UIElement.IsHitTestVisibleProperty, false);
-            root.AppendChild(border);
-            root.AppendChild(edge);
-            root.AppendChild(presenter);
+            layers.AppendChild(border);
         }
-        else border.AppendChild(presenter);
+        else border.AppendChild(layers);
+
         var template = new ControlTemplate(typeof(Button)) { VisualTree = root };
-        if (hoverKey != null)
-        {
-            var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-            hover.Setters.Add(new Setter(Border.BackgroundProperty, close ? Brushes.IndianRed : new DynamicResourceExtension(hoverKey), "Surface"));
-            template.Triggers.Add(hover);
-        }
-        var focus = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
-        focus.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("Muted"), sidebar ? "Edge" : "Surface"));
-        // A keyboard focus ring should not darken the rim of the default action.
-        if (!pill || SystemParameters.HighContrast) template.Triggers.Add(focus);
+        var wash = Shape("HoverFill");
+        wash.SetValue(UIElement.IsHitTestVisibleProperty, false);
+        wash.SetValue(UIElement.OpacityProperty, 0d);
+        if (close) wash.SetValue(Border.BackgroundProperty, Brushes.IndianRed);
+        else wash.SetResourceReference(Border.BackgroundProperty, hoverKey ?? "Ground");
+        layers.AppendChild(wash);
+        if (sidebar) layers.AppendChild(edge);
+        layers.AppendChild(presenter);
+
+        // Animate a separate wash to preserve dynamic brushes (including image
+        // brushes on pins), without resizing or replacing the content.
+        var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hover.Setters.Add(new Setter(HighlightProperty, hoverKey == null ? .10 : 1d, "HoverFill"));
+        template.Triggers.Add(hover);
+        var press = new Trigger { Property = ButtonBase.IsPressedProperty, Value = true };
+        press.Setters.Add(new Setter(HighlightProperty, .68, "HoverFill"));
+        press.Setters.Add(new Setter(UIElement.OpacityProperty, .72, "Label"));
+        template.Triggers.Add(press);
+        // WPF's focus adorner follows keyboard navigation. IsKeyboardFocused
+        // is also true after a mouse click and leaves a rim on the last button.
+        if (!dimDisabled) return template;
         var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
         disabled.Setters.Add(capsule
             ? new Setter(UIElement.OpacityProperty, .45)
@@ -273,8 +294,8 @@ internal static class Design
               Padding="{TemplateBinding Padding}" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
           </Border>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsKeyboardFocused" Value="True">
-              <Setter TargetName="Field" Property="BorderBrush" Value="{DynamicResource Muted}" />
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Field" Property="BorderBrush" Value="{DynamicResource Faint}" />
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter TargetName="Field" Property="Opacity" Value=".55" />
@@ -531,7 +552,7 @@ internal static class Design
 
     internal static ContextMenu Menu(IEnumerable<(string Name, Action? Run)> items)
     {
-        var menu = new ContextMenu { FontFamily = SmallText };
+        var menu = SearchMenu.Create();
         foreach (var (name, run) in items)
         {
             if (run is null)
@@ -550,10 +571,7 @@ internal static class Design
     {
         menu.PlacementTarget = anchor;
         menu.Placement = placement;
-        if (anchor.TryFindResource("Ground") is Brush ground) menu.Background = ground;
-        if (anchor.TryFindResource("Ink") is Brush ink) menu.Foreground = ink;
-        if (anchor.TryFindResource("Hairline") is Brush edge) menu.BorderBrush = edge;
-        SearchPicker.StylePopup(anchor, menu);
+        SearchMenu.Apply(menu, anchor);
         menu.IsOpen = true;
     }
 }

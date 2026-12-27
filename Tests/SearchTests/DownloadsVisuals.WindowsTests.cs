@@ -12,7 +12,8 @@ internal static partial class SmokeTest
         var prefs = app.Prefs;
         var saved = (prefs.Layout, prefs.Sidebar, prefs.SidebarOnRight, prefs.SidebarWidth, prefs.AlwaysShowAddress,
             prefs.AddressAbovePage, prefs.HideSidebarUntilHover, prefs.ButtonsAtTop,
-            prefs.AlwaysShowDownloads, prefs.DownloadsOpening, prefs.SidePanelWidth, prefs.InstantMotion, prefs.Look);
+            prefs.AlwaysShowDownloads, prefs.DownloadsOpening, prefs.SidePanelWidth, prefs.InstantMotion, prefs.Look,
+            prefs.DownloadIcons, prefs.PreviewMarkdown);
         prefs.Layout = TabLayout.AcrossTop;
         prefs.Sidebar = SidebarState.Full;
         prefs.SidebarOnRight = false;
@@ -149,6 +150,54 @@ internal static partial class SmokeTest
 
             prefs.Layout = TabLayout.Sidebar;
             prefs.SidebarWidth = 280;
+            prefs.ButtonsAtTop = false;
+            prefs.AlwaysShowDownloads = true;
+            prefs.DownloadsOpening = DownloadsOpening.Floating;
+            window.RefreshPreferences();
+            await LayoutDownloads();
+            var sidebarDoor = Door();
+            Check(VisualChildren(window).OfType<Panel>().Any(footer =>
+                AutomationProperties.GetAutomationId(footer) == "SidebarFooter" && footer.IsAncestorOf(sidebarDoor)),
+                "The Downloads control is in the sidebar footer.");
+            window.ShowDownloads();
+            Check(window.HasFloatingDownloads, "The floating Downloads fixture is open before changing modes.");
+            prefs.DownloadsOpening = DownloadsOpening.Tab;
+            Invoke(window, "Downloads (Ctrl+Shift+J)");
+            await LayoutDownloads();
+            var downloadsTab = window.Active!;
+            Check(downloadsTab.Url == Address.Downloads && !window.HasFloatingDownloads && List().IsVisible,
+                "The sidebar button opens the Downloads tab after a switch from Floating.");
+            Invoke(window, "Downloads (Ctrl+Shift+J)");
+            await LayoutDownloads();
+            Check(window.Active == downloadsTab, "Pressing the sidebar button again keeps the existing Downloads tab open.");
+
+            var markdown = Path.Combine(app.DataPath, "downloaded-document.md");
+            await File.WriteAllTextAsync(markdown, "# Downloaded document", token);
+            history.Add(new Download("downloaded-document.md", "", markdown, "Completed", DateTimeOffset.UtcNow));
+            app.Fetches.Refresh(window.CurrentProfile);
+            Button RemoveButton() => VisualChildren(List()).OfType<Button>().Single(button =>
+                AutomationProperties.GetName(button) == "Remove");
+            prefs.DownloadIcons = false;
+            app.PreferencesChanged();
+            await LayoutDownloads();
+            Check(RemoveButton().Content is TextBlock { Text: "Remove" }, "Text actions use a label when download icons are off.");
+            prefs.DownloadIcons = true;
+            app.PreferencesChanged();
+            await LayoutDownloads();
+            Check(RemoveButton().Content is TextBlock mark && mark.FontFamily == Design.Symbols,
+                "The open Downloads tab updates to glyphs and retains the Remove automation name.");
+            prefs.PreviewMarkdown = false;
+            Check(!window.OpenDownloadedMarkdown(markdown) && window.Active == downloadsTab,
+                "Opening a downloaded Markdown file defers to the system when preview is off.");
+            prefs.PreviewMarkdown = true;
+            var row = VisualChildren(List()).OfType<DockPanel>().Single(item =>
+                AutomationProperties.GetName(item) == "downloaded-document.md");
+            var open = row.ContextMenu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Open file"));
+            open.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            await Poll(() => window.CurrentMarkdown, token, "The downloaded Markdown file did not open in Search.");
+            window.Select(tab);
+            history.Clear();
+
             prefs.AddressAbovePage = prefs.AlwaysShowAddress = true;
             prefs.ButtonsAtTop = true;
             prefs.AlwaysShowDownloads = true;
@@ -185,7 +234,8 @@ internal static partial class SmokeTest
         {
             (prefs.Layout, prefs.Sidebar, prefs.SidebarOnRight, prefs.SidebarWidth, prefs.AlwaysShowAddress,
                 prefs.AddressAbovePage, prefs.HideSidebarUntilHover, prefs.ButtonsAtTop,
-                prefs.AlwaysShowDownloads, prefs.DownloadsOpening, prefs.SidePanelWidth, prefs.InstantMotion, prefs.Look) = saved;
+                prefs.AlwaysShowDownloads, prefs.DownloadsOpening, prefs.SidePanelWidth, prefs.InstantMotion, prefs.Look,
+                prefs.DownloadIcons, prefs.PreviewMarkdown) = saved;
             area.Children.Remove(field);
             history.Clear();
             window.CloseRequested();

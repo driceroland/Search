@@ -603,7 +603,8 @@ internal sealed partial class TabPage
         if (Core is { } core)
         {
             StopPeekEnter(core);
-            core.FrameCreated += MediaFrameCreated;
+            Tab.PlayingAudio = core.IsDocumentPlayingAudio;
+            PlayerSoundChanged();
             pinMode = null;
             UpdatePinMode();
             _ = UpdateDocumentScript();

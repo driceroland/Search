@@ -410,9 +410,11 @@ internal sealed partial class BrowserWindow
 
     private static void SetNavigationEnabled(Button button, bool enabled)
     {
+        // TabBar.swift's Helm.dimmed is a single 50% fade. Stacking it with
+        // the general button template makes the small chevrons disappear.
+        button.Template = Design.NavigationButton.Value;
         button.IsEnabled = enabled;
-        // The standard button template already dims its disabled surface.
-        button.Opacity = enabled || SystemParameters.HighContrast ? 1 : .33;
+        button.Opacity = enabled || SystemParameters.HighContrast ? 1 : .5;
     }
 
     private ContextMenu? MakeReloadMenu(NavigationState nav, Tab? pane = null)
@@ -572,17 +574,50 @@ internal sealed partial class BrowserWindow
         if (browser.Space.Tabs.Find(item => item.Id == ids[index]) is { } pane) Select(pane);
     }
 
-    private void ToggleLittle()
+    // Toggling an existing browser is distinct from opening a transient link preview.
+    // Keep its normal placement intact even if Search exits in Little mode.
+    private sealed record RegularFrame(Rect Bounds, WindowState State, double MinWidth, double MinHeight, bool Topmost);
+    private RegularFrame? beforeLittle;
+
+    internal void ToggleLittle()
     {
         if (LittlePreview) { KeepLittlePage(); return; }
+        if (WebsitePopup) return;
         EndFullScreen();
-        little = !little;
-        var desired = little ? (520, 400) : (1080, 750);
-        WindowState = WindowState.Normal;
-        Width = Math.Min(desired.Item1, SystemParameters.WorkArea.Width);
-        Height = Math.Min(desired.Item2, SystemParameters.WorkArea.Height);
-        Topmost = little;
+        if (beforeLittle is { } frame)
+        {
+            WindowState = WindowState.Normal;
+            MinWidth = frame.MinWidth;
+            MinHeight = frame.MinHeight;
+            SetProfileWindowBounds(frame.Bounds);
+            Topmost = frame.Topmost;
+            WindowState = frame.State;
+            little = false;
+            beforeLittle = null;
+        }
+        else
+        {
+            beforeLittle = new(ProfileWindowBounds(), WindowState, MinWidth, MinHeight, Topmost);
+            little = true;
+            WindowState = WindowState.Normal;
+            MinWidth = Math.Min(420, MinWidth);
+            MinHeight = Math.Min(320, MinHeight);
+            Width = Math.Min(520, SystemParameters.WorkArea.Width);
+            Height = Math.Min(400, SystemParameters.WorkArea.Height);
+            Topmost = true;
+        }
         DrawChrome();
+        app.Dirty();
+    }
+
+    private void CaptureRegularFrame(WindowSession session)
+    {
+        if (beforeLittle is not { } frame) return;
+        session.Width = frame.Bounds.Width;
+        session.Height = frame.Bounds.Height;
+        session.Left = frame.Bounds.Left;
+        session.Top = frame.Bounds.Top;
+        session.Maximized = frame.State == WindowState.Maximized;
     }
 
     private void CopyAddress(string url, bool clean = false)
