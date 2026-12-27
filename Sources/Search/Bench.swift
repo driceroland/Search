@@ -997,7 +997,8 @@ final class Bench {
             // Developer Mode (DevMode.swift) for a tab's site, as its site
             // card's switch and ⇧⌥⌘I set it: "set" true/false, "cache"
             // true/false for its cache off, "reload" true reloads as ⌘R
-            // does. Test runs only.
+            // does; "left" true/false puts the bar in that corner. Test runs
+            // only.
             guard Store.testing else { answer(["error": "devmode only works on a --test run"]); return }
             guard let tab = find(request, in: browser) else { answer(missing(request)); return }
             let mode = DevMode.shared
@@ -1008,8 +1009,9 @@ final class Bench {
             }
             if let off = request["cache"] as? Bool { mode.setSkipsCache(off, for: tab.pageAddress) }
             if let on = request["reach"] as? Bool { mode.setReachesLocal(on, for: tab) }
+            if let left = request["left"] as? Bool { mode.moveBar(toLeft: left) }
             if request["reload"] as? Bool == true { tab.reload() }
-            answer(["on": mode.isOn(tab), "local": mode.local, "reach": mode.reachesLocal(tab.pageAddress, shy: tab.shy), "cacheOff": mode.skipsCache(tab.pageAddress),
+            answer(["on": mode.isOn(tab), "left": mode.barLeft, "local": mode.local, "reach": mode.reachesLocal(tab.pageAddress, shy: tab.shy), "cacheOff": mode.skipsCache(tab.pageAddress),
                     "sites": mode.sites, "address": tab.pageAddress?.absoluteString ?? "",
                     "command": Command.named("view.developerMode") != nil])
 

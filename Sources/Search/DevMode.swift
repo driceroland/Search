@@ -14,7 +14,8 @@ import SwiftUI
 //
 // The bar floats over the page's bottom corner, as the link bubble does,
 // rather than taking a line of the window: the page keeps its size, which
-// is what a developer is looking at. × turns it off for the site.
+// is what a developer is looking at. It can be dragged to the other bottom
+// corner (#2884). × turns it off for the site.
 
 @MainActor
 final class DevMode: ObservableObject {
@@ -27,6 +28,8 @@ final class DevMode: ObservableObject {
 
     /// The settings key for the sites that may reach servers on this Mac.
     nonisolated static let reachKey = "developer.reach"
+    /// The settings key for the bar moved to the page's left corner.
+    nonisolated static let barLeftKey = "developer.barLeft"
 
     /// Sites turned on (true) or off (false) by hand, by host.
     @Published private(set) var sites: [String: Bool]
@@ -40,6 +43,8 @@ final class DevMode: ObservableObject {
     @Published private(set) var reach: Set<String>
     /// The same for private tabs, for as long as Search runs.
     @Published private var shyReach: Set<String> = []
+    /// Whether the bar stands in the page's left corner, on every site.
+    @Published private(set) var barLeft: Bool
 
     /// Each page's presses of the bar's reload arrow: a count, and when the
     /// last one happened, so the turn still plays if reloading rebuilds the
@@ -55,6 +60,7 @@ final class DevMode: ObservableObject {
         self.store = store
         sites = store.dictionary(forKey: Self.sitesKey) as? [String: Bool] ?? [:]
         reach = Set(store.stringArray(forKey: Self.reachKey) ?? [])
+        barLeft = store.bool(forKey: Self.barLeftKey)
     }
 
     private let store: UserDefaults
@@ -158,6 +164,17 @@ final class DevMode: ObservableObject {
         if on { tab.reload() }
     }
 
+    /// The bar's corner, kept. On the right, where it starts, nothing is.
+    func moveBar(toLeft left: Bool) {
+        barLeft = left
+        if left { store.set(true, forKey: Self.barLeftKey) } else { store.removeObject(forKey: Self.barLeftKey) }
+    }
+
+    /// Whether the bar is in that corner of the page: the link bubble goes above it.
+    func barStands(onRight right: Bool, of url: URL?, shy: Bool) -> Bool {
+        isOn(url, shy: shy) && barLeft != right
+    }
+
     /// The bar's reload arrow on `tab` turns once more.
     func spinReload(_ tab: Tab.ID) {
         let now = Date()
@@ -176,9 +193,31 @@ extension Browser {
     }
 }
 
+/// Where a drag takes the bar along the page's bottom edge.
+struct DevBarSlide: Equatable {
+    /// Whether it set off from the left corner.
+    var left: Bool
+    var bar: CGFloat
+    var page: CGFloat
+
+    /// None on a page the bar already fills.
+    private var room: CGFloat { max(0, page - bar) }
+
+    /// The hand's way across, held inside the page.
+    func offset(_ way: CGFloat) -> CGFloat {
+        left ? min(max(way, 0), room) : max(min(way, 0), -room)
+    }
+
+    /// Whether let go there, it is nearer the left corner.
+    func endsLeft(_ way: CGFloat) -> Bool {
+        guard room > 0 else { return left }
+        return (left ? 0 : room) + offset(way) < room / 2
+    }
+}
+
 /// The tool whose tooltip the bar is showing, or about to.
 private enum DevTool: Hashable {
-    case inspector, reload, cache, copy, close
+    case move, inspector, reload, cache, copy, close
 }
 
 /// The bar's own timings: quick off the mark, gliding to a stop, and none
@@ -202,11 +241,14 @@ private enum DevMotion {
     }
 }
 
-/// The bar, over the page's bottom corner while its site is in Developer
-/// Mode: the whole address, then the tools.
+/// The bar, over one of the page's bottom corners while its site is in
+/// Developer Mode: the whole address, then the tools.
 struct DevBar: View {
     let browser: Browser
     @ObservedObject var tab: Tab
+    /// Room kept clear at the page's bottom corners, as the link bubble's is.
+    var leadingRoom: CGFloat = 0
+    var trailingRoom: CGFloat = 0
     @ObservedObject private var mode = DevMode.shared
     /// For Settings' switch for local sites.
     @ObservedObject private var prefs = Shared.prefs
@@ -224,6 +266,27 @@ struct DevBar: View {
     /// moment, so the tile turns at once like the cache's and never flickers
     /// back while WebKit is still opening or closing the inspector.
     @State private var inspectorHoldUntil = Date.distantPast
+    /// How far the bar is dragged; it glides back to 0 when the drag ends.
+    @GestureState(resetTransaction: Transaction(animation: Motion.settle)) private var carried: CGFloat = 0
+    @State private var barWidth: CGFloat = 0
+    @State private var pageWidth: CGFloat = 0
+
+    /// The capsule's height, and the space around it.
+    static let height: CGFloat = 34
+    static let margin: CGFloat = 10
+
+    private var slide: DevBarSlide { DevBarSlide(left: mode.barLeft, bar: barWidth, page: pageWidth) }
+
+    /// Global: the bar moves under the hand, and its own space with it.
+    private var carry: some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .global)
+            .updating($carried) { drag, way, _ in way = drag.translation.width }
+            .onEnded { drag in
+                let left = slide.endsLeft(drag.translation.width)
+                guard left != mode.barLeft else { return }
+                withAnimation(Motion.settle) { mode.moveBar(toLeft: left) }
+            }
+    }
 
     var body: some View {
         // The page that is on screen, never one only on its way: the bar
@@ -238,6 +301,7 @@ struct DevBar: View {
                     .fill(Palette.hairline)
                     .frame(width: 1, height: 16)
                     .padding(.horizontal, 4)
+                    .allowsHitTesting(false)
                 tool(.inspector, symbol: "hammer", activeSymbol: "hammer.fill",
                      title: inspectorOpen ? "Close Web Inspector" : "Web Inspector",
                      detail: inspectorOpen ? "Put the inspector away"
@@ -270,12 +334,14 @@ struct DevBar: View {
                 }
             }
             .padding(.horizontal, 4)
-            .frame(height: 34)
-            .background(Palette.ground, in: Capsule())
+            .frame(height: Self.height)
+            // The bar's empty parts carry it; the tools keep their clicks.
+            .background { Capsule().fill(Palette.ground).contentShape(Capsule()).gesture(carry) }
             .overlay(Capsule().strokeBorder(barHovered ? Palette.faint.opacity(0.75) : Palette.hairline,
                                             lineWidth: 1))
             .shadow(color: .black.opacity(0.08), radius: 12, y: 3)
-            .padding(10)
+            .padding(Self.margin)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { barWidth = $0 }
             .onHover { inside in
                 barHovered = inside
                 if !inside {
@@ -286,6 +352,11 @@ struct DevBar: View {
                 }
             }
             .animation(DevMotion.hover, value: barHovered)
+            .offset(x: slide.offset(carried))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: mode.barLeft ? .bottomLeading : .bottomTrailing)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { pageWidth = $0 }
+            .padding(.leading, leadingRoom)
+            .padding(.trailing, trailingRoom)
             .transition(.opacity)
             .task(id: hoveredTool) {
                 guard let tool = hoveredTool, !tipShown else { return }
@@ -334,7 +405,27 @@ struct DevBar: View {
             .foregroundStyle(Palette.muted)
             .padding(.leading, 9)
             .padding(.trailing, 4)
+            .frame(height: 26)
+            .contentShape(Rectangle())
+            .gesture(carry)
+            .onHover { inside in hover(.move, inside) }
+            .overlay(alignment: tipCorner) {
+                if tipShown, carried == 0, hoveredTool == .move {
+                    DevTipAnchor {
+                        DevTip(title: "Move the Bar", detail: "Drag it to the page's other corner")
+                    }
+                    .transition(.devTip(left: mode.barLeft))
+                }
+            }
+            .accessibilityElement()
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel("Move the bar")
+            .accessibilityHint("Move it to the page's other bottom corner")
+            .accessibilityAction { withAnimation(Motion.settle) { mode.moveBar(toLeft: !mode.barLeft) } }
     }
+
+    /// Tooltips open towards the middle of the page, never past its edge.
+    private var tipCorner: Alignment { mode.barLeft ? .topLeading : .topTrailing }
 
     /// The address and its copy icon are one control: one hover state, and
     /// a click anywhere on it copies the whole address.
@@ -365,14 +456,14 @@ struct DevBar: View {
         .accessibilityHint(copied ? "The full address is on the clipboard"
                                   : "Copy the full address to the clipboard")
         .onHover { inside in hover(.copy, inside) }
-        .overlay(alignment: .topTrailing) {
+        .overlay(alignment: tipCorner) {
             if tipShown && hot {
                 DevTipAnchor {
                     DevTip(title: copied ? "Copied" : "Copy Address",
                            detail: copied ? "The full address is on the clipboard"
                                           : "Copy the full address to the clipboard")
                 }
-                .transition(.devTip)
+                .transition(.devTip(left: mode.barLeft))
             }
         }
         .animation(DevMotion.hover, value: copied)
@@ -386,7 +477,7 @@ struct DevBar: View {
         DevToolButton(symbol: symbol, activeSymbol: activeSymbol, title: title, detail: detail,
                       keys: keys, on: on, spinCount: spinCount, spinAt: spinAt,
                       danger: danger, hovered: hoveredTool == kind,
-                      tipShown: tipShown && hoveredTool == kind, action: action)
+                      tipShown: tipShown && hoveredTool == kind, tipLeft: mode.barLeft, action: action)
             .onHover { inside in hover(kind, inside) }
     }
 }
@@ -406,6 +497,8 @@ private struct DevToolButton: View {
     var danger = false
     var hovered = false
     var tipShown = false
+    /// The bar is on the left: the tooltip opens rightwards.
+    var tipLeft = false
     let action: () -> Void
 
     var body: some View {
@@ -417,13 +510,13 @@ private struct DevToolButton: View {
         .buttonStyle(DevPress())
         .accessibilityLabel(title)
         .accessibilityHint(detail ?? "")
-        .overlay(alignment: .topTrailing) {
+        .overlay(alignment: tipLeft ? .topLeading : .topTrailing) {
             if tipShown {
                 DevTipAnchor {
                     DevTip(title: title, detail: detail,
                            keys: keys.flatMap { ShortcutStore.shared.display($0) })
                 }
-                .transition(.devTip)
+                .transition(.devTip(left: tipLeft))
             }
         }
         .animation(DevMotion.hover, value: hovered)
@@ -458,9 +551,9 @@ private struct DevToolButton: View {
 private extension AnyTransition {
     /// A tooltip rises a hair out of the bar as it fades in, from the corner
     /// of the thing it belongs to.
-    static var devTip: AnyTransition {
+    static func devTip(left: Bool) -> AnyTransition {
         .opacity
-            .combined(with: .scale(scale: 0.96, anchor: .bottomTrailing))
+            .combined(with: .scale(scale: 0.96, anchor: left ? .bottomLeading : .bottomTrailing))
             .combined(with: .offset(y: 4))
     }
 }

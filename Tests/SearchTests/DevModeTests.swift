@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Search
 
@@ -85,6 +86,117 @@ final class DevModeTests: XCTestCase {
         XCTAssertFalse(mode.skipsCache(URL(string: "https://example.com/")))
         mode.setSkipsCache(false, for: page)
         XCTAssertFalse(mode.skipsCache(page))
+    }
+
+    func testBarRemembersItsCorner() {
+        let (mode, store) = mode()
+        XCTAssertFalse(mode.barLeft)
+        mode.moveBar(toLeft: true)
+        XCTAssertTrue(mode.barLeft)
+        XCTAssertTrue(DevMode(store: store).barLeft)
+        // Back where it starts: nothing kept.
+        mode.moveBar(toLeft: false)
+        XCTAssertFalse(mode.barLeft)
+        XCTAssertNil(store.object(forKey: DevMode.barLeftKey))
+    }
+
+    func testCarriedBarSettlesInTheNearerCorner() {
+        // 700 points of page to slide across.
+        let right = DevBarSlide(left: false, bar: 300, page: 1000)
+        XCTAssertFalse(right.endsLeft(-340))
+        XCTAssertTrue(right.endsLeft(-360))
+        let left = DevBarSlide(left: true, bar: 300, page: 1000)
+        XCTAssertTrue(left.endsLeft(340))
+        XCTAssertFalse(left.endsLeft(360))
+    }
+
+    func testCarriedBarStaysInsideThePage() {
+        let right = DevBarSlide(left: false, bar: 300, page: 1000)
+        XCTAssertEqual(right.offset(-200), -200)
+        XCTAssertEqual(right.offset(-900), -700)
+        XCTAssertEqual(right.offset(50), 0)
+        let left = DevBarSlide(left: true, bar: 300, page: 1000)
+        XCTAssertEqual(left.offset(900), 700)
+        XCTAssertEqual(left.offset(-50), 0)
+    }
+
+    func testBarWithNoRoomToSlideStaysPut() {
+        for start in [true, false] {
+            let slide = DevBarSlide(left: start, bar: 400, page: 380)
+            XCTAssertEqual(slide.offset(-200), 0)
+            XCTAssertEqual(slide.offset(200), 0)
+            XCTAssertEqual(slide.endsLeft(-200), start)
+            XCTAssertEqual(slide.endsLeft(200), start)
+        }
+    }
+
+    func testLinkBubbleClearsTheBarOnItsSideOnly() {
+        let (mode, _) = mode()
+        let local = URL(string: "http://localhost:5173/")
+        XCTAssertTrue(mode.barStands(onRight: true, of: local, shy: false))
+        XCTAssertFalse(mode.barStands(onRight: false, of: local, shy: false))
+        mode.moveBar(toLeft: true)
+        XCTAssertFalse(mode.barStands(onRight: true, of: local, shy: false))
+        XCTAssertTrue(mode.barStands(onRight: false, of: local, shy: false))
+        XCTAssertFalse(mode.barStands(onRight: false, of: URL(string: "https://example.com/"), shy: false))
+    }
+
+    /// The real bar in a window off every screen, pressed and carried.
+    func testBarIsCarriedByItsEmptyPartsAndItsMark() async throws {
+        _ = NSApplication.shared
+        let mode = DevMode.shared
+        mode.localOverride = true
+        mode.moveBar(toLeft: false)
+        let tab = Tab(drawing: ())
+        let page = URL(string: "http://localhost:5173/it/")!
+        tab.restore(url: page, title: "it")
+        let browser = Browser(record: WindowRecord())
+        let size = NSSize(width: 900, height: 300)
+        let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -20_000, y: -20_000), size: size),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: DevBar(browser: browser, tab: tab)
+            .frame(width: size.width, height: size.height))
+        window.orderFrontRegardless()
+        defer {
+            window.close()
+            mode.moveBar(toLeft: false)
+            mode.setSkipsCache(false, for: page)
+            mode.localOverride = nil
+        }
+        try await Task.sleep(for: .milliseconds(300))
+
+        func send(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) async throws {
+            let event = try XCTUnwrap(NSEvent.mouseEvent(
+                with: type, location: NSPoint(x: x, y: y), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1))
+            window.sendEvent(event)
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        func drag(from x: CGFloat, _ y: CGFloat, by way: CGFloat) async throws {
+            try await send(.leftMouseDown, x, y)
+            for step in 1...6 { try await send(.leftMouseDragged, x + way * CGFloat(step) / 6, y) }
+            try await send(.leftMouseUp, x + way, y)
+            try await Task.sleep(for: .milliseconds(500))
+        }
+
+        // The strip above the tools, near the bar's right end.
+        try await drag(from: size.width - 70, 42, by: -60)
+        XCTAssertFalse(mode.barLeft, "a short way goes back")
+        try await drag(from: size.width - 70, 42, by: -700)
+        XCTAssertTrue(mode.barLeft, "carried across by its empty part")
+        // The </> mark, now at the page's left.
+        try await drag(from: 32, 27, by: 60)
+        XCTAssertTrue(mode.barLeft, "a short way goes back")
+        try await drag(from: 32, 27, by: 700)
+        XCTAssertFalse(mode.barLeft, "carried back by its mark")
+
+        // The cache switch, second from the end, still takes its click.
+        try await send(.leftMouseDown, size.width - 54, 27)
+        try await send(.leftMouseUp, size.width - 54, 27)
+        XCTAssertTrue(mode.skipsCache(page))
+        XCTAssertFalse(mode.barLeft)
     }
 
     func testShortcutAndSettings() {
