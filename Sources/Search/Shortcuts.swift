@@ -378,6 +378,11 @@ struct Command: Identifiable {
             guard let tab = browser.active else { return }
             if tab.pin != nil { browser.unpin(tab) } else if tab.isWeb { browser.pin(tab, listed: browser.prefs.showsPinRows) }
         },
+        // No key until you give one (#2832), as Pin Tab: the row's Back to
+        // Pinned Page, for the pin on screen, square or row.
+        Command("tabs.pinHome", "Back to Pinned Page", .tabs, nil) { browser in
+            if let tab = browser.active, tab.awayFromPin { browser.goHome(tab) }
+        },
         Command("tabs.rename", "Rename Tab", .tabs, nil) { browser in
             if let tab = browser.active { browser.beginTabRename(tab) }
         },

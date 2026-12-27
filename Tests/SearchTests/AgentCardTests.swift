@@ -14,6 +14,37 @@ final class AgentCardTests: XCTestCase {
     private var windows: [NSWindow] = []
     private var restore: (() -> Void)?
 
+    func testSameNameSessionNumbers() {
+        XCTAssertEqual(AgentSession.numbers([]), [])
+        XCTAssertEqual(AgentSession.numbers([nil]), [nil])
+        XCTAssertEqual(AgentSession.numbers([nil, nil]), [1, 2])
+        XCTAssertEqual(AgentSession.numbers([1, 3]), [1, 3])
+        XCTAssertEqual(AgentSession.numbers([1, 3, nil]), [1, 3, 2])
+        XCTAssertEqual(AgentSession.numbers([3]), [nil])
+    }
+
+    /// A client's name is its own word: one written like another's label
+    /// gets a number of Search's own after it.
+    func testNamesThatReadTheSameShareNumbers() {
+        for name in ["codex", "Codex 1", "Codex (2)", "Codex #12", "Ｃｏｄｅｘ", "Codéx"] {
+            XCTAssertEqual(AgentSession.alike(name), AgentSession.alike("Codex"), name)
+        }
+        // Cyrillic о, е and С; a zero; an I, an l and a 1; spaces and signs.
+        for name in ["C\u{043E}dex", "Cod\u{0435}x", "\u{0421}odex", "\u{0441}\u{043E}dex 1", "C0dex", "C\u{00A0}odex.", "CODEX  -- 3"] {
+            XCTAssertEqual(AgentSession.alike(name), AgentSession.alike("Codex"), name)
+        }
+        for name in ["CIaude Code", "C1aude Code", "CLAUDE CODE", "claude-code", "Claude  Code", "Cl\u{0430}ude Code (1)"] {
+            XCTAssertEqual(AgentSession.alike(name), AgentSession.alike("Claude Code"), name)
+        }
+        XCTAssertNotEqual(AgentSession.alike("1"), "", "a name of digits alone is still a name")
+        XCTAssertNotEqual(AgentSession.alike("助手"), AgentSession.alike("助理"))
+        XCTAssertNotEqual(AgentSession.alike("Claude Code"), AgentSession.alike("Codex"))
+        // Nothing to see is no name, and marks don't pile up.
+        XCTAssertEqual(AgentRules.clientName("\u{3164}\u{115F}\u{200B}\u{2066}"), "A program")
+        XCTAssertLessThanOrEqual(AgentRules.clientName("C" + String(repeating: "\u{0336}", count: 5000)).unicodeScalars.count, 160)
+        XCTAssertEqual(AgentRules.clientName("Codex\u{2028}Private\u{202E}"), "CodexPrivate")
+    }
+
     override class func setUp() {
         TestWorld.enter()
         super.setUp()

@@ -129,6 +129,7 @@ extension Browser {
             leaveOnGlass(false)
             return
         }
+        if !folded { sayFolded() }
         // On glass, the column keeps it until it has gone (columnGlass).
         if prefs.sidebar, glassy { leaveOnGlass(!folded) }
         // Going away, the page is given the column's room first, and the
@@ -160,6 +161,25 @@ extension Browser {
         let away = !folded
         moveColumn(out: folded) { self.folded.toggle() }
         if away, leavingOnGlass { leaveOnGlass(false, after: Motion.columnAway + 0.1) }
+    }
+
+    /// The first time the tabs are put away, a line says what brings them
+    /// back: pressed by mistake, as Save is in other browsers, ⌘S left a
+    /// window with no tabs and no buttons, launch after launch (#2835).
+    private func sayFolded() {
+        guard !isPopup, !Store.settings.bool(forKey: "fold.told") else { return }
+        Store.settings.set(true, forKey: "fold.told")
+        let way = ShortcutStore.shared.key(for: "view.fold")?.display
+            ?? "View › " + Browser.foldTitle(sidebar: prefs.sidebar, folded: true, shrinks: false, icons: false)
+        announce((prefs.sidebar ? "Sidebar" : "Tab bar") + " hidden. \(way) brings it back", seconds: 4)
+    }
+
+    /// The layout already on, picked again in Settings › Appearance › Tabs:
+    /// tabs put away with ⌘S come out, as whoever looks for them there
+    /// expects. Not those Settings keeps out of sight.
+    static func showTabs(sideHides: Bool, sidebar: Bool) {
+        guard !(sidebar && sideHides) else { return }
+        for browser in Browsers.all where browser.folded { browser.toggleFold() }
     }
 
     /// `change`, which brings the column out (`out`) or puts it away, on

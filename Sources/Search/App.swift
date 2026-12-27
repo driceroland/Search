@@ -491,6 +491,9 @@ struct SearchApp: App {
                         if !(rows && tab.listed) {
                             Button("Change Letter") { browser.editLetter(tab) }
                         }
+                        Button("Back to Pinned Page") { browser.goHome(tab) }
+                            .shortcut("tabs.pinHome")
+                            .disabled(!tab.awayFromPin)
                         Button("Unpin Tab") { browser.unpin(tab) }
                             .shortcut(rows && tab.listed ? "tabs.pinRow" : "tabs.pin")
                     }
@@ -1354,7 +1357,7 @@ struct ContentView: View {
     private var field: some View {
         // SplitStage draws fields within their panes. Draw window-centred
         // fields here instead, with one owner for the keyboard.
-        if browser.fieldOnWindow || browser.fieldOverPeek {
+        if (browser.fieldOnWindow && browser.pageAhead == nil) || browser.fieldOverPeek {
             // Settings › The field in the middle of the window: over the
             // whole window, as Arc's, in place of the page's (idea 753).
             // And over a peek, whose panel covers the pane's field. It
@@ -1365,25 +1368,23 @@ struct ContentView: View {
                     .padding(.leading, sideOnRight ? 0 : inset)
                     .padding(.trailing, sideOnRight ? inset : 0)
             }
-        } else if browser.prefs.splitView {
+        } else if browser.prefs.splitView, let tab = browser.windowBlankID {
             // Keep the blank page's tiles with its field and use the page's
             // vertical room, with the full window's width.
-            SwipeSided(side: browser.aheadDrawn) { _ in
-                if let tab = browser.windowBlankID {
-                    ActiveWindowWidth(windowRoom: windowRoom) { width in
-                        let scale = Omnibox.themedTuning(browser.prefs, high: false)?.fieldSize.scale ?? 1
-                        let inset = windowFieldInset(for: width, scale: scale)
-                        BlankField(browser: browser, tab: tab)
-                            .padding(.leading, sideOnRight ? 0 : inset)
-                            .padding(.trailing, sideOnRight ? inset : 0)
-                    }
-                    .transaction { $0.animation = nil }
-                    .transition(.opacity)
-                }
+            let preview = tab != browser.activeID
+            ActiveWindowWidth(windowRoom: windowRoom) { width in
+                let scale = Omnibox.themedTuning(browser.prefs, high: false)?.fieldSize.scale ?? 1
+                let inset = windowFieldInset(for: width, scale: scale)
+                BlankField(browser: browser, tab: tab, preview: preview)
+                    .padding(.leading, sideOnRight ? 0 : inset)
+                    .padding(.trailing, sideOnRight ? inset : 0)
             }
+            .id(tab)
+            .transaction { $0.animation = nil }
+            .transition(.opacity)
             .padding(.top, chrome.height)
             .padding(.bottom, farGap)
-        } else {
+        } else if !browser.prefs.splitView {
             let column = sidebar && browser.windowBlankID == nil ? columnRoom : 0
             ZStack {
                 // Keep the arrow cursor across the New Tab canvas and site tiles
@@ -1523,7 +1524,7 @@ struct ContentView: View {
                                                  trailing: sideOnRight ? chrome.width : 0))
                     .ignoresSafeArea()
             }
-            .overlay { field }
+            .overlay { SwipeSided(side: browser.aheadDrawn) { _ in field } }
             // The card for a new space with the column as icons: too narrow
             // for its name and field, it comes over the page, beside the
             // column, as wide as it is anywhere else (idea 835).
@@ -1758,11 +1759,24 @@ struct ContentView: View {
     @ViewBuilder
     private var announcement: some View {
         if let text = browser.announcement {
+            let symbol = browser.announcedSymbol
             HStack(spacing: 8) {
+                if let symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Palette.ink)
+                        .accessibilityHidden(true)
+                }
                 Text(text)
                     .foregroundStyle(Palette.ink)
+                    // A long file name gives way, not what follows it.
+                    .lineLimit(symbol == nil ? nil : 1)
+                    .truncationMode(.middle)
                 // A file just saved: the line shows it in the Finder.
-                if browser.announcedFile != nil {
+                if let file = browser.announcedFile, symbol != nil {
+                    Quick("Open") { NSWorkspace.shared.open(file) }
+                    Quick("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+                } else if browser.announcedFile != nil {
                     Text("Show in Finder")
                         .foregroundStyle(Palette.muted)
                 } else if browser.announcedTab != nil {
