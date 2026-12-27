@@ -1082,6 +1082,9 @@ final class Extensions: NSObject, ObservableObject {
         notStarted[id] = nil
         guard let context = contexts[id] else { return false }
         var unloaded = false
+        // One cut off as it starts would leave its web process to hang the
+        // next, the one a reload is about to start (#2592).
+        recovery.endUnfinishedStart(of: id)
         do { try controller.unload(context); unloaded = true } catch {}
         // All paths retire the same endpoint: recovery, reload, disable and
         // remove. Complete observers before their views are closed, too.
@@ -1511,7 +1514,9 @@ final class Extensions: NSObject, ObservableObject {
 
     /// Asks WebKit to start an extension's worker, and what it answered:
     /// nil once it runs. WebKit never calls back after some failed starts;
-    /// eight seconds without an answer counts as a failure.
+    /// eight seconds without an answer counts as a failure, unless it is
+    /// only slow and still at it (see ExtensionWorkerRecovery.isStarting):
+    /// what follows a failure would cut it off.
     static func startBackground(of context: WKWebExtensionContext) async -> Error? {
         await withCheckedContinuation { done in
             var finished = false
@@ -1521,7 +1526,17 @@ final class Extensions: NSObject, ObservableObject {
                 done.resume(returning: result)
             }
             context.loadBackgroundContent { error in MainActor.assumeIsolated { finish(error) } }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { finish(ExtensionShims.Unsupported(what: "no answer from WebKit")) }
+            func giveUp(after seconds: TimeInterval) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak context] in
+                    guard !finished else { return }
+                    if let context, Extensions.owner(of: context)?.recovery.isStarting(context.uniqueIdentifier) == true {
+                        giveUp(after: 1)
+                    } else {
+                        finish(ExtensionShims.Unsupported(what: "no answer from WebKit"))
+                    }
+                }
+            }
+            giveUp(after: 8)
         }
     }
 
@@ -2990,6 +3005,7 @@ extension Extensions: WKWebExtensionControllerDelegate {
     @objc(_webExtensionController:didCreateBackgroundWebView:forExtensionContext:)
     func createdBackground(_ controller: WKWebExtensionController, webView: WKWebView, context: WKWebExtensionContext) {
         recovery.created(webView, in: context)
+        recovery.follow(context)
     }
 
     /// `runtime.sendNativeMessage`. To "search" — the APIs WebKit doesn't

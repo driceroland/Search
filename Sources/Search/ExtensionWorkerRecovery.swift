@@ -25,6 +25,9 @@ final class ExtensionWorkerRecovery {
     private final class Background {
         weak var view: WKWebView?
         let lifetime = UUID()
+        let began = Date()
+        /// Its start, followed (see `follow`), hasn't been heard to finish.
+        var starting = false
         init(_ view: WKWebView) { self.view = view }
     }
 
@@ -92,6 +95,78 @@ final class ExtensionWorkerRecovery {
     func hold(_ id: String, worker: UUID) {
         guard lifetime(for: id) == worker else { return }
         contexts[id]?.value?.loadBackgroundContent { _ in }
+    }
+
+    /// How long a start may take before it counts as hung: what WebKit
+    /// allows one too, from the version that asks at all (its 328395@main).
+    static let longestStart: TimeInterval = 60
+    /// Well inside the 30 seconds after which WebKit unloads a background.
+    private static let startHeldEvery: TimeInterval = 20
+
+    /// A background WebKit has just begun to start, followed until it runs.
+    /// Unloaded while its worker's imports still load, a start leaves its
+    /// web process unable to finish any other: 1Password's popup stayed
+    /// blank, until that process crashed letting go of the imports (#2592).
+    /// WebKit's idle timer does that to a start slower than 30 seconds, so
+    /// it is held off meanwhile. One that takes longer than `longestStart`
+    /// has hung, and its process is ended, for the next to have a new one.
+    func follow(_ context: WKWebExtensionContext) {
+        let id = context.uniqueIdentifier
+        guard !context.webExtension.hasPersistentBackgroundContent,
+              contexts[id]?.value === context, let background = backgrounds[id] else { return }
+        background.starting = true
+        // WebKit says so before it asks the view for anything.
+        DispatchQueue.main.async { [weak self] in self?.holdStart(of: id, background) }
+    }
+
+    private func holdStart(of id: String, _ background: Background) {
+        // Asked of any other background, WebKit would start one, and a
+        // failed one would only be kept from being cleared away.
+        guard background.starting, lifetime(for: id) == background.lifetime,
+              let context = contexts[id]?.value, !startFailed(context) else { return }
+        guard Date().timeIntervalSince(background.began) < Self.longestStart else {
+            // Ended here, not left to the fresh start, which may have to
+            // wait its turn (ExtensionWorkerRestarts).
+            endUnfinishedStart(of: id)
+            Extensions.owner(of: context)?.revive(id, because: "its worker was still starting after a minute", checkFirst: false)
+            return
+        }
+        context.loadBackgroundContent { [weak background] error in
+            MainActor.assumeIsolated { if error == nil { background?.starting = false } }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.startHeldEvery) { [weak self, weak background] in
+            guard let self, let background else { return }
+            self.holdStart(of: id, background)
+        }
+    }
+
+    /// WebKit takes a failed start off the context's errors as it begins
+    /// another, so one found there is the last one's.
+    private func startFailed(_ context: WKWebExtensionContext) -> Bool {
+        Extensions.startFailed(in: context.value(forKey: "errors"))
+    }
+
+    /// Whether its background is still starting, neither failed nor hung:
+    /// one to wait for, not to start afresh.
+    func isStarting(_ id: String) -> Bool {
+        guard let background = backgrounds[id], background.starting, lifetime(for: id) == background.lifetime,
+              let context = contexts[id]?.value else { return false }
+        return Date().timeIntervalSince(background.began) < Self.longestStart && !startFailed(context)
+    }
+
+    /// Ends the web process of a background still starting, about to be
+    /// unloaded or given up on: the next one would hang in it. True if there
+    /// was one. A background that runs, or failed by itself, is left alone.
+    @discardableResult
+    func endUnfinishedStart(of id: String) -> Bool {
+        guard let background = backgrounds[id], background.starting, let view = background.view,
+              let context = contexts[id]?.value, !startFailed(context),
+              let pid = WebProcess.id(of: view), PACPage.isWebContent(pid) else { return false }
+        background.starting = false
+        // Killed, not asked to end, as WebKit would: a worker that loops
+        // never hears it, and the next start fails while it is there.
+        kill(pid, SIGKILL)
+        return true
     }
 
     func observe(_ id: String, generation: Int, token: String) async -> Int? {

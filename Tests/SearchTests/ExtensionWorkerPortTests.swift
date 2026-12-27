@@ -465,10 +465,20 @@ final class ExtensionWorkerPortTests: XCTestCase {
     private final class StubContext: WKWebExtensionContext {
         var view: WKWebView?
         var asked = 0
+        /// Whether the worker runs at once; otherwise it does at `ran`.
+        var answers = true
+        var failures: [Swift.Error] = []
+        private var waiting: [((any Swift.Error)?) -> Void] = []
         override var isLoaded: Bool { true }
+        override var errors: [Swift.Error] { failures }
         override func loadBackgroundContent(completionHandler: @escaping ((any Swift.Error)?) -> Void) {
             asked += 1
-            completionHandler(nil)
+            if answers { completionHandler(nil) } else { waiting.append(completionHandler) }
+        }
+        func ran() {
+            let all = waiting
+            waiting = []
+            all.forEach { $0(nil) }
         }
         @objc(_backgroundWebView) func stubbedBackground() -> WKWebView? { view }
     }
@@ -505,6 +515,49 @@ final class ExtensionWorkerPortTests: XCTestCase {
         recovery.unregister(id)
         recovery.hold(id, worker: worker)
         XCTAssertEqual(context.asked, 2)
+    }
+
+    /// #2592: a background is waited for while it starts, and only then. One
+    /// that failed, ran, or has gone isn't.
+    @MainActor
+    func testAStartIsWaitedForUntilItRunsFailsOrGoes() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("start-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data(#"{"manifest_version":3,"name":"Start","version":"1.0","background":{"service_worker":"bg.js"}}"#.utf8)
+            .write(to: folder.appendingPathComponent("manifest.json"))
+        try Data().write(to: folder.appendingPathComponent("bg.js"))
+        let context = StubContext(for: try await WKWebExtension(resourceBaseURL: folder))
+        context.answers = false
+        let recovery = ExtensionWorkerRecovery(), id = context.uniqueIdentifier
+        _ = recovery.register(context)
+        func start() async throws {
+            let view = WKWebView(), before = context.asked
+            context.view = view
+            recovery.created(view, in: context)
+            recovery.follow(context)
+            for _ in 0..<100 where context.asked == before { try await Task.sleep(nanoseconds: 10_000_000) }
+            XCTAssertEqual(context.asked, before + 1, "WebKit's idle timer is held off as it starts")
+        }
+        XCTAssertFalse(recovery.isStarting(id), "Nothing runs yet")
+
+        try await start()
+        XCTAssertTrue(recovery.isStarting(id))
+        context.ran()
+        XCTAssertFalse(recovery.isStarting(id), "It runs")
+        XCTAssertFalse(recovery.endUnfinishedStart(of: id), "One that runs keeps its process")
+
+        try await start()
+        XCTAssertTrue(recovery.isStarting(id))
+        context.failures = [NSError(domain: WKWebExtensionContext.errorDomain,
+                                    code: WKWebExtensionContext.Error.backgroundContentFailedToLoad.rawValue)]
+        XCTAssertFalse(recovery.isStarting(id), "It failed")
+        context.failures = []
+
+        try await start()
+        XCTAssertTrue(recovery.isStarting(id))
+        context.view = nil
+        XCTAssertFalse(recovery.isStarting(id), "It went")
     }
 
     @MainActor
