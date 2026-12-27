@@ -423,7 +423,8 @@ final class MeetPiPWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindo
         // None of the opener's scripts or handlers: a page of the site's own
         // to draw into, nothing of Search's in it.
         configuration.userContentController = WKUserContentController()
-        web = MeetPiPWebView(frame: .zero, configuration: configuration)
+        let make = { MeetPiPWebView(frame: .zero, configuration: configuration) }
+        web = if #available(macOS 15.4, *) { Extensions.page(configuration, make) } else { make() }
         let screen = (browser.window?.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let fitted = Self.fit(size, in: screen)
         let place = NSRect(x: screen.maxX - fitted.width - 20, y: screen.minY + 20, width: fitted.width, height: fitted.height)

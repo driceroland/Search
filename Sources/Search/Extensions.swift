@@ -122,6 +122,7 @@ final class Extensions: NSObject, ObservableObject {
     let profile: UUID
     let defaults: UserDefaults
     let recovery = ExtensionWorkerRecovery()
+    let takenBack = ExtensionTakenBack()
     // A group change should only wake workers that can see that group.
     lazy var groupWatch = GroupWatch(
         read: { [weak self] in
@@ -271,6 +272,7 @@ final class Extensions: NSObject, ObservableObject {
             owner.updateClock?.invalidate()
             owner.updateRound?.cancel()
             for id in Array(owner.contexts.keys) { owner.unload(id) }
+            owner.takenBack.drop()
             for watchers in owner.grantWatchers.values {
                 watchers.forEach { NotificationCenter.default.removeObserver($0) }
             }
@@ -944,7 +946,7 @@ final class Extensions: NSObject, ObservableObject {
             }
         }
         let generation = recovery.generation(for: item.id)
-        try? await Task.detached(priority: .userInitiated) { try ExtensionShims.prepare(folder, workerGeneration: generation) }.value
+        try? await Task.detached(priority: .userInitiated) { try ExtensionShims.prepare(folder, id: item.id, workerGeneration: generation) }.value
         do {
             let found = try await WKWebExtension(resourceBaseURL: package(item.id))
             // Switched off, removed, or loaded again while this one waited
@@ -993,6 +995,9 @@ final class Extensions: NSObject, ObservableObject {
             Extensions.fence(context)
             Extensions.watchTouches()
             context.hasAccessToPrivateData = mayGoPrivate(context)
+            if ExtensionTakenBack.registers(found), let pageScripts {
+                takenBack.keep(pageScripts, for: controller, store: websites)
+            }
             let undoRecovery = recovery.register(context)
             do { try controller.load(context) }
             catch { undoRecovery(); throw error }
@@ -1154,7 +1159,7 @@ final class Extensions: NSObject, ObservableObject {
         do {
             let zip = try Crx.verifiedZip(crx, id: id)
             try Crx.unpack(zip, into: staged)
-            try ExtensionShims.prepare(staged, fresh: true)
+            try ExtensionShims.prepare(staged, id: id, fresh: true)
             try await admit(staged, as: id, fromStore: true, finalFolder: package(id), confirm: false)
         } catch {
             browser?.announce(error.localizedDescription)
@@ -1178,7 +1183,7 @@ final class Extensions: NSObject, ObservableObject {
             let zip = try Crx.verifiedZip(crx, id: id)
             let target = package(id)
             try Crx.unpack(zip, into: staged)
-            try ExtensionShims.prepare(staged, fresh: true)
+            try ExtensionShims.prepare(staged, id: id, fresh: true)
             try await admit(staged, as: id, fromStore: true, finalFolder: target, confirm: confirm || !Store.testing)
         } catch {
             browser?.announce(error.localizedDescription)
@@ -1217,7 +1222,7 @@ final class Extensions: NSObject, ObservableObject {
                 // The folder itself, wherever a link to it leads.
                 try FileManager.default.copyItem(at: source.resolvingSymlinksInPath(), to: staged)
                 try Extensions.unlinkOutside(staged)
-                try ExtensionShims.prepare(staged, fresh: true)
+                try ExtensionShims.prepare(staged, id: id, fresh: true)
                 try await admit(staged, as: id, fromStore: false, finalFolder: package(id), confirm: confirm || !Store.testing, source: source, fromApp: fromApp)
             } catch {
                 browser?.announce("Couldn't install the extension: \(error.localizedDescription)")
@@ -1258,7 +1263,7 @@ final class Extensions: NSObject, ObservableObject {
                 do {
                     try FileManager.default.copyItem(at: source.resolvingSymlinksInPath(), to: staged)
                     try Extensions.unlinkOutside(staged)
-                    try ExtensionShims.prepare(staged, fresh: true)
+                    try ExtensionShims.prepare(staged, id: id, fresh: true)
                 } catch {
                     browser?.announce("Couldn't copy \(original.name) again: \(error.localizedDescription)")
                     return
@@ -2016,7 +2021,7 @@ final class Extensions: NSObject, ObservableObject {
         do {
             let zip = try Crx.verifiedZip(try await Crx.fetch(item.id), id: item.id)
             try Crx.unpack(zip, into: staged)
-            try ExtensionShims.prepare(staged, fresh: true)
+            try ExtensionShims.prepare(staged, id: item.id, fresh: true)
             let found = try await WKWebExtension(resourceBaseURL: staged)
             guard let current = installed.first(where: { $0.id == item.id }), current.fromStore,
                   current.version == item.version else { return true }
@@ -2310,7 +2315,13 @@ final class Extensions: NSObject, ObservableObject {
         BrowserProxy.shared.extensionsChanged(self)
         let allowed = mayGoPrivate(context)
         guard context.hasAccessToPrivateData != allowed else { return }
+        // Let in, WebKit fills the private pages already open from the same
+        // list as a new page (see ExtensionTakenBack).
+        let open = allowed && takenBack.keeps ? Web.pages.allObjects.map(\.configuration)
+            .filter { !$0.websiteDataStore.isPersistent && $0.webExtensionController === controller }
+            .map { ($0.userContentController, HeldScripts($0.userContentController)) } : []
         context.hasAccessToPrivateData = allowed
+        for (scripts, had) in open { takenBack.clear(scripts, had: had) }
         // WebKit takes a tab's privacy from its window, and a window here
         // holds both kinds, so the extension is told of private tabs here:
         // opened when it is let in, closed when it is shut out, which also
@@ -2658,9 +2669,10 @@ final class Extensions: NSObject, ObservableObject {
         if let page = tab?.tab { grantClick(context, on: page) }
         if let tab { context.userGesturePerformed(in: tab) }
         // An extension that asked for its button to open its side panel,
-        // with one turned on over this tab.
-        if ExtensionShims.panelOnClick.contains(scoped(id)), context.action(for: tab)?.presentsPopup != true,
-           ExtensionShims.openPanel(context, owner: self) {
+        // with one turned on over this tab: the panel, before any popup, as
+        // Chrome decides it.
+        if ExtensionShims.panelOnClick.contains(scoped(id)),
+           ExtensionShims.openPanel(context, owner: self, popup: context.action(for: tab)?.presentsPopup == true) {
             return
         }
         // A popup is opened here, straight away. Left to WebKit, it builds

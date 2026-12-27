@@ -74,8 +74,8 @@ struct Greys {
     /// plain one (white 7%) was hardly above the marks' tile (4%) and the
     /// tab you're on looked like the others (idea 1771).
     let markLive: Color
-    /// The live and hovered greys for a row lying on a tile (a Split View
-    /// tab's panes), so the two together land where the plain ones do.
+    /// The live and hovered greys for a row lying on a tile (Split View
+    /// panes across the top), so the two land where the plain ones do.
     let washOnTile: Color
     let hoverOnTile: Color
     /// The quiet ink of a tab's title that isn't live, the same way: on
@@ -94,6 +94,17 @@ struct Greys {
     /// than `tile` on the white (0.035 against 0.035), so a pin under the
     /// pointer didn't change at all.
     var tileHover: Color { wash }
+
+    /// The ordinary sidebar row, on the column's own ground rather than on a
+    /// tile. Split panes also use these when they are drawn in the column.
+    func sidebarRowLive(arc: Bool, dark: Bool) -> Color {
+        arc ? (dark ? Color.white.opacity(0.16) : Color.white.opacity(0.92))
+            : (bold ? Palette.ground : wash)
+    }
+
+    func sidebarRowHover(arc: Bool, dark: Bool) -> Color {
+        arc ? (dark ? Color.white.opacity(0.07) : Color.black.opacity(0.045)) : hover
+    }
     /// A line between things (a Split View tab's halves, its edge): black
     /// or white thinly, as Palette.hairline lands on the plain ground, so on
     /// Liquid Glass or a space's colour it stays a faint line rather than

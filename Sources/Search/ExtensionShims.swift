@@ -83,7 +83,7 @@ enum ExtensionShims {
     nonisolated static let stamp = ".search-shim"
     /// Raised when `prepare` changes what it does to a package, so that
     /// extensions prepared before are prepared again.
-    nonisolated private static let preparation = "12"
+    nonisolated private static let preparation = "13"
     nonisolated static let version: String = {
         SHA256.hash(data: Data((script + PasskeyRelay.page + pageIdle + preparation).utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() + (Store.testing ? "-test" : "")
     }()
@@ -136,7 +136,7 @@ enum ExtensionShims {
     /// beside an extension — which permissions it added, which shim it
     /// carries — is Search's to say, never the package's: anything by those
     /// names that came inside it goes before a word of it is read.
-    nonisolated static func prepare(_ folder: URL, fresh: Bool = false, workerGeneration: Int = 0) throws {
+    nonisolated static func prepare(_ folder: URL, id: String? = nil, fresh: Bool = false, workerGeneration: Int = 0) throws {
         let files = FileManager.default
         if fresh {
             for name in [stamp, ".search-added"] { try? files.removeItem(at: folder.appendingPathComponent(name)) }
@@ -206,7 +206,7 @@ enum ExtensionShims {
                        background["scripts"] == nil || (module && (scripts == [file, worker] || scripts == [file, backgroundEntry])),
                        background["page"] == nil, background["preferred_environment"] == nil,
                        !worker.hasPrefix("//"), worker.wholeMatch(of: #/[A-Za-z0-9_.\/-]+/#) != nil,
-                       needsKeyStorage(source) {
+                       needsKeyStorage(source, id: id) {
                         if module {
                             // Older WebKit runs the next generated script even
                             // if the shim threw. Do not list the entry module
@@ -385,12 +385,65 @@ enum ExtensionShims {
     /// its own thread when WebKit wraps or unwraps a CryptoKey. Only switch
     /// backgrounds whose entry point names both APIs and no worker-only
     /// facilities; leave other workers on the guard below.
-    nonisolated private static func needsKeyStorage(_ source: String) -> Bool {
+    ///
+    /// A word that reads like a worker's is enough to leave one there, but
+    /// for those in `readClosely`: NordPass's background has "registration"
+    /// in its addresses, "clients" in an error's text and a "message"
+    /// listener on a Worker it holds, and stayed on the guard, so the key it
+    /// seals its storage with was never kept. Theirs count only used as the
+    /// worker's own global.
+    nonisolated static func needsKeyStorage(_ source: String, id: String?) -> Bool {
         let database = #/\bindexedDB\b/#.wordBoundaryKind(.simple)
         let key = #/\bsubtle\s*\.\s*(generateKey|importKey|deriveKey|unwrapKey)\s*\(/#.wordBoundaryKind(.simple)
-        let workerAPI = #/\b(importScripts|ServiceWorkerGlobalScope|skipWaiting|clients|registration|oninstall|onactivate|onfetch|onpush)\b|\baddEventListener\s*\(\s*['"](install|activate|fetch|push|sync|message|notificationclick)['"]/#.wordBoundaryKind(.simple)
-        return source.contains(database) && source.contains(key) && !source.contains(workerAPI)
+        guard source.contains(database), source.contains(key) else { return false }
+        guard let id, readClosely.contains(id) else {
+            let workerAPI = #/\b(importScripts|ServiceWorkerGlobalScope|skipWaiting|clients|registration|oninstall|onactivate|onfetch|onpush)\b|\baddEventListener\s*\(\s*['"](install|activate|fetch|push|sync|message|notificationclick)['"]/#.wordBoundaryKind(.simple)
+            return !source.contains(workerAPI)
+        }
+        guard let workerOnly else { return false }
+        return workerOnly.firstMatch(in: source, range: NSRange(source.startIndex..., in: source)) == nil
     }
+
+    /// Store extensions seen to work with their background as a page, whose
+    /// words alone would leave them a worker. By id, as the closer reading
+    /// would move others nobody has tried so: Zoho Vault, Trust Wallet and
+    /// Xverse, of some fifty looked at. A folder's id is never one of these
+    /// (Crx.unpackedID).
+    nonisolated static let readClosely: Set<String> = [
+        "eiaeiblijfjekdanodkjadfinkhbfgcd", // NordPass
+    ]
+
+    /// What only a service worker's global has, called or set as such.
+    /// NSRegularExpression, for the look behind: another object's `clients`
+    /// or `registration`, and a name right after a quote, don't count.
+    ///
+    /// When in doubt it is a worker's. One kept on the guard is as it was; a
+    /// worker run as a page without what it uses breaks. So a call on an
+    /// object that may be the global by another name counts, and so does one
+    /// in a comment: telling those apart takes reading the script whole.
+    nonisolated private static let workerOnly: NSRegularExpression? = {
+        let bare = #"(?<![\w$."'`/-])"#
+        let unquoted = #"(?<!["'`])"#
+        let global = #"(?<![\w$."'`])(?:self|globalThis)\s*\.\s*"#
+        let patterns = [
+            // In brackets, as Zoho Vault asks for its clients, or taken out
+            // of the global by name.
+            #"\b(?:self|globalThis)\s*\[\s*["'`](?:clients|registration|skipWaiting|importScripts|on(?:install|activate|fetch|push|sync|message|notificationclick|notificationclose))["'`]\s*\]"#,
+            #"[{,]\s*(?:clients|registration|skipWaiting|importScripts)\b[^{}]{0,200}\}\s*=\s*(?:self|globalThis)\b"#,
+            unquoted + #"\bimportScripts\s*\("#,
+            #"\bServiceWorkerGlobalScope\b"#,
+            unquoted + #"\bskipWaiting\s*\("#,
+            global + #"(?:clients|registration)\b"#,
+            bare + #"clients\s*\.\s*(?:matchAll|claim|openWindow|get)\s*\("#,
+            bare + #"registration\s*\.\s*(?:showNotification|getNotifications|update|unregister|pushManager|sync|periodicSync|navigationPreload|scope|active|waiting|installing|addEventListener)\b"#,
+            "(?:" + bare + "|" + global + #")on(?:install|activate|fetch|push|sync|message|notificationclick|notificationclose)\s*=(?!=)"#,
+            // Lifecycle events come to nothing else, whatever the global is
+            // called here; a message comes to any Worker or port as well.
+            #"\baddEventListener\s*\(\s*['"`](?:install|activate|fetch|push|sync|notificationclick|notificationclose)['"`]"#,
+            "(?:" + bare + "|" + global + #")addEventListener\s*\(\s*['"`]message['"`]"#,
+        ]
+        return try? NSRegularExpression(pattern: patterns.joined(separator: "|"))
+    }()
 
     /// An extension page with the shim's tag as the first thing in its head,
     /// before any script of its own. A page with no `<head>` tag gets it
@@ -8815,9 +8868,13 @@ enum ExtensionShims {
     /// Chrome, the press is the extension's (action.onClicked). ChatGPT's
     /// keeps its panel off on every tab and turns it on for the one its
     /// button was pressed on.
+    /// `popup`: the button has one as well. Beside a private tab the
+    /// extension may not see, where its panel stays away, the press is the
+    /// popup's rather than nothing (Chrome shows no button there at all).
     @discardableResult
-    static func openPanel(_ context: WKWebExtensionContext, owner: Extensions) -> Bool {
+    static func openPanel(_ context: WKWebExtensionContext, owner: Extensions, popup: Bool = false) -> Bool {
         guard let browser = owner.browser, let panel = actionPanel(context, over: browser.activeID) else { return false }
+        if popup, browser.holdsPanel(of: context, for: panel.own ? browser.activeID : nil) { return false }
         // In the side panel; a tab of its own if the panel can't be made,
         // as before there was a panel to put it in. Beside a private tab
         // this extension may not see, the button does nothing.

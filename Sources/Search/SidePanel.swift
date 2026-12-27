@@ -155,9 +155,7 @@ extension Browser {
         // (Extensions' `hidden`): no address, no title, no view to run a
         // script in. A panel of its own beside that page would be a panel
         // about a page it cannot see, so it doesn't open there.
-        guard !Browser.holdsPanel(shy: panelPanes(tab).contains { $0.shy },
-                                  letIn: context.hasAccessToPrivateData)
-        else { return .notHere }
+        guard !holdsPanel(of: context, for: tab) else { return .notHere }
         let content = SidePanelContent.page(extensionID: context.uniqueIdentifier, url: url, tab: tab)
         guard SidePanelPages.shared.load(url, from: context, in: self, for: tab) else { return .noPanel }
         if let tab { SidePanelPages.shared.bind(content, to: tab, in: self) }
@@ -380,6 +378,12 @@ extension Browser {
     /// The decision itself, away from a window: a private page on screen and
     /// an extension not let into private tabs hold its panel back.
     static func holdsPanel(shy: Bool, letIn: Bool) -> Bool { shy && !letIn }
+
+    /// Whether this extension's panel is held back from the pages in front.
+    @available(macOS 15.4, *)
+    func holdsPanel(of context: WKWebExtensionContext, for tab: Tab.ID? = nil) -> Bool {
+        Browser.holdsPanel(shy: panelPanes(tab).contains { $0.shy }, letIn: context.hasAccessToPrivateData)
+    }
 
     /// The pages a panel sits beside: the tab it was opened for, else the
     /// one in front, and in Split View the other half of its pair, since
@@ -605,7 +609,8 @@ final class SidePanelPages: NSObject {
         let configuration = Web.configuration(space: space, store: browser.panelStore(space))
         FrameRate.apply(to: configuration.preferences)
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
-        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 380, height: 600), configuration: configuration)
+        let make = { WKWebView(frame: NSRect(x: 0, y: 0, width: 380, height: 600), configuration: configuration) }
+        let web = if #available(macOS 15.4, *) { Extensions.page(configuration, make) } else { make() }
         let delegate = SitePanelDelegate(browser: browser)
         delegate.watch(web)
         web.navigationDelegate = delegate

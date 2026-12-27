@@ -129,6 +129,37 @@ final class SidebarSplitDragTests: XCTestCase {
         XCTAssertEqual(made().map { $0.tabs.map(\.id) }, [[t[2].id]], "the carried tab in a window of its own")
     }
 
+    func testLooseRowReturnedFromPageResumesCarry() async throws {
+        let (browser, t, window) = try await setUp()
+        let hadDrop = browser.prefs.splitsOnDrop
+        defer { browser.prefs.splitsOnDrop = hadDrop }
+        browser.prefs.splitsOnDrop = false
+        try await until(2) { SideBar.window["units"] == 4 }
+        let units = try XCTUnwrap(SideBar.window["units"])
+        XCTAssertEqual(units, 4, "fixture has all four original rows before picking one up")
+        try await carry(row: 2, toPage: 0.5, in: window)
+        try await rest()
+        XCTAssertTrue(TabLift.shared.carrying)
+        XCTAssertEqual(try XCTUnwrap(SideBar.window["units"]), units, "no stale loose-row ghost on the page")
+        XCTAssertEqual(browser.tabs.map(\.id), t.map(\.id), "still no reordering over the page")
+        let start = rowPoint(2, in: window)
+        var x = pagePoint(0.5, in: window).x
+        while x > start.x {
+            x = max(start.x, x - 6)
+            try await send(.leftMouseDragged, at: NSPoint(x: x, y: start.y), in: window)
+        }
+        XCTAssertFalse(TabLift.shared.carrying, "back in the original window's sidebar")
+        XCTAssertNil(TabDrag.shared.preview, "the page hint is gone")
+        for distance in stride(from: CGFloat(4), through: 40, by: 4) {
+            try await send(.leftMouseDragged, at: NSPoint(x: start.x, y: start.y - distance), in: window)
+        }
+        try await send(.leftMouseUp, at: NSPoint(x: start.x, y: start.y - 40), in: window)
+        try await settle()
+        XCTAssertEqual(browser.tabs.map(\.id), [t[0], t[1], t[3], t[2]].map(\.id), "the returned carry lands at its new row")
+        XCTAssertTrue(browser.splits.isEmpty)
+        XCTAssertTrue(made().isEmpty, "no unintended tear-out")
+    }
+
     func testTheTabAlreadyOnScreenCarriedOntoItsPageSplitsNothing() async throws {
         let (browser, t, window) = try await setUp()
         try await carry(row: 0, toPage: 0.95, in: window)
