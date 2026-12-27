@@ -242,6 +242,8 @@ struct SearchApp: App {
                 ))
                 .shortcut("view.toolbar")
                 .disabled(!browser.prefs.sidebar)
+                Button("Extensions") { browser.toggleExtensionsMenu() }
+                    .shortcut(Command.extensions)
                 Button("Toggle Dark Mode") { browser.prefs.toggleLook() }
                     .shortcut("view.look")
                 Picker("Tabs Wear", selection: Binding(
@@ -2735,7 +2737,7 @@ struct ContentView: View {
                     }
                     return false
                 }
-                if event.isARepeat, command.id == Command.downloadsPanel || command.id == Command.floatingSidebar { return true }
+                if event.isARepeat, [Command.downloadsPanel, Command.floatingSidebar, Command.extensions].contains(command.id) { return true }
                 if event.isARepeat, command.id == SiteDataReload.command { return true }
                 if event.isARepeat, command.id == "tabs.backHistory" || command.id == "tabs.forwardHistory" { return true }
                 command.run(browser)

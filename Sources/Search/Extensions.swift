@@ -3354,6 +3354,40 @@ enum PuzzleList {
     }
 }
 
+extension Browser {
+    /// View › Extensions: the puzzle button's list in this window, open or
+    /// shut, with the button hidden too. A column or strip folded away comes
+    /// out first, and the list hangs from it once it is there. With no
+    /// extension, or no button to hang from, Settings › Extensions instead.
+    func toggleExtensionsMenu() {
+        guard #available(macOS 15.4, *), !isPopup, !frontFillsHere else { return }
+        let extensions = Extensions.of(profileID)
+        guard !extensions.installed.isEmpty else { return extensions.openManager(in: self) }
+        let key = Extensions.menuKey(self)
+        if extensions.menuOwner == key {
+            extensions.menuOwner = nil
+            if folded, peeking, !floatingSidebarHeld { peek(false) }
+            return
+        }
+        guard let button = extensions.anchors[key]?[Extensions.menuAnchor]?.view, button.window != nil else {
+            return extensions.openManager(in: self)
+        }
+        // The toolbar stays when the column folds, and its button with it.
+        if folded, !peeking, !Extensions.inSight(button) {
+            // Held out, as Toggle Floating Sidebar does, until the list is.
+            floatingSidebarHeld = true
+            peek(true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                guard let self, self.floatingSidebarHeld, self.peeking else { return }
+                extensions.menuOwner = key
+                self.floatingSidebarHeld = false
+            }
+            return
+        }
+        extensions.menuOwner = key
+    }
+}
+
 @available(macOS 15.4, *)
 private struct ExtensionButtons: View {
     var browser: Browser?
