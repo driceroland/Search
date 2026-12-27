@@ -9553,23 +9553,13 @@ final class Browser: NSObject, ObservableObject {
     /// front first. Nothing ties that tab to the bookmark. ⌘ opens another.
     func openSideBookmark(_ url: URL, behind: Bool? = nil) {
         let behind = behind ?? NSApp.currentEvent?.modifierFlags.contains(.command) ?? false
-        let candidates = [active].compactMap { $0 } + tabs
-        if prefs.sideBookmarksReuse, !behind, let tab = candidates.first(where: {
-            !$0.shy && !$0.bench && !hides($0) && shows(url, in: $0)
-        }) {
+        if prefs.sideBookmarksReuse, !behind, let tab = openTab(for: url) {
             editing = false
             typed = ""
             select(entry(tab), taking: true)
         } else {
             openBookmark(url)
         }
-    }
-
-    /// Whether `tab` is on `url`, or asked for it and was redirected. `built`,
-    /// not `web`, so looking never wakes a sleeping tab.
-    private func shows(_ url: URL, in tab: Tab) -> Bool {
-        Browser.samePage(url, tab.address)
-            || Browser.samePage(url, tab.built?.backForwardList.currentItem?.initialURL)
     }
 
     /// The pin of this space kept for `url`, or on it.

@@ -617,22 +617,19 @@ final class Links: NSObject, NSApplicationDelegate {
     }
 
     /// Reuse a small window only when external links are allowed there.
-    /// Then look for the page in each browser window's current space,
-    /// starting with the window in front. False when none has it.
+    /// Then look for the page in each browser window's current space
+    /// (Browser.openTab), starting with the window in front. False when
+    /// none has it.
     @MainActor
     private static func goToOpen(_ url: URL, includingSmallWindows: Bool, markdown: Bool) -> Bool {
-        if includingSmallWindows, let little = LittleWindow.all.last(where: { Browser.samePage(url, $0.tab.address) }) {
+        if includingSmallWindows, let little = LittleWindow.all.last(where: { !$0.tab.shy && Browser.shows(url, in: $0.tab) }) {
             if !Store.testing { StayBehind.smallWindowComing() }
             little.front()
             return true
         }
         let windows = [Browsers.front].compactMap { $0 } + Browsers.all.reversed()
-        for browser in windows where browser.isOpen && !browser.isPopup {
-            guard let tab = browser.tabs.first(where: { tab in
-                // File URLs delivered by Finder and WebKit can escape the same path differently.
-                if markdown { return tab.showsMarkdown && tab.address?.standardizedFileURL.path == url.standardizedFileURL.path }
-                return !tab.showsMarkdown && !browser.hides(tab) && Browser.samePage(url, tab.address)
-            }) else { continue }
+        for browser in windows where browser.isOpen {
+            guard let tab = browser.openTab(for: url, markdown: markdown) else { continue }
             // Windows a small window's launch kept off screen come back
             // first, all of them, as Open in Search brings them.
             Browsers.bringBack()
