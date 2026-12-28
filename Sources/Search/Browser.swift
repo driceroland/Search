@@ -2777,6 +2777,7 @@ final class Browser: NSObject, ObservableObject {
             guard let cutoff, cutoff <= now else { return }
         }
         SidePanelPages.shared.forgetKept()
+        BackPreview.latest?.discard()
         let all = Spaces.read(profile: profileID).map(\.id)
         let forgotten: [UUID]
         if let space {
@@ -12284,6 +12285,12 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         decide(webView, action) { [weak self] policy in
             if policy == .allow, action.targetFrame?.isMainFrame == true, let page = webView as? PageView {
                 page.startsNewPage = action.navigationType != .backForward && action.navigationType != .reload
+                if page.startsNewPage, action.request.httpMethod == "GET",
+                   let tab = self?.active, tab.built === page, !tab.shy, !tab.agent,
+                   PopupGesture.leavesDocument(to: action.request.url, from: page.backForwardList.currentItem?.url,
+                                              reload: false, method: action.request.httpMethod) {
+                    BackPreview.remember(page)
+                }
             }
             // Revoke before WebKit can run the old document's unload handlers.
             // A nil target is a new window, not this tab leaving its document,
@@ -12595,6 +12602,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         if let page = webView as? PageView {
+            if let showing = page.backPreview?.navigation, showing !== navigation { page.backPreview?.discard() }
             page.documentIn = false
             page.pendingPage = page.startsNewPage ? navigation : nil
         }
@@ -12618,6 +12626,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
+        if let preview = (webView as? PageView)?.backPreview, preview.navigation === navigation { preview.discard() }
         SessionCookies.activity(in: webView.configuration.websiteDataStore)
         guard let navigation, let tab = tab(for: webView) else { return }
         let redirect = tab.extensionReturn.redirected(navigation, to: webView.url)
@@ -13712,6 +13721,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if let preview = (webView as? PageView)?.backPreview, preview.navigation === navigation { preview.discard() }
         let page = tab(for: webView)
         page?.extensionReturn.finished(navigation)
         _ = page?.finishTypedAddress(navigation)
@@ -13723,6 +13733,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         didFailProvisionalNavigation navigation: WKNavigation!,
         withError error: Error
     ) {
+        if let preview = (webView as? PageView)?.backPreview, preview.navigation === navigation { preview.discard() }
         if let view = webView as? PageView, view.pendingPage === navigation { view.pendingPage = nil }
         let page = tab(for: webView)
         page?.extensionReturn.finished(navigation)
@@ -13778,6 +13789,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        (webView as? PageView)?.backPreview?.didCommit(navigation)
         WebMIDI.reset(webView)
         if let view = webView as? PageView, view.pendingPage === navigation { view.pendingPage = nil }
         SessionCookies.activity(in: webView.configuration.websiteDataStore)
@@ -13882,6 +13894,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     @objc(_webView:renderingProgressDidChange:)
     func webView(_ webView: WKWebView, renderingProgressDidChange events: UInt) {
         guard events & PageView.firstFrame != 0 else { return }
+        (webView as? PageView)?.uncoverBackPreview()
         // Dark pages: a page's first frame is what it looks like, and it is
         // shown once it has been looked at (PageView.showFirstFrame(after:)).
         // The peek's and a small window's too, which are no tab of the row's.
@@ -13906,6 +13919,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         // A page with nothing to lay out never has a first frame. Done is
         // done, and it is shown.
+        if let page = webView as? PageView, page.backPreview?.navigation === navigation { page.uncoverBackPreview() }
         (webView as? PageView)?.showFirstFrame()
         SessionCookies.pageFinished(in: webView.configuration.websiteDataStore)
         // A peek's or a small window's page, looked at again once it is in,

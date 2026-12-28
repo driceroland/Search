@@ -7,7 +7,8 @@ import WebKit
 // with a picture of the last one behind it. This is the other kind: a disc
 // comes in from the edge you are pulling from, and past a certain point it is
 // armed. Let go then, and the page simply goes back. Let go before, and it
-// slips out again. Nothing slides, nothing is kept in memory to slide.
+// slips out again. Nothing slides. Only after Back is committed can a still
+// cover the wait for the previous page to paint.
 //
 // The one hard question is whether a sideways swipe belongs to the page — a
 // carousel, a wide table, a map, a canvas — or is free to mean something. The
@@ -336,4 +337,103 @@ struct Pull: Equatable {
 struct Stop: Equatable {
     var title: String
     var url: URL
+}
+
+/// A still of the page just left, never a stack of history pictures. Only
+/// the last visible tab to navigate can keep one. It lives with that view.
+@MainActor
+final class BackPreview {
+    private(set) static weak var latest: BackPreview?
+    private static var capturing = false
+
+    private weak var page: PageView?
+    private weak var item: WKBackForwardListItem?
+    private let size: CGSize
+    private(set) var picture: Data?
+    private(set) var navigation: WKNavigation?
+    private weak var cover: NSImageView?
+    private(set) var committed = false
+
+    // A click on a still must not activate a link on the page behind it.
+    private final class Cover: NSImageView {
+        weak var preview: BackPreview?
+        override func mouseDown(with event: NSEvent) { preview?.discard() }
+        override func rightMouseDown(with event: NSEvent) { preview?.discard() }
+        override func otherMouseDown(with event: NSEvent) { preview?.discard() }
+    }
+
+    private init(_ page: PageView, item: WKBackForwardListItem) {
+        self.page = page
+        self.item = item
+        size = page.bounds.size
+    }
+
+    static func remember(_ page: PageView) {
+        guard !capturing, latest?.navigation == nil, Swipe.followsTheMac, page.documentIn, !page.unpainted,
+              let window = page.window, window.isVisible, LoadTurns.inSight(page),
+              !page.isHiddenOrHasHiddenAncestor, !page.bounds.isEmpty,
+              let item = page.backForwardList.currentItem,
+              ["http", "https"].contains(item.url.scheme) else { return }
+        latest?.discard()
+        let preview = BackPreview(page, item: item)
+        page.backPreview = preview
+        latest = preview
+        // WebKit multiplies snapshotWidth by the backing scale. Bound the
+        // temporary bitmap too, even on a full-screen Retina display.
+        let config = WKSnapshotConfiguration()
+        let scale = min(1, sqrt(1_000_000 / (page.bounds.width * page.bounds.height)))
+        config.snapshotWidth = NSNumber(value: Double(page.bounds.width * scale / window.backingScaleFactor))
+        config.afterScreenUpdates = false
+        capturing = true
+        page.takeSnapshot(with: config) { [weak preview] image, _ in
+            guard let preview, let page = preview.page, let item = preview.item,
+                  page.backForwardList.currentItem === item,
+                  let pixels = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+                capturing = false
+                preview?.discard()
+                return
+            }
+            DispatchQueue.global(qos: .utility).async { [weak preview] in
+                let data = NSBitmapImageRep(cgImage: pixels).representation(using: .jpeg, properties: [.compressionFactor: 0.84])
+                DispatchQueue.main.async { [weak preview] in
+                    capturing = false
+                    guard let preview else { return }
+                    guard let data, data.count <= 512 * 1024 else { preview.discard(); return }
+                    preview.picture = data
+                }
+            }
+        }
+    }
+
+    /// Only after goBack succeeds. No URL matching across tabs, repeated
+    /// visits or same-document entries, and no waiting for a missing image.
+    func show(for target: WKBackForwardListItem?, navigation: WKNavigation?) {
+        guard let page, let target, target === item, let navigation,
+              page.bounds.size == size, page.window != nil, !page.isHiddenOrHasHiddenAncestor,
+              let picture, let image = NSImage(data: picture) else { discard(); return }
+        self.navigation = navigation
+        self.picture = nil
+        let cover = Cover(frame: page.bounds)
+        cover.preview = self
+        cover.imageScaling = .scaleAxesIndependently
+        cover.image = image
+        cover.setAccessibilityElement(false)
+        page.addSubview(cover, positioned: .above, relativeTo: nil)
+        self.cover = cover
+        // A cancelled navigation or a hung WebContent process must never
+        // leave a picture over a live page.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.discard() }
+    }
+
+    func didCommit(_ load: WKNavigation?) {
+        guard let navigation else { return }
+        guard navigation === load, let item, page?.backForwardList.currentItem === item,
+              page?.url == item.url else { discard(); return }
+        committed = true
+    }
+
+    func discard() {
+        cover?.removeFromSuperview()
+        if page?.backPreview === self { page?.backPreview = nil }
+    }
 }

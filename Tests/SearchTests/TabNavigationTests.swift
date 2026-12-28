@@ -182,6 +182,50 @@ final class TabNavigationTests: XCTestCase {
         }
     }
 
+    func testBackShowsThePageJustLeftOnlyOnceTheSwipeCommits() async throws {
+        try await withBusyPage(visible: true) { page, first in
+            try await self.waitUntil("previous page captured") { page.backPreview?.picture != nil }
+            let still = try XCTUnwrap(page.backPreview?.picture)
+            XCTAssertLessThanOrEqual(still.count, 512 * 1024)
+            try self.wheel(page, 1)
+            try self.wheel(page, 2, dx: 120)
+            try self.wheel(page, 8) // cancelled
+            XCTAssertNil(page.backPreview?.navigation)
+            XCTAssertEqual(page.backPreview?.picture, still)
+
+            try await self.swipe(page, dx: 12, interval: 10, busy: 1300) {
+                XCTAssertNil(page.backPreview?.navigation)
+            }
+            XCTAssertEqual(page.url, first)
+            XCTAssertNotNil(page.backPreview?.navigation)
+            XCTAssertNil(page.backPreview?.picture)
+            XCTAssertTrue(page.subviews.contains { ($0 as? NSImageView)?.image != nil && $0.frame == page.bounds })
+            try await self.waitUntil("live page replaces the still") {
+                !page.isLoading && page.backPreview == nil
+            }
+        }
+    }
+
+    func testBackNeverUsesAnotherEntryWithTheSameURL() async throws {
+        try await withBusyPage(visible: true) { page, first in
+            try await self.waitUntil("previous page captured") { page.backPreview?.picture != nil }
+            _ = try await page.evaluateJavaScript("history.pushState({}, '', '/first'); history.pushState({}, '', '/next')")
+            try await self.waitUntil("matching address") { page.backForwardList.backItem?.url == first }
+            try await self.swipe(page, dx: 12, interval: 10)
+            XCTAssertNil(page.backPreview?.navigation)
+            try await self.waitUntil("back in the same document") { page.url == first }
+        }
+    }
+
+    func testLeavingTheWindowDropsThePreviousPage() async throws {
+        try await withBusyPage(visible: true) { page, _ in
+            try await self.waitUntil("previous page captured") { page.backPreview?.picture != nil }
+            page.removeFromSuperview()
+            XCTAssertNil(page.backPreview)
+            XCTAssertNil(BackPreview.latest)
+        }
+    }
+
     func testBackAtLiftWhileWaitingForAnImage() async throws {
         try await withBusyPage { page, first in
             try await self.swipe(page, dx: 12, interval: 10)
@@ -276,7 +320,7 @@ final class TabNavigationTests: XCTestCase {
         try wheel(page, 4)
     }
 
-    private func withBusyPage(_ check: (PageView, URL) async throws -> Void) async throws {
+    private func withBusyPage(visible: Bool = false, _ check: (PageView, URL) async throws -> Void) async throws {
         let gate = DispatchSemaphore(value: 0)
         let server = try LocalPageServer([
             "/first": .init(type: "text/html", body: "<p>First</p>"),
@@ -300,9 +344,19 @@ final class TabNavigationTests: XCTestCase {
         let tab = try XCTUnwrap(browser.active)
         let page = tab.web
         page.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
+        let window: NSWindow?
+        if visible {
+            let frame = page.frame.offsetBy(dx: -14000, dy: -14000)
+            window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+            window?.isReleasedWhenClosed = false
+            window?.contentView?.addSubview(page)
+            window?.orderFront(nil)
+        } else { window = nil }
+        defer { window?.close() }
         let first = server.url("/first")
         tab.go(to: first)
         try await waitUntil("first page") { page.url == first && !page.isLoading }
+        if visible { try await waitUntil("first frame") { !page.unpainted && page.documentIn } }
         tab.go(to: server.url("/next"))
         try await waitUntil("second page committed") {
             page.canGoBack && page.documentIn && page.pendingPage == nil && server.requests.contains("/wait")

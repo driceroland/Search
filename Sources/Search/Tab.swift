@@ -3849,6 +3849,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// `closing`: the tab is closed or put down for good, nothing of its
     /// page wanted any more, and the page is closed at once (see the end).
     private func discard(closing: Bool = false) {
+        built?.backPreview?.discard()
         passingVeils = []
         clearPullRequestStatus()
         pullRequestPreference = nil
@@ -4264,6 +4265,7 @@ final class PageView: WKWebView, NSTextContent {
         didSet { if !documentIn { loadingSwipe = false } }
     }
     fileprivate var loadingSwipe = false
+    var backPreview: BackPreview?
 
     /// In the room off every screen (PageRoom), and seen there.
     private var inRoom = false
@@ -4918,6 +4920,7 @@ final class PageView: WKWebView, NSTextContent {
     /// own size, AppKit's rounding is kept: it puts a side of a split half a
     /// point wide on whole pixels.
     override func setFrameSize(_ newSize: NSSize) {
+        if newSize != bounds.size { backPreview?.discard() }
         super.setFrameSize(newSize)
         if let window, window !== PageRoom.shared.window, !seenScaled,
            newSize.width >= 320, newSize.height >= 240 {
@@ -4941,6 +4944,7 @@ final class PageView: WKWebView, NSTextContent {
     }
 
     override func viewDidMoveToWindow() {
+        backPreview?.discard()
         stopSmartZoom()
         super.viewDidMoveToWindow()
         gateTrackingAreas()
@@ -5072,6 +5076,7 @@ final class PageView: WKWebView, NSTextContent {
     static var quieted = 0
 
     override func keyDown(with event: NSEvent) {
+        if backPreview?.navigation != nil { backPreview?.discard(); return }
         if let index = handed.firstIndex(where: { PageView.same($0, event) }) {
             handed.remove(at: index)
             PageView.quieted += 1
@@ -5132,6 +5137,13 @@ final class PageView: WKWebView, NSTextContent {
         unsafeBitCast(method(for: observe), to: Setter.self)(self, observe, PageView.firstFrame)
         firstFrame = .held
         alphaValue = 0
+    }
+
+    /// Ignore late paints from the outgoing page. Once the right history
+    /// item has committed, hand off at the same presentation as a new tab.
+    func uncoverBackPreview() {
+        guard let preview = backPreview, preview.committed else { return }
+        afterNextPresentation { [weak preview] in preview?.discard() }
     }
 
     /// The first frame, shown once `look` has had it: dark pages (Dusk.swift)
@@ -5462,6 +5474,7 @@ final class PageView: WKWebView, NSTextContent {
     }
 
     override func scrollWheel(with event: NSEvent) {
+        if backPreview?.navigation != nil, event.momentumPhase == [] { backPreview?.discard() }
         stopSmartZoom()
         onTouch?()
         if let zoom = onWheelZoom, let factor = WheelZoom.factor(event.wheel, on: Shared.prefs.wheelZoom) {
@@ -5865,7 +5878,12 @@ final class PageView: WKWebView, NSTextContent {
         } else if leaves {
             if !inNewTab { leaveSoon() }
         } else if back {
-            afterTheBounce { [weak self] in self?.goBack() }
+            afterTheBounce { [weak self] in
+                guard let self else { return }
+                let target = backForwardList.backItem
+                let navigation = goBack()
+                backPreview?.show(for: target, navigation: navigation)
+            }
         } else {
             afterTheBounce { [weak self] in self?.goForward() }
         }
