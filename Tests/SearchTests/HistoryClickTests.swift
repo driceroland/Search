@@ -74,12 +74,12 @@ final class HistoryClickTests: XCTestCase {
         window.contentView?.layoutSubtreeIfNeeded()
         let list = try XCTUnwrap(listBounds(in: window), "the list of pages")
         for y in stride(from: list.maxY - 10, through: list.minY + 10, by: -8) {
-            try await click(NSPoint(x: list.minX + 26, y: y), in: window, command: false)
-            if browser.active?.page?.kind != .history { continue }
-            break
+            try await click(NSPoint(x: list.minX + 26, y: y), in: window, command: true)
+            if HistoryPickKeys.handlers.picked() { break }
         }
-        XCTAssertEqual(browser.active?.page?.kind, .history, "the checkbox picked, nothing opened")
-        try await click(NSPoint(x: list.midX, y: max(list.minY - 28, 40)), in: window, command: false)
+        XCTAssertTrue(HistoryPickKeys.handlers.picked(), "the checkbox picked a row")
+        XCTAssertEqual(browser.active?.page?.kind, .history, "nothing opened")
+        HistoryPickKeys.handlers.remove()
         try await Task.sleep(for: .milliseconds(150))
         XCTAssertEqual(browser.history.everything().count, 1, "one page gone")
         XCTAssertNotEqual(browser.history.everything().first?.url, first, "the one picked")

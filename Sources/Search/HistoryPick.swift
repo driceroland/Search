@@ -25,3 +25,13 @@ enum HistoryPick {
         anchor = key
     }
 }
+
+@MainActor
+enum HistoryPickKeys {
+    struct Handlers {
+        var picked: () -> Bool = { false }
+        var remove: () -> Void = {}
+    }
+
+    static var handlers = Handlers()
+}

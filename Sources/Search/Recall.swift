@@ -160,13 +160,24 @@ struct HistoryPanel: View {
         .onAppear {
             hunting = true
             refresh()
+            syncPickKeys()
         }
         .onChange(of: browser.recallHunt) { _, _ in refresh() }
         // Another space may keep a history of its own (Spaces.history).
         .onChange(of: browser.spaceID) { _, _ in refresh() }
         .onChange(of: clearing) { _, clearing in
             if clearing { clearSelection() }
+            syncPickKeys()
         }
+        .onChange(of: picked) { _, _ in syncPickKeys() }
+        .onChange(of: traces.count) { _, _ in syncPickKeys() }
+    }
+
+    private func syncPickKeys() {
+        HistoryPickKeys.handlers = HistoryPickKeys.Handlers(
+            picked: { !picked.isEmpty },
+            remove: { forgetPicked() }
+        )
     }
 
     private func togglePick(_ key: String) {
