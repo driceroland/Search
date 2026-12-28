@@ -1034,6 +1034,7 @@ struct SettingsPanel: View {
         case "downloads.ask": Switch(on: $prefs.asksWhereToSave)
         case "downloads.rememberFolder": Switch(on: $prefs.remembersDownloadFolder)
         case "downloads.twice": Switch(on: $prefs.warnsDownloadingTwice)
+        case "downloads.pdfs": SentPDFsMenu(prefs: prefs)
         case "downloads.button": Switch(on: $prefs.alwaysShowsDownloads)
         case "downloads.icons": Switch(on: $prefs.downloadIcons)
         case "downloads.speed": Switch(on: $prefs.showsDownloadSpeed)

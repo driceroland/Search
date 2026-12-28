@@ -9475,6 +9475,7 @@ final class Browser: NSObject, ObservableObject {
         // and, since a website can now start the swap, what you made of the
         // tab: a pinned one stays pinned, a named one keeps its name.
         fresh.opener = tab.opener
+        fresh.click = tab.click
         fresh.popup = tab.popup
         fresh.pin = tab.pin
         fresh.listed = tab.listed
@@ -12284,6 +12285,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         decide(webView, action) { [weak self] policy in
             if policy == .allow, action.targetFrame?.isMainFrame == true, let page = webView as? PageView {
                 page.startsNewPage = action.navigationType != .backForward && action.navigationType != .reload
+                page.sentFor = self?.sender(of: action, in: page) ?? .page
             }
             // Revoke before WebKit can run the old document's unload handlers.
             // A nil target is a new window, not this tab leaving its document,
@@ -12369,6 +12371,14 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         }
         guard let url = action.request.url, let scheme = url.scheme?.lowercased() else {
             decisionHandler(.allow)
+            return
+        }
+
+        // A PDF its site sent as a download, shown in this tab: drawn again
+        // from what the tab holds, and the site not asked again (#672).
+        if let tab = popupTab(for: webView), tab.holdsPDF(for: action) {
+            decisionHandler(.cancel)
+            tab.drawPDF()
             return
         }
 
@@ -12906,7 +12916,10 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         let tab = Tab(shy: opener.shy, configuration: configuration)
         tab.popup = popup
         tab.opener = from
-        if clicked { opener.popupGesture.opened(tab.id) }
+        if clicked {
+            tab.click = opener.popupGesture.click // (#672)
+            opener.popupGesture.opened(tab.id)
+        }
         // A small window's page opening another (X's links out, by way of
         // t.co): a small window of its own, a step down from this one, not a
         // tab in the browser's window, which came forward over it (#1041).
@@ -13034,6 +13047,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         // From a small window's page, to the space chosen for it.
         if sendToChosenSpace(url, from: source) { return }
         let tab = open(url, foreground: foreground, from: source, mayWait: true, link: true)
+        tab.click = opener?.popupGesture.click // (#672)
         if click != .middle { groupCommandLink(tab, from: source) }
         sayOpenedBehind(foreground)
     }
@@ -13188,8 +13202,11 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         didBecome download: WKDownload
     ) {
         if tab(for: webView)?.agent == true { return refuseAgentDownload(download) }
-        keep(download, from: webView)
-        dropEmpty(webView)
+        // A PDF to be asked about or shown (#672): a tab opened for it stays,
+        // to be shown it in, until it is a file after all.
+        let pdf = sentPDF(navigationResponse, in: webView)
+        keep(download, from: webView, pdf: pdf)
+        if pdf == nil, popupTab(for: webView)?.awaitedPDF == nil { dropEmpty(webView) }
     }
 
     /// A coding agent downloads nothing: what its page sends is dropped
@@ -13216,7 +13233,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     /// you are back on that page. A tab you opened yourself stays, as a new
     /// tab, and so does a window's only tab: closing it would close the
     /// window.
-    private func dropEmpty(_ webView: WKWebView) {
+    func dropEmpty(_ webView: WKWebView) {
         // Judged by WebKit's own list too: a tab with any page behind it,
         // however its address was kept, is never one opened for a file.
         guard let tab = tab(for: webView), tab.committed == nil, tab.pin == nil,
@@ -13237,15 +13254,21 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         from suppliedWebView: WKWebView? = nil,
         continuing entry: FetchEntry? = nil,
         operationID: UUID? = nil,
-        helper: WKWebView? = nil
+        helper: WKWebView? = nil,
+        pdf: SentPDF? = nil
     ) {
         let webView = suppliedWebView ?? download.webView
+        // On its way to a tab (#672): kept as quietly as a private one, with
+        // no row, nothing thrown to Downloads and no bar in the Finder.
+        let toShow = (entry?.pdf ?? pdf)?.choice == .tab
         // Find privacy before publishing the entry. A private transfer is
         // still tracked internally so its delegate and Finder progress clean
         // up correctly, but it never enters the shared Downloads panel.
-        let isPrivate = entry == nil && webView.map {
+        let shy = entry == nil && webView.map {
             !$0.configuration.websiteDataStore.isPersistent || anyTab(for: $0)?.shy == true
         } == true
+        pdf?.shy = shy
+        let isPrivate = shy || toShow
         download.delegate = self
         if !downloading.contains(where: { $0 === download }) { downloading.append(download) }
         if isPrivate { unlisted.insert(ObjectIdentifier(download)) }
@@ -13263,12 +13286,13 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             download.cancel { _ in }
             return
         }
-        if entry == nil { launchFlight(for: download) }
+        if let pdf { fetches.entry(for: download)?.pdf = pdf }
+        if entry == nil, !toShow { launchFlight(for: download) }
         // A true resume may continue the preserved target without asking its
         // delegate for a destination again. Publish Finder progress as soon
         // as the resumed WKDownload is attached; `going` coalesces a later
         // destination callback for the same URL.
-        if entry != nil, let destination = entry?.destination {
+        if entry != nil, !toShow, let destination = entry?.destination {
             fetches.going(download, to: destination, cancel: finderCancellation(for: download))
         }
     }
@@ -13791,6 +13815,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         anyTab(for: webView)?.httpsGuess = nil
         if websitePopup { cancelCapture() }
         popupTab(for: webView)?.popupGesture.clear()
+        popupTab(for: webView)?.wokenTo = nil // (#672)
         guard let tab = tab(for: webView) else {
             // A page that arrived in a tab of another space, a link's still
             // loading as you went there: the tab's page is this one all the
@@ -14098,6 +14123,11 @@ extension Browser: WKDownloadDelegate {
         suggestedFilename: String,
         completionHandler: @escaping (URL?) -> Void
     ) {
+        // A PDF to be asked about or shown in a tab (#672).
+        if let pdf = fetches.entry(for: download)?.pdf,
+           placePDF(pdf, download, name: suggestedFilename, completionHandler: completionHandler, save: { [weak self] in
+               self?.place(download, response: response, suggestedFilename: suggestedFilename, completionHandler: completionHandler)
+           }) { return }
         if let twice = twice(download) {
             return answerTwice(twice, download: download) { [weak self] again in
                 guard let self else { return completionHandler(nil) }
@@ -14117,7 +14147,7 @@ extension Browser: WKDownloadDelegate {
     /// only a new download, listed (never a private one), asked for plainly
     /// (a form's answer may be another file at the same address), with
     /// Settings' warning on and the save sheet off: that sheet already asks.
-    private func twice(_ download: WKDownload) -> Fetches.Twice? {
+    func twice(_ download: WKDownload) -> Fetches.Twice? {
         guard prefs.warnsDownloadingTwice, !prefs.asksWhereToSave,
               !unlisted.contains(ObjectIdentifier(download)),
               fetches.destination(for: download) == nil,
@@ -14148,7 +14178,7 @@ extension Browser: WKDownloadDelegate {
             guard let webView = fetches.entry(for: download)?.webView ?? download.webView else { return go(true) }
             let alert = NSAlert()
             alert.messageText = "Download \u{201C}\(keep.name)\u{201D} again?"
-            alert.informativeText = "It's already in \(keep.url.deletingLastPathComponent().lastPathComponent), downloaded \(keep.date.formatted(.relative(presentation: .named)))."
+            alert.informativeText = Browser.alreadyHere(keep)
             alert.addButton(withTitle: "Download Again")
             alert.addButton(withTitle: "Show in Finder")
             alert.addButton(withTitle: "Cancel")
@@ -14164,12 +14194,16 @@ extension Browser: WKDownloadDelegate {
         }
     }
 
+    static func alreadyHere(_ keep: Keep) -> String {
+        "It's already in \(keep.url.deletingLastPathComponent().lastPathComponent), downloaded \(keep.date.formatted(.relative(presentation: .named)))."
+    }
+
     /// Files Show in Finder would have shown, on a test run.
     static var revealedForTest: [String] = []
 
     /// A download let go before it had anywhere to go: no row left, nothing
     /// written, the button's circle settled.
-    private func dropBeforePlacing(_ download: WKDownload) {
+    func dropBeforePlacing(_ download: WKDownload) {
         forgetAsked(download)
         if let ended = fetches.destinationCancelled(download) {
             ended.owner.relinquish(download)
@@ -14196,10 +14230,9 @@ extension Browser: WKDownloadDelegate {
         // failed as "Cannot create file" at zero KB. Asked where instead, as
         // with Ask where to save on: a folder picked there is one it may use.
         var askedInstead = false
-        if chosen == nil, !prefs.asksWhereToSave, let to = file, !(Browser.checksFolderForTest ?? Browser.canWrite)(to.deletingLastPathComponent()) {
-            file = askWhere(name)
+        if chosen == nil, let to = file, refuses(to) {
+            file = askInstead(name, of: to)
             askedInstead = true
-            if let file { keepDownloadsFolder(file.deletingLastPathComponent(), for: to.deletingLastPathComponent()) }
         }
         guard let file else {
             dropBeforePlacing(download)
@@ -14272,8 +14305,14 @@ extension Browser: WKDownloadDelegate {
 
     func downloadDidFinish(_ download: WKDownload) {
         let entry = fetches.entry(for: download)
+        // One for a tab is shown there and leaves no file; what was no PDF
+        // after all goes on from here as the file it is (#672).
+        if let pdf = entry?.pdf, showPDF(pdf, download, from: entry?.webView) {
+            (fetches.finish(download, file: nil)?.owner ?? self).relinquish(download)
+            return
+        }
         let source = download.originalRequest?.url ?? entry?.request?.url
-        var file = download.progress.fileURL ?? entry?.destination
+        var file = entry?.pdf?.file ?? download.progress.fileURL ?? entry?.destination
         if let staged = stagedDownloads[ObjectIdentifier(download)], let going = entry?.destination {
             guard let landed = land(staged, at: going, entry: entry) else {
                 entry?.askedAfterRefusal = true
@@ -14369,14 +14408,26 @@ extension Browser: WKDownloadDelegate {
     /// Settings says to ask. Nil when the question was cancelled. The name
     /// comes from the page, so only its last part is taken: never a path
     /// out of the folder.
-    private func whereToSave(_ name: String, listed: Bool) -> URL? {
+    func whereToSave(_ name: String, listed: Bool, pdf: SentPDF? = nil) -> URL? {
         let name = Browser.fileName(name)
         guard prefs.asksWhereToSave else { return Browser.free(name, in: downloadsFolder) }
         let scope = listed ? Preferences.DownloadScope(profile: profileID, space: prefs.usesSpaces ? spaceID : nil) : nil
         let base = downloadsFolder
         let folder = prefs.downloadPanelFolder(for: scope, defaultFolder: base)
-        guard let file = askWhere(name, in: folder) else { return nil }
+        guard let file = askWhere(name, in: folder, pdf: pdf) else { return nil }
         prefs.rememberDownload(file, for: scope, defaultFolder: base)
+        return file
+    }
+
+    /// Whether the downloads folder, not a place you picked, can't be written to.
+    func refuses(_ file: URL) -> Bool {
+        !prefs.asksWhereToSave && !(Browser.checksFolderForTest ?? Browser.canWrite)(file.deletingLastPathComponent())
+    }
+
+    /// Asked where instead, and that folder kept as the downloads folder.
+    func askInstead(_ name: String, of refused: URL) -> URL? {
+        let file = askWhere(name)
+        if let file { keepDownloadsFolder(file.deletingLastPathComponent(), for: refused.deletingLastPathComponent()) }
         return file
     }
 
@@ -14393,7 +14444,7 @@ extension Browser: WKDownloadDelegate {
     private static let underTests = NSClassFromString("XCTestCase") != nil
 
     /// Recovery from a write refusal always starts at the configured folder.
-    private func askWhere(_ name: String, in folder: URL? = nil) -> URL? {
+    private func askWhere(_ name: String, in folder: URL? = nil, pdf: SentPDF? = nil) -> URL? {
         let name = Browser.fileName(name)
         if let pick = Browser.picksForTest { return pick(name) }
         if Browser.underTests { return nil }
@@ -14401,6 +14452,8 @@ extension Browser: WKDownloadDelegate {
         panel.nameFieldStringValue = name
         panel.directoryURL = folder ?? downloadsFolder
         panel.canCreateDirectories = true
+        // Or viewed instead: this sheet is the whole question (#672).
+        if let pdf { panel.accessoryView = pdf.viewButton(in: panel) }
         guard panel.runModal() == .OK, let file = panel.url else { return nil }
         return Browser.clearing(file)
     }
@@ -14506,7 +14559,10 @@ extension Browser: WKDownloadDelegate {
         let listed = !unlisted.contains(ObjectIdentifier(download))
         guard let ended = fetches.fail(download, error: error, resumeData: resumeData) else { return }
         ended.owner.relinquish(download)
-        if let entry, listed, Browser.asksAgainAfterAnswer(entry, error) {
+        // One for a tab leaves nothing half written, and has no row either,
+        // but goes on to its tab (#672).
+        entry?.pdf?.removeFile()
+        if let entry, listed || entry.pdf != nil, Browser.asksAgainAfterAnswer(entry, error) {
             entry.heldForAnswer = false
             DispatchQueue.main.async { [weak self] in self?.retryDownload(entry) }
             return
@@ -14517,6 +14573,10 @@ extension Browser: WKDownloadDelegate {
             return
         }
         if ended.announceFailure { announce("Download failed") }
+        if entry?.pdf != nil {
+            entry?.pdf = nil
+            entry?.webView.map(home(of: entry?.webView).dropEmpty)
+        }
     }
 
     /// A download whose server hung up while you were choosing where to save

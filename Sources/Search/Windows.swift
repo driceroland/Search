@@ -963,6 +963,7 @@ enum Browsers {
     static var quitting = false
 
     static func closing(_ window: NSWindow) {
+        SentPDFs.dropQuestions(over: window) // (#672)
         guard !quitting, let browser = browser(for: window) else { return }
         browser.cancelFileImport()
         browser.cancelDisplay()

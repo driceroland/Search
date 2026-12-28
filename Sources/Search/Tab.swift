@@ -557,6 +557,16 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// one, set when the new page has arrived.
     @Paced private(set) var committed: URL?
     var printCancellations: PrintSheet.Cancellations?
+    /// A PDF its site sent as a download, shown here (see SentPDFs, #672).
+    var pdf: HeldPDF?
+    /// One this empty tab is waiting for; gone once it is here or isn't
+    /// coming.
+    weak var awaitedPDF: SentPDF?
+    /// The click its load is for, or that opened it (see Browser.sender, #672).
+    var click: PopupGesture.Click?
+    /// Where waking sent it, until that has answered: a PDF its site sends
+    /// from there is one it was showing (#672).
+    var wokenTo: URL?
     /// The view has drawn its first frame; until then the peek shows its
     /// skeleton (see PeekSkeleton). True from the start on a WebKit that
     /// doesn't say when.
@@ -3310,7 +3320,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         guard isWeb, pending == nil, !loading, failure == nil else { return }
         // A view with no document behind an address: whatever emptied it, the
         // address is what to show, and reload alone would have nothing to do.
-        if hollow, let address {
+        // Not one waiting for its PDF: its site has been asked (#672).
+        if hollow, let address, awaitedPDF == nil {
             loadGeneration &+= 1
             let token = loadGeneration, view = web
             view.inTurn { [weak self, weak view] in
@@ -3383,7 +3394,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         reader = false
         typing = false
         immersed = false
-        let state = memory
+        // A PDF drawn again from what the tab holds is a load of its own,
+        // and with its history back it would be in there twice (#672).
+        let state = pdf?.address == url ? nil : memory
+        wokenTo = url
         memory = nil
         if let data = picture?.bytes, let image = NSImage(data: data) {
             cover = image
@@ -3438,6 +3452,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         }
         // Developer Mode's cache turned off for the site (DevMode.swift).
         let fromOrigin = fromOrigin || DevMode.shared.skipsCache(pageAddress)
+        if fromOrigin, pdf?.address == address { pdf?.stale = true }
         (delegate as? Browser)?.certificateDeclined.remove(id)
         // Search's own pages are drawn from what is there now, always.
         guard page == nil else { return }
@@ -3849,6 +3864,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// `closing`: the tab is closed or put down for good, nothing of its
     /// page wanted any more, and the page is closed at once (see the end).
     private func discard(closing: Bool = false) {
+        if closing { SentPDFs.dropQuestions(of: id) } // (#672)
         passingVeils = []
         clearPullRequestStatus()
         pullRequestPreference = nil
@@ -5257,6 +5273,18 @@ final class PageView: WKWebView, NSTextContent {
     // goBack() would skip it, and on the first page there is no back item.
     var startsNewPage = false
     var pendingPage: WKNavigation?
+    /// Who the load on its way is for (see Browser.sender, #672).
+    var sentFor = SentPDFs.By.page
+    /// The address Search last gave this page, as WebKit writes it, until it
+    /// asks about that load. The tab has it too, but a frame that starts to
+    /// load meanwhile puts both back at the page on screen (#672).
+    var given: URL?
+    @discardableResult
+    override func load(_ request: URLRequest) -> WKNavigation? {
+        let navigation = super.load(request)
+        given = url
+        return navigation
+    }
     private var canStopForBack: Bool {
         pendingPage != nil && isLoading && backForwardList.currentItem != nil
     }
