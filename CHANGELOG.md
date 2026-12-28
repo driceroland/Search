@@ -11,6 +11,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+- With Address bar commands on, ⌘L moves the tab you're on into a group, as its right-click menu's Move to Group does: type **move** and the group's name ("move reading", "group work") for **Move to Group: Reading**, or **Move to New Group** or **Remove from Group**.
+
 ### Held back
 
 Not in this version, kept on main for a later one:
