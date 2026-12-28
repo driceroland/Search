@@ -1182,7 +1182,9 @@ enum ExtensionShims {
             if (body.crossOrigin) throw refused();
           } else {
             body.rp = named(options.rpId);
-            // Used from there only on a click or a key in this very frame.
+            // Used from there only on a click or a key in this very frame. An
+            // invisible one, as NordPass keeps in websites for MFA, is always
+            // refused: nobody can click there, so nobody could have asked.
             if (body.crossOrigin && !(navigator.userActivation && navigator.userActivation.isActive)) throw refused();
           }
           const token = body.token = encode(root.crypto.getRandomValues(new Uint8Array(16)));
