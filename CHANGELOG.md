@@ -11,6 +11,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Changed
+- Settings › Video › Float the video on its own › **I scroll down the page** is now called **Float a video you scroll past**, and its description says plainly what it does. The old title only made sense read on from the line above it.
+
 ### Held back
 
 Not in this version, kept on main for a later one:
