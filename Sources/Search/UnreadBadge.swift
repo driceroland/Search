@@ -90,8 +90,10 @@ extension View {
 /// The next meeting in place of the count, on a calendar pin. Its own view
 /// modifier so that only calendar pins watch the clock: the others never
 /// redraw on its minute.
-private struct MeetingBadge: ViewModifier {
+struct MeetingBadge: ViewModifier {
     @ObservedObject var clock: MeetingClock
+    /// Says this square is here: with none, the clock stops.
+    @State private var viewer = MeetingViewer()
     let fits: Bool
     let unread: String?
     let icon: CGFloat
@@ -103,6 +105,8 @@ private struct MeetingBadge: ViewModifier {
         let fill = next?.running == true ? Color(red: 0.10, green: 0.50, blue: 0.25) : Color(red: 0.00, green: 0.40, blue: 0.85)
         content.unreadBadge(next?.badge ?? unread, icon: icon, ring: ring,
                             fill: next == nil ? UnreadBadge.red : fill, label: next?.label)
+            .onAppear { clock.watch(viewer) }
+            .onDisappear { clock.leave(viewer) }
     }
 }
 

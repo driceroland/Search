@@ -143,7 +143,7 @@ enum PinPreview {
         last["pictured"] = picture != nil
 
         // A snapshot: the card is short-lived and sized once. Its tooltip is empty with this card on, so the meeting is said here.
-        let meeting = browser.prefs.showsMeetingCountdown && Meetings.isCalendar(tab.home) ? MeetingClock.shared.next?.label : nil
+        let meeting = Meetings.shows(on: tab, in: browser) ? MeetingClock.shared.next?.label : nil
         let card = PinPreviewCard(tab: tab, unread: glance(tab), picture: picture, meeting: meeting)
         let host = NSHostingView(rootView: card)
         host.sizingOptions = [.intrinsicContentSize]

@@ -77,16 +77,39 @@ enum Meetings {
     /// A calendar site, by the address the pin goes home to: the sites
     /// issue #2711 names, Outlook only on its calendar, not its mail.
     static func isCalendar(_ url: URL?) -> Bool {
-        guard let host = url?.host?.lowercased() else { return false }
+        guard let url, let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              let host = url.host?.lowercased() else { return false }
         switch host {
         case "calendar.google.com", "calendar.notion.so", "calendar.notion.com": return true
-        case "outlook.live.com", "outlook.office.com", "outlook.office365.com": return url?.path.hasPrefix("/calendar") ?? false
+        case "outlook.live.com", "outlook.office.com", "outlook.office365.com": return url.path == "/calendar" || url.path.hasPrefix("/calendar/")
         default: return false
         }
     }
+
+    /// Whether `tab` is a pin a meeting may be said on: the setting on, a
+    /// calendar site, and nothing private about the tab or its window.
+    @MainActor static func shows(on tab: Tab, in browser: Browser) -> Bool {
+        browser.prefs.showsMeetingCountdown && !browser.privateWindow && !tab.shy && isCalendar(tab.home)
+    }
 }
 
-/// Keeps `next` current while the setting is on: on a minute's tick, when
+/// Where the clock reads from: the Mac's Calendar, or a test's made-up events.
+protocol MeetingSource: AnyObject, Sendable {
+    var holdsStore: Bool { get }
+    func drop()
+    func read(around now: Date, _ done: @escaping @Sendable ([Meetings.Event]?) -> Void)
+    func calendars(_ done: @escaping @Sendable ([Meetings.CalendarInfo]) -> Void)
+}
+
+/// One calendar square on screen (MeetingBadge). The clock keeps these
+/// weakly, so one that goes without saying so doesn't hold it running.
+@MainActor
+final class MeetingViewer {
+    nonisolated init() {}
+}
+
+/// Keeps `next` current while the setting is on and a calendar square is
+/// there to show it: on a minute's tick, when
 /// Calendar's events change, after the Mac wakes or its clock is set, and
 /// when Search comes forward (access may have been granted in System
 /// Settings meanwhile).
@@ -102,14 +125,24 @@ final class MeetingClock: ObservableObject {
         didSet { if on && skipped != oldValue { refresh() } }
     }
 
-    private let reader = MeetingReader()
+    private let reader: any MeetingSource
+    /// How long after the last square goes the clock stops: a change of
+    /// space takes the squares away and makes them again.
+    private let grace: TimeInterval
+    /// The setting.
+    private var enabled = false
+    /// Running: the setting on, and a square to show it.
     private var on = false
+    private let viewers = NSHashTable<MeetingViewer>.weakObjects()
     private var watches: [(center: NotificationCenter, token: NSObjectProtocol)] = []
     private var tick: Timer?
     private var settle: DispatchWorkItem?
 
-    /// Creates no store and watches nothing: that waits for `run(true)`.
-    init() {}
+    /// Creates no store and watches nothing: that waits for `run(true)` and a square.
+    init(reader: any MeetingSource = MeetingReader(), grace: TimeInterval = 1) {
+        self.reader = reader
+        self.grace = grace
+    }
 
     deinit {
         tick?.invalidate()
@@ -130,12 +163,36 @@ final class MeetingClock: ObservableObject {
         }.value
     }
 
-    func run(_ on: Bool) {
-        self.on = on
-        stop()
-        guard on else {
+    /// The setting turned on or off.
+    func run(_ enabled: Bool) {
+        self.enabled = enabled
+        settleOn()
+    }
+
+    /// A calendar square came.
+    func watch(_ viewer: MeetingViewer) {
+        viewers.add(viewer)
+        settleOn()
+    }
+
+    /// A calendar square went.
+    func leave(_ viewer: MeetingViewer) {
+        viewers.remove(viewer)
+        guard on, viewers.allObjects.isEmpty else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + grace) { [weak self] in
+            MainActor.assumeIsolated { self?.settleOn() }
+        }
+    }
+
+    /// Starts or stops, whichever the setting and the squares ask for.
+    private func settleOn() {
+        let wanted = enabled && !viewers.allObjects.isEmpty
+        guard wanted != on else { return }
+        on = wanted
+        guard wanted else {
+            stop()
             reader.drop()
-            next = nil
+            if next != nil { next = nil }
             return
         }
         let center = NotificationCenter.default
@@ -206,6 +263,8 @@ final class MeetingClock: ObservableObject {
     }
 
     private func refresh() {
+        // A square gone without a word (its window closed) stops it here.
+        settleOn()
         guard on else { return }
         reader.read(around: Date()) { [weak self] events in
             Task { @MainActor in
@@ -221,7 +280,7 @@ final class MeetingClock: ObservableObject {
 /// The calendar store and the one queue it is used on. EventKit answers
 /// from another process, and the main thread must not wait on it. No store
 /// while access is missing; a fresh one once it is back.
-private final class MeetingReader: @unchecked Sendable {
+private final class MeetingReader: MeetingSource, @unchecked Sendable {
     // Unchecked: `store` is only ever touched on `queue`.
     private let queue = DispatchQueue(label: "com.officecommun.search.meetings", qos: .utility)
     private var store: EKEventStore?

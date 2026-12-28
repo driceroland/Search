@@ -3491,9 +3491,7 @@ private struct PinSquare: View, Equatable {
 
     /// A calendar pin with the countdown on, where the badge may be a meeting
     /// (not gated by Pin counts); only then is the clock watched.
-    private var showsMeeting: Bool {
-        prefs.showsMeetingCountdown && Meetings.isCalendar(tab.home)
-    }
+    private var showsMeeting: Bool { Meetings.shows(on: tab, in: browser) }
     /// Whether the badge may be a meeting right now. Kept out of `showsMeeting`
     /// because that picks a view branch: holding ⌘ or opening a peek must not
     /// rebuild the square (a press is lost).
