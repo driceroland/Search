@@ -10839,7 +10839,7 @@ final class Browser: NSObject, ObservableObject {
                     attempt.stage?.letGo(attempt.page)
                     return
                 }
-                guard let tab = attempt.tab else {
+                guard attempt.tab != nil else {
                     finish()
                     if let spaceRequest = attempt.spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
                     return
@@ -11005,7 +11005,7 @@ final class Browser: NSObject, ObservableObject {
             // stayed in front of you (#1270). One that didn't take is
             // neither kept nor listed.
             tab.stillShows(veil.target) { [weak self, weak tab] shows in
-                guard let self, let tab else { return }
+                guard let self, tab != nil else { return }
                 guard shows else { return announce("Hidden — ⌘Z puts it back") }
                 if let veil = curtain.veils(on: host).first(where: { $0.selector == selector }) {
                     curtain.restore(veil, on: host)
@@ -14581,7 +14581,7 @@ extension Browser: WKDownloadDelegate {
             }
             keepDownloadsFolder(picked.deletingLastPathComponent(), for: refused)
             target = picked
-            defer { for (browser, other) in waiting { browser.moveAfterRefusal(other) } }
+            for (browser, other) in waiting { browser.moveAfterRefusal(other) }
         }
         entry.retryName = target.lastPathComponent
         guard let operation = fetches.beginRetry(entry, destination: { target }),

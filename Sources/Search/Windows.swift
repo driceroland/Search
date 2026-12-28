@@ -445,7 +445,7 @@ enum Browsers {
         let prefs = Shared.prefs
         if prefs.newTabsArePrivate, prefs.privateTabsInSeparateWindow {
             let profile = front?.profileID ?? Spaces.profile(of: Spaces.current)
-            privateWindow(profile: profile) { $0.newShyTab() }
+            _ = privateWindow(profile: profile) { $0.newShyTab() }
             return
         }
         let window = regularWindowForNew()

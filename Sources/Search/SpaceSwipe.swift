@@ -328,7 +328,7 @@ final class SpaceSwipe {
                 return
             }
             // Then the view left in its window goes (Browsers.rehost).
-            SwipeGlide.start(next, to: 0) { slot?.endMove() }
+            SwipeGlide.start(next, to: 0, done: { slot?.endMove() })
         }
     }
 
