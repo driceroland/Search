@@ -142,7 +142,9 @@ enum PinPreview {
         shownFrom = square.window
         last["pictured"] = picture != nil
 
-        let card = PinPreviewCard(tab: tab, unread: glance(tab), picture: picture)
+        // A snapshot: the card is short-lived and sized once. Its tooltip is empty with this card on, so the meeting is said here.
+        let meeting = browser.prefs.showsMeetingCountdown && Meetings.isCalendar(tab.home) ? MeetingClock.shared.next?.label : nil
+        let card = PinPreviewCard(tab: tab, unread: glance(tab), picture: picture, meeting: meeting)
         let host = NSHostingView(rootView: card)
         host.sizingOptions = [.intrinsicContentSize]
         let size = host.fittingSize
@@ -247,6 +249,8 @@ struct PinPreviewCard: View {
     let tab: Tab
     let unread: String?
     let picture: NSImage?
+    /// The next meeting on a calendar pin ("Team sync, in 5 min"), if one shows.
+    var meeting: String? = nil
 
     static let width: CGFloat = 260
 
@@ -265,6 +269,12 @@ struct PinPreviewCard: View {
                     .foregroundStyle(Palette.ink)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
+                if let meeting {
+                    Label(meeting, systemImage: "calendar")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(1)
+                }
                 HStack(spacing: 6) {
                     if let host = tab.pageAddress.map(SiteCard.site) {
                         Text(host).lineLimit(1)
