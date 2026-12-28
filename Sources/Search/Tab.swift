@@ -3849,7 +3849,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// `closing`: the tab is closed or put down for good, nothing of its
     /// page wanted any more, and the page is closed at once (see the end).
     private func discard(closing: Bool = false) {
-        built?.backPreview?.discard()
+        built?.pendingBack = nil
+        built?.clearBackPictures()
         passingVeils = []
         clearPullRequestStatus()
         pullRequestPreference = nil
@@ -4265,7 +4266,30 @@ final class PageView: WKWebView, NSTextContent {
         didSet { if !documentIn { loadingSwipe = false } }
     }
     fileprivate var loadingSwipe = false
-    var backPreview: BackPreview?
+    var backPictures: [ObjectIdentifier: BackPreview] = [:]
+    var backPreview: BackPreview? // Only the cover currently on screen.
+
+    // A request and its picture have different lifetimes. Back still has to
+    // advance if no capture finished, or memory pressure dropped the JPEG.
+    var pendingBack: (navigation: WKNavigation, item: WKBackForwardListItem)?
+
+    func picture(for item: WKBackForwardListItem?) -> BackPreview? {
+        guard let item, let saved = backPictures[ObjectIdentifier(item)], saved.item === item else { return nil }
+        return saved
+    }
+
+    var previousPicture: BackPreview? {
+        backPictures.isEmpty ? nil : picture(for: backForwardList.backItem)
+    }
+
+    func cancelBack(_ navigation: WKNavigation?) {
+        if pendingBack?.navigation === navigation { pendingBack = nil }
+        if backPreview?.navigation === navigation { backPreview?.discard() }
+    }
+
+    func clearBackPictures() {
+        for preview in backPictures.values { preview.discard() }
+    }
 
     /// In the room off every screen (PageRoom), and seen there.
     private var inRoom = false
@@ -4920,7 +4944,7 @@ final class PageView: WKWebView, NSTextContent {
     /// own size, AppKit's rounding is kept: it puts a side of a split half a
     /// point wide on whole pixels.
     override func setFrameSize(_ newSize: NSSize) {
-        if newSize != bounds.size { backPreview?.discard() }
+        if newSize != bounds.size { clearBackPictures() }
         super.setFrameSize(newSize)
         if let window, window !== PageRoom.shared.window, !seenScaled,
            newSize.width >= 320, newSize.height >= 240 {
@@ -4946,7 +4970,7 @@ final class PageView: WKWebView, NSTextContent {
     override func viewDidMoveToWindow() {
         // A normal tab switch detaches the view. Keep its compressed still,
         // but never bring back a cover already shown over a navigation.
-        if backPreview?.navigation != nil { backPreview?.discard() }
+        backPreview?.discard()
         stopSmartZoom()
         super.viewDidMoveToWindow()
         gateTrackingAreas()
@@ -5078,7 +5102,7 @@ final class PageView: WKWebView, NSTextContent {
     static var quieted = 0
 
     override func keyDown(with event: NSEvent) {
-        if backPreview?.navigation != nil { backPreview?.discard(); return }
+        if let backPreview { backPreview.discard(); return }
         if let index = handed.firstIndex(where: { PageView.same($0, event) }) {
             handed.remove(at: index)
             PageView.quieted += 1
@@ -5253,8 +5277,9 @@ final class PageView: WKWebView, NSTextContent {
     private var armedNow = false
     // Decide before handing the first horizontal event to WebKit. A page
     // that could scroll then cannot yield just by reaching its edge.
-    private enum WheelRoute { case page, loadingWheel, loadingBack }
+    private enum WheelRoute { case page, loadingWheel, loadingBack, preview }
     private var wheelRoute: WheelRoute?
+    private weak var previewTarget: WKBackForwardListItem?
     private var showing = false
     private var going = false
     /// ⌘ held during an active two-finger swipe: releasing opens the destination
@@ -5476,7 +5501,13 @@ final class PageView: WKWebView, NSTextContent {
     }
 
     override func scrollWheel(with event: NSEvent) {
-        if backPreview?.navigation != nil, event.momentumPhase == [] { backPreview?.discard() }
+        if let backPreview, event.momentumPhase == [] {
+            let scrolling = event.scrollingDeltaX < 0 || abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX)
+            if event.phase == [] || needsEdgeCheck || event.modifierFlags.contains(.command)
+                || (wheelRoute != .preview && scrolling) {
+                backPreview.discard()
+            }
+        }
         stopSmartZoom()
         onTouch?()
         if let zoom = onWheelZoom, let factor = WheelZoom.factor(event.wheel, on: Shared.prefs.wheelZoom) {
@@ -5510,14 +5541,21 @@ final class PageView: WKWebView, NSTextContent {
             // Even our own passive listener would make WebKit report a
             // wheel handler. A plain loading page needs no listener. Check
             // again at lift in case the page gained a scroller in between.
-            wheelRoute = event.scrollingDeltaX > 0 ? loadingRoute : .page
-            if wheelRoute != .loadingBack { listenForSwipe() }
+            if backPreview != nil, event.scrollingDeltaX > 0 {
+                // A still cannot scroll. A new Back gesture belongs to it,
+                // not the outgoing document still running behind it.
+                wheelRoute = .preview
+                previewTarget = nextBackItem
+            } else {
+                wheelRoute = event.scrollingDeltaX > 0 ? loadingRoute : .page
+                if wheelRoute != .loadingBack { listenForSwipe() }
+            }
         }
-        // The page gets every event first and scrolls as it always did. The
+        // A live page gets every event first and scrolls as it always did. The
         // swipe is only read, never taken — except while its list is open,
         // when up and down are picking a page, not scrolling this one. The
         // gesture's end still reaches the page, which saw it begin.
-        if stops == nil || event.phase == .ended || event.phase == .cancelled {
+        if wheelRoute != .preview, stops == nil || event.phase == .ended || event.phase == .cancelled {
             super.scrollWheel(with: event)
         }
         // Only a live trackpad gesture — not its glide afterwards, and not a
@@ -5616,6 +5654,10 @@ final class PageView: WKWebView, NSTextContent {
             }
             asked = Date()
             if wheelRoute == nil { listenForSwipe() }
+            if wheelRoute == .preview {
+                guard back, previewTarget != nil else { spent = true; return }
+                free = true
+            }
             if back, wheelRoute == .loadingBack, let point = swipePoint {
                 // A nested panel can contain overscroll even without a
                 // scrollbar. Hit-test while the fingers move, without
@@ -5713,7 +5755,7 @@ final class PageView: WKWebView, NSTextContent {
         // Armed only near the furthest the fingers went: drawn back a little
         // from there, it lets go of the page (the lighter tap says so).
         let armed = travel >= PageView.arm && travel > peak - PageView.giveBack
-        if PageView.holdsHistory, stops == nil, armed != armedNow {
+        if PageView.holdsHistory, wheelRoute != .preview, stops == nil, armed != armedNow {
             holding?.cancel()
             holding = nil
             if armed {
@@ -5811,6 +5853,16 @@ final class PageView: WKWebView, NSTextContent {
         // document. Keep pending links, zoom, history selection and Cmd on
         // their usual path. A page that can consume the wheel gets the last word.
         let plainBack = back && stops == nil && !modifiers.contains(.command)
+        if wheelRoute == .preview {
+            // WebKit can replace the still with the live page mid-gesture.
+            // Honour the swipe only if it still leads to the very same visit.
+            guard plainBack, !needsEdgeCheck, let previewTarget, nextBackItem === previewTarget else {
+                settle(nil)
+                return
+            }
+            go(modifiers: modifiers)
+            return
+        }
         let route = plainBack && wheelRoute == .loadingBack ? loadingRoute : wheelRoute
         if plainBack, route == .loadingBack {
             go(modifiers: modifiers)
@@ -5853,7 +5905,7 @@ final class PageView: WKWebView, NSTextContent {
     func swipeTargetURL(back overrideBack: Bool? = nil) -> URL? {
         if stops != nil, items.indices.contains(picked) { return items[picked].url }
         let goingBack = overrideBack ?? back
-        return goingBack ? backForwardList.backItem?.url : backForwardList.forwardItem?.url
+        return goingBack ? nextBackItem?.url : backForwardList.forwardItem?.url
     }
 
     /// Commits a swipe step in the given direction with `modifiers`: ⌘ opens
@@ -5864,6 +5916,35 @@ final class PageView: WKWebView, NSTextContent {
         guard modifiers.contains(.command), let url = swipeTargetURL(back: overrideBack) else { return false }
         onOpenStep?(url, modifiers.contains(.shift))
         return true
+    }
+
+    // During C → B, WebKit exposes B's URL before its history cursor leaves
+    // C. A second goBack() then requests B again. Locate B by identity in
+    // this view's actual history, so we can target A even before B commits.
+    private var nextBackItem: WKBackForwardListItem? {
+        let list = backForwardList
+        guard isLoading, let pendingBack, list.currentItem !== pendingBack.item else { return list.backItem }
+        guard url == pendingBack.item.url else { return nil }
+        let earlier = list.backList
+        guard let index = earlier.lastIndex(where: { $0 === pendingBack.item }), index > 0 else { return nil }
+        return earlier[index - 1]
+    }
+
+    private func swipeBack() {
+        let target = nextBackItem
+        let navigation: WKNavigation?
+        if isLoading, let pendingBack, backForwardList.currentItem !== pendingBack.item {
+            guard let target else { return }
+            navigation = go(to: target)
+        } else {
+            navigation = goBack()
+        }
+        guard let navigation else { return }
+        backPreview?.discard()
+        pendingBack = nil
+        guard let target, url == target.url else { return }
+        if isLoading, backForwardList.currentItem !== target { pendingBack = (navigation, target) }
+        picture(for: target)?.show(for: navigation)
     }
 
     private func go(modifiers: NSEvent.ModifierFlags) {
@@ -5880,12 +5961,7 @@ final class PageView: WKWebView, NSTextContent {
         } else if leaves {
             if !inNewTab { leaveSoon() }
         } else if back {
-            afterTheBounce { [weak self] in
-                guard let self else { return }
-                let target = backForwardList.backItem
-                let navigation = goBack()
-                backPreview?.show(for: target, navigation: navigation)
-            }
+            afterTheBounce { [weak self] in self?.swipeBack() }
         } else {
             afterTheBounce { [weak self] in self?.goForward() }
         }

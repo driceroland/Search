@@ -136,7 +136,7 @@ final class Browser: NSObject, ObservableObject {
             linkStatus.dismiss()
             let left = tabs.first { $0.id == old }
             left?.touch()
-            left?.built?.backPreview?.touch()
+            left?.built?.previousPicture?.touch()
             // Let the caller finish using its tab indexes before removing
             // the field. A draft, a split or a page now owns a real tab.
             if let left, left.isFloatingPlaceholder, activeID != nil, typed.isEmpty {
@@ -12603,6 +12603,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         if let page = webView as? PageView {
+            if let pending = page.pendingBack, pending.navigation !== navigation { page.pendingBack = nil }
             if let showing = page.backPreview?.navigation, showing !== navigation { page.backPreview?.discard() }
             page.documentIn = false
             page.pendingPage = page.startsNewPage ? navigation : nil
@@ -12627,7 +12628,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
-        if let preview = (webView as? PageView)?.backPreview, preview.navigation === navigation { preview.discard() }
+        (webView as? PageView)?.cancelBack(navigation)
         SessionCookies.activity(in: webView.configuration.websiteDataStore)
         guard let navigation, let tab = tab(for: webView) else { return }
         let redirect = tab.extensionReturn.redirected(navigation, to: webView.url)
@@ -13722,7 +13723,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        if let preview = (webView as? PageView)?.backPreview, preview.navigation === navigation { preview.discard() }
+        (webView as? PageView)?.cancelBack(navigation)
         let page = tab(for: webView)
         page?.extensionReturn.finished(navigation)
         _ = page?.finishTypedAddress(navigation)
@@ -13734,7 +13735,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         didFailProvisionalNavigation navigation: WKNavigation!,
         withError error: Error
     ) {
-        if let preview = (webView as? PageView)?.backPreview, preview.navigation === navigation { preview.discard() }
+        (webView as? PageView)?.cancelBack(navigation)
         if let view = webView as? PageView, view.pendingPage === navigation { view.pendingPage = nil }
         let page = tab(for: webView)
         page?.extensionReturn.finished(navigation)
@@ -13790,7 +13791,10 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-        (webView as? PageView)?.backPreview?.didCommit(navigation)
+        if let page = webView as? PageView {
+            page.pendingBack = nil
+            page.backPreview?.didCommit(navigation)
+        }
         WebMIDI.reset(webView)
         if let view = webView as? PageView, view.pendingPage === navigation { view.pendingPage = nil }
         SessionCookies.activity(in: webView.configuration.websiteDataStore)

@@ -184,21 +184,21 @@ final class TabNavigationTests: XCTestCase {
 
     func testBackShowsThePageJustLeftOnlyOnceTheSwipeCommits() async throws {
         try await withBusyPage(visible: true) { page, first in
-            try await self.waitUntil("previous page captured") { page.backPreview?.picture != nil }
-            let still = try XCTUnwrap(page.backPreview?.picture)
+            try await self.waitUntil("previous page captured") { page.previousPicture?.picture != nil }
+            let still = try XCTUnwrap(page.previousPicture?.picture)
             XCTAssertLessThanOrEqual(still.count, 512 * 1024)
             try self.wheel(page, 1)
             try self.wheel(page, 2, dx: 120)
             try self.wheel(page, 8) // cancelled
             XCTAssertNil(page.backPreview?.navigation)
-            XCTAssertEqual(page.backPreview?.picture, still)
+            XCTAssertEqual(page.previousPicture?.picture, still)
 
             try await self.swipe(page, dx: 12, interval: 10, busy: 1300) {
                 XCTAssertNil(page.backPreview?.navigation)
             }
             XCTAssertEqual(page.url, first)
             XCTAssertNotNil(page.backPreview?.navigation)
-            XCTAssertNil(page.backPreview?.picture)
+            XCTAssertNil(page.previousPicture?.picture)
             XCTAssertTrue(page.subviews.contains { ($0 as? NSImageView)?.image != nil && $0.frame == page.bounds })
             try await self.waitUntil("live page replaces the still") {
                 !page.isLoading && page.backPreview == nil
@@ -206,9 +206,79 @@ final class TabNavigationTests: XCTestCase {
         }
     }
 
+    func testThreeSwipesBeforeTheFirstBackCommits() async throws {
+        try await withBusyPage(visible: true, history: ["/start", "/middle"]) { page, _ in
+            try await self.waitUntil("last picture") { page.previousPicture?.picture != nil }
+            let start = try XCTUnwrap(page.backForwardList.currentItem)
+            let history = page.backForwardList.backList.reversed()
+            XCTAssertEqual(history.count, 3)
+            for (index, item) in history.enumerated() {
+                let picture = try XCTUnwrap(page.picture(for: item))
+                try await self.swipe(page, dx: 12, interval: 10, busy: index == 0 ? 1800 : 0)
+                XCTAssertTrue(page.backForwardList.currentItem === start)
+                XCTAssertEqual(page.url, item.url)
+                XCTAssertTrue(page.backPreview === picture)
+                XCTAssertNotNil(picture.navigation)
+            }
+            try await self.waitUntil("first page live") {
+                page.backForwardList.currentItem === history.last && !page.isLoading && page.backPreview == nil
+            }
+            XCTAssertEqual(page.url?.path, "/start")
+            XCTAssertEqual(page.backForwardList.forwardItem?.url.path, "/middle")
+        }
+    }
+
+    func testBackStillCountsIfThePagePaintsBeforeLift() async throws {
+        try await withBusyPage(visible: true, history: ["/start"]) { page, first in
+            try await self.waitUntil("last picture") { page.previousPicture?.picture != nil }
+            try await self.swipe(page, dx: 12, interval: 10, busy: 650)
+            XCTAssertNotNil(page.backPreview)
+            try await self.swipe(page, dx: 12, interval: 10) {
+                try await self.waitUntil("live page under the fingers") {
+                    page.backForwardList.currentItem?.url == first && !page.isLoading && page.backPreview == nil
+                }
+            }
+            try await self.waitUntil("second Back completes") {
+                page.url?.path == "/start" && !page.isLoading && page.backPreview == nil
+            }
+        }
+    }
+
+    func testAnotherBackAdvancesEvenWithoutPictures() async throws {
+        try await withBusyPage(visible: true, history: ["/start"]) { page, first in
+            BackPreview.discardAll()
+            try await self.swipe(page, dx: 12, interval: 10, busy: 1600)
+            XCTAssertNil(page.backPreview)
+            XCTAssertEqual(page.url, first)
+            try await self.swipe(page, dx: 12, interval: 10)
+            XCTAssertEqual(page.url?.path, "/start")
+            try await self.waitUntil("Back without pictures") { !page.isLoading && page.pendingBack == nil }
+            XCTAssertEqual(page.backForwardList.currentItem?.url.path, "/start")
+        }
+    }
+
+    func testCancelledSecondSwipeKeepsTheFirstBack() async throws {
+        try await withBusyPage(visible: true, history: ["/start"]) { page, first in
+            try await self.waitUntil("last picture") { page.previousPicture?.picture != nil }
+            try await self.swipe(page, dx: 12, interval: 10, busy: 1300)
+            let cover = try XCTUnwrap(page.backPreview)
+            try self.wheel(page, 1)
+            try self.wheel(page, 2, dx: 120)
+            try self.wheel(page, 8)
+            XCTAssertTrue(page.backPreview === cover)
+            try await self.waitUntil("first Back completes") { !page.isLoading && page.backPreview == nil }
+            XCTAssertEqual(page.url, first)
+            XCTAssertNotNil(page.previousPicture?.picture)
+            try await self.swipe(page, dx: 12, interval: 10)
+            try await self.waitUntil("older page live") {
+                page.url?.path == "/start" && !page.isLoading && page.backPreview == nil
+            }
+        }
+    }
+
     func testBackNeverUsesAnotherEntryWithTheSameURL() async throws {
         try await withBusyPage(visible: true) { page, first in
-            try await self.waitUntil("previous page captured") { page.backPreview?.picture != nil }
+            try await self.waitUntil("previous page captured") { page.previousPicture?.picture != nil }
             _ = try await page.evaluateJavaScript("history.pushState({}, '', '/first'); history.pushState({}, '', '/next')")
             try await self.waitUntil("matching address") { page.backForwardList.backItem?.url == first }
             try await self.swipe(page, dx: 12, interval: 10)
@@ -222,7 +292,7 @@ final class TabNavigationTests: XCTestCase {
             let browser = try XCTUnwrap(page.navigationDelegate as? Browser)
             let original = try XCTUnwrap(browser.active)
             let stage = try XCTUnwrap(page.superview as? StageView)
-            try await self.waitUntil("first tab captured") { page.backPreview?.picture != nil }
+            try await self.waitUntil("first tab captured") { page.previousPicture?.picture != nil }
             let gate = DispatchSemaphore(value: 0)
             let server = try LocalPageServer([
                 "/other": .init(type: "text/html", body: "<h1>Other tab</h1>"),
@@ -240,12 +310,12 @@ final class TabNavigationTests: XCTestCase {
             }
             tab.go(to: server.url("/more"))
             try await self.waitUntil("second tab captured") {
-                other.backPreview?.picture != nil && other.documentIn && other.pendingPage == nil && server.requests.contains("/wait")
+                other.previousPicture?.picture != nil && other.documentIn && other.pendingPage == nil && server.requests.contains("/wait")
             }
             browser.select(original)
             stage.show(page)
-            XCTAssertNotNil(page.backPreview?.picture)
-            XCTAssertNotNil(other.backPreview?.picture)
+            XCTAssertNotNil(page.previousPicture?.picture)
+            XCTAssertNotNil(other.previousPicture?.picture)
             try await check(browser, stage, page, tab)
         }
     }
@@ -253,15 +323,15 @@ final class TabNavigationTests: XCTestCase {
     func testReturningToATabCanStillShowItsOwnBackPreview() async throws {
         try await withTwoPreviews { browser, stage, page, tab in
             let other = tab.web
-            let still = try XCTUnwrap(other.backPreview?.picture)
-            XCTAssertNotEqual(page.backPreview?.picture, still)
+            let still = try XCTUnwrap(other.previousPicture?.picture)
+            XCTAssertNotEqual(page.previousPicture?.picture, still)
             try await self.swipe(page, dx: 12, interval: 10, busy: 1300)
             XCTAssertEqual(page.url?.path, "/first")
             XCTAssertNotNil(page.backPreview?.navigation)
             browser.select(tab)
             stage.show(other)
             XCTAssertNil(page.backPreview)
-            XCTAssertEqual(other.backPreview?.picture, still)
+            XCTAssertEqual(other.previousPicture?.picture, still)
             try await self.swipe(other, dx: 12, interval: 10, busy: 1300)
             XCTAssertEqual(other.url?.path, "/other")
             XCTAssertNotNil(other.backPreview?.navigation)
@@ -273,27 +343,27 @@ final class TabNavigationTests: XCTestCase {
         try await withTwoPreviews { _, _, page, tab in
             let other = tab.web
             tab.sleep(picture: nil)
-            XCTAssertNil(other.backPreview)
-            XCTAssertNotNil(page.backPreview?.picture)
+            XCTAssertTrue(other.backPictures.isEmpty)
+            XCTAssertNotNil(page.previousPicture?.picture)
             BackPreview.discardAll()
-            XCTAssertNil(page.backPreview)
+            XCTAssertTrue(page.backPictures.isEmpty)
         }
     }
 
     func testBackPreviewBudgetEvictsTheLeastRecentlyVisitedTab() async throws {
         try await withTwoPreviews { browser, stage, page, tab in
             let other = tab.web
-            let first = try XCTUnwrap(page.backPreview?.picture)
-            let second = try XCTUnwrap(other.backPreview?.picture)
+            let first = try XCTUnwrap(page.previousPicture?.picture)
+            let second = try XCTUnwrap(other.previousPicture?.picture)
             browser.select(tab) // The first tab was just visited again.
             stage.show(other)
             BackPreview.trim(to: first.count + second.count)
-            XCTAssertEqual(other.backPreview?.picture, second)
+            XCTAssertEqual(other.previousPicture?.picture, second)
             BackPreview.trim(to: first.count + second.count - 1)
-            XCTAssertNil(other.backPreview)
-            XCTAssertEqual(page.backPreview?.picture, first)
+            XCTAssertTrue(other.backPictures.isEmpty)
+            XCTAssertEqual(page.previousPicture?.picture, first)
             BackPreview.discardAll()
-            XCTAssertNil(page.backPreview)
+            XCTAssertTrue(page.backPictures.isEmpty)
         }
     }
 
@@ -391,9 +461,12 @@ final class TabNavigationTests: XCTestCase {
         try wheel(page, 4)
     }
 
-    private func withBusyPage(visible: Bool = false, _ check: (PageView, URL) async throws -> Void) async throws {
+    private func withBusyPage(visible: Bool = false, history: [String] = [],
+                              _ check: (PageView, URL) async throws -> Void) async throws {
         let gate = DispatchSemaphore(value: 0)
         let server = try LocalPageServer([
+            "/start": .init(type: "text/html", body: "<h1>Start</h1>"),
+            "/middle": .init(type: "text/html", body: "<h1>Middle</h1>"),
             "/first": .init(type: "text/html", body: "<p>First</p>"),
             "/next": .init(type: "text/html", body: """
                 <!doctype html><style>html{overflow-x:hidden}</style><h1>Next</h1><img src="/wait">
@@ -427,9 +500,13 @@ final class TabNavigationTests: XCTestCase {
         } else { window = nil }
         defer { window?.close() }
         let first = server.url("/first")
-        tab.go(to: first)
-        try await waitUntil("first page") { page.url == first && !page.isLoading }
-        if visible { try await waitUntil("first frame") { !page.unpainted && page.documentIn } }
+        for (index, url) in (history.map { server.url($0) } + [first]).enumerated() {
+            tab.go(to: url)
+            try await waitUntil("page ready") {
+                page.url == url && !page.isLoading && (!visible || (!page.unpainted && page.documentIn))
+                    && (index == 0 || page.previousPicture?.picture != nil)
+            }
+        }
         tab.go(to: server.url("/next"))
         try await waitUntil("second page committed") {
             page.canGoBack && page.documentIn && page.pendingPage == nil && server.requests.contains("/wait")

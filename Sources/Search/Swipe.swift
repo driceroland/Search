@@ -339,8 +339,8 @@ struct Stop: Equatable {
     var url: URL
 }
 
-/// Each view owns just the page it left. The weak index bounds their combined
-/// JPEG bytes without keeping a closed tab or its history alive.
+/// The WebKit history entry, not its URL or the current tab, identifies the
+/// page to paint. A view owns its entries. The weak index budgets all views.
 @MainActor
 final class BackPreview {
     private static let previews = NSHashTable<BackPreview>.weakObjects()
@@ -348,7 +348,8 @@ final class BackPreview {
     private static var capturing = false
 
     private weak var page: PageView?
-    private weak var item: WKBackForwardListItem?
+    private(set) weak var item: WKBackForwardListItem?
+    private let key: ObjectIdentifier
     private let size: CGSize
     private(set) var picture: Data?
     private(set) var navigation: WKNavigation?
@@ -366,6 +367,7 @@ final class BackPreview {
     private init(_ page: PageView, item: WKBackForwardListItem) {
         self.page = page
         self.item = item
+        key = ObjectIdentifier(item)
         size = page.bounds.size
     }
 
@@ -378,7 +380,10 @@ final class BackPreview {
     // Count only stored pictures. An in-flight capture or a cover already
     // on screen must not disappear just because another tab needs space.
     static func trim(to limit: Int = 8 * 1024 * 1024) {
-        let stored = previews.allObjects.filter { $0.picture != nil }
+        let stored = previews.allObjects.filter { preview in
+            guard preview.item != nil else { preview.discard(); return false }
+            return preview.picture != nil
+        }
         var bytes = stored.reduce(0) { $0 + ($1.picture?.count ?? 0) }
         guard bytes > limit else { return }
         for preview in stored.sorted(by: { $0.lastUsed < $1.lastUsed }) {
@@ -389,14 +394,14 @@ final class BackPreview {
     }
 
     static func remember(_ page: PageView) {
-        page.backPreview?.discard()
+        guard let item = page.backForwardList.currentItem else { return }
+        page.picture(for: item)?.discard()
         guard !capturing, Swipe.followsTheMac, page.documentIn, !page.unpainted,
               let window = page.window, window.isVisible, LoadTurns.inSight(page),
               !page.isHiddenOrHasHiddenAncestor, !page.bounds.isEmpty,
-              let item = page.backForwardList.currentItem,
               ["http", "https"].contains(item.url.scheme) else { return }
         let preview = BackPreview(page, item: item)
-        page.backPreview = preview
+        page.backPictures[preview.key] = preview
         previews.add(preview)
         // WebKit multiplies snapshotWidth by the backing scale. Bound the
         // temporary bitmap too, even on a full-screen Retina display.
@@ -417,7 +422,7 @@ final class BackPreview {
                 let data = NSBitmapImageRep(cgImage: pixels).representation(using: .jpeg, properties: [.compressionFactor: 0.84])
                 DispatchQueue.main.async { [weak preview] in
                     capturing = false
-                    guard let preview else { return }
+                    guard let preview, preview.page?.backPictures[preview.key] === preview else { return }
                     guard let data, data.count <= 512 * 1024 else { preview.discard(); return }
                     preview.picture = data
                     trim()
@@ -426,12 +431,12 @@ final class BackPreview {
         }
     }
 
-    /// Only after goBack succeeds. No URL matching across tabs, repeated
-    /// visits or same-document entries, and no waiting for a missing image.
-    func show(for target: WKBackForwardListItem?, navigation: WKNavigation?) {
-        guard let page, let target, target === item, let navigation,
+    /// Show only the exact entry WebKit accepted. No waiting on a cache miss.
+    func show(for navigation: WKNavigation) {
+        guard let page, let item, page.url == item.url,
               page.bounds.size == size, page.window != nil, !page.isHiddenOrHasHiddenAncestor,
               let picture, let image = NSImage(data: picture) else { discard(); return }
+        page.backPreview = self
         self.navigation = navigation
         self.picture = nil
         let cover = Cover(frame: page.bounds)
@@ -457,6 +462,7 @@ final class BackPreview {
         Self.previews.remove(self)
         picture = nil
         cover?.removeFromSuperview()
+        if page?.backPictures[key] === self { page?.backPictures[key] = nil }
         if page?.backPreview === self { page?.backPreview = nil }
     }
 }
