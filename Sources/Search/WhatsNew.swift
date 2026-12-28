@@ -313,6 +313,31 @@ enum WhatsNew {
 
     /// Newest first. A release fills in its counts, settings and lines.
     static let releases: [Release] = [
+        Release(version: "1.0.31", changes: 29, fixes: 79,
+                settings: [ScrolledPast.key, "translate.automatic", PageLimit.key, "sidebar.expandPlayers",
+                           "bookmarks.side.reuse", "tabs.newRowTop", "window.glass.dark", "pages.bounce",
+                           "tabs.closeAfterApp", "panel.keeps", "spaces.buttons.everyProfile",
+                           "sidebar.liveReflow", "scripting.setURL"],
+                lines: [
+                    "Keeper and Google Sheets work again.",
+                    "Busy tabs in the background cost far less.",
+                    "A video can float when you scroll past it, off until you turn it on.",
+                    "A page cut off by a weak connection tries again by itself.",
+                ],
+                highlights: [
+                    Highlight(symbol: "puzzlepiece.extension", title: "Keeper and Google Sheets",
+                              text: "Keeper fills in on websites again, and Google Sheets saves what you type in a cell."),
+                    Highlight(symbol: "gauge.with.dots.needle.33percent", title: "Lighter with many tabs",
+                              text: "Tabs in the background that keep changing cost Search far less, and switching tabs takes less work."),
+                    Highlight(symbol: "pip", title: "Videos that follow you down",
+                              text: "Off until you turn it on: scroll past a playing video and it floats, then goes back when you return."),
+                    Highlight(symbol: "wifi.exclamationmark", title: "Weak connections",
+                              text: "A page cut off before it came is tried again by itself, and loads once the network is back."),
+                    Highlight(symbol: "arrow.down.circle", title: "Open a download",
+                              text: "A finished download has Open beside Show in Finder."),
+                    Highlight(symbol: "heart", title: "Thanks",
+                              text: "To everyone who wrote in and sent a fix: 79 of them are in this update."),
+                ]),
         Release(version: "1.0.30", changes: 69, fixes: 155,
                 settings: ["sidebar.arc", "fullscreen.inWindow", "links.peek.mission", "passwords.generate",
                            "address.pageColour", "sidebar.spotify", "tabs.outPinless", "tabs.numberStays",
@@ -645,6 +670,27 @@ enum WhatsNew {
 
     /// Newest first.
     static let notes: [Notes] = [
+        Notes(
+            version: "1.0.31", date: "28 December 2026",
+            headline: "Keeper and Google Sheets work again, busy tabs cost far less, and your fixes.",
+            new: [
+                "A video that floats when you scroll past it, pages translated by themselves and a limit on the memory of open pages, off until you turn them on.",
+                "Open on a finished download, and a key for the Extensions list.",
+                "A line to drag through a floating video.",
+                "Toggle Dark Mode in the View menu.",
+            ],
+            better: [
+                "Less work for tabs that keep changing in the background, and for switching between many tabs.",
+                "Tab icons that come as soon as the page names them.",
+                "Split View opens and closes in one smooth move.",
+            ],
+            fixed: [
+                "Keeper missing on websites since 1.0.30, and an error after every cell in Google Sheets.",
+                "Search closing when a coding agent hung up before its answer.",
+                "Bookmarks replaced by an old list from another device.",
+                "Emails written on darkened pages going out in pale text.",
+            ]
+        ),
         Notes(
             version: "1.0.30", date: "21 December 2026",
             headline: "An Arc-style sidebar, full screen in the window, your own sites in the side panel, and your fixes.",

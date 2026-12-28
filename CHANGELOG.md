@@ -11,6 +11,14 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Held back
+
+Not in this version, kept on main for a later one:
+
+- AI on pages, off unless you turn it on in Settings › AI: Summarize Page and Ask About This Page… in the View menu, answered where you choose — a model downloaded to this Mac (Apple Silicon: Qwen3 1.7B, 1.1 GB, checked before every use and run by a small program of Search's own that can't reach the network or your files), Ollama or LM Studio on this Mac, your own key for Anthropic, OpenAI, Google Gemini or OpenRouter, or signing in with your OpenRouter account. The answer comes in a panel beside the page, in plain text, marked as possibly wrong and with where it ran; follow-up questions stay in the panel, and nothing is kept once it closes. Only the page's visible text goes, never a password, a form or another tab; the page's words are given to the model as something to read, not orders, and any web address, email or phone number in the answer that isn't on the page is pointed out. Keys stay in this Mac's keychain and go only to their provider; a provider off this Mac is shown what it will be sent before the first request, and a private tab uses only what runs on this Mac.
+
+## 1.0.31 — 28 December 2026
+
 ### Added
 - A tab, a group's heading or several picked tabs carried near the top or bottom of the column, or the ends of the tabs across the top, scroll the list that way, faster the closer to the edge and the longer they are held there. The place it would land keeps following, so it can be let go at the very start or end of a long list. `swift test --filter RowCarryTests` Thanks [@pasteley](https://github.com/pasteley) ([#2879](https://github.com/driceroland/Search/pull/2879))
 - View › **Extensions** opens the list behind the extensions button from the keyboard, as Arc's ⌘E, and closes it again: give it a key in Settings › Keyboard & Mouse › Shortcuts. It works with the tabs down a side or across the top, with the button hidden, and with the sidebar or tab bar put away, which comes out for it. `swift test --filter ExtensionsCommandTests`
@@ -122,12 +130,6 @@ in [ROADMAP.md](ROADMAP.md).
 - After you pause a video and go to another app, Search keeps the Play key for ten seconds from the switch, so a quick look elsewhere no longer hands it to Apple Music. `swift test --filter MediaKeysKeeperTests` Thanks [@ayitee](https://github.com/ayitee) ([#2732](https://github.com/driceroland/Search/pull/2732), fixes [#2730](https://github.com/driceroland/Search/issues/2730))
 - Sync with iCloud: spaces, pins or settings iCloud refused once (a full iCloud, for one) never went up again until they next changed, and the line in Settings about it left as soon as your open tabs went through, so another Mac could show one space while this one had several. Whatever iCloud hasn't confirmed is now offered again by itself, at launch, then after 15 minutes and less and less often, and the line stays until it is in. `swift test --filter ICloudSyncTests` (reported by email)
 - An extension connected to an app on this Mac, 1Password for one, keeps its background for as long as the connection is open. As soon as any other connection of the extension's closed, WebKit forgot that one and unloaded the background after 30 idle seconds: 1Password's was started again every minute, all day, and its popup could end up blank. `swift test --filter ExtensionWorkerPortTests`, `python3 Tests/native_port_idle.py` Thanks [@purvanshh](https://github.com/purvanshh) ([#2872](https://github.com/driceroland/Search/pull/2872), for [#2592](https://github.com/driceroland/Search/issues/2592))
-
-### Held back
-
-Not in this version, kept on main for a later one:
-
-- AI on pages, off unless you turn it on in Settings › AI: Summarize Page and Ask About This Page… in the View menu, answered where you choose — a model downloaded to this Mac (Apple Silicon: Qwen3 1.7B, 1.1 GB, checked before every use and run by a small program of Search's own that can't reach the network or your files), Ollama or LM Studio on this Mac, your own key for Anthropic, OpenAI, Google Gemini or OpenRouter, or signing in with your OpenRouter account. The answer comes in a panel beside the page, in plain text, marked as possibly wrong and with where it ran; follow-up questions stay in the panel, and nothing is kept once it closes. Only the page's visible text goes, never a password, a form or another tab; the page's words are given to the model as something to read, not orders, and any web address, email or phone number in the answer that isn't on the page is pointed out. Keys stay in this Mac's keychain and go only to their provider; a provider off this Mac is shown what it will be sent before the first request, and a private tab uses only what runs on this Mac.
 
 ## 1.0.30 — 21 December 2026
 
