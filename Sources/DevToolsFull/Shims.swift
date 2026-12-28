@@ -17,7 +17,7 @@ enum DevDefaults {
 /// A settings store kept in memory only: every read and write of
 /// UserDefaults a caller can make is answered from a dictionary, so
 /// nothing ever reaches a preferences file or another domain.
-final class DevMemoryDefaults: UserDefaults, @unchecked Sendable {
+final class DevMemoryDefaults: UserDefaults {
     private var values: [String: Any] = [:]
     private let lock = NSLock()
 

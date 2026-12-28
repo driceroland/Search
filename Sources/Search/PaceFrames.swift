@@ -148,7 +148,7 @@ enum PaceFrames {
                 let width = Double(browser.prefs.columnWidth)
                 let point = NSPoint(x: width / 2, y: Double(window.frame.height) / 2)
                 guard let hit = frame.hitTest(frame.convert(point, from: nil)) else { answer(["error": "nothing under"]); return }
-                func scrolls(in view: NSView) -> [NSScrollView] { (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrolls) }
+                @MainActor func scrolls(in view: NSView) -> [NSScrollView] { (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrolls) }
                 let column = scrolls(in: frame).first { v in let r = v.convert(v.bounds, to: nil); return r.height > 60 && Double(r.maxX) <= width + 1 }
                 let under: NSView = request["direct"] as? Bool == true ? (column ?? hit) : hit
                 var hitChain: [String] = []

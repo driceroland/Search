@@ -451,7 +451,7 @@ enum Vault {
         private static func watch() {
             guard !watching else { return }
             watching = true
-            let spend: (Notification) -> Void = { _ in MainActor.assumeIsolated { forget() } }
+            let spend: @Sendable (Notification) -> Void = { _ in MainActor.assumeIsolated { forget() } }
             let workspace = NSWorkspace.shared.notificationCenter
             for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.willSleepNotification,
                          NSWorkspace.sessionDidResignActiveNotification] {

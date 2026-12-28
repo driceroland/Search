@@ -320,7 +320,7 @@ final class BrowserProxy: ObservableObject {
          password: String? = nil,
          keep: @escaping (String) throws -> Void = { try ProxySecret.write($0) },
          forget: @escaping () -> Void = { ProxySecret.forget() },
-         ownerOf: @escaping (UUID) -> UUID = BrowserProxy.owner(of:)) {
+         ownerOf: @escaping @MainActor (UUID) -> UUID = BrowserProxy.owner(of:)) {
         self.defaults = defaults
         self.ownerOf = ownerOf
         self.keep = keep
@@ -339,7 +339,7 @@ final class BrowserProxy: ObservableObject {
         if #available(macOS 15.4, *), Extensions.separate { return profile }
         return Profile.personalID
     }
-    private let ownerOf: (UUID) -> UUID
+    private let ownerOf: @MainActor (UUID) -> UUID
 
     /// The proxy set here, else the relay while an extension of the profile
     /// holds it. A private tab gets the relay only if the extension is let
@@ -396,7 +396,7 @@ final class BrowserProxy: ObservableObject {
     private var askingAboutProxy: Set<String> = []
 
     /// Those whose user said no: asked once, never again until removed.
-    private static let declinedKey = "extensions.proxy.declined"
+    nonisolated private static let declinedKey = "extensions.proxy.declined"
 
     nonisolated static func declined(_ id: String, in defaults: UserDefaults = Store.settings) -> Bool {
         defaults.stringArray(forKey: declinedKey)?.contains(id) == true

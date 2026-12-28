@@ -37,7 +37,7 @@ final class FullScreenReveal: NSObject {
     /// The accessory's own word for how far the title bar is out in full
     /// screen, 0 to 1, changed at every step of the slide. Not in AppKit's
     /// headers; read only where it answers.
-    private static let revealKey = "revealAmount"
+    nonisolated private static let revealKey = "revealAmount"
 
     /// One reveal to a window, not to a view: a window in full screen handed
     /// to another browser (the profiles trading windows) takes that one's
