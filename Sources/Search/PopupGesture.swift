@@ -35,6 +35,15 @@ struct PopupGesture {
     /// page's own window for it became (see opened(_:) and claim()).
     private var serial = 0
     private var made: (serial: Int, tab: UUID)?
+    /// The interaction as the loads it begins know it, here and in the tab it
+    /// opens: the first PDF shown or asked about uses it up (#672).
+    final class Click {
+        fileprivate var time: TimeInterval
+        var used = false
+        var recent: Bool { ProcessInfo.processInfo.systemUptime - time <= 5 }
+        fileprivate init(time: TimeInterval) { self.time = time }
+    }
+    private(set) var click: Click?
 
     mutating func record(origin: String?, kind: String, mainFrame: Bool = false, command: Bool = false, shift: Bool = false,
                          pointer: Bool = false, link: URL? = nil,
@@ -65,6 +74,7 @@ struct PopupGesture {
         self.shift = shift
         self.pointer = pointer && kind != "menu"
         self.link = link
+        click = Click(time: now)
     }
 
     mutating func take(origin: String?, mainFrame: Bool = false, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
@@ -140,6 +150,7 @@ struct PopupGesture {
         menu = false
         guard recorded, !consumed, now >= time else { return }
         time = now
+        click?.time = now
     }
 
     /// Whether a main-frame navigation leaves the page's document, which

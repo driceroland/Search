@@ -678,6 +678,8 @@ enum Dialogs {
 
     /// A test run's questions, in the order they would have been shown.
     static var askedInTest: [String] = []
+    /// A unit test with a window of its own, off screen, sees the real sheet (#672).
+    static var sheetsForTest = false
 
     /// For tests: "Stop this page from asking" ticked wherever it is offered.
     static var stopsInTest = false
@@ -691,7 +693,7 @@ enum Dialogs {
         // page without one, would be on the screen of whoever is working
         // beside it. What it would have asked is written down (bench probe),
         // and it is answered as if cancelled.
-        if Store.testing {
+        if Store.testing, !sheetsForTest || webView.window == nil {
             askedInTest.append(alert.messageText)
             if stopsInTest, alert.showsSuppressionButton { alert.suppressionButton?.state = .on }
             finish(.cancel)

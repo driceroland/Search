@@ -189,6 +189,7 @@ extension Browser {
         let page = Tab(shy: tab.shy, configuration: configuration)
         prepare(page)
         page.opener = tab.id
+        page.click = tab.popupGesture.click
         page.setAddressOptimistically(url)
         if let host = url.host()?.lowercased() { tab.peeked = (Vault.registrable(host), Date()) }
         showPeek(page, over: tab)

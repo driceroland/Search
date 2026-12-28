@@ -1448,6 +1448,11 @@ final class Preferences: ObservableObject {
     @Published var warnsDownloadingTwice: Bool {
         didSet { store.set(warnsDownloadingTwice, forKey: "downloads.twice") }
     }
+    /// A PDF a site sends as a download: saved unless asked for otherwise
+    /// (see SentPDFs, #672).
+    @Published var sentPDFs: PDFChoice {
+        didSet { store.set(sentPDFs.rawValue, forKey: "downloads.pdfs") }
+    }
     /// Offer to keep a password the first time a site sees it.
     @Published var savesPasswords: Bool {
         didSet { store.set(savesPasswords, forKey: "passwords.save") }
@@ -2728,6 +2733,7 @@ final class Preferences: ObservableObject {
         asksWhereToSave = store.bool(forKey: "downloads.ask")
         remembersDownloadFolder = store.bool(forKey: "downloads.rememberFolder")
         warnsDownloadingTwice = store.object(forKey: "downloads.twice") as? Bool ?? true
+        sentPDFs = store.string(forKey: "downloads.pdfs").flatMap(PDFChoice.init(rawValue:)) ?? .save
         savesPasswords = store.object(forKey: "passwords.save") as? Bool ?? true
         generatesPasswords = store.bool(forKey: "passwords.generate")
         fillsPasswords = store.object(forKey: "passwords.fill") as? Bool ?? true

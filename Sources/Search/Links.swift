@@ -134,6 +134,7 @@ final class Links: NSObject, NSApplicationDelegate {
         // No app an extension started stays running once Search has gone,
         // as with Chrome (idea 1549).
         if #available(macOS 15.4, *) { ExtensionNative.stopAll() }
+        MainActor.assumeIsolated { SentPDFs.empty() }
         MainActor.assumeIsolated { Updater.shared.relaunchAfterQuit() }
     }
 

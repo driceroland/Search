@@ -18,15 +18,18 @@ final class LocalDownloadServer {
     private var stopped = false
     private let cancelTransferGate = DispatchSemaphore(value: 0)
     private let payload: Data
+    private let name: String
     let port: UInt16
 
     private let acceptQueue = DispatchQueue(label: "search.download-fixture.accept")
     private let clientsQueue = DispatchQueue(label: "search.download-fixture.clients", attributes: .concurrent)
 
-    init(size: Int = 4 * 1024 * 1024) throws {
-        payload = Data((0..<size).map { index in
+    /// `opening` and `name`: what the file starts with and is called.
+    init(size: Int = 4 * 1024 * 1024, opening: String = "", name: String = "fixture.bin") throws {
+        payload = Data(opening.utf8) + Data((0..<size).map { index in
             UInt8(truncatingIfNeeded: (index &* 31) ^ (index >> 8) ^ (index >> 17))
         })
+        self.name = name
 
         let server = Darwin.socket(AF_INET, SOCK_STREAM, 0)
         guard server >= 0 else { throw Self.socketError("socket") }
@@ -161,7 +164,7 @@ final class LocalDownloadServer {
         // sends what the line takes and hangs up a second later.
         if request.path == "/impatient.bin" && attempt == 1 {
             let headers = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n"
-                + "Content-Disposition: attachment; filename=\"fixture.bin\"\r\n"
+                + "Content-Disposition: attachment; filename=\"\(name)\"\r\n"
                 + "Content-Length: \(payload.count)\r\nConnection: close\r\n\r\n"
             _ = sendAll(client, Data(headers.utf8)) && sendAll(client, payload.prefix(1024 * 1024))
             Thread.sleep(forTimeInterval: 1)
@@ -179,7 +182,7 @@ final class LocalDownloadServer {
         let rangeHeaders = supportsRanges ? "Accept-Ranges: bytes\r\nETag: \"fixture-v1\"\r\n" : ""
         let headers = "HTTP/1.1 \(status)\r\n"
             + "Content-Type: application/octet-stream\r\n"
-            + "Content-Disposition: attachment; filename=\"fixture.bin\"\r\n"
+            + "Content-Disposition: attachment; filename=\"\(name)\"\r\n"
             + rangeHeaders
             + extraRange
             + "Content-Length: \(remaining)\r\n"

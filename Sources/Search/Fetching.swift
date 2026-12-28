@@ -130,6 +130,9 @@ final class FetchEntry: ObservableObject, Identifiable {
     var heldForAnswer = false
     /// Already asked about once after the folder refused it (idea 1324).
     var askedAfterRefusal = false
+    /// A PDF its site sent as a download, to be asked about or shown in a
+    /// tab; nil once it is a file like any other (see SentPDFs, #672).
+    var pdf: SentPDF?
     var download: WKDownload?
     @Published var pendingStop: StopAction?
     /// Lit for a moment when its link was clicked again while it was
@@ -593,6 +596,9 @@ final class Fetches: ObservableObject {
         item.shown = shown
         item.entry?.record(download.progress)
     }
+
+    /// To be shown rather than saved after all (#672): its row goes.
+    func unlist(_ entry: FetchEntry) { entries.removeAll { $0 === entry } }
 
     func entry(for download: WKDownload) -> FetchEntry? {
         running[ObjectIdentifier(download)]?.entry
