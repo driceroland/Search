@@ -36,9 +36,9 @@ import WebKit
 // Search in front keeps them (idea 1350). Ten seconds after a YouTube pause,
 // the Play key opened Music while Search was the app being used. So while
 // Search is the active app, the tab paused last keeps the media keys for as
-// long as it likes: its timer runs out and nothing is muted. The moment
-// Search goes to the background, it hands them back as before (at once, its
-// ten seconds being up), and so does a tab paused before another one was.
+// long as it likes: its timer runs out and nothing is muted. A switch
+// to another app starts a fresh ten seconds, so a brief detour between
+// windows can't give the keys back to Music. A newer pause still takes over.
 // The rule lives in Keeper, apart from the tabs, for the unit tests.
 
 /// What hands the media keys back: a tab.
@@ -49,7 +49,7 @@ protocol HandsKeysBack: AnyObject {
 
 /// Which quiet tab keeps the media keys while Search is in front: the one
 /// paused last, once its ten seconds are up, until Search goes to the
-/// background or another tab is paused.
+/// background for ten seconds or another tab is paused.
 @MainActor
 final class MediaKeysKeeper {
     static let shared = MediaKeysKeeper()
@@ -64,18 +64,43 @@ final class MediaKeysKeeper {
     /// Its ten seconds ran out with Search in front: it kept the keys.
     private(set) var keeping = false
     private var leaving: NSObjectProtocol?
+    private var returning: NSObjectProtocol?
+    private(set) var grace: Timer?
 
     init(watching: Bool = true) {
         guard watching else { return }
         leaving = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification,
                                                          object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.left()?.handBack() }
+            MainActor.assumeIsolated { self?.resigned() }
+        }
+        returning = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
+                                                           object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.cancelGrace() }
+        }
+    }
+
+    func cancelGrace() {
+        grace?.invalidate()
+        grace = nil
+    }
+
+    // The tab's quiet timer may have fired already, or may fire during
+    // this interval. Only release once both timers have elapsed.
+    func resigned() {
+        cancelGrace()
+        guard last != nil, !keepsInBackground() else { return }
+        grace = Timer.scheduledTimer(withTimeInterval: MediaKeys.wait, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.grace = nil
+                self?.releaseIfBackgrounded()
+            }
         }
     }
 
     /// A tab's sound stopped. The tab that kept the keys before, if
     /// another, is handed back to give them up now.
     func paused(_ tab: HandsKeysBack) -> HandsKeysBack? {
+        cancelGrace()
         let before = keeping && last !== tab ? last : nil
         last = tab
         keeping = false
@@ -84,30 +109,47 @@ final class MediaKeysKeeper {
 
     /// A tab's sound started again: whatever it kept, it plays now.
     func played(_ tab: HandsKeysBack) {
-        if last === tab { keeping = false }
+        if last === tab {
+            cancelGrace()
+            last = nil
+            keeping = false
+        }
     }
 
     /// A tab's ten seconds ran out: true to hand the keys back now, false
     /// when it is the one paused last and Search is in front, or when keeping
     /// the media keys on a paused tab is turned on (#1989).
     func handsBack(_ tab: HandsKeysBack) -> Bool {
-        guard last === tab, active() || keepsInBackground() else { return true }
+        guard last === tab else { return true }
+        guard active() || grace != nil || keepsInBackground() else {
+            last = nil
+            return true
+        }
         keeping = true
         return false
     }
 
-    /// Search went to the background: the tab that kept the keys, if any.
+    /// After the background grace period: the tab that kept the keys, if any.
     /// Left alone while keeping media keys on a paused tab is turned on.
     func left() -> HandsKeysBack? {
         guard !keepsInBackground() else { return nil }
-        defer { keeping = false }
-        return keeping ? last : nil
+        guard keeping else { return nil }
+        defer {
+            keeping = false
+            last = nil
+        }
+        return last
     }
 
     /// Called when Settings › Keyboard & Mouse › Advanced › Mouse and key
     /// habits › Keep media keys on a paused tab changes: if turned off while
     /// Search is in the background, hand back any tab that was kept.
     func settingChanged() {
+        cancelGrace()
+        releaseIfBackgrounded()
+    }
+
+    private func releaseIfBackgrounded() {
         guard !active() else { return }
         left()?.handBack()
     }

@@ -407,6 +407,16 @@ extension Browser {
         return Profiles.shared.list.flatMap { $0.id == profileID ? spaces : Spaces.read(profile: $0.id) }
     }
 
+    /// The spaces the row of space buttons shows: this profile's, or, with
+    /// Spaces of every profile on, every space this window can go to, so
+    /// the ones before and after it are in sight as in Arc's foot.
+    var buttonSpaces: [Space] {
+        guard prefs.spaceButtonsEveryProfile, merges else { return spaces }
+        // everySpace's list, but the other profiles' from what was last read:
+        // the row is drawn on every hover, and everySpace reads the file.
+        return Profiles.shared.list.flatMap { $0.id == profileID ? spaces : Spaces.cached(profile: $0.id) }
+    }
+
     /// With profiles in one window, the profile before this window's (-1) or
     /// after it (1), in the order of the list; nil at either end.
     func profileBeyond(_ step: Int) -> UUID? {

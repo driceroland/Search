@@ -74,8 +74,9 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         // (WebKit hands it the opener's configuration), whatever space the
         // browser's window shows by now; a lifted tab has its row's.
         let opener = lifted ? nil : tab.opener.flatMap(holding)
+        let over = front && !Store.testing && !lifted && StayBehind.overFullScreenApp()
         let little = LittleWindow(tab: tab, browser: browser, space: space,
-                                  loaded: space ?? opener?.loadedSpace ?? browser.spaceID)
+                                  loaded: space ?? opener?.loadedSpace ?? browser.spaceID, overFullScreen: over)
         little.lifted = lifted
         little.liftedSpace = lifted ? browser.spaceID : nil
         // A tab from the row has its own history: back from its first page
@@ -97,6 +98,9 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         // `behavior`), never a switch to the desktop Search last had.
         OneWindow.onActiveSpace(little.window, after: nil) { little.window.makeKeyAndOrderFront(nil) }
         little.came(over: StayBehind.takeCameOver())
+        // It has the keys already, with the app in full screen still the app
+        // in front: making Search that is what switches desktops.
+        if over { return }
         // Asked again if the app in front didn't hand the front over: the
         // address field from any app is a panel that never made Search the
         // app in front, so a plain activate() left the window behind (#1494).
@@ -338,16 +342,41 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         })
     }
 
-    private init(tab: Tab, browser: Browser, space: UUID?, loaded: UUID) {
+    /// Over another app in full screen, a panel that doesn't activate
+    /// Search, as the address field from any app and the floating video
+    /// are: macOS lets only such a panel of an app with a Dock icon onto
+    /// another app's full-screen desktop. A plain window, whatever its
+    /// collection behavior, opened on another desktop and took you there
+    /// (reported by email, twice). Anywhere else, a plain window as before.
+    static func make(overFullScreen: Bool) -> NSWindow {
+        let frame = NSRect(x: 0, y: 0, width: 900, height: 640)
+        let style: NSWindow.StyleMask = [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView]
+        guard overFullScreen else {
+            return NSWindow(contentRect: frame, styleMask: style, backing: .buffered, defer: false)
+        }
+        // Said as it is made: macOS doesn't take the style in later.
+        let panel = OverPanel(contentRect: frame, styleMask: style.union(.nonactivatingPanel), backing: .buffered, defer: false)
+        panel.isFloatingPanel = false
+        panel.hidesOnDeactivate = false
+        panel.becomesKeyOnlyIfNeeded = false
+        panel.isExcludedFromWindowsMenu = false
+        return panel
+    }
+
+    private final class OverPanel: NSPanel {
+        override var canBecomeKey: Bool { true }
+        override var canBecomeMain: Bool { true }
+        // A panel closes on Escape by itself; the page has it first here
+        // (see take).
+        override func cancelOperation(_ sender: Any?) {}
+    }
+
+    private init(tab: Tab, browser: Browser, space: UUID?, loaded: UUID, overFullScreen: Bool = false) {
         self.tab = tab
         self.browser = browser
         self.chosenSpace = space
         self.loadedSpace = loaded
-        window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 900, height: 640),
-            styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
-            backing: .buffered, defer: false
-        )
+        window = Self.make(overFullScreen: overFullScreen)
         super.init()
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden

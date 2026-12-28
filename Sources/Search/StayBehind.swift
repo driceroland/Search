@@ -62,14 +62,7 @@ enum StayBehind {
     /// in front (now, or when it gets there).
     static func smallWindowComing() {
         let now = ProcessInfo.processInfo.systemUptime
-        let own = ProcessInfo.processInfo.processIdentifier
-        let other: pid_t?
-        if !NSApp.isActive {
-            other = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        } else {
-            other = now - becameActive < window ? lastOther : nil
-        }
-        guard let other, other != own else { return }
+        guard let other = appInFront(now: now) else { return }
         // The app to hand the front back to once the small window closes.
         cameOver = (other, now)
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
@@ -81,6 +74,45 @@ enum StayBehind {
         // Once more after the second ask (comeForward's, at 0.25 s), which
         // brings every window.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { settle(last: true) }
+    }
+
+    /// The other app in front now, or the one Search took over from a
+    /// moment ago; nil when Search was already the app in use.
+    private static func appInFront(now: TimeInterval) -> pid_t? {
+        let other = !NSApp.isActive
+            ? NSWorkspace.shared.frontmostApplication?.processIdentifier
+            : now - becameActive < window ? lastOther : nil
+        return other == ProcessInfo.processInfo.processIdentifier ? nil : other
+    }
+
+    /// Whether a small window opened now comes over another app in full
+    /// screen (see LittleWindow.make).
+    static func overFullScreenApp() -> Bool {
+        guard let other = appInFront(now: ProcessInfo.processInfo.systemUptime),
+              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]],
+              let cover = frontWindow(of: other, in: list),
+              let info = list.first(where: { ($0[kCGWindowNumber as String] as? NSNumber)?.intValue == cover }),
+              let bounds = info[kCGWindowBounds as String] as? [String: Any],
+              let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary)
+        else { return false }
+        // The window list counts down from the first screen's top.
+        let top = NSScreen.screens.first?.frame.maxY ?? 0
+        return NSScreen.screens.contains { screen in
+            let whole = CGRect(x: screen.frame.minX, y: top - screen.frame.maxY,
+                               width: screen.frame.width, height: screen.frame.height)
+            return fillsScreen(frame, screen: whole, notch: screen.safeAreaInsets.top)
+        }
+    }
+
+    /// A window over the whole of a screen, less the strip beside a notch,
+    /// which macOS keeps out of a full-screen window. A window merely as
+    /// large as that, with the Dock hidden, counts too: there the small
+    /// window works the same.
+    nonisolated static func fillsScreen(_ window: CGRect, screen: CGRect, notch: CGFloat) -> Bool {
+        abs(window.minX - screen.minX) <= 1 && abs(window.maxX - screen.maxX) <= 1
+            && abs(window.maxY - screen.maxY) <= 1
+            && window.minY >= screen.minY - 1 && window.minY <= screen.minY + notch + 1
     }
 
     private static func settle(last: Bool = false) {

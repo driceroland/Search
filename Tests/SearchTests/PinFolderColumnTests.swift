@@ -265,6 +265,68 @@ final class PinFolderColumnTests: XCTestCase {
         XCTAssertFalse(window.isKeyWindow)
     }
 
+    func testDragFoldedFolderBelowLastPinAndOpenItThere() async throws {
+        let browser = makeBrowser()
+        let (one, two, three, four) = try pinned(browser)
+        let work = try XCTUnwrap(browser.newPinFolder(named: "Work", holding: two, rename: false))
+        let docs = try XCTUnwrap(browser.newPinFolder(named: "Docs", in: work, rename: false))
+        browser.movePin(three, into: docs)
+        browser.setPinFolderFolded(work, true)
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: browser.prefs.sideWidth, height: 600),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: SideBar(browser: browser, prefs: browser.prefs))
+        windows.append(window)
+        SideBar.drawnPinFrames = [:]
+        window.orderFrontRegardless()
+        XCTAssertFalse(NSScreen.screens.contains { $0.frame.intersects(window.frame) })
+        try await Task.sleep(for: .milliseconds(350))
+        func at(_ id: UUID, _ offset: CGFloat = 0) throws -> NSPoint {
+            let frame = try XCTUnwrap(SideBar.drawnPinFrames[id])
+            let top = try XCTUnwrap(SideBar.drawnPinTop)
+            return NSPoint(x: 80, y: window.frame.height - (top + frame.midY + offset))
+        }
+        try await drag(from: at(work), through: [at(one.id), at(four.id, 28)], in: window)
+        XCTAssertEqual(described(browser), ["pin 0 one", "pin 0 four", "folder 0 Work"])
+        let point = try at(work)
+        try await send(.leftMouseDown, at: point, in: window)
+        try await send(.leftMouseUp, at: point, in: window)
+        try await Task.sleep(for: .milliseconds(350))
+        XCTAssertEqual(described(browser), ["pin 0 one", "pin 0 four", "folder 0 Work",
+                                            "folder 1 Docs", "pin 2 three", "pin 1 two"])
+        XCTAssertEqual(browser.listedPins.map(\.title), ["one", "four", "three", "two"])
+
+        // Persist the pin's id, not the tab id of the window where it moved.
+        Disk.drain()
+        let saved = try XCTUnwrap(PinFolders.read(Store.file("pin-folders.json"))[browser.spaceID])
+        let defs = try XCTUnwrap(Pins.decode(Data(contentsOf: Store.file("pins.json")))?.bySpace[browser.spaceID])
+        XCTAssertEqual(saved.first { $0.id == work }?.afterPin, try XCTUnwrap(four.pinID))
+        XCTAssertEqual(PinTree.ordered(defs, folders: saved).map(\.title), ["one", "four", "three", "two"])
+        XCTAssertEqual(defs.map(\.folder), [docs, work, nil, nil], "kept, and synced, folders first on every Mac")
+
+        // Now between the same two pins, still open.
+        try await drag(from: at(work), through: [at(four.id, -8)], in: window)
+        XCTAssertEqual(described(browser), ["pin 0 one", "folder 0 Work", "folder 1 Docs",
+                                            "pin 2 three", "pin 1 two", "pin 0 four"])
+        XCTAssertEqual(browser.pinFolders.first { $0.id == work }?.afterPin, one.pinID)
+    }
+
+    func testFolderFollowsItsGapWhenPinsMoveOrDisappear() throws {
+        let browser = makeBrowser()
+        let (one, two, _, four) = try pinned(browser)
+        let id = try XCTUnwrap(browser.newPinFolder(named: "Work", holding: two, rename: false))
+        browser.movePinFolder(id, to: .init(parent: nil, pin: one.id, after: true))
+        XCTAssertEqual(described(browser), ["pin 0 one", "folder 0 Work", "pin 1 two", "pin 0 three", "pin 0 four"])
+        browser.movePin(four, into: nil, anchor: one.id, after: true)
+        XCTAssertEqual(described(browser), ["pin 0 one", "pin 0 four", "folder 0 Work", "pin 1 two", "pin 0 three"])
+        browser.unpin(four)
+        XCTAssertEqual(browser.pinFolders.first?.afterPin, one.pinID)
+        browser.movePin(one, into: id)
+        XCTAssertEqual(described(browser), ["folder 0 Work", "pin 1 two", "pin 1 one", "pin 0 three"])
+        browser.undoMove()
+        XCTAssertEqual(described(browser), ["pin 0 one", "folder 0 Work", "pin 1 two", "pin 0 three"])
+    }
+
     private func three(_ browser: Browser) -> UUID {
         browser.listedPins.first { $0.title == "three" }!.id
     }

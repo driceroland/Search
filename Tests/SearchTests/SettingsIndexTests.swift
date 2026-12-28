@@ -19,7 +19,8 @@ final class SettingsIndexTests: XCTestCase {
                            "passwords.save", "passwords.fill", "passwords.generate",
                            "passwords.apple", "passwords.apple.keep", "passwords.messages", "passwords.apple.save", "window.glass", "layout.cards", "markdown.local",
                            "tabs.closeGroupedTabs", "tabs.copySelectedAddresses", "tabs.groupColourBelow", "find.center",
-                           "float.style", YouTubePiPSkip.key, "tabs.keepAwakeRing", "links.peek.mission", "sidebar.liveReflow"]
+                           "float.style", YouTubePiPSkip.key, "tabs.keepAwakeRing", "links.peek.mission", "sidebar.liveReflow",
+                           "tabs.closeAfterApp"]
 
     private func fresh(_ body: () -> Void) {
         let saved = touched.map { ($0, Store.settings.object(forKey: $0)) }
@@ -182,6 +183,32 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertTrue(Preferences().peekMissionControl)
             prefs.peekMissionControl = false
             XCTAssertFalse(Preferences().peekMissionControl)
+        }
+    }
+
+    /// The leftover tab a link opened closes once the app has the link: a
+    /// row of Closing and switching, off unless turned on, findable by the
+    /// apps it is for.
+    func testCloseAfterAppIsFindableAndOptIn() throws {
+        let key = "tabs.closeAfterApp"
+        let row = try XCTUnwrap(SettingsIndex.item(key))
+        XCTAssertEqual(row.group, "closing")
+        XCTAssertEqual(row.page, .tabs)
+        XCTAssertEqual(row.within, "tabs.closeGoesBack")
+        XCTAssertFalse(row.advanced)
+        XCTAssertEqual(row.keys, [key])
+        for words in ["zoom", "teams", "meeting", "open in app", "leftover"] {
+            XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == key }, words)
+        }
+        fresh {
+            let prefs = Preferences()
+            XCTAssertFalse(prefs.closesLeftoverTabs, "off with nothing written")
+            XCTAssertNil(Store.settings.object(forKey: key))
+            XCTAssertTrue(SettingsIndex.applies(row, prefs))
+            prefs.closesLeftoverTabs = true
+            XCTAssertTrue(Preferences().closesLeftoverTabs, "turned on, it stays on")
+            prefs.closesLeftoverTabs = false
+            XCTAssertFalse(Preferences().closesLeftoverTabs)
         }
     }
 
@@ -398,6 +425,36 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertTrue(Preferences().generatesPasswords)
             prefs.fillsPasswords = false
             XCTAssertFalse(SettingsIndex.applies(item, prefs))
+        }
+    }
+
+    func testStrongPasswordHintNamesTheMissingSettingInEitherTabLayout() throws {
+        let item = try XCTUnwrap(SettingsIndex.find("Suggest strong passwords").first { $0.id == "passwords.generate" })
+        XCTAssertTrue(SettingsIndex.needs(item).contains("Apple Passwords"))
+        let requirements: [(ReferenceWritableKeyPath<Preferences, Bool>, String)] = [
+            (\.applePasswords, "passwords.apple"),
+            (\.savesPasswords, "passwords.save"),
+            (\.fillsPasswords, "passwords.fill"),
+            (\.savesToApplePasswords, "passwords.apple.save")
+        ]
+        fresh {
+            let prefs = Preferences()
+            for (key, _) in requirements { prefs[keyPath: key] = true }
+            guard #available(macOS 15.4, *) else {
+                XCTAssertFalse(SettingsIndex.applies(item, prefs))
+                XCTAssertTrue(SettingsIndex.needs(item, prefs).contains("macOS 15.4"))
+                return
+            }
+            for sidebar in [false, true] {
+                prefs.sidebar = sidebar
+                for (key, id) in requirements {
+                    prefs[keyPath: key] = false
+                    XCTAssertFalse(SettingsIndex.applies(item, prefs), id)
+                    XCTAssertEqual(SettingsIndex.needs(item, prefs), "Turn on \(SettingsIndex.item(id)?.title ?? id)")
+                    prefs[keyPath: key] = true
+                }
+                XCTAssertTrue(SettingsIndex.applies(item, prefs))
+            }
         }
     }
 
@@ -724,7 +781,7 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertEqual(item?.findOnly, true, id)
             XCTAssertTrue(SettingsIndex.find(item?.title ?? "").contains { $0.id == id }, id)
         }
-        for id in ["tabs.reading", "tabs.give", "reader.twins", "field.hidesPage", "tabs.clickAddressOnly", "pages.bounce"] {
+        for id in ["tabs.reading", "tabs.give", "reader.twins", "field.hidesPage", "tabs.clickAddressOnly"] {
             XCTAssertNil(SettingsIndex.item(id), id)
         }
         XCTAssertTrue(SettingsIndex.find("export spaces").contains { $0.id == "general.exportSpaces" })
@@ -769,6 +826,8 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertTrue(SettingsIndex.lines(of: "tabs.liquid").contains { $0.id == "tabs.liquid.pins" })
         XCTAssertTrue(SettingsIndex.find("double click rename").contains { $0.id == "tabs.clickRenames" })
         XCTAssertTrue(SettingsIndex.find("backspace").contains { $0.id == "keys.backspaceBack" })
+        XCTAssertTrue(SettingsIndex.find("bounce").contains { $0.id == "pages.bounce" && $0.advanced && $0.within == "mouse.habits" })
+        XCTAssertTrue(SettingsIndex.find("elastic").contains { $0.id == "pages.bounce" })
         XCTAssertTrue(SettingsIndex.find("smooth scrolling").contains { $0.id == "wheel.smooth" && $0.advanced && $0.within == "mouse.habits" })
         XCTAssertTrue(SettingsIndex.find("site tiles").contains { $0.id == "home.tiles" })
         // The loading line: a visible switch on Appearance, found by its words.

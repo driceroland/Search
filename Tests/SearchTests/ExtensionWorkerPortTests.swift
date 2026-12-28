@@ -129,6 +129,86 @@ final class ExtensionWorkerPortTests: XCTestCase {
         XCTAssertNil(ext.exception?.toString())
     }
 
+    /// Keeper's store (webext-redux) connects with a null extension id and
+    /// the port's name after it. The key went in the id's place, WebKit
+    /// threw, and Keeper's script stopped on every page.
+    func testAKeyedConnectKeepsEveryShapeChromeTakes() throws {
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
+        let harness = try String(contentsOf: fixture, encoding: .utf8)
+        let js = try XCTUnwrap(JSContext())
+        js.evaluateScript("const console = { log() {}, error() {} };\n" + harness)
+        js.evaluateScript("const fixture = recoveryFixture(true); Object.assign(globalThis, fixture.root); window = globalThis; top = globalThis;")
+        // As WebKit has it: a connectInfo alone, or an id (a string, or
+        // nothing) and then a connectInfo. Anything else throws.
+        js.evaluateScript("""
+            const make = fixture.runtime.connect, taken = [];
+            const native = (...args) => {
+              const object = (v) => !!v && typeof v === 'object';
+              if (args.length > 2 || (args.length > 1 && object(args[0]) && args[1] !== undefined)
+                  || (args.length > 1 && object(args[0]) === false && args[0] != null && typeof args[0] !== 'string'))
+                throw new Error("Invalid call to runtime.connect(). The 'extensionID' value is invalid, because a string is expected.");
+              taken.push(args);
+              return make(...args);
+            };
+            fixture.runtime.connect = native;
+            """)
+        js.evaluateScript(ExtensionShims.script.replacingOccurrences(of: "__SEARCH_WORKER_GENERATION__", with: "0"))
+        XCTAssertNil(js.exception?.toString())
+        js.evaluateScript("""
+            const shapes = [[null, { name: 'a' }], [undefined, { name: 'a' }], ['', { name: 'a' }], ['fixture', { name: 'a' }],
+              [{ name: 'a' }], [{ name: 'a' }, undefined], [], [null], [undefined], ['fixture'], [null, undefined], [null, { frame: 1 }]];
+            const seen = shapes.map((args) => {
+              const before = taken.length;
+              try {
+                const port = chrome.runtime.connect(...args), got = taken[before];
+                const info = got.find((v) => v && typeof v === 'object');
+                const parts = info.name.split('\\u2060search-port:');
+                return [port.name, parts[0], parts[1].length, got.indexOf(info), got.length > 1 ? String(got[0]) : '-'].join('|');
+              } catch (e) { return String(e); }
+            });
+            """)
+        XCTAssertNil(js.exception?.toString())
+        let seen = js.evaluateScript("seen")?.toArray() as? [String]
+        XCTAssertEqual(seen, [
+            "a|a|32|1|null", "a|a|32|1|undefined", "a|a|32|1|", "a|a|32|1|fixture",
+            "a|a|32|0|-", "a|a|32|0|[object Object]", "||32|0|-", "||32|0|-", "||32|0|-", "||32|1|fixture",
+            "||32|1|null", "||32|1|null",
+        ])
+        XCTAssertEqual(js.evaluateScript("taken[11][1].frame")?.toInt32(), 1, "What else the info says stays")
+    }
+
+    /// sendMessage takes the empty id too: the extension's other pages were
+    /// told null rather than the message after it.
+    func testAMessageSentWithANullIdIsTheOneOtherPagesAreGiven() throws {
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
+        let js = try XCTUnwrap(JSContext())
+        js.evaluateScript("const console = { log() {}, error() {} };\n" + (try String(contentsOf: fixture, encoding: .utf8)))
+        js.evaluateScript("""
+            const fixture = recoveryFixture(false); Object.assign(globalThis, fixture.root); window = globalThis; top = globalThis;
+            const posted = [], sent = [];
+            globalThis.BroadcastChannel = class { constructor(name) { this.name = name; } postMessage(m) { if (this.name === 'search-messages') posted.push(m); } };
+            Object.getPrototypeOf(fixture.runtime).sendMessage = (...args) => { sent.push(args); return Promise.resolve(1); };
+            """)
+        js.evaluateScript(ExtensionShims.script.replacingOccurrences(of: "__SEARCH_WORKER_GENERATION__", with: "0"))
+        XCTAssertNil(js.exception?.toString())
+        js.evaluateScript("""
+            const say = (...args) => {
+              posted.length = sent.length = 0;
+              chrome.runtime.sendMessage(...args);
+              return JSON.stringify([posted.filter((m) => 'relay' in m).map((m) => m.relay), posted.filter((m) => 'key' in m).map((m) => m.key),
+                sent.some((a) => a.length === args.length && a.every((v, i) => v === args[i]))]);
+            };
+            """)
+        for call in ["{ a: 1 }", "null, { a: 1 }", "undefined, { a: 1 }"] {
+            XCTAssertEqual(js.evaluateScript("say(\(call))")?.toString(), #"[[{"a":1}],["{\"a\":1}"],true]"#, call)
+        }
+        XCTAssertEqual(js.evaluateScript("say('another', { a: 1 })")?.toString(), #"[[],["{\"a\":1}"],true]"#,
+                       "Another extension's message isn't handed to these pages")
+        XCTAssertNil(js.exception?.toString())
+    }
+
     func testContentScriptsGetChromeReasonAndPlatformEnums() throws {
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")

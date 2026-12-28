@@ -58,7 +58,7 @@ extension Browser {
         let byID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let kept: Set<UUID> = keepsOpen ? Set(rows.filter(\.keptInView).map(\.id)) : []
         return PinTree.lines(pins: rows.map { ($0.id, $0.everywhere ? nil : $0.pinFolder) },
-                             folders: folders, showing: showing, kept: kept)
+                             folders: folders, showing: showing, kept: kept, pinID: { byID[$0]?.pinID ?? $0 })
             .compactMap { line -> PinRowLine? in
                 switch line {
                 case .folder(let folder, let depth): return .folder(folder, depth: depth)
@@ -93,7 +93,8 @@ extension Browser {
         let rows = pinned.filter(\.listed)
         let own = rows.filter { !$0.everywhere }
         let byID = Dictionary(own.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let ordered = PinTree.orderedIDs(own.map { ($0.id, $0.pinFolder) }, folders: folders).compactMap { byID[$0] }
+        let ordered = PinTree.orderedIDs(own.map { ($0.id, $0.pinFolder) }, folders: folders,
+                                         pinID: { byID[$0]?.pinID ?? $0 }).compactMap { byID[$0] }
         return pinned.filter { !$0.listed } + rows.filter(\.everywhere) + ordered + loose
     }
 
@@ -104,7 +105,7 @@ extension Browser {
         rearrangeTabs(row)
     }
 
-    private func savePinFolders(_ folders: [PinFolder]) {
+    func savePinFolders(_ folders: [PinFolder]) {
         // A private window sees none (pinFolders), so whatever it would
         // write is the home space's folders less all of them.
         guard !privateWindow else { return }
@@ -232,25 +233,32 @@ extension Browser {
 
     /// A folder into another (nil: the top), if it fits there.
     func movePinFolder(_ id: UUID, into parent: UUID?) {
-        var folders = pinFolders
-        guard let index = folders.firstIndex(where: { $0.id == id }), folders[index].parent != parent,
-              PinTree.canMove(id, into: parent, in: folders) else { return }
-        folders[index].parent = parent
-        savePinFolders(folders)
-        arrangePinFolders()
-        writeSession(now: true)
+        guard let folder = pinFolders.first(where: { $0.id == id }), folder.parent != parent else { return }
+        movePinFolder(id, to: .init(parent: parent))
     }
 
-    /// A folder carried by its heading and let go (PinTree.folderPlace):
-    /// into another, out to the top, or before another folder, if it fits.
+    /// Resolve the visible tab to a permanent sibling pin. A split is one
+    /// target and stays together, even when it is the last row.
     func movePinFolder(_ id: UUID, to place: PinTree.FolderPlace) {
         let folders = pinFolders
-        guard PinTree.canMove(id, into: place.parent, in: folders) else { return }
-        let moved = PinTree.moving(id, to: place, in: folders)
+        let siblings = listedPins.filter { $0.pinFolder == place.parent }
+        var previous = siblings.last?.pinID
+        if let pin = place.pin {
+            guard let index = siblings.firstIndex(where: { $0.id == pin }) else { return }
+            if place.after {
+                let split = pinnedPair(of: siblings[index])
+                previous = split.flatMap { pair in siblings.last { pair.contains($0.id) } }?.pinID ?? siblings[index].pinID
+            } else {
+                previous = siblings.prefix(index).last?.pinID
+            }
+        }
+        let moved = PinTree.moving(id, to: place, in: folders, afterPin: previous)
         guard moved != folders else { return }
-        savePinFolders(moved)
-        arrangePinFolders()
-        writeSession(now: true)
+        undoableMove {
+            savePinFolders(moved)
+            arrangePinFolders()
+            writeSession(now: true)
+        }
     }
 
     /// A pinned row into a folder (nil: the top), beside `anchor`, or at the

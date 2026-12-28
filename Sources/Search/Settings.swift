@@ -212,6 +212,37 @@ struct SettingsPanel: View {
         }
     }
 
+    private func restoreBookmarks() {
+        let copies = Backups.bookmarkCopies(of: "bookmarks.json")
+        guard !copies.isEmpty else {
+            browser.announce("No bookmark backups on this Mac yet")
+            return
+        }
+        let picker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 280, height: 26), pullsDown: false)
+        for file in copies {
+            let when = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            picker.menu?.addItem(withTitle: when?.formatted(date: .abbreviated, time: .standard) ?? file.lastPathComponent,
+                                  action: nil, keyEquivalent: "")
+        }
+        picker.selectItem(at: 0)
+        let alert = NSAlert()
+        alert.messageText = "Restore missing bookmarks?"
+        alert.informativeText = "Choose a backup on this Mac. Current bookmarks stay. With sync on, restored bookmarks go to your other devices too."
+        alert.accessoryView = picker
+        alert.addButton(withTitle: "Restore")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn, copies.indices.contains(picker.indexOfSelectedItem) else { return }
+        do {
+            let data = try Data(contentsOf: copies[picker.indexOfSelectedItem])
+            let backup = try JSONDecoder().decode([Bookmark].self, from: data)
+            let store = Profiles.bookmarks(Profile.personalID)
+            let restored = BookmarkSync.join(store.roots, backup)
+            let count = Bookmarks.count(restored) - store.count
+            store.adopt(restored)
+            browser.announce(count == 1 ? "Restored 1 bookmark" : "Restored \(count) bookmarks")
+        } catch { browser.announce("Couldn't read that bookmark backup") }
+    }
+
     private func follow(_ asked: String?) {
         guard let asked, let wanted = Page.named(asked), wanted != .ai || AI.shipped, wanted != page else { return }
         if found == nil { query = "" }
@@ -968,6 +999,9 @@ struct SettingsPanel: View {
             Switch(on: Binding(get: { sync.on }, set: { $0 ? sync.choose() : sync.turnOff() }))
         case "handoff": Switch(on: $prefs.handoff)
         case "icloud":
+            if browser.profileID == Profile.personalID, !Backups.bookmarkCopies(of: "bookmarks.json").isEmpty {
+                Pill("Restore Bookmarks…") { restoreBookmarks() }
+            }
             // Off limits in a build not signed for iCloud.
             let locked = !icloud.on && !icloud.available
             Switch(on: Binding(get: { icloud.on }, set: { $0 ? icloud.turnOn() : icloud.turnOff() }))
@@ -1179,6 +1213,7 @@ struct SettingsPanel: View {
         case "tabs.closeUnderField": Switch(on: $prefs.closeUnderField)
         case "tabs.closeGroupedTabs": Switch(on: $prefs.closesGroupedTabs)
         case "tabs.closeGoesBack": Switch(on: $prefs.closeGoesBack)
+        case "tabs.closeAfterApp": Switch(on: $prefs.closesLeftoverTabs)
         case "home.tiles": Switch(on: $prefs.homeTiles)
         case "tabs.switcherBehindFirst": Switch(on: $prefs.switcherBehindFirst)
         case "tabs.switcherLeavesOutPins": Switch(on: $prefs.switcherLeavesOutPins)
@@ -1207,6 +1242,7 @@ struct SettingsPanel: View {
         case "tabs.sleep.dim": Switch(on: $prefs.dimsSleepingTabs)
         case "tabs.sleep.dimWaitingPins": Switch(on: $prefs.dimsWaitingPins)
         case "tabs.keepAwakeRing": Switch(on: $prefs.ringsKeptAwakeTabs)
+        case PageLimit.key: PageLimitPicker(prefs: prefs)
         case "tabs.sleep.selfSaving": Switch(on: $prefs.sleepsSelfSaving)
         case "panel.keeps": Switch(on: $prefs.keepsPanelSite)
         case "pins.colours": Switch(on: $prefs.pinColours)
@@ -1346,6 +1382,7 @@ struct SettingsPanel: View {
         case "spaces.buttons": Switch(on: $prefs.spaceButtons)
         case "spaces.dots": Switch(on: $prefs.spaceDots)
         case "spaces.plus": Switch(on: $prefs.spacePlus)
+        case "spaces.buttons.everyProfile": Switch(on: $prefs.spaceButtonsEveryProfile)
         case "spaces.heading": Switch(on: $prefs.spaceHeading)
         case "spaces.wrap": Switch(on: $prefs.wrapSpaces)
         case "spaces.spread": Switch(on: $prefs.spreadDoor)
@@ -1470,6 +1507,7 @@ struct SettingsPanel: View {
         case "swipe.taps": Switch(on: $prefs.swipeTaps)
         case "autoscroll": Switch(on: $prefs.autoScroll)
         case "wheel.smooth": Switch(on: $prefs.wheelGlides)
+        case "pages.bounce": Switch(on: $prefs.bounces)
         case "wheel.zoom": Switch(on: $prefs.wheelZoom)
         case "bookmarks.fromMenu":
             VStack(alignment: .leading, spacing: 6) {
@@ -2048,6 +2086,24 @@ struct SettingRow<Control: View>: View {
         .padding(.trailing, 14)
         .padding(.vertical, 10)
         .background(lit ? Palette.hover : .clear)
+    }
+}
+
+/// Limit memory of open pages: Off, or a share of this Mac's memory. A view
+/// of its own: one menu more in tabsControl's switch and it no longer
+/// compiles in a debug build.
+private struct PageLimitPicker: View {
+    @ObservedObject var prefs: Preferences
+
+    var body: some View {
+        Picker("", selection: $prefs.pageLimit) {
+            ForEach(PageLimit.allCases) { limit in
+                Text(limit.title).tag(limit)
+            }
+        }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .fixedSize()
     }
 }
 

@@ -85,6 +85,7 @@ final class Browser: NSObject, ObservableObject {
                 DispatchQueue.main.async { held.forEach { $0.present() } }
             }
             guard oldValue != activeID else { return }
+            leavePrivateWords()
             if let oldValue { tabs.first { $0.id == oldValue }?.built?.clearMessageCodeHint() }
             cameFrom = (oldValue, ProcessInfo.processInfo.systemUptime)
             // Previous and Next Visited Tab's trail. A pair is one place,
@@ -5006,7 +5007,8 @@ final class Browser: NSObject, ObservableObject {
         let defs = pinDefs(tabs)
         let everywhere = Set(tabs.filter(\.everywhere).compactMap(\.pinID))
         let parts = Pins.split(defs, shared: everywhere)
-        Pins.set(spaceID, parts.own, from: self)
+        let folders = prefs.pinFolders ? PinFolders.folders(spaceID) : []
+        Pins.set(spaceID, PinTree.kept(parts.own, folders: folders), from: self)
         if let shared = Pins.sharedToWrite(parts.shared, showing: prefs.showsSharedPins),
            Pins.setShared(shared, from: self) {
             for space in Array(parked.keys) { pinsChanged(in: space) }
@@ -6592,7 +6594,10 @@ final class Browser: NSObject, ObservableObject {
         // From ⌘K or ⌘L the words already typed come along, only where they
         // go changes; or else the words a ⌘T put away was left with, selected
         // whole when the field takes the keys, so typing over them costs nothing.
-        let words = wordsToCarry ?? launchDraft
+        // Never words from over a private page to a regular one: they would
+        // be on screen there, and asked of the search engine for suggestions
+        // (#2771).
+        let words = wordsToCarry ?? (launchDraftIsPrivate && !tab.shy ? "" : launchDraft)
         launchDraft = ""
         // Over the page, even from the address line's field (#1374).
         inlineEdit = false
@@ -6630,6 +6635,25 @@ final class Browser: NSObject, ObservableObject {
     /// What was typed into ⌘T's field when it was put away without opening
     /// anything: Escape, a click outside, ⌘W or ⌘T again.
     private var launchDraft = ""
+    /// Typed over a private page: only another private page gets it back.
+    private var launchDraftIsPrivate = false
+
+    /// The tab last in front is private, and so is what is in the field.
+    /// Kept, as that tab may be out of the row by the time another is in
+    /// front: nothing is, for a moment, when a window's only tab moves away.
+    private var wordsArePrivate = false
+
+    /// Another tab is in front, however it came there: words typed over a
+    /// private page, or in a private new tab, don't stay in the field over a
+    /// regular one. Picking a tab always let go of them, but not a page
+    /// opening a window in front, nor the only tab moved to another window
+    /// or space, which leaves a regular one with the field still up (#2771).
+    private func leavePrivateWords() {
+        guard let front = active else { return }
+        let crossed = wordsArePrivate && !front.shy
+        wordsArePrivate = front.shy
+        if crossed, !typed.isEmpty { typed = "" }
+    }
 
     /// The words in the field now up, for another of its keys to carry on
     /// with: ⌘T, ⌘L and ⌘K change where Return goes, not what was typed.
@@ -7423,8 +7447,11 @@ final class Browser: NSObject, ObservableObject {
     /// window when its last tab closes, and in a space of a window that
     /// shows others, where ⌘W on a space's empty tab closed the window and
     /// every other space with it (#2470). ⇧⌘W still closes the window.
+    /// Not with Close the window with its last page: the only page closes
+    /// the window there, other spaces or not, and the new tab left beside
+    /// pins stayed whatever ⌘W was pressed (reported by email).
     var keepsEmptyTab: Bool {
-        prefs.keepWindowAfterLast || (showsSpaces && spaces.count > 1)
+        prefs.keepWindowAfterLast || (showsSpaces && spaces.count > 1 && !prefs.closesWindowWithLastPage)
     }
 
     /// Everything but this one. Pinned tabs are put down rather than removed —
@@ -9271,6 +9298,7 @@ final class Browser: NSObject, ObservableObject {
             Tab(configuration: page ?? Web.configuration(space: spaceID))
         }
         prepare(tab)
+        tab.forLink = link
         // A link opened from a grouped tab joins its group, only while groups
         // are on: turned off, they sleep, and nothing new goes into one.
         // `loose`: the floating new tab or ⌘K's, which is ⌘T's tab and came
@@ -9418,10 +9446,11 @@ final class Browser: NSObject, ObservableObject {
     /// page gets a tab of its own, in front.
     func arrive(_ url: URL) {
         if let active, active.isBlank, typed.isEmpty, !active.floating {
+            active.forLink = true
             active.go(to: url)
             editing = false
         } else {
-            open(url, foreground: true)
+            open(url, foreground: true).forLink = true
         }
     }
 
@@ -11640,6 +11669,7 @@ final class Browser: NSObject, ObservableObject {
         // what was typed, for the next ⌘T to carry on with.
         if launching {
             launchDraft = typed
+            launchDraftIsPrivate = active?.shy == true
             launching = false
             siteChip = nil
             editing = false
@@ -12483,6 +12513,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             } else {
                 NSWorkspace.shared.open(url)
             }
+            closeLeftover(webView, scheme: scheme)
             return
         }
         // A test run can't show the question (see Dialogs): it says it would.
@@ -12518,6 +12549,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
                     self.allowApp(appID, site: site, in: page, shy: shy)
                 }
                 NSWorkspace.shared.open(url)
+                self.closeLeftover(webView, scheme: scheme)
             }
         }, drop: {})
     }
@@ -13830,7 +13862,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     /// A small window's tab (see Little.swift). This browser looks after its
     /// pages without it being one of its tabs, so tab(for:) never finds it,
     /// and a link that failed to load there left the window blank.
-    private func littleTab(for webView: WKWebView) -> Tab? {
+    func littleTab(for webView: WKWebView) -> Tab? {
         LittleWindow.all.first { $0.tab.built === webView }?.tab
     }
 
@@ -13864,6 +13896,7 @@ extension Browser: WKDownloadDelegate {
             return answerTwice(twice, download: download) { [weak self] again in
                 guard let self else { return completionHandler(nil) }
                 if again {
+                    self.fetches.entry(for: download)?.heldForAnswer = true
                     self.place(download, response: response, suggestedFilename: suggestedFilename, completionHandler: completionHandler)
                 } else {
                     self.dropBeforePlacing(download)
@@ -13972,6 +14005,7 @@ extension Browser: WKDownloadDelegate {
         // gave it: never from "report 2.pdf", whose own " 2" is not its name.
         if chosen == nil { fetches.entry(for: download)?.retryName = prefs.asksWhereToSave || askedInstead ? file.lastPathComponent : name }
         if chosen == nil { fetches.entry(for: download)?.inDefaultFolder = !prefs.asksWhereToSave && !askedInstead }
+        if chosen == nil, prefs.asksWhereToSave || askedInstead { fetches.entry(for: download)?.heldForAnswer = true }
         completionHandler(file)
         announce("Downloading \(file.lastPathComponent)")
     }
@@ -14203,14 +14237,35 @@ extension Browser: WKDownloadDelegate {
         // One that can be resumed is still the extension's.
         if resumeData == nil { forgetAsked(download) }
         let entry = fetches.entry(for: download)
+        // A private one has no row to go on in.
+        let listed = !unlisted.contains(ObjectIdentifier(download))
         guard let ended = fetches.fail(download, error: error, resumeData: resumeData) else { return }
         ended.owner.relinquish(download)
+        if let entry, listed, Browser.asksAgainAfterAnswer(entry, error) {
+            entry.heldForAnswer = false
+            DispatchQueue.main.async { [weak self] in self?.retryDownload(entry) }
+            return
+        }
         if let entry, Browser.movesAfterRefusal(entry, error) {
             entry.askedAfterRefusal = true
             DispatchQueue.main.async { [weak self] in self?.moveAfterRefusal(entry) }
             return
         }
         if ended.announceFailure { announce("Download failed") }
+    }
+
+    /// A download whose server hung up while you were choosing where to save
+    /// it (#2767). WebKit takes the first megabyte or so and leaves the rest
+    /// waiting until it has a place to write; a server that gives up on a
+    /// line nobody reads closes it, and the download then failed the moment
+    /// the panel did, with "The network connection was lost". Asked for once
+    /// more, to the place picked, now that nothing holds it up. Not one that
+    /// had got well under way: that is the line's doing, and Resume's.
+    static func asksAgainAfterAnswer(_ entry: FetchEntry, _ error: Error) -> Bool {
+        let error = error as NSError
+        return entry.heldForAnswer && entry.canRetry && entry.completedBytes < 16 << 20
+            && error.domain == NSURLErrorDomain
+            && [NSURLErrorNetworkConnectionLost, NSURLErrorTimedOut].contains(error.code)
     }
 
     /// A download the downloads folder refused before a byte was written

@@ -440,6 +440,10 @@ enum SyncItems {
             let mine = local.first { $0.id == id }
             var folder = PinFolder(id: id, name: synced.name, parent: synced.parent, collapsed: mine?.collapsed ?? false,
                                    feed: synced.feed, color: synced.color)
+            // Where it stands among its pins isn't synced: kept from here
+            // while it is in the same folder, or each pass would send it
+            // back above them.
+            if let mine, mine.parent == synced.parent { folder.afterPin = mine.afterPin }
             folder.items = synced.feed != nil && mine?.feed == synced.feed ? mine?.items : nil
             return folder
         }

@@ -459,6 +459,24 @@ final class SyncTests: XCTestCase {
         return (a, b, old ? Rows(mac("O", scope: scope), space: s, old: true) : nil)
     }
 
+    /// A folder's place among its pins (PinFolder.afterPin) isn't synced: a
+    /// pass leaves it as it is here, unless the folder went into another.
+    func testAFoldersPlaceAmongThePinsStaysThroughASync() {
+        let s = UUID()
+        let work = PinFolder(id: UUID(), name: "Work")
+        var placed = work
+        placed.afterPin = UUID()
+        let same = SyncItems.pinFolders([s: [work]])
+        XCTAssertEqual(SyncItems.pinFolders([s: [placed]]), same, "not in what goes")
+        XCTAssertEqual(SyncItems.applyPinFolders(same, space: s, local: [placed]), [placed])
+        XCTAssertEqual(ICloudMerge.adopt(folders: [work], local: [placed], joining: false), [placed])
+        let other = PinFolder(id: UUID(), name: "Other")
+        var moved = work
+        moved.parent = other.id
+        XCTAssertEqual(SyncItems.applyPinFolders(SyncItems.pinFolders([s: [other, moved]]), space: s, local: [other, placed]), [other, moved])
+        XCTAssertEqual(ICloudMerge.adopt(folders: [other, moved], local: [other, placed], joining: false), [other, moved])
+    }
+
     func testPinFoldersGoAndComeBackTheSame() {
         let s = UUID()
         let feed = URL(string: "https://blog.example/feed")!

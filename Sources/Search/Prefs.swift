@@ -312,7 +312,6 @@ enum Retired {
         .init(key: "reader.twins", icon: "doc.text", title: "Read the site's own Markdown", builtIn: false),
         .init(key: "field.hidesPage", icon: "rectangle.fill", title: "Hide the page behind the field", builtIn: false),
         .init(key: "tabs.clickAddressOnly", icon: "character.cursor.ibeam", title: "Clicking the tab you're on edits its address only", builtIn: false),
-        .init(key: "pages.bounce", icon: "arrow.up.and.down", title: "Bounce at the top and bottom", builtIn: false),
     ]
 
     /// The choice a line holds, nil where there is none. pins.keep reads its
@@ -381,7 +380,6 @@ extension Preferences {
         case "reader.twins": return \.readsTwins
         case "field.hidesPage": return \.fieldHidesPage
         case "tabs.clickAddressOnly": return \.tabClickAddressOnly
-        case "pages.bounce": return \.bounces
         default: return nil
         }
     }
@@ -972,6 +970,14 @@ final class Preferences: ObservableObject {
     @Published var sleepsTabs: Bool {
         didSet { store.set(sleepsTabs, forKey: "tabs.sleep") }
     }
+    /// How much of this Mac's memory open pages may hold before the tabs
+    /// used longest ago sleep (#998, see PageLimit). Off unless chosen.
+    @Published var pageLimit: PageLimit {
+        didSet {
+            store.set(pageLimit.rawValue, forKey: PageLimit.key)
+            PageLimit.follow()
+        }
+    }
     /// Pages that save by themselves (Google Docs, Sheets, Slides) sleep
     /// with the others even while holding something typed (idea 1654). Off
     /// unless chosen: anything typed keeps a tab awake.
@@ -1084,6 +1090,11 @@ final class Preferences: ObservableObject {
     /// rather than the neighbour (see Browser.close). Off unless asked for.
     @Published var closeGoesBack: Bool {
         didSet { store.set(closeGoesBack, forKey: "tabs.closeGoesBack") }
+    }
+    /// A tab a link opened closes once its page has sent you on to an app,
+    /// a meeting's or a sign-in's (see LeftoverTabs.swift). Off unless asked for.
+    @Published var closesLeftoverTabs: Bool {
+        didSet { store.set(closesLeftoverTabs, forKey: "tabs.closeAfterApp") }
     }
     /// A blank tab shows the sites of the bookmark folder called Home
     /// (HomeGrid.swift). On unless turned off.
@@ -1631,7 +1642,8 @@ final class Preferences: ObservableObject {
         }
     }
     /// Pages bounce at their top and bottom, as in Safari, rather than stop
-    /// there (see Swipe.calm). Off unless asked for.
+    /// there (see Swipe.calm). Off unless asked for. Its switch was out of
+    /// Settings from 27 Nov 2026 to 24 Dec: a line kept from before stands.
     @Published var bounces: Bool {
         didSet {
             store.set(bounces, forKey: "pages.bounce")
@@ -1838,6 +1850,14 @@ final class Preferences: ObservableObject {
         didSet { store.set(spacePlus, forKey: Preferences.spacePlusKey) }
     }
     nonisolated static let spacePlusKey = "spaces.plus"
+    /// With a button per space and profiles in one window, every profile's
+    /// spaces in the row, profile by profile, as Arc's foot lists them all,
+    /// rather than only those of the profile on screen (Browser.buttonSpaces).
+    /// Off unless asked for.
+    @Published var spaceButtonsEveryProfile: Bool {
+        didSet { store.set(spaceButtonsEveryProfile, forKey: Preferences.spaceButtonsEveryProfileKey) }
+    }
+    nonisolated static let spaceButtonsEveryProfileKey = "spaces.buttons.everyProfile"
     /// The space's icon and name above the column's rows, as Arc heads its
     /// pinned tabs with the space's name. Off unless asked for, and only with
     /// spaces on.
@@ -2542,6 +2562,7 @@ final class Preferences: ObservableObject {
         sleepsTabs = store.object(forKey: "tabs.sleep") as? Bool ?? true
         dimsSleepingTabs = store.bool(forKey: "tabs.sleep.dim")
         dimsWaitingPins = store.bool(forKey: "tabs.sleep.dimWaitingPins")
+        pageLimit = PageLimit.chosen
         sleepsSelfSaving = store.bool(forKey: "tabs.sleep.selfSaving")
         hidesBack = store.bool(forKey: "helm.back.hidden")
         hidesForward = store.bool(forKey: "helm.forward.hidden")
@@ -2561,6 +2582,7 @@ final class Preferences: ObservableObject {
         closeUnderField = store.bool(forKey: "tabs.closeUnderField")
         closesGroupedTabs = store.bool(forKey: "tabs.closeGroupedTabs")
         closeGoesBack = store.bool(forKey: "tabs.closeGoesBack")
+        closesLeftoverTabs = store.bool(forKey: "tabs.closeAfterApp")
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         undoReopensTab = Retired.on("tabs.undoReopens", store)
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
@@ -2783,6 +2805,7 @@ final class Preferences: ObservableObject {
         spaceButtons = store.bool(forKey: Preferences.spaceButtonsKey)
         spaceDots = store.bool(forKey: Preferences.spaceDotsKey)
         spacePlus = store.object(forKey: Preferences.spacePlusKey) as? Bool ?? true
+        spaceButtonsEveryProfile = store.bool(forKey: Preferences.spaceButtonsEveryProfileKey)
         spaceHeading = store.bool(forKey: Preferences.spaceHeadingKey)
         wrapSpaces = store.bool(forKey: Preferences.wrapSpacesKey)
         spreadDoor = store.bool(forKey: Preferences.spreadDoorKey)
@@ -2841,7 +2864,7 @@ final class Preferences: ObservableObject {
         let glides = store.object(forKey: "wheel.smooth") as? Bool ?? false
         wheelGlides = glides
         WheelGlide.on = glides
-        let bouncing = Retired.off("pages.bounce", store)
+        let bouncing = store.bool(forKey: "pages.bounce")
         bounces = bouncing
         Swipe.bounces = bouncing
         // "pages.120" was a switch before it was three choices: on is now
@@ -2995,7 +3018,7 @@ final class Preferences: ObservableObject {
         take(\.glassStyle, "window.glass.style", store.string(forKey: "window.glass.style").flatMap(GlassStyle.init), or: .frosted)
         take(\.liquidTabs, store.bool(forKey: "tabs.liquid"))
         take(\.liquidPins, store.object(forKey: "tabs.liquid.pins") as? Bool ?? true)
-        take(\.bounces, Retired.off("pages.bounce", store))
+        take(\.bounces, store.bool(forKey: "pages.bounce"))
         Swipe.bounces = bounces
         take(\.glyph, "glyph", store.string(forKey: "glyph").flatMap(Glyph.init), or: Glyph.standard)
         take(\.tabsGive, Retired.off("tabs.give", store))

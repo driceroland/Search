@@ -796,10 +796,70 @@ enum DuskColours {
         }, true);
       };
 
+      // Something being written: an email, a post. When two lines are joined
+      // with ⌫, a list is made or something is pasted, WebKit keeps the
+      // writing's look by copying its colour onto it, and the colour it finds
+      // is ours. An email went out with it, near white on the reader's white
+      // page (#2769). So a colour of ours that an edit has just written into
+      // the text is taken out again before the page hears of the edit: gone
+      // where the writing looks the same without it, else the site's own.
+      // `theirs`: what already named that colour before the edit isn't ours.
+      // The span stays, saying nothing: taken out, Undo would lose its place.
+      var theirs = new WeakMap();
+      var says = function (el) { return el.style.getPropertyValue('color') + '/' + el.style.getPropertyValue('background-color'); };
+      var writingIn = function (e) {
+        var el = e.composedPath ? e.composedPath()[0] : e.target;
+        if (el && el.nodeType !== 1) el = el.parentElement;
+        if (!el || !el.isContentEditable) return null;
+        while (el.parentElement && el.parentElement.isContentEditable) el = el.parentElement;
+        return el;
+      };
+      var coloured = '[style*="color"]';
+      var noteTheirs = function (e) {
+        var host = showing && writingIn(e);
+        if (host) host.querySelectorAll(coloured).forEach(function (el) { theirs.set(el, says(el)); });
+      };
+      var ourColours = function (e) {
+        var host = showing && writingIn(e);
+        if (!host) return;
+        var fresh = [].filter.call(host.querySelectorAll(coloured), function (el) { return theirs.get(el) !== says(el); });
+        if (!fresh.length) return;
+        var dark = getComputedStyle(host).color, plain = null;
+        fresh.forEach(function (el) {
+          var ground = el.style.getPropertyValue('background-color');
+          if (ground.indexOf('oklch(') === 0) el.style.removeProperty('background-color');
+          var ink = el.style.getPropertyValue('color');
+          if (ink && (ink === dark || ink.indexOf('oklch(') === 0)) {
+            el.style.removeProperty('color');
+            if (getComputedStyle(el).color !== dark) {
+              if (plain === null) plain = aside(function () { return getComputedStyle(host).color; });
+              el.style.setProperty('color', plain);
+            }
+          }
+          if (!el.getAttribute('style')) el.removeAttribute('style');
+          theirs.set(el, says(el));
+        });
+      };
+      doc.addEventListener('focusin', noteTheirs, true);
+      doc.addEventListener('beforeinput', noteTheirs, true);
+      doc.addEventListener('input', ourColours, true);
+
       var own = function () {
         var list = [ground, marks];
         twins.forEach(function (t) { list.push(t.sheet); });
         return list;
+      };
+
+      // The page's own colours, read with ours set aside for a moment.
+      var aside = function (read) {
+        if (!showing) return read();
+        var result;
+        quietly(function () {
+          own().forEach(function (s) { s.disabled = true; });
+          result = read();
+          own().forEach(function (s) { s.disabled = false; });
+        });
+        return result;
       };
 
       return {
@@ -825,17 +885,7 @@ enum DuskColours {
           markups(doc.body);
           if (showing) paint([doc.body]);
         },
-        // The page's own colours, read with ours set aside for a moment.
-        aside: function (read) {
-          if (!showing) return read();
-          var result;
-          quietly(function () {
-            own().forEach(function (s) { s.disabled = true; });
-            result = read();
-            own().forEach(function (s) { s.disabled = false; });
-          });
-          return result;
-        },
+        aside: aside,
         stats: function () {
           var n = 0;
           twins.forEach(function (t) { if (t.text) n += t.sheet.cssRules.length; });

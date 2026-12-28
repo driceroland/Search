@@ -4427,6 +4427,36 @@ final class Bench {
                 ])
             }
 
+        #if DEBUG
+        case "applekeeper":
+            // The Apple Passwords keeper as a process of its own, holding a
+            // made-up helper (Tests/apple_keeper.py): "start" runs one with
+            // `program` for a helper, tells it to keep a made-up pairing,
+            // left in this test world's own file, and lets go as a quit
+            // does. Without it, how the pick-up at launch went. Never the
+            // keychain nor Apple's helper. Debug builds in test runs only.
+            guard Store.testing, Store.world != nil, #available(macOS 15.4, *) else {
+                answer(["error": "applekeeper is for test runs"]); return
+            }
+            guard let program = request["start"] as? String else {
+                let apple = ApplePasswords.shared
+                answer(["paired": apple.state == .paired && apple.kept, "picking": apple.pickingUp, "lost": apple.lostKept ?? ""])
+                return
+            }
+            Task { @MainActor in
+                let link = KeeperLink(launch: KeeperLink.launcher(program: URL(fileURLWithPath: program)))
+                guard (try? await link.start()) != nil, let helper = await link.identified(within: 10) else {
+                    answer(["error": "no keeper: \(UnixSocket.silence(AppleKeeper.socket))"]); return
+                }
+                let made = KeptPairing(helper: helper, tid: "made up", base64: false, secret: Data(count: 16),
+                                       fillsCodes: false, keeper: Data("made up for the probe".utf8))
+                guard KeychainPairings.shared.save(made) else { answer(["error": "not written"]); return }
+                link.keep(made.keeper)
+                link.detach()
+                answer(["helper": helper])
+            }
+        #endif
+
         case "appleoffer":
             // The rows about Apple Passwords under a sign-in box. First,
             // "Use your Apple passwords?" (ApplePasswordsOffer),

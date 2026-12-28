@@ -37,6 +37,36 @@ final class LittleWindowFrameTests: XCTestCase {
         XCTAssertTrue(joining.contains(.fullScreenAuxiliary))
     }
 
+    /// Over another app in full screen it is a panel that leaves that app in
+    /// front, with the keys all the same; anywhere else a plain window
+    /// (reported by email: it still switched desktops in 1.0.30).
+    func testOverAFullScreenAppItIsAPanelThatDoesNotActivate() throws {
+        let panel = try XCTUnwrap(LittleWindow.make(overFullScreen: true) as? NSPanel)
+        XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel))
+        XCTAssertTrue(panel.styleMask.isSuperset(of: [.titled, .closable, .resizable, .miniaturizable]))
+        XCTAssertTrue(panel.canBecomeKey)
+        XCTAssertTrue(panel.canBecomeMain)
+        XCTAssertFalse(panel.hidesOnDeactivate, "it stays when another app is clicked")
+        XCTAssertFalse(panel.becomesKeyOnlyIfNeeded)
+        let plain = LittleWindow.make(overFullScreen: false)
+        XCTAssertFalse(plain is NSPanel)
+        XCTAssertFalse(plain.styleMask.contains(.nonactivatingPanel))
+    }
+
+    /// What counts as an app in full screen: its window over the whole of a
+    /// screen, but for the strip beside a notch.
+    func testAFullScreenWindowFillsItsScreen() {
+        let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let fills = { StayBehind.fillsScreen($0, screen: screen, notch: $1) }
+        XCTAssertTrue(fills(screen, 0))
+        XCTAssertTrue(fills(CGRect(x: 0, y: 32, width: 1512, height: 950), 32))
+        XCTAssertFalse(fills(CGRect(x: 0, y: 25, width: 1512, height: 957), 0), "under the menu bar")
+        XCTAssertFalse(fills(CGRect(x: 0, y: 0, width: 756, height: 982), 0), "half of it")
+        XCTAssertFalse(fills(CGRect(x: 0, y: 32, width: 1512, height: 880), 32), "above the Dock")
+        let second = CGRect(x: 1512, y: -200, width: 1920, height: 1080)
+        XCTAssertTrue(StayBehind.fillsScreen(second, screen: second, notch: 0))
+    }
+
     /// Made active a moment after it is ordered in, it still comes to the
     /// desktop on screen rather than sliding you to another one: the move
     /// to the active desktop is its own, not only the order-in's, so

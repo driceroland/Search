@@ -12,16 +12,25 @@ import WebKit
 /// the loop itself waits on Apple. What Search can do is not leave it
 /// burning a core all night with nothing to blame.
 ///
+/// A process can also be out of threads. WebKit decodes each large animated
+/// image on a thread of its own, which waits there between frames, and macOS
+/// allows a process 512: a wiki's page of GIFs takes them all. Nothing is left
+/// to run the close on, nor WebKit's own timer that ends a process which
+/// doesn't answer it, and macOS then suspends it, at no CPU and with all its
+/// memory (3.6 GB), until Search quits.
+///
 /// A while after the view goes, the process is looked at once. Only one
-/// that spent most of that time on the CPU, that is still a WebKit page
-/// process, and that no other view of Search's still uses is ended. An idle
-/// one WebKit keeps around for reuse is left alone.
+/// that spent most of that time on the CPU or has no thread left, that is
+/// still a WebKit page process, and that no other view of Search's still uses
+/// is ended. An idle one WebKit keeps around for reuse is left alone.
 @MainActor
 enum Stuck {
     /// Time for a healthy page to wind down after its view is gone.
     static let wait: TimeInterval = 10
     /// Share of one core that counts as stuck over `wait`.
     static let busy = 0.8
+    /// Threads macOS lets a process have for queued work (kern.wq_max_threads).
+    static let mostThreads = 512
 
     static func watch(_ web: WKWebView) {
         // An extension's page runs in that extension's own process, with
@@ -34,7 +43,7 @@ enum Stuck {
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
             MainActor.assumeIsolated {
                 guard let end = cpu(pid), end >= start,
-                      Double(end - start) / 1e9 >= wait * busy,
+                      Double(end - start) / 1e9 >= wait * busy || outOfThreads(pid),
                       isPage(pid) else { return }
                 // A page a link opened can share its opener's process; that
                 // one is still somebody's.
@@ -58,6 +67,14 @@ enum Stuck {
         guard base.denom > 0 else { return nil }
         let ticks = usage.ri_user_time &+ usage.ri_system_time
         return ticks.multipliedReportingOverflow(by: UInt64(base.numer)).partialValue / UInt64(base.denom)
+    }
+
+    /// Whether the process has as many threads as macOS allows it.
+    private static func outOfThreads(_ pid: pid_t) -> Bool {
+        var info = proc_taskinfo()
+        let size = Int32(MemoryLayout<proc_taskinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &info, size) == size else { return false }
+        return Int(info.pti_threadnum) >= mostThreads
     }
 
     /// When the process started, in microseconds: with its number, which

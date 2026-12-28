@@ -32,6 +32,13 @@ PAGES = {
     # The box is drawn by the page's script, 1.2 s after it loads.
     "/app": "<!doctype html><title>app</title><style>html,body{margin:0;height:100%;overflow:hidden}</style><body><div id=root>Loading…</div>"
             "<script>setTimeout(() => { document.getElementById('root').innerHTML = " + repr(BOX) + " }, 1200)</script>",
+    # The window scrolls, over a list the page's script draws 1.2 s after it
+    # loads, as a feed or a single-page site does.
+    "/feed": "<!doctype html><title>feed</title><body style='margin:0'><div id=root>Loading…</div>"
+             "<script>setTimeout(() => { document.getElementById('root').innerHTML = " + repr(LINES) + " }, 1200)</script>",
+    # The same, but the page picks its own place once it has drawn.
+    "/own": "<!doctype html><title>own</title><body style='margin:0'><div id=root>Loading…</div>"
+            "<script>setTimeout(() => { document.getElementById('root').innerHTML = " + repr(LINES) + "; scrollTo(0, 700) }, 1200)</script>",
     # The window itself scrolls: what already came back.
     "/plain": f"<!doctype html><title>plain</title><body style='margin:0'>{LINES}",
 }
@@ -95,6 +102,34 @@ def case_plain():
     t.ok("plain: a page that scrolls the window still wakes where it was", after == before == 5000, (before, after))
     close(a, b)
 
+WINDOW = "Math.round(scrollY)"
+
+def case_feed():
+    a, b, before, slept = open_at("/feed", 0, js=WINDOW, scroll="scrollTo(0, 7000)")
+    t.ok("feed: scrolled before sleeping", before == 7000, before)
+    t.ok("feed: asleep", slept.get("asleep") is True, slept)
+    after = back_to(a, within=4.5, js=WINDOW)
+    t.ok("feed: a list drawn late still wakes where the window was", after == 7000, after)
+    close(a, b)
+
+def case_own_place():
+    a, b, before, slept = open_at("/own", 0, js=WINDOW, scroll="scrollTo(0, 7000)")
+    t.ok("own place: asleep", slept.get("asleep") is True, slept)
+    after = back_to(a, within=4.5, js=WINDOW)
+    t.ok("own place: where the page itself scrolls to stands", after == 700, after)
+    close(a, b)
+
+def case_feed_user_first():
+    a, b, before, slept = open_at("/feed", 0, js=WINDOW, scroll="scrollTo(0, 7000)")
+    t.ok("feed, user first: asleep", slept.get("asleep") is True, slept)
+    sv.cmd({"do": "select", "id": a})
+    sv.cmd({"do": "wait", "id": a, "seconds": 8})
+    sv.cmd({"do": "notches", "id": a, "notches": 2, "gap": 60, "lines": -3, "probe": WINDOW})
+    time.sleep(3.5)
+    after = sv.ev(a, WINDOW)
+    t.ok("feed, user first: a window the person scrolled isn't moved", after < 2000, after)
+    close(a, b)
+
 def case_user_first():
     # The person scrolls the box before it is put back: theirs stands.
     a, b, before, slept = open_at("/app", 9000)
@@ -125,6 +160,9 @@ try:
     case_box()
     case_late()
     case_plain()
+    case_feed()
+    case_own_place()
+    case_feed_user_first()
     case_user_first()
     case_other_page()
 finally:

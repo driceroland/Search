@@ -151,11 +151,21 @@ final class ExtensionClipboardTests: XCTestCase {
         chrome.runtime.getManifest = () => ({ background: { service_worker: "worker.js" },
           permissions: \#(clipboardWrite ? #"["clipboardWrite", "offscreen"]"# : #"["offscreen"]"#) });
         globalThis.webkitCopies = false;
+        globalThis.addEventListener ||= () => {}; globalThis.removeEventListener ||= () => {};
         globalThis.execCalls = [];
         class DataTransfer {
-          constructor() { this.store = {}; }
-          setData(type, value) { this.store[type] = String(value); }
+          constructor() { this.store = {}; this.items = new DataTransferItemList(this); }
+          // WebKit cleans text/html up on the way in.
+          setData(type, value) { this.store[type] = type === "text/html" ? "cleaned" : String(value); }
           getData(type) { return this.store[type] ?? ""; }
+          clearData(type) { if (type === undefined) this.store = {}; else delete this.store[type]; }
+        }
+        class DataTransferItemList {
+          constructor(data) { this.data = data; }
+          add(value, type) { if (typeof value === "string") this.data.store[type] = value; }
+          get 0() { return { kind: "string", type: Object.keys(this.data.store)[0] }; }
+          remove(at) { delete this.data.store[this[at].type]; }
+          clear() { this.data.store = {}; }
         }
         class ClipboardEvent {
           constructor(type, init) { this.type = type; this.clipboardData = init.clipboardData; this.defaultPrevented = false; }
@@ -166,9 +176,9 @@ final class ExtensionClipboardTests: XCTestCase {
           addEventListener(type, f) { if (type === "copy") this.listeners.push(f); }
           dispatchEvent(event) { for (const f of this.listeners) f(event); return !event.defaultPrevented; }
           getSelection() { const text = this.selection; return { toString: () => text }; }
-          execCommand(command) { execCalls.push(command); return webkitCopies; }
+          execCommand(command) { execCalls.push(command); if (webkitCopies && globalThis.onWebKitCopy) onWebKitCopy(); return webkitCopies; }
         }
-        Object.assign(globalThis, { DataTransfer, ClipboardEvent, Document });
+        Object.assign(globalThis, { DataTransfer, DataTransferItemList, ClipboardEvent, Document });
         globalThis.document = new Document();
         """#)
     }
@@ -193,6 +203,123 @@ final class ExtensionClipboardTests: XCTestCase {
         XCTAssertEqual(js.evaluateScript("document.execCommand('copy')")?.toBool(), true)
         for _ in 0..<20 { js.evaluateScript("void 0") }
         XCTAssertEqual(js.evaluateScript("nativeCalls[1].args[0]")?.toString(), "from listener")
+    }
+
+    /// Paper Snapshot's offscreen.js puts text/html alone, its own elements
+    /// and all: it was dropped, and execCommand answered false.
+    func testExecCommandCopyCarriesTheListenersHTMLAsWritten() throws {
+        let js = try copyPage(clipboardWrite: true)
+        js.evaluateScript("nativeReply = { value: null }; globalThis.markup = `<x-paper-html data-v=\"1\"><p style='color:red'>é</p><!-- kept --></x-paper-html>`; globalThis.puts = () => {};")
+        js.evaluateScript(#"document.addEventListener("copy", (e) => { puts(e.clipboardData); e.preventDefault(); });"#)
+        let copy = { (puts: String) -> Bool in
+            js.evaluateScript("puts = (data) => { \(puts) };")
+            let said = js.evaluateScript("document.execCommand('copy')")?.toBool() == true
+            for _ in 0..<20 { js.evaluateScript("void 0") }
+            return said
+        }
+        let last = { js.evaluateScript("(({ api, args }) => JSON.stringify([api, ...args.slice(0, -1)]))(nativeCalls[nativeCalls.length - 1])")?.toString() }
+        XCTAssertTrue(copy("data.setData('text/html', markup)"))
+        XCTAssertEqual(last(), js.evaluateScript("JSON.stringify(['clipboard.writeHTML', '', markup])")?.toString())
+        XCTAssertEqual(js.evaluateScript("nativeCalls[0].args.length")?.toInt32(), 3, "The token goes last")
+        XCTAssertTrue(copy("data.setData('text/html', markup); data.setData('text/plain', 'words')"))
+        XCTAssertEqual(last(), js.evaluateScript("JSON.stringify(['clipboard.writeHTML', 'words', markup])")?.toString())
+        XCTAssertTrue(copy("data.setData('Text/HTML', markup); data.clearData('text/html'); data.setData('text', 'words')"))
+        XCTAssertEqual(last(), #"["clipboard.writeText","words"]"#)
+        XCTAssertFalse(copy("data.setData('text/html', markup); data.clearData()"), "Nothing left to copy")
+        XCTAssertEqual(js.evaluateScript("nativeCalls.length")?.toInt32(), 3)
+        XCTAssertNil(js.exception?.toString())
+    }
+
+    /// Where WebKit does copy, it cleans the listener's HTML: what the
+    /// extension wrote goes over it, and nothing else is touched.
+    func testHTMLWebKitCopiedIsWrittenAgainAsWritten() throws {
+        let js = try copyPage(clipboardWrite: true)
+        js.evaluateScript(#"""
+        nativeReply = { value: null }; webkitCopies = true;
+        const seers = new Set();
+        globalThis.addEventListener = (type, f) => { if (type === "copy") seers.add(f); };
+        globalThis.removeEventListener = (type, f) => { seers.delete(f); };
+        globalThis.puts = () => {}; globalThis.prevents = true;
+        document.addEventListener("copy", (e) => { puts(e.clipboardData); if (prevents) e.preventDefault(); });
+        """#)
+        // WebKit's own dispatch, from inside its execCommand.
+        js.evaluateScript(#"""
+        globalThis.onWebKitCopy = () => {
+          const event = new ClipboardEvent("copy", { clipboardData: new DataTransfer() });
+          seers.forEach((f) => f(event)); document.dispatchEvent(event);
+        };
+        """#)
+        let copy = { (puts: String) -> Int32 in
+            js.evaluateScript("nativeCalls.length = 0; puts = (data) => { \(puts) };")
+            XCTAssertEqual(js.evaluateScript("document.execCommand('copy')")?.toBool(), true)
+            for _ in 0..<20 { js.evaluateScript("void 0") }
+            return js.evaluateScript("nativeCalls.length")?.toInt32() ?? -1
+        }
+        XCTAssertEqual(copy("data.setData('text/html', '<x-paper-html><!-- kept --></x-paper-html>'); data.setData('text/plain', 'words')"), 1)
+        XCTAssertEqual(js.evaluateScript("JSON.stringify([nativeCalls[0].api, ...nativeCalls[0].args.slice(0, -1)])")?.toString(),
+                       #"["clipboard.writeHTML","words","<x-paper-html><!-- kept --></x-paper-html>"]"#)
+        XCTAssertEqual(copy("data.setData('text/plain', 'words')"), 0, "Text WebKit copied is right already")
+        XCTAssertEqual(copy("data.setData('text/html', '<b>x</b>'); data.setData('web/custom', '1')"), 0, "Another type would be lost")
+        XCTAssertEqual(copy("data.setData('text/html', '<b>x</b>'); data.items.add('1', 'web/custom')"), 0, "Nor one put in through items")
+        XCTAssertEqual(copy("data.setData('text/html', '<b>x</b>'); data.items.add({})"), 0, "Nor a file")
+        XCTAssertEqual(copy("data.items.add('<x-paper-html></x-paper-html>', 'text/html')"), 1)
+        XCTAssertEqual(js.evaluateScript("nativeCalls[0].args[1]")?.toString(), "<x-paper-html></x-paper-html>")
+        for out in ["remove(0)", "clear()"] {
+            XCTAssertEqual(copy("data.setData('text/html', '<b>x</b>'); data.items.\(out); data.setData('text/plain', 'words')"), 0, "HTML taken out again isn't written")
+        }
+        js.evaluateScript("prevents = false;")
+        XCTAssertEqual(copy("data.setData('text/html', '<b>x</b>')"), 0, "Not prevented: WebKit copied the selection instead")
+        XCTAssertEqual(js.evaluateScript("seers.size")?.toInt32(), 0)
+        XCTAssertNil(js.exception?.toString())
+    }
+
+    func testExecCommandCopyOfHTMLNeedsClipboardWriteToo() throws {
+        for js in [try copyPage(clipboardWrite: false), try copyPage(clipboardWrite: true, inContent: true)] {
+            js.evaluateScript(#"document.addEventListener("copy", (e) => { e.clipboardData.setData("text/html", "<b>x</b>"); e.preventDefault(); });"#)
+            XCTAssertEqual(js.evaluateScript("document.execCommand('copy')")?.toBool(), false)
+            for _ in 0..<20 { js.evaluateScript("void 0") }
+            XCTAssertEqual(js.evaluateScript("nativeCalls.length")?.toInt32(), 0)
+        }
+    }
+
+    func testHTMLIsWrittenAsHTMLUnderTheTextsOwnGate() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.setString("before", forType: .string)
+        let owner = Extensions.shared
+        let id = "test-html-\(UUID().uuidString)"
+        let html = "<x-paper-html data-v=\"1\"><p>é</p><!-- kept --></x-paper-html>"
+        let saved = (owner.pageTouched, owner.pageTouchedView)
+        owner.pageTouched = nil
+        owner.pageTouchedView = nil
+        defer {
+            (owner.pageTouched, owner.pageTouchedView) = saved
+            ExtensionShims.forgetClipboard(id, in: owner)
+        }
+        // No permission, no gesture: refused, and the clipboard left alone.
+        do {
+            try await ExtensionShims.writeClipboard("", html: html, id: id, token: "t", hasWritePermission: false,
+                                                    activeShy: false, owner: owner, to: board) { _, _, _ in true }
+            XCTFail("HTML must pass the same gate as text")
+        } catch {}
+        XCTAssertEqual(board.string(forType: .string), "before")
+        XCTAssertNil(board.string(forType: .html))
+
+        try await ExtensionShims.writeClipboard("", html: html, id: id, token: "", hasWritePermission: true,
+                                                activeShy: false, owner: owner, to: board) { _, _, _ in false }
+        XCTAssertEqual(board.string(forType: .html), "<meta charset='utf-8'>" + html)
+        XCTAssertNil(board.string(forType: .string), "HTML alone: no empty text beside it")
+
+        try await ExtensionShims.writeClipboard("words", html: html, id: id, token: "", hasWritePermission: true,
+                                                activeShy: true, owner: owner, to: board) { _, _, _ in false }
+        XCTAssertEqual(board.string(forType: .html), "<meta charset='utf-8'>" + html)
+        XCTAssertEqual(board.string(forType: .string), "words")
+        XCTAssertNotNil(board.data(forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType")), "A private page's copy stays marked")
+
+        try await ExtensionShims.writeClipboard("plain", id: id, token: "", hasWritePermission: true,
+                                                activeShy: false, owner: owner, to: board) { _, _, _ in false }
+        XCTAssertNil(board.string(forType: .html), "Nothing of the copy before is left")
     }
 
     func testExecCommandLeftAloneWhenWebKitCopiesOrNothingToCopy() throws {

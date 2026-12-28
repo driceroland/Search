@@ -185,7 +185,7 @@ enum SettingsIndex {
         .init(id: "icloud", group: "devices", icon: "icloud",
               title: "Sync with iCloud", detail: "Keeps tabs, pins, spaces and bookmarks the same on your iPhone and other Macs",
               more: "Through your own iCloud, end to end encrypted: Search on your iPhone and your other Macs see this Mac's open tabs (under History and in the address field, as Tabs on Your Other Devices) and share its pins, spaces, bookmarks, search engine and look. Private tabs never go, nor your history, passwords, cookies or sign-ins. On for a new Search once you leave the welcome, where its switch is, so it can be turned off first; off for a Search you had before until you turn it on. Nothing leaves this Mac while it's off. The way to sync with your iPhone. With Sync Macs through a folder on as well, this Mac passes pins, spaces, bookmarks and settings between the two: your iPhone and a Mac on another iCloud account can share them through it.",
-              keys: ["icloud.sync"], words: ["sync", "icloud", "iphone", "ios", "cloudkit", "other devices", "devices", "icloud tabs", "tabs on other devices", "handoff", "cloudkit sync", "iphone sync"]),
+              keys: ["icloud.sync"], words: ["restore bookmarks", "backup", "sync", "icloud", "iphone", "ios", "cloudkit", "other devices", "devices", "icloud tabs", "tabs on other devices", "handoff", "cloudkit sync", "iphone sync"]),
         .init(id: "icloud.erase", group: "devices", icon: "trash",
               title: "Delete Search's data from iCloud", detail: "For every device. What is on each one stays, and sync turns off here",
               words: ["icloud", "delete", "erase", "remove", "sync"], parent: "icloud"),
@@ -607,6 +607,11 @@ enum SettingsIndex {
               title: "Closing a tab goes back to the one before", detail: "Otherwise you land on the tab beside it",
               more: "The tab you viewed last in this space, as ⌃Tab would take you. The other half of a Split View stays first.",
               keys: ["tabs.closeGoesBack"], words: ["close", "previous tab", "recent"]),
+        .init(id: "tabs.closeAfterApp", group: "closing", icon: "rectangle.badge.xmark",
+              title: "Close the leftover tab when a link opens an app", detail: "The page that sent you to an app, like Zoom, closes once you're there",
+              more: "Only a tab a link opened, from another app or a page. Pinned tabs, and email or phone links, stay.",
+              keys: ["tabs.closeAfterApp"], words: ["zoom", "teams", "slack", "meeting", "sign in", "open in app", "launcher", "leftover"],
+              within: "tabs.closeGoesBack"),
         .init(id: "tabs.swipeBackCloses", group: "closing", icon: "xmark.circle",
               title: "Swipe back closes a tab a link opened", detail: "Back to the tab you were on, as Safari and Arc do",
               more: "On the page a link opened in a new tab, with nothing before it, a swipe back shows a cross and closes the tab, then goes to the tab you viewed last. Pages you clicked through in the tab go back as usual first. Only the swipe: a mouse's back button does nothing there, as before.",
@@ -651,8 +656,13 @@ enum SettingsIndex {
               keys: ["tabs.popupWindows"], words: ["popup", "pop-up", "window"], kind: .note, findOnly: true),
         .init(id: "tabs.sleep", group: "memory", icon: "moon.zzz",
               title: "Sleep tabs you aren't using", detail: "A resting tab lets its page go and comes back where you left it",
-              more: "Pinned tabs in the space you're in, sound, calls and anything typed stay awake. Right-click a site's card to keep it awake.",
+              more: "Pinned tabs in the space you're in (unless there's a memory limit), sound, calls and anything typed stay awake. Right-click a site's card to keep it awake.",
               keys: ["tabs.sleep", SleepPace.key], words: ["memory", "discard", "suspend", "ram"], kind: .wide),
+        .init(id: PageLimit.key, group: "memory", icon: "gauge.with.dots.needle.67percent",
+              title: "Limit memory of open pages", detail: "Past it, the tabs used longest ago sleep first, until the others fit",
+              more: "Pinned tabs in the space you're in sleep too, in their place. The page you're on, tabs used in the last five minutes, sound, calls, downloads, anything typed, sites kept awake and pins that may notify stay awake, so the total can still go over.",
+              keys: [PageLimit.key], words: ["memory saver", "ram", "budget", "cap", "maximum", "least recently used", "pins", "sleep", "awake"],
+              within: "tabs.sleep"),
         .init(id: "tabs.sleep.selfSaving", group: "memory", icon: "doc.text",
               title: "Sleep pages that save by themselves, like Google Docs",
               detail: "Docs, Sheets and Slides sleep even with something typed in them",
@@ -673,7 +683,7 @@ enum SettingsIndex {
               keys: ["tabs.sleep.dim"], words: ["sleep", "dim", "fade", "inactive", "suspend"], advanced: true, within: "tabs.marks"),
         .init(id: "tabs.sleep.dimWaitingPins", group: "memory", icon: "pin.slash",
               title: "Dim pins not opened since launch", detail: "A pin holding no page yet fades until you open it",
-              more: "Pinned squares fade by themselves; pins listed as rows fade with Dim sleeping tabs on. Pins stay awake once opened. Off, a pin waiting since launch looks like the others.",
+              more: "Pinned squares fade by themselves; pins listed as rows fade with Dim sleeping tabs on. Pins in the space you're in stay awake once opened, unless there's a memory limit. Off, a pin waiting since launch looks like the others.",
               keys: ["tabs.sleep.dimWaitingPins"], words: ["pins", "pinned", "dim", "fade", "launch", "loaded", "unloaded", "sleep"],
               advanced: true, within: "tabs.marks"),
         .init(id: "tabs.keepAwakeRing", group: "tabbar", icon: "sun.max",
@@ -905,6 +915,11 @@ enum SettingsIndex {
               more: "Off, the row holds only the spaces' buttons; New Space… stays in the space's menu.",
               keys: [Preferences.spacePlusKey],
               words: ["plus", "+", "new space", "add", "button", "hide", "spaces", "footer"], parent: "spaces.buttons", advanced: true, within: "spaces.extras"),
+        .init(id: "spaces.buttons.everyProfile", group: "spaces", icon: "person.2.crop.square.stack",
+              title: "Spaces of every profile", detail: "With profiles in one window, every profile's spaces in the row",
+              more: "As in Arc: the spaces before and after the one you're in stay in sight, profile by profile, in the order of the space's menu and ⌃1–⌃9. A click on another profile's space goes there, with that profile's sign-ins. With more than fit, the row shows those around the space you're in; with Other spaces as dots, more of them fit. Spaces are moved along the row only with this off.",
+              keys: [Preferences.spaceButtonsEveryProfileKey],
+              words: ["arc", "profiles", "every profile", "all spaces", "spaces", "buttons", "footer", "one window"], parent: "spaces.buttons", advanced: true, within: "spaces.extras"),
         .init(id: "spaces.heading", group: "spaces", icon: "text.alignleft",
               title: "Space name above the tabs", detail: "The space's icon and name, as Arc shows it",
               more: "A quiet line under the pinned squares, in the space's colour for its icon, so you see which space you are in without looking at the foot of the column. Not shown in the column of icons.",
@@ -1201,7 +1216,7 @@ enum SettingsIndex {
               keys: ["tabs.splitRow"], words: ["split", "side by side", "half", "50/50", "one line", "column", "sidebar"],
               parent: "tabs.dropOnto", advanced: true, within: "peek.split"),
         .init(id: "mouse.habits", group: "mouse", icon: "computermouse",
-              title: "Mouse and key habits", detail: "Backspace goes back, swipe taps, middle-button scrolling, a smooth wheel, menu extras",
+              title: "Mouse and key habits", detail: "Backspace goes back, middle-button scrolling, a smooth wheel, page bounce, menu extras",
               kind: .wide, advanced: true),
         .init(id: "keys.backspaceBack", group: "mouse", icon: "delete.left",
               title: "Backspace goes back", detail: "⌫ goes back a page and ⇧⌫ forward, as older browsers did",
@@ -1231,6 +1246,9 @@ enum SettingsIndex {
               title: "Smooth scrolling with a mouse wheel", detail: "Each notch of the wheel glides over a few frames, as in Chrome, instead of jumping",
               more: "A trackpad, and a mouse that scrolls smoothly on its own, are left as they are. With ⌘, ⌃ or ⌥ held a notch goes to the page as it comes, for zooming.",
               keys: ["wheel.smooth"], words: ["smooth scrolling", "mouse wheel", "notch", "logitech", "jumpy", "choppy", "chrome"], advanced: true, within: "mouse.habits"),
+        .init(id: "pages.bounce", group: "mouse", icon: "arrow.up.and.down",
+              title: "Bounce at the top and bottom", detail: "Pages stretch past their ends and spring back, as in Safari",
+              keys: ["pages.bounce"], words: ["elastic", "rubber band", "spring", "bouncy", "overscroll", "scroll", "trackpad", "arc"], advanced: true, within: "mouse.habits"),
         .init(id: "wheel.zoom", group: "mouse", icon: "plus.magnifyingglass",
               title: "Zoom with ⌘ and the mouse wheel", detail: "Each notch with ⌘ held zooms the page in or out, as ⌘+ and ⌘− do",
               more: "A trackpad pinches to zoom and is left as it is. Off, ⌘ and the wheel go to the page, which maps and design tools use themselves.",
@@ -1463,7 +1481,7 @@ enum SettingsIndex {
         case "sidebar.evenHelm": return prefs.sidebar && !prefs.sideIcons && !prefs.toolbar && prefs.helmDoors >= 2
         case "sidebar.roomy.squares": return prefs.sidebar && !prefs.sideIcons && prefs.roomyTabs
         case "pins.corner", "pins.size": return prefs.sidebar && !prefs.sideIcons
-        case "tabs.sleep.selfSaving": return prefs.sleepsTabs
+        case "tabs.sleep.selfSaving", PageLimit.key: return prefs.sleepsTabs
         case "downloads.twice": return !prefs.asksWhereToSave
         case "downloads.rememberFolder": return prefs.asksWhereToSave
         case "sidebar.hides", "sidebar.slides", "sidebar.liveReflow", "layout.cards", "pins.list": return prefs.sidebar
@@ -1495,11 +1513,7 @@ enum SettingsIndex {
         // Icons only: on the bar above the page or in the column alike.
         case "bookmarks.iconsOnly": return prefs.bookmarksBar
         case "bookmarks.newTabOnly": return prefs.bookmarksBar && !prefs.sideBookmarks
-        case "passwords.generate":
-            if #available(macOS 15.4, *) {
-                return prefs.applePasswords && prefs.savesToApplePasswords && prefs.fillsPasswords && prefs.savesPasswords
-            }
-            return false
+        case "passwords.generate": return strongPasswordHint(prefs) == nil
         case "passwords.fill.prove": return prefs.fillsPasswords
         case "passwords.apple.keep": return prefs.applePasswords
         case "passwords.apple.save":
@@ -1515,6 +1529,7 @@ enum SettingsIndex {
         case "profiles.oneWindow": return Profiles.shared.several
         case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading", "pins.sameTab", "signins.manage": return prefs.usesSpaces
         case "spaces.dots", "spaces.plus": return prefs.showsSpaceButtons
+        case "spaces.buttons.everyProfile": return prefs.showsSpaceButtons && prefs.profilesInOneWindow && Profiles.shared.several
         case "spaces.spreadPages": return prefs.usesSpaces && prefs.spreadDoor
         case "tabs.frontBeside", "tabs.newAfterCurrent": return prefs.newTabPlace == .next
         case "newtab.recent", "newtab.arc": return prefs.floatingNewTab
@@ -1532,10 +1547,22 @@ enum SettingsIndex {
         }
     }
 
+    /// Settings search shows the first missing step, even when the
+    /// Passwords page still hides the switch (#2745).
+    @MainActor private static func strongPasswordHint(_ prefs: Preferences) -> String? {
+        guard #available(macOS 15.4, *) else { return "Needs macOS 15.4 or later" }
+        if !prefs.applePasswords { return "Turn on Passwords from Apple's Passwords app" }
+        if !prefs.fillsPasswords { return "Turn on Fill in sign-ins" }
+        if !prefs.savesPasswords { return "Turn on Offer to save passwords" }
+        if !prefs.savesToApplePasswords { return "Turn on Save passwords to Apple Passwords" }
+        return nil
+    }
+
     /// What a dimmed dependent row says instead of its own line, as things
     /// are set now: Transparency and Grain are dimmed for two reasons, and
     /// with Glass off the space's Colour… has no Glass section to send you to.
     @MainActor static func needs(_ item: SettingsItem, _ prefs: Preferences) -> String {
+        if item.id == "passwords.generate", let hint = strongPasswordHint(prefs) { return hint }
         // Not a `case … where`: its condition would hold for the last name only.
         if ["window.glass.dark", "window.glass.clear", "window.glass.grain"].contains(item.id), !prefs.glass {
             return "Only with Glass on, in Appearance › Window"
@@ -1552,6 +1579,7 @@ enum SettingsIndex {
     /// What a dimmed dependent row says instead of its own line.
     static func needs(_ item: SettingsItem) -> String {
         switch item.id {
+        case "passwords.generate": return item.more ?? item.detail
         case "pages.dusk": return "Only while Search isn't set to Light"
         case "inspector.dark": return "Only while Search isn't set to Dark"
         case "downloads.rememberFolder": return "Turn on Ask where to save each file in General › Downloads"
@@ -1585,6 +1613,7 @@ enum SettingsIndex {
         case "profiles.oneWindow": return "Only with more than one profile"
         case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading", "pins.sameTab", "signins.manage": return "Only with Spaces on"
         case "spaces.dots", "spaces.plus": return "Only with One button per space on"
+        case "spaces.buttons.everyProfile": return "Only with One button per space and Profiles in one window on"
         case "spaces.spreadPages": return "Only with Every space side by side on"
         case "sidebar.player", "sidebar.spotify", SpotifyRowStyle.key: return "Only with titles in the sidebar"
         case "tabs.frontBeside", "tabs.newAfterCurrent": return "Only with New tab position on After current"

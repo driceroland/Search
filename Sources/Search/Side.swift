@@ -1808,7 +1808,7 @@ struct SideBar: View {
                     case .folder(let folder, let depth):
                         PinFolderHeading(browser: browser, prefs: prefs, folder: folder, depth: depth, compact: icons,
                                          target: (drop?.folder == folder.id && drop?.anchor == nil)
-                                            || (move?.parent == folder.id && move?.before == nil))
+                                            || (move?.parent == folder.id && move?.before == nil && move?.pin == nil))
                             .modifier(Carried(index: index, steps: lineSteps, vertical: true, space: "listed",
                                               cross: { folderMoveCross(folder, $0) }, land: { folderMoveLand(folder, $0) },
                                               holding: holdFolders, cancelsOnEscape: true, heading: folder.name,
@@ -1870,19 +1870,16 @@ struct SideBar: View {
         return (measured, folders)
     }
 
-    /// At a level, folders come before pins. On a folded folder the mark
+    /// On a folded folder the mark
     /// sits under its heading, indented, even when no child is visible.
     static func folderMark(pin: PinTree.Place?, folder: PinTree.FolderPlace?, lines: [PinRowLine]) -> DropLine? {
         guard pin != nil || folder != nil else { return nil }
-        if let anchor = folder?.before ?? pin?.anchor, let line = lines.first(where: { $0.id == anchor }) {
-            return DropLine(id: anchor, after: pin?.after == true, depth: line.depth)
+        if let anchor = folder?.before ?? folder?.pin ?? pin?.anchor, let line = lines.first(where: { $0.id == anchor }) {
+            return DropLine(id: anchor, after: folder?.after ?? pin?.after ?? false, depth: line.depth)
         }
         let parent = (folder?.parent ?? pin?.folder).flatMap { id in lines.firstIndex { $0.id == id } }
         let depth = parent.map { lines[$0].depth + 1 } ?? 0
         let children = lines.dropFirst(parent.map { $0 + 1 } ?? 0).prefix { $0.depth >= depth }
-        if folder != nil, let pin = children.first(where: { if case .pin(_, depth) = $0 { return true }; return false }) {
-            return DropLine(id: pin.id, after: false, depth: depth)
-        }
         return (children.last ?? parent.map { lines[$0] }).map { DropLine(id: $0.id, after: true, depth: depth) }
     }
 
@@ -2988,7 +2985,7 @@ private struct SideFoot: View {
                 if browser.showsSpaces && !buttonsShown { SpaceDot(browser: browser) }
                 if !prefs.toolbar { ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, room: prefs.extensionsAtAddressShown ? 0 : room, puzzle: prefs.footPuzzle, live: live && !prefs.extensionsAtTopShown, rows: 2) }
                 if !prefs.hidesBookmarksDoor { BookmarkDoor(browser: browser, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing) }
-                if buttonsShown { SpaceButtons(browser: browser, squeezes: true, plus: false) }
+                if buttonsShown { SpaceButtons(browser: browser, squeezes: true, plus: false, width: width) }
                 // Only while a download is running, and a moment after.
                 FetchDoor(browser: browser, gauge: gauge, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing, live: live)
                 // With a button per space the row is centred under the
@@ -3048,7 +3045,7 @@ private struct SideFoot: View {
     private var buttonsShown: Bool {
         guard prefs.showsSpaceButtons else { return false }
         guard !vertical, !up else { return true }
-        let spaces = SpaceButtons.count(for: browser)
+        let spaces = SpaceButtons.count(for: browser, width: width)
         guard spaces > 0 else { return true }
         var doors = 0
         if puzzleDrawn { doors += 1 }
@@ -3056,7 +3053,11 @@ private struct SideFoot: View {
         if browser.showsSpaces && prefs.showsSpreadDoor { doors += 1 }  // every space side by side
         if prefs.showsProfileDoor { doors += 1 }
         if FetchDoor.shows(gauge, prefs, hanging: browser.downloadsHanging) { doors += 1 }
-        return CGFloat(doors) * (26 + 2) + CGFloat(spaces) * (20 + 2) - 2 <= width - 2 * 10
+        // With dots, every space but the one on screen takes a dot's slot
+        // (SpaceButtons.dotSlot), and the + its button's.
+        let dotted = prefs.spaceDots ? max(0, spaces - (prefs.spacePlus ? 1 : 0) - 1) : 0
+        return CGFloat(doors) * (26 + 2) + CGFloat(spaces - dotted) * (20 + 2)
+            + CGFloat(dotted) * (SpaceButtons.dotSlot + 2) - 2 <= width - 2 * 10
     }
 
     /// The puzzle, drawn only with an extension installed (ExtensionButtons).
@@ -4621,5 +4622,19 @@ struct SwipeHold: ViewModifier {
         return content
             .offset(x: holds ? -(shift * scale).rounded() / scale : 0)
             .opacity(!holds || (shift > -page / 2 && shift <= page / 2) ? 1 : 0)
+    }
+}
+
+extension SpaceButtons {
+    /// How many of every profile's spaces the foot has room for, beside
+    /// its other doors and the + at its corner: the one on screen as a
+    /// squeezed button, the rest as dots or squeezed buttons. One at least.
+    @MainActor static func room(for browser: Browser, width: CGFloat) -> Int {
+        let prefs = browser.prefs
+        let doors = SideFoot.doors(prefs, browser.gauge, hanging: browser.downloadsHanging, dot: browser.showsSpaces)
+            + (prefs.spacePlus ? 1 : 0)
+        let free = width - 2 * 10 + 2 - CGFloat(doors) * (26 + 2) - (20 + 2)
+        let each = (prefs.spaceDots ? dotSlot : 20) + 2
+        return max(1, 1 + Int((max(0, free) / each).rounded(.down)))
     }
 }

@@ -137,6 +137,9 @@ final class ApplePasswords: ObservableObject {
         guard #available(macOS 15.4, *) else { return nil }
         let link = KeeperLink(launch: nil)
         return (try? await link.start()) == nil ? nil : link
+    }, silence: {
+        guard #available(macOS 15.4, *) else { return "no keeper runs" }
+        return UnixSocket.silence(AppleKeeper.socket)
     })
     /// Why the helper ended or a pairing was dropped (#1122): states,
     /// durations, command numbers. Never a key, a code, a name or a site.
@@ -186,6 +189,10 @@ final class ApplePasswords: ObservableObject {
     /// lasts as long as this Search.
     private let pairings: PairingStore?
     private let findKept: (() async -> KeptLink?)?
+    /// Why no keeper was found, asked only when a kept pairing is lost.
+    private let silence: () -> String
+    /// Why the last kept pairing couldn't be picked up (tests).
+    private(set) var lostKept: String?
     /// A kept pairing being picked up as Search starts; Connect waits for it.
     private var resuming: Task<Void, Never>?
     /// Whether a pairing outlives Search (Settings › Passwords › Stay
@@ -249,6 +256,7 @@ final class ApplePasswords: ObservableObject {
 
     init(makeLink: (() throws -> AppleLink)? = nil, prefs: Preferences? = nil,
          pairings: PairingStore? = nil, findKept: (() async -> KeptLink?)? = nil,
+         silence: @escaping () -> String = { "no keeper runs" },
          keeps: (() -> Bool)? = nil, pickUpRetryFor: TimeInterval = 5, identifyWithin: TimeInterval = 10,
          keepAliveEvery: TimeInterval = ApplePasswords.keepAliveEvery,
          connectingAfter: TimeInterval = 0.4, goneAtOnce: TimeInterval = 1,
@@ -259,6 +267,7 @@ final class ApplePasswords: ObservableObject {
         self.entitled = entitled
         self.pairings = pairings
         self.findKept = findKept
+        self.silence = silence
         self.pickUpRetryFor = pickUpRetryFor
         self.identifyWithin = identifyWithin
         // Only with Apple Passwords itself on: a keeper found with it off
@@ -546,7 +555,9 @@ final class ApplePasswords: ObservableObject {
         // The same helper, held by the keeper the pairing Search started:
         // known by the secret it was given, as its program may be gone.
         guard let found, holds == saved.helper, found.proves(saved.keeper) else {
-            Self.log.notice("The kept pairing's helper is gone, or its keeper can't show it is the one: Connect asks for a code")
+            let why = Self.lost(found: found != nil, holds: holds, helper: saved.helper, silence: silence)
+            lostKept = why
+            Self.log.notice("The kept pairing can't be picked up, \(why, privacy: .public): Connect asks for a code")
             found?.stop()
             pairings.clear()
             return
@@ -564,6 +575,14 @@ final class ApplePasswords: ObservableObject {
         state = .paired
         found.keep(saved.keeper)
         kept = true
+    }
+
+    /// Why a kept pairing couldn't be picked up, for the log: the keeper gone,
+    /// and how, apart from one there that isn't the one. Nothing secret.
+    static func lost(found: Bool, holds: String?, helper: String, silence: () -> String) -> String {
+        guard found else { return silence() }
+        guard let holds else { return "a keeper is there but didn't say which helper it holds" }
+        return holds == helper ? "the keeper there holds its helper but couldn't prove it" : "the keeper there holds another helper"
     }
 
     /// Search quitting: a pairing kept for the next launch stays with the

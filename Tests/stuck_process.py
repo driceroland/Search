@@ -14,15 +14,21 @@ case waits out Stuck.wait.
 - an extension's own page in a tab, with the extension's background busy,
   closed: the background is the same one afterwards (an extension's pages
   share its process, and none of the others are tabs);
+- a tab with hundreds of animated images, closed: its process is ended. WebKit
+  gives each image a thread to decode on, and at macOS's limit of 512 the
+  process has none left to hear the close or to end itself: it stayed, idle,
+  with all its memory;
 - controls: an idle tab closed, and a busy tab left open, aren't ended.
 """
 import json
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -34,6 +40,8 @@ work = Path(tempfile.mkdtemp(prefix="search-stuck-"))
 
 # Stuck.wait, and some room for the look it takes then.
 SETTLE = 14
+# More animated images than a process can have threads.
+IMAGES = 600
 
 PAGES = {
     # Spins for good a moment after it loads, as a page caught in WebKit's
@@ -42,7 +50,30 @@ PAGES = {
     "/idle": "<!doctype html><title>idle</title><p>idle",
     # Busy, but in short turns: still a page that answers.
     "/busy": "<!doctype html><title>busy</title><script>function c(){var t=Date.now();while(Date.now()-t<45){} setTimeout(c,0)} c()</script>",
+    "/animated": "<!doctype html><title>animated</title><style>img{width:16px;height:16px;float:left}</style>"
+                 + "".join(f"<img src='/{n}.png'>" for n in range(IMAGES)),
 }
+
+
+def animated(n):
+    """Two frames of 500 by 500, large enough for WebKit to decode apart."""
+    side = 500
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    def control(order):
+        return chunk(b"fcTL", struct.pack(">IIIIIHHBB", order, side, side, 0, 0, 1, 10, 0, 0))
+
+    def frame(*colour):
+        return zlib.compress((b"\0" + bytes(colour) * side) * side, 1)
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0))
+            + chunk(b"acTL", struct.pack(">II", 2, 0))
+            + control(0) + chunk(b"IDAT", frame(n % 256, 80, 20))
+            + control(1) + chunk(b"fdAT", struct.pack(">I", 2) + frame(20, n % 256, 200))
+            + chunk(b"IEND", b""))
+
 
 EXTENSION = {
     "manifest.json": json.dumps({
@@ -68,9 +99,10 @@ chrome.runtime.onMessage.addListener(function (m, s, reply) {
 
 class H(BaseHTTPRequestHandler):
     def do_GET(self):
-        body = PAGES.get(self.path, "<!doctype html>x").encode()
+        image = self.path.endswith(".png")
+        body = animated(int(self.path[1:-4])) if image else PAGES.get(self.path, "<!doctype html>x").encode()
         self.send_response(200)
-        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Type", "image/png" if image else "text/html")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -86,6 +118,10 @@ BASE = f"http://127.0.0.1:{srv.server_port}"
 
 def alive(pid):
     return pid > 0 and subprocess.run(["kill", "-0", str(pid)], capture_output=True).returncode == 0
+
+
+def threads(pid):
+    return len(subprocess.run(["ps", "-M", "-p", str(pid)], capture_output=True, text=True).stdout.splitlines()) - 1
 
 
 def process(tid):
@@ -151,6 +187,17 @@ def main():
         t.ok("two tabs of a site, the spinning one closed: the other still answers",
              alive(pb) and sv.ev(b, "document.title") == "idle", (pa, pb))
         close(b)
+
+        # A tab whose images took every thread its process can have, closed.
+        a, pa = open_tab(BASE + "/animated")
+        for _ in range(60):
+            if threads(pa) > 512:
+                break
+            time.sleep(0.5)
+        t.ok("a page of animated images runs its process out of threads", threads(pa) > 512, threads(pa))
+        close(a)
+        time.sleep(SETTLE)
+        t.ok("a tab out of threads, closed: its process is ended", pa > 0 and not alive(pa), pa)
 
         # Controls: an idle tab closed, a busy one left open.
         busy, pbusy = open_tab(BASE + "/busy")
