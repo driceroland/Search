@@ -7,9 +7,9 @@ import WebKit
 // reads navigator.globalPrivacyControl finds it true. It is how a browser
 // says you don't want your data sold or shared, and some laws (California's,
 // Colorado's) make a site honour it. WebKit has it from macOS 27, per
-// navigation, set in the page's policy decision. Reached by selector, so
-// Search builds against an SDK without it; on a WebKit without it there is
-// nothing to set, nothing is sent and the switch isn't shown.
+// navigation, set in the page's policy decision. Before macOS 27 there is
+// nothing to set, nothing is sent and the switch isn't shown. Built against
+// an older SDK, the setter is reached by selector.
 //
 // Click IDs: the gclid, fbclid and the like that an ad network adds to a
 // link so the site it leads to can tell whose click on which ad it was.
@@ -32,8 +32,15 @@ import WebKit
 enum PrivacySignal {
     @MainActor static var on = true
 
-    /// Whether this Mac's WebKit can send it at all: the setter is there.
-    static let possible = WKWebpagePreferences.instancesRespond(to: setter)
+    /// Whether this Mac's WebKit can send it at all.
+    static var possible: Bool {
+#if compiler(>=6.4)
+        if #available(macOS 27, *) { return true }
+        return false
+#else
+        return WKWebpagePreferences.instancesRespond(to: setter)
+#endif
+    }
 
     /// For one navigation, from the page's policy decision, so a switch
     /// moved in Settings reaches open tabs and website panels from their next load.
@@ -46,13 +53,19 @@ enum PrivacySignal {
         set(on || shy, in: configuration.defaultWebpagePreferences)
     }
 
-    private static let setter = NSSelectorFromString("setGlobalPrivacyControlEnabled:")
-
     private static func set(_ on: Bool, in preferences: WKWebpagePreferences) {
+#if compiler(>=6.4)
+        if #available(macOS 27, *) { preferences.globalPrivacyControlEnabled = on }
+#else
         guard preferences.responds(to: setter) else { return }
         typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
         unsafeBitCast(preferences.method(for: setter), to: Setter.self)(preferences, setter, on)
+#endif
     }
+
+#if !compiler(>=6.4)
+    private static let setter = NSSelectorFromString("setGlobalPrivacyControlEnabled:")
+#endif
 }
 
 /// Settings › Privacy › Remove click trackers from links.
