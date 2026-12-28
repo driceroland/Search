@@ -4944,7 +4944,9 @@ final class PageView: WKWebView, NSTextContent {
     }
 
     override func viewDidMoveToWindow() {
-        backPreview?.discard()
+        // A normal tab switch detaches the view. Keep its compressed still,
+        // but never bring back a cover already shown over a navigation.
+        if backPreview?.navigation != nil { backPreview?.discard() }
         stopSmartZoom()
         super.viewDidMoveToWindow()
         gateTrackingAreas()

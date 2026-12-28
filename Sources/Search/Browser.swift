@@ -136,6 +136,7 @@ final class Browser: NSObject, ObservableObject {
             linkStatus.dismiss()
             let left = tabs.first { $0.id == old }
             left?.touch()
+            left?.built?.backPreview?.touch()
             // Let the caller finish using its tab indexes before removing
             // the field. A draft, a split or a page now owns a real tab.
             if let left, left.isFloatingPlaceholder, activeID != nil, typed.isEmpty {
@@ -2777,7 +2778,7 @@ final class Browser: NSObject, ObservableObject {
             guard let cutoff, cutoff <= now else { return }
         }
         SidePanelPages.shared.forgetKept()
-        BackPreview.latest?.discard()
+        BackPreview.discardAll()
         let all = Spaces.read(profile: profileID).map(\.id)
         let forgotten: [UUID]
         if let space {

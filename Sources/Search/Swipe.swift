@@ -339,11 +339,12 @@ struct Stop: Equatable {
     var url: URL
 }
 
-/// A still of the page just left, never a stack of history pictures. Only
-/// the last visible tab to navigate can keep one. It lives with that view.
+/// Each view owns just the page it left. The weak index bounds their combined
+/// JPEG bytes without keeping a closed tab or its history alive.
 @MainActor
 final class BackPreview {
-    private(set) static weak var latest: BackPreview?
+    private static let previews = NSHashTable<BackPreview>.weakObjects()
+    private var lastUsed = CACurrentMediaTime()
     private static var capturing = false
 
     private weak var page: PageView?
@@ -368,16 +369,35 @@ final class BackPreview {
         size = page.bounds.size
     }
 
+    static func discardAll() {
+        for preview in previews.allObjects { preview.discard() }
+    }
+
+    func touch() { lastUsed = CACurrentMediaTime() }
+
+    // Count only stored pictures. An in-flight capture or a cover already
+    // on screen must not disappear just because another tab needs space.
+    static func trim(to limit: Int = 8 * 1024 * 1024) {
+        let stored = previews.allObjects.filter { $0.picture != nil }
+        var bytes = stored.reduce(0) { $0 + ($1.picture?.count ?? 0) }
+        guard bytes > limit else { return }
+        for preview in stored.sorted(by: { $0.lastUsed < $1.lastUsed }) {
+            bytes -= preview.picture?.count ?? 0
+            preview.discard()
+            if bytes <= limit { break }
+        }
+    }
+
     static func remember(_ page: PageView) {
-        guard !capturing, latest?.navigation == nil, Swipe.followsTheMac, page.documentIn, !page.unpainted,
+        page.backPreview?.discard()
+        guard !capturing, Swipe.followsTheMac, page.documentIn, !page.unpainted,
               let window = page.window, window.isVisible, LoadTurns.inSight(page),
               !page.isHiddenOrHasHiddenAncestor, !page.bounds.isEmpty,
               let item = page.backForwardList.currentItem,
               ["http", "https"].contains(item.url.scheme) else { return }
-        latest?.discard()
         let preview = BackPreview(page, item: item)
         page.backPreview = preview
-        latest = preview
+        previews.add(preview)
         // WebKit multiplies snapshotWidth by the backing scale. Bound the
         // temporary bitmap too, even on a full-screen Retina display.
         let config = WKSnapshotConfiguration()
@@ -400,6 +420,7 @@ final class BackPreview {
                     guard let preview else { return }
                     guard let data, data.count <= 512 * 1024 else { preview.discard(); return }
                     preview.picture = data
+                    trim()
                 }
             }
         }
@@ -433,6 +454,8 @@ final class BackPreview {
     }
 
     func discard() {
+        Self.previews.remove(self)
+        picture = nil
         cover?.removeFromSuperview()
         if page?.backPreview === self { page?.backPreview = nil }
     }

@@ -217,12 +217,83 @@ final class TabNavigationTests: XCTestCase {
         }
     }
 
-    func testLeavingTheWindowDropsThePreviousPage() async throws {
+    private func withTwoPreviews(_ check: (Browser, StageView, PageView, Tab) async throws -> Void) async throws {
         try await withBusyPage(visible: true) { page, _ in
-            try await self.waitUntil("previous page captured") { page.backPreview?.picture != nil }
-            page.removeFromSuperview()
+            let browser = try XCTUnwrap(page.navigationDelegate as? Browser)
+            let original = try XCTUnwrap(browser.active)
+            let stage = try XCTUnwrap(page.superview as? StageView)
+            try await self.waitUntil("first tab captured") { page.backPreview?.picture != nil }
+            let gate = DispatchSemaphore(value: 0)
+            let server = try LocalPageServer([
+                "/other": .init(type: "text/html", body: "<h1>Other tab</h1>"),
+                "/more": .init(type: "text/html", body: """
+                    <!doctype html><style>html{overflow-x:hidden}</style><h1>More</h1><img src="/wait">
+                    """),
+                "/wait": .init(type: "image/png", body: "", beforeHeaders: gate)
+            ])
+            defer { gate.signal(); server.stop() }
+            let tab = browser.open(server.url("/other"), foreground: true)
+            let other = tab.web
+            stage.show(other)
+            try await self.waitUntil("other page painted") {
+                other.documentIn && !other.unpainted && !other.isLoading && other.url == server.url("/other")
+            }
+            tab.go(to: server.url("/more"))
+            try await self.waitUntil("second tab captured") {
+                other.backPreview?.picture != nil && other.documentIn && other.pendingPage == nil && server.requests.contains("/wait")
+            }
+            browser.select(original)
+            stage.show(page)
+            XCTAssertNotNil(page.backPreview?.picture)
+            XCTAssertNotNil(other.backPreview?.picture)
+            try await check(browser, stage, page, tab)
+        }
+    }
+
+    func testReturningToATabCanStillShowItsOwnBackPreview() async throws {
+        try await withTwoPreviews { browser, stage, page, tab in
+            let other = tab.web
+            let still = try XCTUnwrap(other.backPreview?.picture)
+            XCTAssertNotEqual(page.backPreview?.picture, still)
+            try await self.swipe(page, dx: 12, interval: 10, busy: 1300)
+            XCTAssertEqual(page.url?.path, "/first")
+            XCTAssertNotNil(page.backPreview?.navigation)
+            browser.select(tab)
+            stage.show(other)
             XCTAssertNil(page.backPreview)
-            XCTAssertNil(BackPreview.latest)
+            XCTAssertEqual(other.backPreview?.picture, still)
+            try await self.swipe(other, dx: 12, interval: 10, busy: 1300)
+            XCTAssertEqual(other.url?.path, "/other")
+            XCTAssertNotNil(other.backPreview?.navigation)
+            try await self.waitUntil("other tab live") { !other.isLoading && other.backPreview == nil }
+        }
+    }
+
+    func testSleepingATabReleasesOnlyItsOwnBackPreview() async throws {
+        try await withTwoPreviews { _, _, page, tab in
+            let other = tab.web
+            tab.sleep(picture: nil)
+            XCTAssertNil(other.backPreview)
+            XCTAssertNotNil(page.backPreview?.picture)
+            BackPreview.discardAll()
+            XCTAssertNil(page.backPreview)
+        }
+    }
+
+    func testBackPreviewBudgetEvictsTheLeastRecentlyVisitedTab() async throws {
+        try await withTwoPreviews { browser, stage, page, tab in
+            let other = tab.web
+            let first = try XCTUnwrap(page.backPreview?.picture)
+            let second = try XCTUnwrap(other.backPreview?.picture)
+            browser.select(tab) // The first tab was just visited again.
+            stage.show(other)
+            BackPreview.trim(to: first.count + second.count)
+            XCTAssertEqual(other.backPreview?.picture, second)
+            BackPreview.trim(to: first.count + second.count - 1)
+            XCTAssertNil(other.backPreview)
+            XCTAssertEqual(page.backPreview?.picture, first)
+            BackPreview.discardAll()
+            XCTAssertNil(page.backPreview)
         }
     }
 
@@ -349,7 +420,9 @@ final class TabNavigationTests: XCTestCase {
             let frame = page.frame.offsetBy(dx: -14000, dy: -14000)
             window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
             window?.isReleasedWhenClosed = false
-            window?.contentView?.addSubview(page)
+            let stage = StageView(frame: page.frame)
+            window?.contentView = stage
+            stage.show(page)
             window?.orderFront(nil)
         } else { window = nil }
         defer { window?.close() }
