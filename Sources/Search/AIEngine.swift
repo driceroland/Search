@@ -142,8 +142,8 @@ final class AIEngine: ObservableObject {
                 try FileManager.default.createDirectory(at: AIEngine.engines, withIntermediateDirectories: true)
                 if let offer = offered, offer.version > (installedVersion ?? 0) {
                     state = .downloading(0)
-                    let file = try await AIDownload.fetch(offer.url, size: offer.size, sha256: offer.sha256) { [weak self] done in
-                        guard let self, case .downloading = self.state else { return }
+                    let file = try await AIDownload.fetch(offer.url, size: offer.size, sha256: offer.sha256) { done in
+                        guard case .downloading = self.state else { return }
                         self.state = .downloading(done * Double(offer.size) / Double(max(1, self.downloadSize)))
                     }
                     let place = AIEngine.engines.appendingPathComponent("\(offer.version)", isDirectory: true)
@@ -166,8 +166,8 @@ final class AIEngine: ObservableObject {
                     let pin = AIEngine.model
                     let start = Double(downloadSize - pin.size) / Double(max(1, downloadSize))
                     state = .downloading(start)
-                    let file = try await AIDownload.fetch(pin.url, size: pin.size, sha256: pin.sha256) { [weak self] done in
-                        guard let self, case .downloading = self.state else { return }
+                    let file = try await AIDownload.fetch(pin.url, size: pin.size, sha256: pin.sha256) { done in
+                        guard case .downloading = self.state else { return }
                         self.state = .downloading(start + done * (1 - start))
                     }
                     try FileManager.default.moveItem(at: file, to: AIEngine.modelFile)
