@@ -489,6 +489,7 @@ struct SideBar: View {
                 // coming in as this one goes, with nothing between them.
                 pages
                     .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { [browser] in browser.columnRows = $0 }
+                    .modifier(LibraryPush(browser: browser, width: width))
 
                 Spacer(minLength: 0)
             }

@@ -423,7 +423,11 @@ final class Browser: NSObject, ObservableObject {
     }
 
     /// The button: the list, never a card left from before.
+    /// Wherever Settings › Appearance › Tabs › Bookmarks › Open Bookmarks
+    /// says; under the button where that place isn't there to have it.
     func toggleBookmarks() {
+        if libraryHas(.bookmarks) { return toggleLibrary(.bookmarks) }
+        if prefs.bookmarksOpening == .tab { return bookmarking.toggle() }
         if !bookmarksOpen { bookmarkCard = nil }
         bookmarksOpen.toggle()
     }
@@ -541,6 +545,11 @@ final class Browser: NSObject, ObservableObject {
             if folded != oldValue, !isPopup { Browsers.saveSoon() }
         }
     }
+    /// The page of the column before its spaces on screen, if one is
+    /// (ColumnLibrary.swift).
+    @Published var library: ColumnLibrary?
+    /// One on its way in or out: the spaces' rows are drawn while it moves.
+    @Published var libraryMoving = false
     /// The window's pins left out of its column and its strip: a window of
     /// open tabs alone, as one a tab was dragged out to is in Arc (see
     /// Pinless.swift). Written down with the window, as the fold is.
@@ -2700,8 +2709,10 @@ final class Browser: NSObject, ObservableObject {
     func showDownloads(toggles: Bool = false) {
         // With the spaces out, beside the tray, whatever the setting says.
         if takenBySpread(.downloads) { return }
+        if libraryHas(.downloads) { return toggles ? toggleLibrary(.downloads) : showLibrary(.downloads) }
         switch prefs.downloadsOpening {
-        case .tab:
+        // In the sidebar, but no column to have it in: their tab.
+        case .tab, .column:
             hoarding = true
         case .popover:
             downloadsHanging = toggles ? !downloadsHanging : true
@@ -9677,6 +9688,13 @@ final class Browser: NSObject, ObservableObject {
         let pins = tabs.filter { $0.pin != nil && !$0.shy && !$0.bench && !hides($0) }
         return pins.first { $0.home.map { Browser.samePage(url, $0) } ?? false }
             ?? pins.first { Browser.samePage(url, $0.address) }
+    }
+
+    /// Whether a bookmark picked now opens behind the tab in front: in a
+    /// new tab without Shift (pickBookmark), or with ⌘ (openBookmark).
+    static func opensBehind(inNewTab: Bool) -> Bool {
+        let keys = NSApp.currentEvent?.modifierFlags ?? []
+        return inNewTab ? !keys.contains(.shift) : keys.contains(.command)
     }
 
     func openBookmark(_ url: URL) {
