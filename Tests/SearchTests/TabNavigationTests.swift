@@ -57,6 +57,45 @@ final class TabNavigationTests: XCTestCase {
         XCTAssertEqual(tab.canGoForward, tab.nav.canGoForward)
     }
 
+    func testSwipeBackNavigatesThenClosesATabOpenedByHand() async throws {
+        let browser = Browser(record: WindowRecord())
+        let oldBackToClose = browser.prefs.backToClose
+        let oldSwipeTesting = Swipe.testing
+        let oldTaps = PageView.swipeTaps
+        defer {
+            browser.closeAll()
+            browser.prefs.backToClose = oldBackToClose
+            Swipe.testing = oldSwipeTesting
+            PageView.swipeTaps = oldTaps
+        }
+        Swipe.testing = true
+        PageView.swipeTaps = false
+        browser.prefs.backToClose = false
+
+        let opener = browser.open(try XCTUnwrap(URL(string: "about:blank#opener")), foreground: true)
+        let tab = browser.open(try XCTUnwrap(URL(string: "about:blank")), foreground: true)
+        let page = tab.web
+        page.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
+        try await waitUntil("about:blank opened") { page.url?.absoluteString == "about:blank" && !page.isLoading }
+        try await show("First", in: tab, at: "https://example.invalid/first")
+        XCTAssertNil(tab.opener)
+        XCTAssertFalse(tab.canGoBack)
+        try await swipe(page, dx: 14, interval: 15)
+        XCTAssertEqual(browser.activeID, tab.id)
+
+        browser.prefs.backToClose = true
+        _ = try await page.evaluateJavaScript("history.pushState({}, '', '/second')")
+        try await waitUntil("second page has history") { page.url?.path == "/second" && tab.canGoBack }
+        try await swipe(page, dx: 14, interval: 15)
+        try await waitUntil("swipe returned to the first page") { page.url?.path == "/first" && !tab.canGoBack }
+        XCTAssertEqual(browser.activeID, tab.id)
+
+        try await Task.sleep(for: .milliseconds(350))
+        try await swipe(page, dx: 14, interval: 15)
+        try await waitUntil("swipe closed the tab") { browser.activeID == opener.id }
+        XCTAssertFalse(browser.tabs.contains { $0 === tab })
+    }
+
     func testCommandClickBackAndForwardOpenHistoryInNewTab() async throws {
         let browser = Browser(record: WindowRecord())
         defer {

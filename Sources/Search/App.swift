@@ -414,7 +414,7 @@ struct SearchApp: App {
             CommandMenu("Tabs") {
                 Button("Back") { browser.back() }
                     .shortcut("tabs.back")
-                    .disabled(browser.active?.canGoBack != true)
+                    .disabled(!browser.canGoBack)
                 Button("Forward") { browser.forward() }
                     .shortcut("tabs.forward")
                     .disabled(browser.active?.canGoForward != true)
@@ -2772,6 +2772,10 @@ struct ContentView: View {
                 if event.isARepeat, [Command.downloadsPanel, Command.floatingSidebar, Command.extensions].contains(command.id) { return true }
                 if event.isARepeat, command.id == SiteDataReload.command { return true }
                 if event.isARepeat, command.id == "tabs.backHistory" || command.id == "tabs.forwardHistory" { return true }
+                if event.isARepeat, command.id == "tabs.back" {
+                    browser.back(allowClosing: false)
+                    return true
+                }
                 command.run(browser)
                 return true
             }
@@ -2983,7 +2987,7 @@ struct ContentView: View {
         case "r" where shifted:
             browser.toggleReader()
         case "[":
-            shifted ? browser.step(-1) : browser.back()
+            shifted ? browser.step(-1) : browser.back(allowClosing: !event.isARepeat)
         case "]":
             shifted ? browser.step(1) : browser.forward()
         default:
@@ -2991,7 +2995,7 @@ struct ContentView: View {
             // history — in web forms and in the browser's own fields alike.
             guard !shifted, !caretIn(event) else { return false }
             // ⌘← and ⌘→, for hands that never learned the brackets.
-            if event.keyCode == 123 { browser.back(); return true }
+            if event.keyCode == 123 { browser.back(allowClosing: !event.isARepeat); return true }
             if event.keyCode == 124 { browser.forward(); return true }
             return false
         }

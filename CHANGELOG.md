@@ -12,6 +12,7 @@ in [ROADMAP.md](ROADMAP.md).
 ## Unreleased
 
 ### Added
+- Settings › Tabs › **Back to Close**, off by default: swipe back or use the Back button, keyboard shortcut or mouse Back button to close an unpinned tab at the start of its history. A tab with an earlier page goes back to it. ([#921](https://github.com/driceroland/Search/issues/921), [#759](https://github.com/driceroland/Search/issues/759))
 - Settings › Spaces & Pins › **Next meeting on calendar pins**, off unless turned on: a pinned Google Calendar, Notion Calendar or Outlook calendar shows the next meeting from the Mac's Calendar on its square, "5m" in the last 15 minutes before it and "now" while it runs; the pin's hover card (or its tooltip with previews off) and VoiceOver give its title. macOS asks once for access to Calendars; nothing is read from the page, and nothing is stored or sent. Search looks at Calendar only while such a square is there, and never says a meeting in a private window. All-day, declined and free events are left out. All the Mac's calendars count unless you choose some off with **Choose…**, for a pinned work calendar (the choice is this Mac's, not synced). Find a setting finds it with "calendar" or "meeting". `swift test --filter 'MeetingsTests|SettingsIndexTests|UnreadTests'` ([#2711](https://github.com/driceroland/Search/issues/2711)) Thanks [@rabinthapa18](https://github.com/rabinthapa18) ([#2719](https://github.com/driceroland/Search/pull/2719))
 
 ### Held back

@@ -931,7 +931,8 @@ struct Helm: View {
         var spread = false
 
         var body: some View {
-            let back = !tab.isBlank && nav.canGoBack
+            let backInHistory = !tab.isBlank && nav.canGoBack
+            let back = backInHistory || browser.canCloseWithBack(tab)
             let forward = !tab.isBlank && nav.canGoForward
             Helm.stack(vertical, spread: spread) {
                 // Each can be hidden in Settings › Appearance (idea 815).
@@ -942,7 +943,7 @@ struct Helm: View {
                     }
                     .background(Rewind.Spot(tab: tab, back: true))
                     .overlay {
-                        if back {
+                        if backInHistory {
                             MiddleClick {
                                 _ = browser.openHistoryStep(back: true, from: tab, foreground: NSEvent.modifierFlags.contains(.shift))
                             }

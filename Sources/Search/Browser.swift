@@ -7337,15 +7337,25 @@ final class Browser: NSObject, ObservableObject {
     func armSwipeClose(_ tab: Tab) {
         // A small window's page: the window sets its own (Little.swift).
         guard LittleWindow.holding(tab.id) == nil else { return }
-        guard prefs.swipeBackCloses, !websitePopup, !isPopup,
-              tab.opener != nil, tab.pin == nil, !tab.popup, !tab.agent, !tab.bench else {
+        guard prefs.swipeBackCloses, tab.opener != nil, canCloseForBack(tab) else {
             tab.leave = nil
             return
         }
         tab.leave = { [weak self, weak tab] in
             guard let self, let tab, tab.pin == nil, tabs.contains(where: { $0 === tab }) else { return }
+            if prefs.backToClose {
+                guard activeID == tab.id else { return }
+                // A Search page or a Markdown document may be behind WebKit's list.
+                if tab.canGoBack || tab.built?.canGoBack == true { tab.back() }
+                else { closeWithBack(tab) }
+                return
+            }
             close(tab, goingBack: true)
         }
+    }
+
+    private func canCloseForBack(_ tab: Tab) -> Bool {
+        !isPopup && tab.pin == nil && !tab.popup && !tab.agent && !tab.bench
     }
 
     /// The switch flipped: every tab already open follows it.
@@ -12228,12 +12238,36 @@ final class Browser: NSObject, ObservableObject {
     var canClearSiteAndReload: Bool { SiteDataReload.site(at: siteDataReloadTab?.siteDataReloadAddress) != nil }
     func clearSiteAndReload() { siteDataReloadTab?.clearSiteAndReload() }
 
-    func back() { active?.back() }
+    var canGoBack: Bool {
+        guard let tab = active else { return false }
+        return tab.canGoBack || canCloseWithBack(tab)
+    }
+
+    func canCloseWithBack(_ tab: Tab) -> Bool {
+        prefs.backToClose && activeID == tab.id && canCloseForBack(tab)
+            && !launching && !peekInFront && !peekMission
+            && !tab.extensionPinned && !tab.asleep && !tab.loading && !tab.canGoBack
+            && (tab.hasNativeBackSurface || tab.built?.canGoBack == false)
+            && LittleWindow.holding(tab.id) == nil
+    }
+
+    @discardableResult
+    func closeWithBack(_ tab: Tab) -> Bool {
+        guard canCloseWithBack(tab) else { return false }
+        close(tab, goingBack: true)
+        return true
+    }
+
+    func back(allowClosing: Bool = true) {
+        guard let tab = active else { return }
+        if allowClosing, closeWithBack(tab) { return }
+        tab.back()
+    }
     func forward() { active?.forward() }
 
     /// Back / Forward toolbar button click: ⌘-click opens the previous or next
     /// page in a new tab (behind unless ⇧ is held, matching ⌘-clicked links);
-    /// a plain click navigates in place (#1924).
+    /// a plain click navigates in place or uses the Back setting (#1924).
     func backClick(from tab: Tab? = nil, modifiers: NSEvent.ModifierFlags? = nil) {
         let flags = modifiers ?? NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags
         if flags.contains(.command) {

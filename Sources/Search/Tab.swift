@@ -1529,6 +1529,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// A tab that has never been anywhere shows the address field instead of a
     /// page. It still owns a web view — built now, warm by the time it's needed.
     var isBlank: Bool { address == nil && page == nil }
+    var hasNativeBackSurface: Bool { isBlank || page != nil || showsMarkdown }
     /// A tab with a web page — loaded, on its way or asleep — as opposed to
     /// an empty one or one of Search's own pages.
     var isWeb: Bool { address != nil && !showsMarkdown }
@@ -1770,6 +1771,14 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         Swipe.calm(web)
         web.onPull = { [weak self] pull in self?.pull = pull }
         web.leave = leave
+        web.canCloseOnBack = { [weak self] in
+            guard let self, let browser = delegate as? Browser else { return false }
+            return browser.canCloseWithBack(self)
+        }
+        web.onBackWithoutHistory = { [weak self] in
+            guard let self, let browser = delegate as? Browser else { return false }
+            return browser.closeWithBack(self)
+        }
         web.onTouch = { [weak self] in self?.uncover() }
         web.onWheelZoom = { [weak self] factor in self?.magnify(by: factor) }
         web.onMenuClosed = { [weak self] in self?.popupGesture.menuClosed() }
@@ -3922,6 +3931,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         web.onMenuClosed = nil
         web.onPull = nil
         web.leave = nil
+        web.canCloseOnBack = nil
+        web.onBackWithoutHistory = nil
         web.onTouch = nil
         web.onWheelZoom = nil
         web.onKeys = nil
@@ -4711,6 +4722,10 @@ final class PageView: WKWebView, NSTextContent {
     /// before letting go, and a mouse's back button can't, so a stray press
     /// would lose the page with no way to reopen it.
     var leave: (() -> Void)?
+    /// The opt-in Back action, captured from the tab with WebKit's history
+    /// and Search's own history both accounted for.
+    var canCloseOnBack: (() -> Bool)?
+    var onBackWithoutHistory: (() -> Bool)?
     /// Told the moment the page is reached for — a click, a scroll — so the
     /// picture of a tab waking up never stands between you and the page.
     var onTouch: (() -> Void)?
@@ -5034,7 +5049,9 @@ final class PageView: WKWebView, NSTextContent {
     override func otherMouseDown(with event: NSEvent) {
         if underCover(event, press: true) { return }
         switch event.buttonNumber {
-        case 3 where canGoBack: goBack()
+        case 3:
+            if canGoBack { goBack() }
+            else if onBackWithoutHistory?() != true { super.otherMouseDown(with: event) }
         case 4 where canGoForward: goForward()
         default: super.otherMouseDown(with: event)
         }
@@ -5043,8 +5060,11 @@ final class PageView: WKWebView, NSTextContent {
     /// Logi Options+ sends its Back/Forward buttons as a swipe, not buttons
     /// 3 and 4 — deltaX 1 for back, -1 for forward, as Safari reads it.
     override func swipe(with event: NSEvent) {
-        if event.deltaX > 0, canGoBack { goBack() }
-        else if event.deltaX < 0, canGoForward { goForward() }
+        if event.deltaX > 0 {
+            if canGoBack { goBack(); return }
+            if onBackWithoutHistory?() == true { return }
+        }
+        if event.deltaX < 0, canGoForward { goForward() }
         else { super.swipe(with: event) }
     }
 
@@ -5260,7 +5280,8 @@ final class PageView: WKWebView, NSTextContent {
     private var canStopForBack: Bool {
         pendingPage != nil && isLoading && backForwardList.currentItem != nil
     }
-    private var canSwipeBack: Bool { canGoBack || leave != nil || canStopForBack }
+    private var canLeaveOnBack: Bool { leave != nil || canCloseOnBack?() == true }
+    private var canSwipeBack: Bool { canGoBack || canLeaveOnBack || canStopForBack }
 
     private var pulls = 0
     /// Armed and held there: in a moment the disc becomes the list of pages
@@ -5662,12 +5683,15 @@ final class PageView: WKWebView, NSTextContent {
     }
 
     /// Back from the first page, where that means leaving.
-    private var leaves: Bool { back && !canGoBack && leave != nil && !canStopForBack }
+    private var leaves: Bool { back && !canGoBack && canLeaveOnBack && !canStopForBack }
 
     /// Not from inside the event: leaving closes the window this view is in,
     /// and the page with it.
     private func leaveSoon() {
-        DispatchQueue.main.async { [weak self] in self?.leave?() }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, onBackWithoutHistory?() != true else { return }
+            leave?()
+        }
     }
 
     /// Only the distance in the direction it set off in. Past the origin the
