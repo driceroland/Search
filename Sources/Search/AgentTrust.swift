@@ -5,8 +5,8 @@ import Security
 // "Always allow": an agent remembered, so its question isn't asked again.
 //
 // What is remembered is never the name a client gives itself, which is its
-// own word. It is the program that started the client — Claude Code's
-// `claude`, which runs ./search-mcp under Python — as its code signature
+// own word. It is the program that started the client — for example, Claude
+// Code's `claude`, which runs ./search-mcp under Python — as its code signature
 // says: the designated requirement macOS checks it against (for `claude`,
 // its identifier and Anthropic's Developer ID team), with the name the
 // client gave beside it. Python itself is never enough: anything can run it.
@@ -21,8 +21,8 @@ import Security
 // reads as the parent.
 //
 // Offered only for a parent on a short list of agents' own programs, each
-// signed by its maker's team (AgentLauncher.allowed: Claude Code's
-// `claude`) — never a terminal, an editor, an interpreter or a shell, which
+// signed by its maker's team (Claude Code's `claude` or OpenAI's
+// `codex`) — never a terminal, an editor, an interpreter or a shell, which
 // run whatever they are given. Checked again on every connection: the
 // parent must pass the requirement remembered, and the client give the same
 // name; anything else and the question is asked. Stop suspends it (asked
@@ -73,18 +73,19 @@ struct AgentLauncher: Equatable {
     /// of what to keep out — terminals, editors, Electron helpers, tmux,
     /// interpreters and shells all run anything they are given — but of what
     /// to let in: agents' own command-line programs, each signed by its
-    /// maker. Codex's CLI isn't here: it ships unsigned through npm and
-    /// Homebrew, so there is no signature to remember it by.
+    /// maker. Codex must also come from the desktop app (see examine).
     static let allowed: [String: String] = [
         "com.anthropic.claude-code": "Q6L2SF6YDW",
+        "codex": "2DC432GLL2",
     ]
 
     /// What each of them is checked against, and what is remembered: written
     /// here, never the program's own designated requirement, which is the
-    /// program's word. Claude Code's: its identifier, a Developer ID
-    /// certificate from Apple, Anthropic's team.
+    /// program's word. Each pins the identifier, a Developer ID Application
+    /// certificate from Apple and the maker's team.
     static let requirements: [String: String] = [
         "com.anthropic.claude-code": #"identifier "com.anthropic.claude-code" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "Q6L2SF6YDW""#,
+        "codex": #"identifier "codex" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "2DC432GLL2""#,
     ]
 
     /// The requirement this launcher is remembered by: the allowlist's own
@@ -192,6 +193,27 @@ enum AgentIdentity {
         return out
     }
 
+    // The CLI can also run arbitrary commands. Require the desktop app
+    // above it, directly or through its signed helper. Neither of those
+    // programs is itself an eligible launcher. Check on every connection.
+    static let codexDesktop = #"identifier "com.openai.codex" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "2DC432GLL2""#
+    static let codexHelper = #"identifier "com.openai.codex.helper" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "2DC432GLL2""#
+
+    static func desktopStartedCodex(_ pid: pid_t,
+                                    lookup: (pid_t) -> (parent: pid_t, started: timeval)? = process,
+                                    matches: (pid_t, String) -> Bool = { pid, rule in
+                                        code(pid: pid).map { passes($0, rule) } ?? false
+                                    }) -> Bool {
+        guard pid > 1, let before = lookup(pid) else { return false }
+        let app = matches(pid, codexDesktop)
+        if !app {
+            guard matches(pid, codexHelper), before.parent > 1, matches(before.parent, codexDesktop) else { return false }
+        }
+        guard let after = lookup(pid) else { return false }
+        return before.parent == after.parent && before.started.tv_sec == after.started.tv_sec
+            && before.started.tv_usec == after.started.tv_usec
+    }
+
     /// The program that started the client at the other end of `token`, and
     /// which of `requirements` it passes — or nil when the chain can't be
     /// read, or changed while it was being read. Slow (the signature is
@@ -201,12 +223,16 @@ enum AgentIdentity {
         // The client by its token: alive, and the very process that connected.
         guard peer > 0, code(token: token) != nil, let before = process(peer), before.parent > 1,
               let parentBefore = process(before.parent), let parent = code(pid: before.parent) else { return nil }
-        let launcher = describe(parent)
+        var launcher = describe(parent)
+        if launcher.identifier == "codex", launcher.unrememberable == nil,
+           !desktopStartedCodex(parentBefore.parent) {
+            launcher.unrememberable = "Search couldn't verify that the OpenAI desktop app started Codex CLI"
+        }
         let passed = Set(requirements.filter { passes(parent, $0) })
         // The same chain afterwards: the client still the one that
         // connected, its parent the same pid, started at the same moment.
         guard code(token: token) != nil, let after = process(peer), after.parent == before.parent,
-              let parentAfter = process(before.parent),
+              let parentAfter = process(before.parent), parentAfter.parent == parentBefore.parent,
               parentAfter.started.tv_sec == parentBefore.started.tv_sec,
               parentAfter.started.tv_usec == parentBefore.started.tv_usec else {
             log.notice("the program that started an agent changed while it was being checked")

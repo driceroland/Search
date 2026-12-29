@@ -19,6 +19,8 @@ final class AgentTrustTests: XCTestCase {
     /// requirement for it (AgentLauncher.requirements).
     nonisolated static let claude = AgentLauncher.requirements["com.anthropic.claude-code"]!
 
+    nonisolated static let bundledCodex = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
+
     /// A launcher that could be remembered, as the signature would say.
     static func signed(_ requirement: String = claude) -> AgentLauncher {
         var out = AgentLauncher(path: "/Users/someone/.local/share/claude/versions/2.1.139",
@@ -53,6 +55,8 @@ final class AgentTrustTests: XCTestCase {
         defer { sleep.terminate() }
         let code = try XCTUnwrap(AgentIdentity.code(pid: sleep.processIdentifier))
         XCTAssertTrue(AgentIdentity.passes(code, #"identifier "com.apple.sleep" and anchor apple"#))
+        let codex = try XCTUnwrap(AgentLauncher.requirements["codex"])
+        XCTAssertFalse(AgentIdentity.passes(code, codex), "macOS's sleep isn't Codex CLI")
         XCTAssertFalse(AgentIdentity.passes(code, Self.claude), "macOS's sleep isn't Claude Code")
         XCTAssertFalse(AgentIdentity.passes(code, #"identifier "com.apple.sleep" and certificate leaf[subject.OU] = Q6L2SF6YDW"#))
         XCTAssertFalse(AgentIdentity.passes(code, "not a requirement ("), "a requirement that doesn't parse passes nothing")
@@ -125,6 +129,60 @@ final class AgentTrustTests: XCTestCase {
                                               path: "/tmp/claude"), "Claude Code's identifier, signed by someone else")
         XCTAssertNil(Self.signed().unrememberable, "Claude Code, signed by Anthropic, can be")
         XCTAssertEqual(Self.signed().who, "Anthropic PBC")
+    }
+
+    func testCodexRequiresOpenAISignature() throws {
+        let path = Self.bundledCodex
+        func refusal(signed: Bool = true, adhoc: Bool = false, team: String = "2DC432GLL2",
+                     identifier: String = "codex") -> String? {
+            AgentLauncher.refusal(signed: signed, adhoc: adhoc, team: team, identifier: identifier, path: path)
+        }
+        XCTAssertNotNil(refusal(signed: false))
+        XCTAssertNotNil(refusal(adhoc: true))
+        XCTAssertNotNil(refusal(team: "EVILTEAM00"))
+        XCTAssertNotNil(refusal(identifier: "com.openai.chat"))
+        XCTAssertNil(refusal())
+
+        let requirement = try XCTUnwrap(AgentLauncher.requirements["codex"])
+        let launcher = AgentLauncher(path: path, identifier: "codex", team: "2DC432GLL2",
+                                     requirement: requirement, adhoc: false, signed: true)
+        let trust = AgentTrust(vault: MemoryVault())
+        XCTAssertTrue(trust.remember(client: "Codex", launcher: launcher))
+        XCTAssertEqual(trust.requirements(for: "Codex"), [requirement])
+        XCTAssertNotNil(AgentTrust.match(client: "Codex", launcher: launcher, passed: [requirement],
+                                         among: trust.remembered, testing: false))
+        XCTAssertNil(AgentTrust.match(client: "Codex", launcher: Self.signed(), passed: [Self.claude],
+                                      among: trust.remembered, testing: false))
+    }
+
+    func testCodexNeedsTheDesktopAppOnEveryConnection() {
+        let app = AgentIdentity.codexDesktop
+        let helper = AgentIdentity.codexHelper
+        func accepts(_ chain: [pid_t: String], changed: Bool = false) -> Bool {
+            var reads = 0
+            return AgentIdentity.desktopStartedCodex(30, lookup: { _ in
+                reads += 1
+                return (20, timeval(tv_sec: changed ? reads : 1, tv_usec: 0))
+            }, matches: { chain[$0] == $1 })
+        }
+        XCTAssertTrue(accepts([30: app]))
+        XCTAssertTrue(accepts([30: helper, 20: app]))
+        XCTAssertFalse(accepts([30: helper]))
+        XCTAssertFalse(accepts([30: "shell", 20: app]))
+        XCTAssertFalse(accepts([30: helper, 20: app], changed: true))
+        XCTAssertFalse(accepts([:]))
+    }
+
+    /// Check the bundled CLI without launching it. Other distributions may be unsigned.
+    func testBundledCodexPassesItsRequirement() throws {
+        let path = Self.bundledCodex
+        let requirement = try XCTUnwrap(AgentLauncher.requirements["codex"])
+        var made: SecRequirement?
+        XCTAssertEqual(SecRequirementCreateWithString(requirement as CFString, [], &made), errSecSuccess)
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: path), "no bundled Codex CLI here")
+        var code: SecStaticCode?
+        XCTAssertEqual(SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, [], &code), errSecSuccess)
+        XCTAssertEqual(SecStaticCodeCheckValidity(try XCTUnwrap(code), [], try XCTUnwrap(made)), errSecSuccess)
     }
 
     // MARK: - what is remembered
