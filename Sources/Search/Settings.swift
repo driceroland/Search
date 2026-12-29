@@ -1199,6 +1199,7 @@ struct SettingsPanel: View {
             ))
         case "sidebar.icons.bookmarks": Switch(on: $prefs.iconBookmarks)
         case "bookmarks.side.reuse": Switch(on: $prefs.sideBookmarksReuse)
+        case "bookmarks.open": BookmarksOpeningPicker(prefs: prefs)
         case "motion.instant": Switch(on: $prefs.instantMotion)
         case "motion.downloads": Switch(on: $prefs.animatesDownloads)
         case "motion.snappySpaces": Switch(on: $prefs.snappySpaces)
@@ -2791,5 +2792,21 @@ private struct MeetingCalendarsSheet: View {
                 prefs.skippedMeetingCalendars = skipped
             }
         )
+    }
+}
+
+/// Settings › Appearance › Tabs › Bookmarks › Open Bookmarks, as Open
+/// Downloads' menu is. A view of its own: one more Picker among the switches'
+/// cases was more than the compiler would work out.
+private struct BookmarksOpeningPicker: View {
+    @ObservedObject var prefs: Preferences
+
+    var body: some View {
+        Picker("Open Bookmarks", selection: $prefs.bookmarksOpening) {
+            ForEach(BookmarksOpening.allCases) { Text($0.title).tag($0) }
+        }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .fixedSize()
     }
 }

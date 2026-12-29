@@ -238,8 +238,8 @@ enum SettingsIndex {
               advanced: true, within: "downloads.extras"),
         .init(id: "downloads.open", group: "downloads", icon: "tray.and.arrow.down",
               title: "Open Downloads", detail: "From its button, ⇧⌘J and History › Downloads",
-              more: "In a tab, as the side panel's card floating by the downloads button, or in the side panel beside the page.",
-              keys: ["downloads.open"], words: ["downloads window", "popover", "side panel"], advanced: true),
+              more: "In a tab, as the side panel's card floating by the downloads button, in the side panel beside the page, or in the sidebar: a page of the column before the first space, a swipe past it away, that comes over whichever space you are in and goes back to it.",
+              keys: ["downloads.open"], words: ["downloads window", "popover", "side panel", "library", "sidebar", "swipe"], advanced: true),
 
         // Themes
         .init(id: "home.theme", group: "themes", icon: "photo.artframe",
@@ -536,8 +536,13 @@ enum SettingsIndex {
               keys: ["bookmarks.side.reuse"], words: ["switch to tab", "already open", "duplicate", "existing tab", "reuse"],
               within: "bookmarks.side"),
         .init(id: "bookmarks.extras", group: "tablook", icon: "bookmark",
-              title: "Bookmarks bar", detail: "Icons only, or only on new tabs",
+              title: "Bookmarks", detail: "Where they open, and the bar with icons only or only on new tabs",
               kind: .wide, advanced: true),
+        .init(id: "bookmarks.open", group: "tablook", icon: "book",
+              title: "Open Bookmarks", detail: "From the bookmark button",
+              more: "Under the button, in a tab, or in the sidebar: a page of the column before the first space, a swipe past it away, that comes over whichever space you are in and goes back to it. With Open Downloads in the sidebar too, Downloads come one swipe further. Manage Bookmarks… always opens the tab.",
+              keys: ["bookmarks.open"], words: ["bookmarks window", "popover", "dropdown", "library", "sidebar", "swipe", "manage bookmarks"],
+              advanced: true, within: "bookmarks.extras"),
         .init(id: "bookmarks.iconsOnly", group: "tablook", icon: "square.grid.2x2",
               title: "Show icons only on the bookmarks bar", detail: "Each bookmark as its site's icon, its name on hover",
               more: "Folders keep their names. With the bookmarks in the sidebar, they sit side by side there as tiles. A bookmark you renamed to nothing already shows its icon alone.",
@@ -1633,7 +1638,7 @@ enum SettingsIndex {
         case "downloads.rememberFolder": return "Turn on Ask where to save each file in General › Downloads"
         case YouTubePiPSkip.key: return "Choose Search’s window under Browsing › The floating video"
         case "toolbar.left", "tabs.compact", "address.width", "window.top", "tabs.horizontalPinFolders": return "Only with the tabs across the top"
-        case "bookmarks.extras": return "Only with the bookmarks bar shown"
+        case "bookmarks.iconsOnly", "bookmarks.newTabOnly": return "Only with the bookmarks bar shown"
         case "tabs.click": return "Only with titles in the column or tabs across the top"
         case "sidebar.roomy", "sidebar.doorsUp", "sidebar.foldButton", "sidebar.narrowIcons", "sidebar.arc": return "Only with titles in the column"
         case "sidebar.narrowIcons.helm": return "Only with Narrow to icons on and back, forward or reload beside the tabs"
