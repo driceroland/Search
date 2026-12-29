@@ -1770,6 +1770,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         Swipe.calm(web)
         web.onPull = { [weak self] pull in self?.pull = pull }
         web.leave = leave
+        web.onBackWithoutHistory = { [weak self] in
+            guard let self, let browser = delegate as? Browser else { return false }
+            return browser.closeWithBack(self)
+        }
         web.onTouch = { [weak self] in self?.uncover() }
         web.onWheelZoom = { [weak self] factor in self?.magnify(by: factor) }
         web.onMenuClosed = { [weak self] in self?.popupGesture.menuClosed() }
@@ -3922,6 +3926,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         web.onMenuClosed = nil
         web.onPull = nil
         web.leave = nil
+        web.onBackWithoutHistory = nil
         web.onTouch = nil
         web.onWheelZoom = nil
         web.onKeys = nil
@@ -4711,6 +4716,8 @@ final class PageView: WKWebView, NSTextContent {
     /// before letting go, and a mouse's back button can't, so a stray press
     /// would lose the page with no way to reopen it.
     var leave: (() -> Void)?
+    /// A discrete Back input from a mouse over this page.
+    var onBackWithoutHistory: (() -> Bool)?
     /// Told the moment the page is reached for — a click, a scroll — so the
     /// picture of a tab waking up never stands between you and the page.
     var onTouch: (() -> Void)?
@@ -5034,7 +5041,9 @@ final class PageView: WKWebView, NSTextContent {
     override func otherMouseDown(with event: NSEvent) {
         if underCover(event, press: true) { return }
         switch event.buttonNumber {
-        case 3 where canGoBack: goBack()
+        case 3:
+            if canGoBack { goBack() }
+            else if onBackWithoutHistory?() != true { super.otherMouseDown(with: event) }
         case 4 where canGoForward: goForward()
         default: super.otherMouseDown(with: event)
         }
@@ -5043,8 +5052,11 @@ final class PageView: WKWebView, NSTextContent {
     /// Logi Options+ sends its Back/Forward buttons as a swipe, not buttons
     /// 3 and 4 — deltaX 1 for back, -1 for forward, as Safari reads it.
     override func swipe(with event: NSEvent) {
-        if event.deltaX > 0, canGoBack { goBack() }
-        else if event.deltaX < 0, canGoForward { goForward() }
+        if event.deltaX > 0 {
+            if canGoBack { goBack(); return }
+            if onBackWithoutHistory?() == true { return }
+        }
+        if event.deltaX < 0, canGoForward { goForward() }
         else { super.swipe(with: event) }
     }
 

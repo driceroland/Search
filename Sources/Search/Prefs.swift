@@ -1175,6 +1175,9 @@ final class Preferences: ObservableObject {
     @Published var swipeBackCloses: Bool {
         didSet { store.set(swipeBackCloses, forKey: "tabs.swipeBackCloses") }
     }
+    @Published var backClosesLinkTab: Bool {
+        didSet { store.set(backClosesLinkTab, forKey: "tabs.backClosesLinkTab") }
+    }
     /// Every window of a profile lists the same open tabs in each space, as
     /// it lists the same pins: opened, closed, moved, grouped or renamed in
     /// one, so in the others (see Twins.swift). Off unless asked for.
@@ -2636,6 +2639,7 @@ final class Preferences: ObservableObject {
         frontLinksBeside = Retired.on("tabs.frontBeside", store)
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         swipeBackCloses = Retired.on("tabs.swipeBackCloses", store)
+        backClosesLinkTab = store.bool(forKey: "tabs.backClosesLinkTab")
         mirrorsTabs = store.bool(forKey: "tabs.mirror")
         movesLivePages = store.bool(forKey: "tabs.livePages")
         privateTabsInSeparateWindow = store.bool(forKey: "tabs.privateWindow")
