@@ -529,12 +529,14 @@ struct SiteCard: View {
     /// Whether the site's videos float out on their own (see Grounded).
     /// Only on a streaming site, or one playing a video now (they float
     /// from any site since idea 1248), with one of Settings › General's
-    /// Float the video switches on, and not in a private tab.
+    /// Float the video switches on. Private tabs keep the choice in memory.
     @ViewBuilder private var grounded: some View {
-        if !tab.shy, browser.prefs.floatsOnLeave || browser.prefs.floatsAway || browser.prefs.floatsScrolled,
+        if !(tab.shy && browser.prefs.noFloatInPrivate),
+           browser.prefs.floatsOnLeave || browser.prefs.floatsAway || browser.prefs.floatsScrolled,
            let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased()),
            Players.knows(url) || tab.playingVideo || tab.noisy, let host = url.host() {
-            Ground(host: host)
+            Ground(browser: browser, tab: tab, host: host)
+                .id("\(tab.id)-\(host.lowercased())")
         }
     }
 
@@ -739,12 +741,16 @@ struct SiteCard: View {
     /// Its line. Asked each time a video would float, so it holds at once,
     /// for the page already open too.
     private struct Ground: View {
+        let browser: Browser
+        let tab: Tab
         let host: String
         @State private var on: Bool
 
-        init(host: String) {
+        init(browser: Browser, tab: Tab, host: String) {
+            self.browser = browser
+            self.tab = tab
             self.host = host
-            _on = State(initialValue: Grounded.holds(host))
+            _on = State(initialValue: Grounded.holds(tab, host: host))
         }
 
         var body: some View {
@@ -759,7 +765,9 @@ struct SiteCard: View {
             .padding(.leading, MenuMetrics.text)
             .padding(.trailing, MenuMetrics.trailing)
             .frame(height: MenuMetrics.row)
-            .onChange(of: on) { _, value in Grounded.set(value, for: host) }
+            .onChange(of: on) { _, value in
+                browser.setGround(value, for: tab, host: host)
+            }
         }
     }
 

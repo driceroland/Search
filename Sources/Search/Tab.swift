@@ -1122,6 +1122,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     var onBookmark: ((Tab) -> Void)?
     var groundTitle: ((Tab) -> String?)?
     var onGround: ((Tab) -> Void)?
+    /// Private tab's in-memory per-host Picture in Picture overrides
+    /// (lowercased host -> true = disabled, false = enabled). Never written
+    /// to disk so private hostnames are not persisted.
+    var shyGround: [String: Bool] = [:]
     var isKept: ((Tab) -> Bool)?
     /// "Add to Search" was pressed on the Chrome Web Store page this tab shows.
     var onStoreAdd: ((Tab) -> Void)?

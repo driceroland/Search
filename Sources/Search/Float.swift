@@ -1412,6 +1412,15 @@ enum Grounded {
         Store.settings.bool(forKey: prefix + host.lowercased())
     }
 
+    /// Respects a private tab's in-memory override before falling back to
+    /// the persisted host choice.
+    @MainActor static func holds(_ tab: Tab, host: String? = nil) -> Bool {
+        if tab.shy, Shared.prefs.noFloatInPrivate { return true }
+        guard let h = host ?? tab.pageAddress?.host() else { return false }
+        if tab.shy, let override = tab.shyGround[h.lowercased()] { return override }
+        return holds(h)
+    }
+
     /// Off keeps nothing, as Autoplay's does.
     static func set(_ on: Bool, for host: String) {
         if on {
@@ -1425,35 +1434,63 @@ enum Grounded {
 extension Browser {
     /// The site the right-click line is about: any web page while something
     /// floats on its own, playing or not, so the line is there to switch back.
-    /// Not in a private tab, which remembers nothing.
+    /// Private tabs keep their choice in memory on the tab itself.
     private func groundHost(_ tab: Tab) -> String? {
-        guard !tab.shy, let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased()),
+        guard !(tab.shy && prefs.noFloatInPrivate),
+              let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased()),
               prefs.floatsOnLeave || prefs.floatsAway || prefs.floatsScrolled || MeetPiP.applies(url) else { return nil }
         return url.host()
     }
 
     /// The right-click line as the site now stands, or nil for no line.
     func groundTitle(_ tab: Tab) -> String? {
-        groundHost(tab).map { (Grounded.holds($0) ? "Enable" : "Disable") + " Picture in Picture on This Site" }
+        groundHost(tab).map { (Grounded.holds(tab, host: $0) ? "Enable" : "Disable") + " Picture in Picture on This Site" }
     }
 
     /// The other way round for the tab's site. A video of that site out now,
-    /// from this tab or another, in any window, goes back in.
+    /// from this tab or another, in any window, goes back in. For private
+    /// tabs, the override stays in memory on that tab alone.
     func toggleGround(_ tab: Tab) {
         guard let host = groundHost(tab) else { return }
-        let on = !Grounded.holds(host)
+        setGround(!Grounded.holds(tab, host: host), for: tab, host: host)
+    }
+
+    /// Sets Picture in Picture disabled (`on == true`) or enabled (`on == false`)
+    /// for `tab`'s `host`, ignoring stale calls after navigation.
+    func setGround(_ on: Bool, for tab: Tab, host: String) {
+        let target = host.lowercased()
+        guard let current = groundHost(tab), current.lowercased() == target else { return }
+        if tab.shy {
+            tab.shyGround[target] = on
+            guard on else { return }
+            if floating == tab.id { land() }
+            if pictured == tab.id { unpicture() }
+            MeetPiPWindow.all.filter { $0.auto && $0.openerID == tab.id }.forEach { $0.close() }
+            return
+        }
         Grounded.set(on, for: host)
         guard on else { return }
-        let target = host.lowercased()
         let browsers = Browsers.all + (Browsers.all.contains { $0 === self } ? [] : [self])
         var same: Set<Tab.ID> = []
+        var excluded: Set<Tab.ID> = []
         for browser in browsers {
-            let matches = Set((browser.tabs + browser.parkedTabs).filter { $0.pageAddress?.host()?.lowercased() == target }.map(\.id))
+            let allTabs = browser.tabs + browser.parkedTabs
+            let matches = Set(allTabs.filter { candidate in
+                guard candidate.pageAddress?.host()?.lowercased() == target else { return false }
+                if candidate.shy && !Grounded.holds(candidate, host: target) {
+                    excluded.insert(candidate.id)
+                    return false
+                }
+                return true
+            }.map(\.id))
             same.formUnion(matches)
             if let floating = browser.floating, matches.contains(floating) { browser.land() }
             if let pictured = browser.pictured, matches.contains(pictured) { browser.unpicture() }
         }
-        MeetPiPWindow.all.filter { $0.auto && (same.contains($0.openerID) || $0.host.lowercased() == target) }.forEach { $0.close() }
+        MeetPiPWindow.all.filter { window in
+            window.auto && !excluded.contains(window.openerID)
+                && (same.contains(window.openerID) || window.host.lowercased() == target)
+        }.forEach { $0.close() }
     }
 }
 

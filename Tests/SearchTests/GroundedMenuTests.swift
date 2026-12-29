@@ -65,11 +65,66 @@ final class GroundedMenuTests: XCTestCase {
     }
 
     func testNoLineWhereNothingFloats() {
-        XCTAssertNil(browser.groundTitle(tab("https://example.com", shy: true)))
         XCTAssertNil(browser.groundTitle(tab("file:///example.html")))
         browser.prefs.floatsOnLeave = false
         browser.prefs.floatsAway = false
         XCTAssertNil(browser.groundTitle(tab("https://example.com")))
+    }
+
+    func testPrivateTabToggleStaysInMemoryAndRespectsSiteDefault() {
+        let old = browser.prefs.noFloatInPrivate
+        defer { browser.prefs.noFloatInPrivate = old }
+        browser.prefs.noFloatInPrivate = false
+
+        let shyA = tab("https://example.com/watch", shy: true)
+        let shyB = tab("https://example.com/other", shy: true)
+        let regular = tab("https://example.com/regular")
+
+        XCTAssertEqual(browser.groundTitle(shyA), off)
+        browser.toggleGround(shyA)
+        XCTAssertTrue(Grounded.holds(shyA))
+        XCTAssertEqual(browser.groundTitle(shyA), on)
+        XCTAssertFalse(Grounded.holds("example.com"), "Private tab must not persist the hostname")
+        XCTAssertFalse(Grounded.holds(shyB), "Private override stays on that tab only")
+        XCTAssertEqual(browser.groundTitle(regular), off)
+
+        // Case-insensitive match for the same host in the same private tab.
+        shyA.setAddressOptimistically(URL(string: "https://EXAMPLE.com/next")!)
+        XCTAssertTrue(Grounded.holds(shyA))
+        // Different host in the same private tab is unaffected.
+        shyA.setAddressOptimistically(URL(string: "https://example.org/watch")!)
+        XCTAssertFalse(Grounded.holds(shyA))
+
+        // Back to example.com: still disabled, can toggle back on.
+        shyA.setAddressOptimistically(URL(string: "https://example.com/watch")!)
+        browser.toggleGround(shyA)
+        XCTAssertFalse(Grounded.holds(shyA))
+
+        // Respects persisted normal-mode choice until overridden in memory.
+        Grounded.set(true, for: "example.com")
+        let shyC = tab("https://example.com/video", shy: true)
+        XCTAssertTrue(Grounded.holds(shyC))
+        XCTAssertEqual(browser.groundTitle(shyC), on)
+        browser.toggleGround(shyC)
+        XCTAssertFalse(Grounded.holds(shyC))
+        XCTAssertTrue(Grounded.holds("example.com"), "Private override must not clear persisted choice")
+    }
+
+    func testNoFloatInPrivateBlocksAutoFloatAndHidesPerSiteToggle() {
+        let prefs = Preferences()
+        XCTAssertTrue(prefs.noFloatInPrivate, "Private tabs should block automatic floating by default")
+
+        let old = browser.prefs.noFloatInPrivate
+        defer { browser.prefs.noFloatInPrivate = old }
+        browser.prefs.noFloatInPrivate = true
+
+        let shy = tab("https://example.com/watch", shy: true)
+        let regular = tab("https://example.com/watch")
+
+        XCTAssertTrue(Grounded.holds(shy))
+        XCTAssertNil(browser.groundTitle(shy))
+        XCTAssertFalse(Grounded.holds(regular))
+        XCTAssertEqual(browser.groundTitle(regular), off)
     }
 
     func testPageMenuItemSwitchesTheSite() throws {

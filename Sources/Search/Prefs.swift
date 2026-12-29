@@ -2032,6 +2032,11 @@ final class Preferences: ObservableObject {
             NativePiP.allowEverywhere()
         }
     }
+    /// Stops private tabs from floating videos automatically (see Grounded).
+    /// Manual ⇧⌘P still works. On by default.
+    @Published var noFloatInPrivate: Bool {
+        didSet { store.set(noFloatInPrivate, forKey: "float.noPrivate") }
+    }
     /// Videos wait for a click instead of starting by themselves, as Safari's
     /// Never Auto-Play has it (see Web.configuration). Off unless asked for.
     @Published var waitsForPlay: Bool {
@@ -2804,6 +2809,7 @@ final class Preferences: ObservableObject {
         Float.minimizes = minimizes
         floatsAway = store.bool(forKey: "float.away")
         floatsScrolled = store.bool(forKey: ScrolledPast.key)
+        noFloatInPrivate = store.object(forKey: "float.noPrivate") as? Bool ?? true
         floatsOnLeave = store.object(forKey: "float.leave") as? Bool ?? true
         panelSite = store.string(forKey: "panel.site") ?? ""
         keepsPanelSite = store.bool(forKey: "panel.keeps")
