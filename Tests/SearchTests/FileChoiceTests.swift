@@ -1,3 +1,5 @@
+import UniformTypeIdentifiers
+import WebKit
 import XCTest
 @testable import Search
 
@@ -28,5 +30,29 @@ final class FileChoiceTests: XCTestCase {
         }
         XCTAssertEqual(answers.count, 1)
         XCTAssertEqual(answers[0], [file])
+    }
+
+    func testTypesAFieldTakes() {
+        let xlsx = UTType(filenameExtension: "xlsx")!
+        XCTAssertEqual(FileChoice.types(mimes: [], extensions: ["xlsx"]), [xlsx])
+        XCTAssertEqual(FileChoice.types(mimes: ["application/pdf"], extensions: ["pdf"]), [.pdf])
+        XCTAssertEqual(FileChoice.types(mimes: ["image/*"], extensions: ["png"]), [.png])
+        // A file is typed by its last extension.
+        XCTAssertEqual(FileChoice.types(mimes: [], extensions: ["tar.gz"]), [.gzip])
+        // An extension no app has claimed still picks its own files.
+        XCTAssertEqual(FileChoice.types(mimes: [], extensions: ["foo"]), [UTType(filenameExtension: "foo")!])
+    }
+
+    func testEveryFileWhenATypeIsUnknownOrNoneIsNamed() {
+        XCTAssertEqual(FileChoice.types(mimes: [], extensions: []), [])
+        XCTAssertEqual(FileChoice.types(mimes: ["*/*"], extensions: ["pdf"]), [])
+        XCTAssertEqual(FileChoice.types(mimes: ["application/x-unknown"], extensions: ["pdf"]), [])
+    }
+
+    /// The names WebKit keeps the field's accept under, still there.
+    func testWebKitStillSaysWhatAFieldTakes() {
+        for name in ["_acceptedMIMETypes", "_allowedFileExtensions"] {
+            XCTAssertTrue(WKOpenPanelParameters.instancesRespond(to: NSSelectorFromString(name)), name)
+        }
     }
 }
