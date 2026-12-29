@@ -11,7 +11,7 @@ final class SwipeBackClosesTests: XCTestCase {
     private var oldSplitView = false
     private var oldCloseGoesBack = false
     private var oldSwipeBackCloses = false
-    private var oldBackClosesLinkTab = false
+    private var oldBackToClose = false
 
     override class func setUp() {
         TestWorld.enter()
@@ -26,11 +26,11 @@ final class SwipeBackClosesTests: XCTestCase {
         oldSplitView = browser.prefs.splitView
         oldCloseGoesBack = browser.prefs.closeGoesBack
         oldSwipeBackCloses = browser.prefs.swipeBackCloses
-        oldBackClosesLinkTab = browser.prefs.backClosesLinkTab
+        oldBackToClose = browser.prefs.backToClose
         browser.prefs.splitView = false
         browser.prefs.closeGoesBack = false
         browser.prefs.swipeBackCloses = true
-        browser.prefs.backClosesLinkTab = false
+        browser.prefs.backToClose = false
         browser.closeAll()
     }
 
@@ -39,7 +39,7 @@ final class SwipeBackClosesTests: XCTestCase {
         browser?.prefs.splitView = oldSplitView
         browser?.prefs.closeGoesBack = oldCloseGoesBack
         browser?.prefs.swipeBackCloses = oldSwipeBackCloses
-        browser?.prefs.backClosesLinkTab = oldBackClosesLinkTab
+        browser?.prefs.backToClose = oldBackToClose
         browser = nil
         super.tearDown()
     }
@@ -126,57 +126,101 @@ final class SwipeBackClosesTests: XCTestCase {
         XCTAssertNotNil(link.leave)
     }
 
-    func testBackButtonClosesOnlyWhenEnabled() {
-        let opener = tab("A")
-        let link = tab("L", from: opener, live: true)
-        browser.showRow([opener, link], active: link.id)
+    func testBackButtonClosesATabOpenedByHandOnlyWhenEnabled() {
+        let other = tab("A")
+        let current = tab("B", live: true)
+        browser.showRow([other, current], active: current.id)
 
         XCTAssertFalse(browser.canGoBack)
         browser.back()
-        XCTAssertEqual(browser.activeID, link.id)
+        XCTAssertEqual(browser.activeID, current.id)
 
-        browser.prefs.backClosesLinkTab = true
+        browser.prefs.backToClose = true
         XCTAssertTrue(browser.canGoBack)
         browser.back(allowClosing: false)
-        browser.backClick(from: link, modifiers: .command)
-        XCTAssertEqual(browser.activeID, link.id)
+        browser.backClick(from: current, modifiers: .command)
+        XCTAssertEqual(browser.activeID, current.id)
 
-        browser.backClick(from: link, modifiers: [])
-        XCTAssertFalse(browser.tabs.contains { $0 === link })
-        XCTAssertEqual(browser.activeID, opener.id)
+        browser.backClick(from: current, modifiers: [])
+        XCTAssertFalse(browser.tabs.contains { $0 === current })
+        XCTAssertEqual(browser.activeID, other.id)
     }
 
-    func testMouseBackUsesItsOwnSetting() {
+    func testWebSwipeAndMouseBackFollowTheSameSetting() {
         browser.prefs.swipeBackCloses = false
-        let opener = tab("A")
-        let link = tab("L", live: true)
-        link.forLink = true
-        browser.showRow([opener, link], active: link.id)
-        browser.prepare(link)
-        let page = link.web
+        let other = tab("A")
+        let current = tab("B", live: true)
+        browser.showRow([other, current], active: current.id)
+        browser.prepare(current)
+        let page = current.web
 
-        XCTAssertNil(link.leave)
+        XCTAssertNil(current.leave)
+        XCTAssertEqual(page.canCloseOnBack?(), false)
         XCTAssertEqual(page.onBackWithoutHistory?(), false)
-        browser.prefs.backClosesLinkTab = true
+        browser.prefs.backToClose = true
+        XCTAssertEqual(page.canCloseOnBack?(), true)
         XCTAssertEqual(page.onBackWithoutHistory?(), true)
-        XCTAssertFalse(browser.tabs.contains { $0 === link })
+        XCTAssertFalse(browser.tabs.contains { $0 === current })
     }
 
-    func testBackProtectsHistoryPinsAndTabsOpenedByHand() {
-        browser.prefs.backClosesLinkTab = true
-        let opener = tab("A", live: true)
-        let link = tab("L", from: opener, live: true)
-        browser.showRow([opener, link], active: opener.id)
-        XCTAssertFalse(browser.canCloseWithBack(opener))
-        XCTAssertFalse(browser.canCloseWithBack(link))
-
-        browser.showRow([opener, link], active: link.id)
-        link.nav.canGoBack = true
+    func testBackNavigatesNativeHistoryBeforeClosing() {
+        browser.prefs.backToClose = true
+        let other = tab("A")
+        let current = Tab()
+        current.show(.history)
+        current.show(.downloads)
+        browser.showRow([other, current], active: current.id)
+        XCTAssertFalse(browser.canCloseWithBack(other))
         XCTAssertTrue(browser.canGoBack)
-        XCTAssertFalse(browser.closeWithBack(link))
-        link.nav.canGoBack = false
-        browser.pin(link)
-        XCTAssertFalse(browser.closeWithBack(link))
-        XCTAssertTrue(browser.tabs.contains { $0 === link })
+        browser.back()
+        XCTAssertEqual(current.page, .history)
+        XCTAssertEqual(browser.activeID, current.id)
+        browser.back()
+        XCTAssertEqual(browser.activeID, other.id)
+    }
+
+    func testBackProtectsBothKindsOfPins() {
+        browser.prefs.backToClose = true
+        let other = tab("A")
+        let current = tab("B", live: true)
+        browser.showRow([other, current], active: current.id)
+
+        current.extensionPinned = true
+        XCTAssertFalse(browser.canCloseWithBack(current))
+        current.extensionPinned = false
+        browser.pin(current)
+        XCTAssertFalse(browser.canCloseWithBack(current))
+    }
+
+    func testBackClosesEmptyAndLastWebTabs() {
+        browser.prefs.backToClose = true
+        let oldClosesWindow = browser.prefs.closesWindowWithLastPage
+        browser.prefs.closesWindowWithLastPage = false
+        defer { browser.prefs.closesWindowWithLastPage = oldClosesWindow }
+        let other = Tab()
+        let empty = Tab()
+        browser.showRow([other, empty], active: empty.id)
+
+        browser.back()
+        XCTAssertEqual(browser.activeID, other.id)
+        let web = tab("A", live: true)
+        browser.showRow([web], active: web.id)
+        browser.back()
+        XCTAssertFalse(browser.tabs.contains { $0 === web })
+        XCTAssertEqual(browser.active?.isBlank, true)
+    }
+
+    func testNativeSwipeRequiresACompletedBackStroke() {
+        var stroke = NativeBackSwipe.Stroke()
+        XCTAssertFalse(stroke.track(.changed, dx: 100, dy: 0))
+        XCTAssertFalse(stroke.track(.ended, dx: 0, dy: 0))
+        XCTAssertFalse(stroke.track(.began, dx: 0, dy: 0))
+        XCTAssertFalse(stroke.track(.changed, dx: 90, dy: 10))
+        XCTAssertTrue(stroke.track(.ended, dx: 0, dy: 0))
+        XCTAssertFalse(stroke.track(.began, dx: 80, dy: 70))
+        XCTAssertFalse(stroke.track(.ended, dx: 0, dy: 0))
+        XCTAssertFalse(stroke.track(.began, dx: 80, dy: 0))
+        XCTAssertFalse(stroke.track(.cancelled, dx: 0, dy: 0))
+        XCTAssertFalse(stroke.track(.ended, dx: 0, dy: 0))
     }
 }

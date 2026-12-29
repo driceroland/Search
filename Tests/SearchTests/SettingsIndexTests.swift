@@ -20,7 +20,7 @@ final class SettingsIndexTests: XCTestCase {
                            "passwords.apple", "passwords.apple.keep", "passwords.messages", "passwords.apple.save", "window.glass", "layout.cards", "markdown.local",
                            "tabs.closeGroupedTabs", "tabs.copySelectedAddresses", "tabs.groupColourBelow", "find.center",
                            "float.style", YouTubePiPSkip.key, "tabs.keepAwakeRing", "links.peek.mission", "sidebar.liveReflow",
-                           "tabs.closeAfterApp", "tabs.backClosesLinkTab", "sidebar.expandPlayers"]
+                           "tabs.closeAfterApp", "tabs.backToClose", "sidebar.expandPlayers"]
 
     private func fresh(_ body: () -> Void) {
         let saved = touched.map { ($0, Store.settings.object(forKey: $0)) }
@@ -86,14 +86,16 @@ final class SettingsIndexTests: XCTestCase {
         }
     }
 
-    func testBackClosingLinkTabsIsFindableAndOptIn() {
-        let key = "tabs.backClosesLinkTab"
+    func testBackToCloseIsFindableAndOptIn() {
+        let key = "tabs.backToClose"
         XCTAssertTrue(SettingsIndex.find("back to close").contains { $0.id == key && $0.page == .tabs })
         fresh {
             let prefs = Preferences()
-            XCTAssertFalse(prefs.backClosesLinkTab)
-            prefs.backClosesLinkTab = true
-            XCTAssertTrue(Preferences().backClosesLinkTab)
+            XCTAssertFalse(prefs.backToClose)
+            prefs.backToClose = true
+            XCTAssertTrue(Preferences().backToClose)
+            prefs.backToClose = false
+            XCTAssertFalse(Preferences().backToClose)
         }
     }
 

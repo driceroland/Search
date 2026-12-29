@@ -39,6 +39,11 @@ struct Page: View {
 
     var body: some View {
         ZStack {
+            if let browser, tab.hasNativeBackSurface {
+                NativeBackSwipe(browser: browser, tab: tab)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+
             // A blank tab owns no page to paint over this, and a tab that
             // gets one is no longer blank, so the wall goes with the load.
             // Split panes draw their layers through here too.

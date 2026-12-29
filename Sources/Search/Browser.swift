@@ -7343,13 +7343,19 @@ final class Browser: NSObject, ObservableObject {
         }
         tab.leave = { [weak self, weak tab] in
             guard let self, let tab, tab.pin == nil, tabs.contains(where: { $0 === tab }) else { return }
+            if prefs.backToClose {
+                guard activeID == tab.id else { return }
+                // A Search page or a Markdown document may be behind WebKit's list.
+                if tab.canGoBack || tab.built?.canGoBack == true { tab.back() }
+                else { closeWithBack(tab) }
+                return
+            }
             close(tab, goingBack: true)
         }
     }
 
     private func canCloseForBack(_ tab: Tab) -> Bool {
-        !websitePopup && !isPopup && tab.pin == nil
-            && !tab.popup && !tab.agent && !tab.bench
+        !isPopup && tab.pin == nil && !tab.popup && !tab.agent && !tab.bench
     }
 
     /// The switch flipped: every tab already open follows it.
@@ -12238,11 +12244,10 @@ final class Browser: NSObject, ObservableObject {
     }
 
     func canCloseWithBack(_ tab: Tab) -> Bool {
-        prefs.backClosesLinkTab && (tab.opener != nil || tab.forLink)
-            && activeID == tab.id && tabs.count > 1 && canCloseForBack(tab)
+        prefs.backToClose && activeID == tab.id && canCloseForBack(tab)
             && !launching && !peekInFront && !peekMission
-            && !tab.extensionPinned && !tab.asleep && tab.isWeb && tab.page == nil
-            && !tab.loading && !tab.canGoBack && tab.built?.canGoBack == false
+            && !tab.extensionPinned && !tab.asleep && !tab.loading && !tab.canGoBack
+            && (tab.hasNativeBackSurface || tab.built?.canGoBack == false)
             && LittleWindow.holding(tab.id) == nil
     }
 
