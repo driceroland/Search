@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import Search
 
@@ -124,5 +125,76 @@ final class ColumnLibraryTests: XCTestCase {
         bookmarks.showDownloads(toggles: true)
         XCTAssertTrue(bookmarks.downloadsHanging)
         XCTAssertEqual(bookmarks.library, .bookmarks)
+    }
+
+    /// Pictures of the column for a review: a space, then Bookmarks, then
+    /// Downloads, light and dark, from made-up tabs, bookmarks and files.
+    /// Only with SEARCH_LIBRARY_SHOTS naming a folder to put them in.
+    func testPicturesForAReview() throws {
+        guard let folder = ProcessInfo.processInfo.environment["SEARCH_LIBRARY_SHOTS"] else {
+            throw XCTSkip("SEARCH_LIBRARY_SHOTS names no folder")
+        }
+        let more = ["sidebar.position", "sidebar.hides", "spaces", "spaces.buttons"]
+        let kept = more.map { ($0, Store.settings.object(forKey: $0)) }
+        defer { for (key, value) in kept { Store.settings.set(value, forKey: key) } }
+
+        let browser = browser(downloads: true, bookmarks: true)
+        browser.prefs.sidePosition = .left
+        browser.prefs.sideHides = false
+        browser.prefs.usesSpaces = true
+        browser.prefs.spaceButtons = true
+        browser.welcoming = false
+        browser.folded = false
+        for name in ["Work", "Home"] { browser.addSpace(named: name) }
+        browser.switchSpace(index: 1)
+        // The switch lands a moment later, and a page closes when it does.
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        let pages = [("Search · GitHub", "https://github.com/driceroland/Search"),
+                     ("Apple", "https://www.apple.com/"),
+                     ("Wikipedia", "https://en.wikipedia.org/")]
+        browser.tabs.last?.restore(url: URL(string: "https://www.example.com/")!, title: "Example Domain")
+        for (title, address) in pages {
+            let tab = Tab(space: browser.spaceID)
+            tab.restore(url: URL(string: address)!, title: title)
+            browser.insert(tab, at: browser.tabs.count)
+        }
+
+        let marks = browser.bookmarks
+        let saved = marks.roots.compactMap(\.address)
+        for (title, address) in [("Hacker News", "https://news.ycombinator.com/"), ("Swift Forums", "https://forums.swift.org/"),
+                                 ("MDN Web Docs", "https://developer.mozilla.org/")] where !saved.contains(URL(string: address)!) {
+            marks.add(URL(string: address)!, title: title)
+        }
+
+        let files = FileManager.default.temporaryDirectory.appendingPathComponent("library-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: files); browser.loot.forgetAll() }
+        browser.loot.forgetAll()
+        for name in ["Search.dmg", "report.pdf", "photo.jpg"] {
+            let file = files.appendingPathComponent(name)
+            FileManager.default.createFile(atPath: file.path, contents: Data())
+            browser.loot.add(Keep(name: name, from: "example.com", path: file.path, date: Date()))
+        }
+
+        let width = Double(browser.prefs.columnWidth), height = 420.0
+        for (look, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            for (name, page) in [("space", nil), ("bookmarks", ColumnLibrary.bookmarks), ("downloads", .downloads)] {
+                browser.library = page
+                let host = NSHostingView(rootView: SideBar(browser: browser, prefs: browser.prefs).frame(width: width, height: height))
+                host.frame = NSRect(x: 0, y: 0, width: width, height: height)
+                let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                window.appearance = NSAppearance(named: appearance)
+                window.contentView = host
+                host.layoutSubtreeIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+                let picture = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: picture)
+                try picture.representation(using: .png, properties: [:])?
+                    .write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name)-\(look).png"))
+                window.contentView = nil
+            }
+        }
+        browser.library = nil
     }
 }
