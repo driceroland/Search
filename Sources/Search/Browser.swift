@@ -9258,9 +9258,14 @@ final class Browser: NSObject, ObservableObject {
     /// were on (TabJumps), at once, with no switcher. Only this space's
     /// tabs; a pin put down wakes, as a click on it would.
     func jumpTab(back: Bool) {
-        let row = Dictionary(tabs.filter { standsInRow($0) && !hides($0) }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let row = jumpRow
         guard let id = tabJumps.step(back: back, usable: { row[$0] != nil }), let tab = row[id] else { return }
         select(entry(tab), taking: true)
+    }
+
+    /// The tabs the trail can go to: this space's row.
+    private var jumpRow: [Tab.ID: Tab] {
+        Dictionary(tabs.filter { standsInRow($0) && !hides($0) }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// The row's tabs the switcher offers: not a pin put down, nor a grouped
@@ -11300,7 +11305,8 @@ final class Browser: NSObject, ObservableObject {
             if siteChip == nil { pastSearches = nil }
         }
         guard !summoning else {
-            offers = openPages(matching: typed)
+            let visited = typed.trimmingCharacters(in: .whitespaces).isEmpty ? visitedPages() : nil
+            offers = visited?.pages ?? openPages(matching: typed)
             // What Return does with words no open page answers to, as a row of
             // its own after the pages that do: a new tab, so the page ⌘K was
             // pressed over stays as it was (⌘L is the key for changing it).
@@ -11308,8 +11314,9 @@ final class Browser: NSObject, ObservableObject {
             if let row = switcherFallback() { offers.append(row) }
             ending = nil
             // The most recent page is already chosen, so ⌘K then Return is the
-            // whole gesture.
-            picked = offers.isEmpty ? nil : 0
+            // whole gesture: the tab Previous Visited Tab goes to, under the
+            // steps ahead once you have walked back.
+            picked = offers.isEmpty ? nil : min(visited?.forward ?? 0, offers.count - 1)
             return
         }
 
@@ -11707,6 +11714,7 @@ final class Browser: NSObject, ObservableObject {
     /// field raised from another app (Launcher.swift) is pressed over none.
     func openPages(matching typed: String, front: Bool = false) -> [Suggestion] {
         let needle = typed.trimmingCharacters(in: .whitespaces).lowercased()
+        if needle.isEmpty, !front { return visitedPages().pages }
         return tabs
             .filter { (front || $0.id != activeID) && !$0.isBlank && !hides($0) }
             .filter { tab in
@@ -11717,16 +11725,42 @@ final class Browser: NSObject, ObservableObject {
             }
             .sorted { $0.touched > $1.touched }
             .prefix(needle.isEmpty ? 6 : 3)
-            .compactMap { tab in
-                guard let url = tab.address else { return nil }
-                return Suggestion(
-                    key: tab.label,
-                    title: Address.pretty(url),
-                    url: url,
-                    kind: .open,
-                    tab: tab.id
-                )
-            }
+            .compactMap(openOffer)
+    }
+
+    private func openOffer(_ tab: Tab) -> Suggestion? {
+        guard let url = tab.address else { return nil }
+        return Suggestion(key: tab.label, title: Address.pretty(url), url: url, kind: .open, tab: tab.id)
+    }
+
+    /// ⌘K before typing: six tabs, in the order Previous and Next Visited
+    /// Tab go to them. The nearest two steps ahead, the farthest on top,
+    /// then the steps back, the nearest first, then the tabs not in the
+    /// trail, latest first: the trail starts afresh each launch, and a tab
+    /// opened behind was never in it. Before walking back, that is the six
+    /// looked at last, as it always was. `forward`: how many rows are steps
+    /// ahead, so the row under them is the one picked.
+    private func visitedPages() -> (pages: [Suggestion], forward: Int) {
+        let targets = jumpRow
+        let usable: (UUID) -> Bool = { [activeID] id in id != activeID && targets[id].map { !$0.isBlank } ?? false }
+        let forward = tabJumps.forwardList(usable: usable).prefix(Self.forwardShown).reversed().compactMap { targets[$0] }
+        let back = tabJumps.backList(usable: usable).compactMap { targets[$0] }
+        let listed = Set((forward + back).map(\.id))
+        let rest = tabs
+            .filter { $0.id != activeID && !listed.contains($0.id) && !$0.isBlank && !hides($0) }
+            .sorted { $0.touched > $1.touched }
+        let pages = (forward + back + rest).compactMap(openOffer).prefix(6)
+        return (Array(pages), min(forward.count, pages.count))
+    }
+
+    /// The steps ahead ⌘K lists, leaving room for the steps back.
+    private static let forwardShown = 2
+
+    /// ⌘K's list is the trail's. A row of it taken moves the trail there,
+    /// as Previous or Next Visited Tab would, rather than dropping the steps
+    /// ahead as another way there does.
+    private var walksTrail: Bool {
+        summoning && typed.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     /// Whether taking this row goes to a tab already open, for the row to say.
@@ -11746,6 +11780,7 @@ final class Browser: NSObject, ObservableObject {
     func take(_ offer: Suggestion) {
         // ⌘K's own last row, chosen with the pointer: a new tab, as Return.
         let fromSwitcher = summoning && active?.isBlank == false
+        let walked = walksTrail
         summoning = false
         if case .command(let command) = offer.kind {
             command.run(on: self)
@@ -11756,6 +11791,7 @@ final class Browser: NSObject, ObservableObject {
                tab.shy == blank.shy, split(for: tab)?.contains(blank.id) != true {
                 fill(blank, with: tab)
             } else {
+                if walked { tabJumps.go(to: id) }
                 select(tab, taking: true)
             }
         } else if let page = InternalPage(url: offer.url) {
@@ -11948,6 +11984,7 @@ final class Browser: NSObject, ObservableObject {
         if let picked, offers.indices.contains(picked),
            let id = offers[picked].tab,
            let tab = tabs.first(where: { $0.id == id }) {
+            let walked = walksTrail
             summoning = false
             // From the empty page of a pair: that tab comes into the pair.
             if let blank = active, blank.isBlank, split(for: blank) != nil, !aside,
@@ -11955,6 +11992,7 @@ final class Browser: NSObject, ObservableObject {
                 fill(blank, with: tab)
                 return
             }
+            if walked { tabJumps.go(to: id) }
             select(tab, taking: true)
             editing = false
             typed = ""
