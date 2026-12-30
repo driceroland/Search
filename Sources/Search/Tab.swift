@@ -1991,6 +1991,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                     let state = page.fullscreenState
                     let on = state == .inFullscreen
                     if self.immersed != on { self.immersed = on }
+                    // Let go as soon as WebKit starts to give the page back,
+                    // so it lands at the size it had.
+                    page.followsFullScreenWindow(on && !page.usesInWindowFullScreen)
                     if state == .inFullscreen {
                         if page.leavesInWindowFullScreenOnEntry {
                             page.leavesInWindowFullScreenOnEntry = false
@@ -4795,6 +4798,24 @@ final class PageView: WKWebView, NSTextContent {
 
     var usesInWindowFullScreen = false
     var leavesInWindowFullScreenOnEntry = false
+
+    /// WebKit's full-screen window sizes the page once, on the way in, and
+    /// grows only its own views with the window. Ours are sized by hand and
+    /// have no autoresizing, so a Space moved to a bigger screen left the
+    /// video at the old size in the bottom left corner.
+    private var maskBeforeFullScreen: NSView.AutoresizingMask?
+
+    /// Grows and shrinks with WebKit's full-screen window while `on`.
+    func followsFullScreenWindow(_ on: Bool) {
+        if on {
+            guard maskBeforeFullScreen == nil else { return }
+            maskBeforeFullScreen = autoresizingMask
+            autoresizingMask = [.width, .height]
+        } else if let mask = maskBeforeFullScreen {
+            autoresizingMask = mask
+            maskBeforeFullScreen = nil
+        }
+    }
 
     /// The keys handed to a page as a click on it would leave them: the
     /// bench's `key`, in a probe that has no mouse.
