@@ -36,6 +36,26 @@ final class FaviconMemoryTests: XCTestCase {
         XCTAssertNil(cachedImage(), "clearing history must empty the decoded image cache")
     }
 
+    func testClearingHistoryKeepsTheIconsOpenTabsWear() async throws {
+        _ = NSApplication.shared
+        let icons = Favicons()
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 16, pixelsHigh: 16,
+                                                 bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                                 isPlanar: false, colorSpaceName: .deviceRGB,
+                                                 bytesPerRow: 0, bitsPerPixel: 0))
+        let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+        await icons.adopt(png, for: "kept-open.example")
+        await icons.adopt(png, for: "gone-closed.example")
+        icons.forgetAll(keeping: [try XCTUnwrap(URL(string: "https://kept-open.example/inbox"))])
+        XCTAssertNotNil(icons.cached(for: URL(string: "https://kept-open.example/inbox")), "an open tab's icon stays")
+        XCTAssertNil(icons.cached("gone-closed.example"), "a site no tab is on loses its icon")
+        // As the next launch finds them on disk.
+        try await Task.sleep(for: .seconds(1))
+        let next = Favicons()
+        XCTAssertNotNil(next.cached(for: URL(string: "https://kept-open.example/inbox")))
+        XCTAssertNil(next.cached("gone-closed.example"))
+    }
+
     func testLargeAnswersAreStoppedWithAndWithoutALength() async throws {
         let large = String(repeating: "x", count: 10_000_000)
         let server = try LocalPageServer([
