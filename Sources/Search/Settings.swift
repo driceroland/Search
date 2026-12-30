@@ -1348,6 +1348,7 @@ struct SettingsPanel: View {
             .labelsHidden()
             .pickerStyle(.menu)
             .fixedSize()
+        case Preferences.smoothSpeedKey: Switch(on: $prefs.smoothSpeed)
         case "fullscreen.escapeTwice": Switch(on: $prefs.escapeTwice)
         case "fullscreen.keepsWindow": Switch(on: $prefs.keepsWindow)
         case InWindowFullScreen.key:

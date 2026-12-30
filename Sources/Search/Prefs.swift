@@ -2045,6 +2045,10 @@ final class Preferences: ObservableObject {
         didSet { store.set(playsSound, forKey: Preferences.soundKey) }
     }
     nonisolated static let soundKey = "media.sound"
+    @Published var smoothSpeed: Bool {
+        didSet { store.set(smoothSpeed, forKey: Preferences.smoothSpeedKey) }
+    }
+    nonisolated static let smoothSpeedKey = "video.smoothSpeed"
     /// Empty follows the Mac's preferred language.
     @Published var translateTarget: String {
         didSet { store.set(translateTarget, forKey: "translate.target") }
@@ -2817,6 +2821,7 @@ final class Preferences: ObservableObject {
         fullScreenInWindow = store.bool(forKey: InWindowFullScreen.key)
         waitsForPlay = store.bool(forKey: Preferences.waitsKey)
         playsSound = store.bool(forKey: Preferences.soundKey)
+        smoothSpeed = store.bool(forKey: Preferences.smoothSpeedKey)
         translateTarget = store.string(forKey: "translate.target") ?? ""
         let rules = store.stringArray(forKey: PageTranslator.alwaysKey) ?? []
         translateAlways = Set(rules)
