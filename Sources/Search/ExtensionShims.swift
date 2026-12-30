@@ -1321,6 +1321,131 @@ enum ExtensionShims {
             if (reply && reply.error) throw new Error(reply.error);
             return reply ? reply.value : undefined;
           });
+      // navigator.credentials on the extension's own pages: WebKit refuses
+      // every WebAuthn request there, so the browser answers them as
+      // Chrome's own authenticator does (ExtensionAuthenticator). NordPass
+      // unlocks with Touch ID this way. Anything but a passkey, and a web
+      // page, where Search's passkey patch is, stays WebKit's.
+      if (!inContent && credentials && typeof document !== "undefined" && root.PublicKeyCredential && root.CredentialsContainer) {
+        const { PublicKeyCredential, CredentialsContainer, AuthenticatorAttestationResponse, AuthenticatorAssertionResponse } = root;
+        const encode = (source, what) => {
+          // Bytes, or a TypeError as Chrome's: anything else made an empty
+          // or a zeroed list of them here.
+          const view = ArrayBuffer.isView(source);
+          if (!view && Object.prototype.toString.call(source) !== "[object ArrayBuffer]") throw new TypeError(what + " must be an ArrayBuffer or a view of one.");
+          const bytes = view ? new Uint8Array(source.buffer, source.byteOffset, source.byteLength) : new Uint8Array(source);
+          let text = "";
+          for (const byte of bytes) text += String.fromCharCode(byte);
+          return btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+        };
+        const decode = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)).buffer;
+        const made = (prototype, values) => {
+          const object = Object.create(prototype);
+          for (const [key, value] of Object.entries(values)) Object.defineProperty(object, key, { value, enumerable: true, configurable: true });
+          return object;
+        };
+        const credential = (r) => {
+          const answer = r.attestationObject
+            ? made(AuthenticatorAttestationResponse.prototype, {
+              clientDataJSON: decode(r.clientDataJSON), attestationObject: decode(r.attestationObject),
+              getAuthenticatorData: () => decode(r.authenticatorData), getPublicKey: () => decode(r.publicKey),
+              getPublicKeyAlgorithm: () => -7, getTransports: () => ["internal"],
+            })
+            : made(AuthenticatorAssertionResponse.prototype, {
+              clientDataJSON: decode(r.clientDataJSON), authenticatorData: decode(r.authenticatorData),
+              signature: decode(r.signature), userHandle: r.userHandle ? decode(r.userHandle) : null,
+            });
+          const response = r.attestationObject
+            ? { clientDataJSON: r.clientDataJSON, attestationObject: r.attestationObject, authenticatorData: r.authenticatorData,
+                publicKey: r.publicKey, publicKeyAlgorithm: -7, transports: ["internal"] }
+            : { clientDataJSON: r.clientDataJSON, authenticatorData: r.authenticatorData, signature: r.signature, userHandle: r.userHandle };
+          return made(PublicKeyCredential.prototype, {
+            id: r.id, rawId: decode(r.id), type: "public-key", authenticatorAttachment: "platform", response: answer,
+            getClientExtensionResults: () => ({}),
+            toJSON: () => ({ id: r.id, rawId: r.id, type: "public-key", authenticatorAttachment: "platform", clientExtensionResults: {}, response }),
+          });
+        };
+        // The requests this page still waits for, each with how it is given
+        // up. Search asks for one by its name before the Mac's question and
+        // again after it: which page it is, and whether it is still there.
+        const waiting = new Map();
+        try {
+          Object.defineProperty(root, Symbol.for("search.ext.passkeyRequest"), { value: (token) => waiting.has(token), configurable: false, writable: false, enumerable: false });
+        } catch (e) {}
+        root.addEventListener("pagehide", () => { for (const stop of [...waiting.values()]) stop(); });
+        // Left out, it is the extension's own; anything else is read as text.
+        const named = (rp) => (rp === undefined ? undefined : String(rp));
+        const refused = (message = "The operation either timed out or was not allowed.") => new DOMException(message, "NotAllowedError");
+        const ask = async (kind, options, signal) => {
+          if (signal && signal.aborted) throw signal.reason;
+          const challenge = encode(options.challenge, "publicKey.challenge");
+          if (!challenge) throw new TypeError("publicKey.challenge must not be empty.");
+          const listed = (kind === "create" ? options.excludeCredentials : options.allowCredentials) || [];
+          const above = [...(location.ancestorOrigins || [])];
+          const body = {
+            challenge, credentials: listed.map((c) => encode(c.id, "A credential's id")),
+            crossOrigin: above.some((origin) => origin !== location.origin),
+          };
+          if (kind === "create") {
+            const wanted = [...(options.pubKeyCredParams || [])], algorithms = wanted.filter((p) => p.type === "public-key").map((p) => p.alg | 0);
+            Object.assign(body, {
+              rp: named(options.rp.id), user: encode(options.user.id, "publicKey.user.id"), algorithms,
+              attachment: options.authenticatorSelection && options.authenticatorSelection.authenticatorAttachment,
+              attestation: options.attestation,
+            });
+            // None named means the defaults; some, and none of them a
+            // public key, doesn't.
+            if (wanted.length && !algorithms.length) throw new DOMException("None of the credential types asked for is supported.", "NotSupportedError");
+            // Never one made from inside a website.
+            if (body.crossOrigin) throw refused();
+          } else {
+            body.rp = named(options.rpId);
+            // Used from there only on a click or a key in this very frame. An
+            // invisible one, as NordPass keeps in websites for MFA, is always
+            // refused: nobody can click there, so nobody could have asked.
+            if (body.crossOrigin && !(navigator.userActivation && navigator.userActivation.isActive)) throw refused();
+          }
+          const token = body.token = encode(root.crypto.getRandomValues(new Uint8Array(16)));
+          let stop, timer;
+          const stopped = new Promise((_, reject) => {
+            const give = (reason) => {
+              if (!waiting.delete(token)) return;
+              native("webauthn.cancel", [{ token }]).catch(() => {});
+              reject(reason);
+            };
+            waiting.set(token, () => give(refused()));
+            stop = () => give(signal.reason);
+            if (signal) signal.addEventListener("abort", stop, { once: true });
+            // The page's own limit; past what a timer takes, it would be none.
+            const limit = Number(options.timeout);
+            if (limit > 0) timer = setTimeout(() => give(refused()), Math.min(limit, 0x7fffffff));
+          });
+          try {
+            const reply = await Promise.race([native("webauthn." + kind, [body]), stopped]);
+            if (reply && reply.refused === "TypeError") throw new TypeError(reply.message);
+            if (!reply || reply.refused) throw new DOMException(reply ? reply.message : "", reply ? reply.refused : "NotAllowedError");
+            return credential(reply);
+          } finally {
+            waiting.delete(token);
+            clearTimeout(timer);
+            if (signal) signal.removeEventListener("abort", stop);
+          }
+        };
+        for (const kind of ["create", "get"]) {
+          const own = CredentialsContainer.prototype[kind];
+          Object.defineProperty(CredentialsContainer.prototype, kind, { configurable: true, enumerable: true, writable: true, value: {
+            [kind](options) {
+              if (!options || !options.publicKey) return own.apply(this, arguments);
+              // No list under a field to offer them in: nothing to answer.
+              if (options.mediation === "conditional") return Promise.reject(new DOMException("Conditional mediation is not supported.", "NotSupportedError"));
+              return ask(kind, options.publicKey, options.signal);
+            },
+          }[kind] });
+        }
+        const says = (name, value) => Object.defineProperty(PublicKeyCredential, name, { configurable: true, enumerable: true, writable: true, value });
+        says("isUserVerifyingPlatformAuthenticatorAvailable", () => native("webauthn.available").then((yes) => yes === true, () => false));
+        says("isConditionalMediationAvailable", () => Promise.resolve(false));
+      }
       // Chrome's APIs take a callback last, or return a promise without one.
       const call = (api) => (...args) => {
         const callback = args.length && typeof args[args.length - 1] === "function" ? args.pop() : null;
@@ -7927,12 +8052,13 @@ enum ExtensionShims {
         }
     }
 
-    /// Evaluates a boolean JS expression in `frame` (nil = main frame) of `web`.
-    private static func evaluateClipboardToken(_ token: String, in frame: WKFrameInfo?, of web: WKWebView) async -> Bool {
+    /// Whether `frame` (nil = main frame) of `web` knows `token`, asked of the
+    /// function its page keeps under `name`.
+    static func holds(_ token: String, under name: String, in frame: WKFrameInfo?, of web: WKWebView) async -> Bool {
         await withCheckedContinuation { continuation in
             web.callAsyncJavaScript(
-                "return Boolean(globalThis[Symbol.for('search.ext.clipboardToken')]?.(token));",
-                arguments: ["token": token], in: frame, in: .page
+                "return Boolean(globalThis[Symbol.for(name)]?.(token));",
+                arguments: ["token": token, "name": name], in: frame, in: .page
             ) { result in
                 MainActor.assumeIsolated {
                     if case .success(let value) = result {
@@ -7951,11 +8077,11 @@ enum ExtensionShims {
         if !embeddedOnly {
             guard let url = web.url, let scheme = url.scheme, Browser.extensionScheme(scheme),
                   url.host()?.lowercased() == id.lowercased() else { return false }
-            return await evaluateClipboardToken(token, in: nil, of: web)
+            return await holds(token, under: "search.ext.clipboardToken", in: nil, of: web)
         }
         let frames = await childFrames(of: web, matchingExtension: id)
         for frame in frames {
-            if await evaluateClipboardToken(token, in: frame, of: web) { return true }
+            if await holds(token, under: "search.ext.clipboardToken", in: frame, of: web) { return true }
         }
         return false
     }
@@ -8105,6 +8231,9 @@ enum ExtensionShims {
     private static func run(_ api: String, _ args: [Any], context: WKWebExtensionContext, owner: Extensions) async throws -> Any? {
         if api.hasPrefix("devtools.") {
             return try await ExtensionDevtools.run(api, args, context: context, owner: owner)
+        }
+        if api.hasPrefix("webauthn.") {
+            return try await ExtensionAuthenticator.run(api, args, context: context, owner: owner)
         }
         guard let browser = owner.browser else { throw Unsupported(what: "No browser window") }
         let first = args.first
