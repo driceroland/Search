@@ -3048,9 +3048,16 @@ extension Extensions: WKWebExtensionControllerDelegate {
         }
         // The worker running as the port arrives, held while the port is open.
         let worker = recovery.worker(of: id)
-        try ExtensionNative.connect(port, from: id, scope: scoped(id)) { [weak self] in
+        let hold: @MainActor () -> Void = { [weak self] in
             if let worker { self?.recovery.hold(id, worker: worker) }
         }
+        // And held once for the asking itself, before it can fail: WebKit
+        // doesn't restart a worker's 30 idle seconds for connectNative, so
+        // one asking every ten seconds for an app that is missing or closed
+        // (Bitwarden's) could be unloaded, then started again by its alarm.
+        // A page of the extension that keeps asking holds the worker too.
+        hold()
+        try ExtensionNative.connect(port, from: id, scope: scoped(id), hold: hold)
     }
 }
 
