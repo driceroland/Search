@@ -3873,6 +3873,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// `closing`: the tab is closed or put down for good, nothing of its
     /// page wanted any more, and the page is closed at once (see the end).
     private func discard(closing: Bool = false) {
+        built?.pendingBack = nil
         passingVeils = []
         clearPullRequestStatus()
         pullRequestPreference = nil
@@ -4288,6 +4289,14 @@ final class PageView: WKWebView, NSTextContent {
         didSet { if !documentIn { loadingSwipe = false } }
     }
     fileprivate var loadingSwipe = false
+
+    /// A swipe back WebKit has taken and not yet committed, and the visit it
+    /// goes to (see `swipeBack`).
+    var pendingBack: (navigation: WKNavigation, item: WKBackForwardListItem)?
+
+    func cancelBack(_ navigation: WKNavigation?) {
+        if pendingBack?.navigation === navigation { pendingBack = nil }
+    }
 
     /// In the room off every screen (PageRoom), and seen there.
     private var inRoom = false
@@ -5880,7 +5889,7 @@ final class PageView: WKWebView, NSTextContent {
     func swipeTargetURL(back overrideBack: Bool? = nil) -> URL? {
         if stops != nil, items.indices.contains(picked) { return items[picked].url }
         let goingBack = overrideBack ?? back
-        return goingBack ? backForwardList.backItem?.url : backForwardList.forwardItem?.url
+        return goingBack ? nextBackItem?.url : backForwardList.forwardItem?.url
     }
 
     /// Commits a swipe step in the given direction with `modifiers`: ⌘ opens
@@ -5891,6 +5900,34 @@ final class PageView: WKWebView, NSTextContent {
         guard modifiers.contains(.command), let url = swipeTargetURL(back: overrideBack) else { return false }
         onOpenStep?(url, modifiers.contains(.shift))
         return true
+    }
+
+    /// The visit one step back. From C going back to B, WebKit gives B's
+    /// address at once but keeps its place in the history on C until B
+    /// commits, and a second `goBack()` then asks for B again. B is found by
+    /// identity in this view's own list, so the next swipe can go on to A.
+    private var nextBackItem: WKBackForwardListItem? {
+        let list = backForwardList
+        guard isLoading, let pendingBack, list.currentItem !== pendingBack.item else { return list.backItem }
+        guard url == pendingBack.item.url else { return nil }
+        let earlier = list.backList
+        guard let index = earlier.lastIndex(where: { $0 === pendingBack.item }), index > 0 else { return nil }
+        return earlier[index - 1]
+    }
+
+    private func swipeBack() {
+        let target = nextBackItem
+        let navigation: WKNavigation?
+        if isLoading, let pendingBack, backForwardList.currentItem !== pendingBack.item {
+            guard let target else { return }
+            navigation = go(to: target)
+        } else {
+            navigation = goBack()
+        }
+        guard let navigation else { return }
+        pendingBack = nil
+        guard let target, url == target.url else { return }
+        if isLoading, backForwardList.currentItem !== target { pendingBack = (navigation, target) }
     }
 
     private func go(modifiers: NSEvent.ModifierFlags) {
@@ -5907,7 +5944,7 @@ final class PageView: WKWebView, NSTextContent {
         } else if leaves {
             if !inNewTab { leaveSoon() }
         } else if back {
-            afterTheBounce { [weak self] in self?.goBack() }
+            afterTheBounce { [weak self] in self?.swipeBack() }
         } else {
             afterTheBounce { [weak self] in self?.goForward() }
         }
