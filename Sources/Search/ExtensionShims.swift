@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import WebKit
 import Combine
 import NaturalLanguage
@@ -7839,7 +7840,25 @@ enum ExtensionShims {
     /// shim found it (sidePanel.placed).
     static var panelTabIDs: [String: [Int: Tab.ID]] = [:]
     /// One voice for every extension that reads aloud.
-    static let speaker = NSSpeechSynthesizer()
+    static let speaker = AVSpeechSynthesizer()
+
+    /// Chrome's rate, 1 the usual pace and 2 twice as fast, as the
+    /// synthesizer counts it. Its 0.5 is the usual pace, but its 1 is four
+    /// times that and its 0 half (measured on macOS 26's voices), so each
+    /// side of 1 has a slope of its own.
+    nonisolated static func pace(_ rate: Double) -> Swift.Float {
+        guard rate.isFinite else { return AVSpeechUtteranceDefaultSpeechRate }
+        let pace = 0.5 + (rate > 1 ? (rate - 1) / 6 : rate - 1)
+        return min(max(Swift.Float(pace), AVSpeechUtteranceMinimumSpeechRate), AVSpeechUtteranceMaximumSpeechRate)
+    }
+
+    /// The Mac's voices by the name an extension picks one with. Some share
+    /// theirs across languages (Eddy speaks fourteen), so those say which.
+    static func voices() -> [(name: String, voice: AVSpeechSynthesisVoice)] {
+        let all = AVSpeechSynthesisVoice.speechVoices()
+        let shared = Dictionary(grouping: all, by: \.name).filter { $0.value.count > 1 }
+        return all.map { (shared[$0.name] == nil ? $0.name : "\($0.name) (\($0.language))", $0) }
+    }
 
     static func answer(_ message: Any, from context: WKWebExtensionContext, owner: Extensions) async throws -> Any? {
         guard let body = message as? [String: Any], let api = body["api"] as? String else {
@@ -8665,19 +8684,20 @@ enum ExtensionShims {
         // MARK: speech
         case "tts.speak":
             let options = (args.count > 1 ? args[1] : nil) as? [String: Any] ?? [:]
-            if !(options["enqueue"] as? Bool ?? false) { speaker.stopSpeaking() }
-            if let voice = options["voiceName"] as? String,
-               let match = NSSpeechSynthesizer.availableVoices.first(where: { NSSpeechSynthesizer.attributes(forVoice: $0)[.name] as? String == voice }) {
-                speaker.setVoice(match)
+            if !(options["enqueue"] as? Bool ?? false) { speaker.stopSpeaking(at: .immediate) }
+            let utterance = AVSpeechUtterance(string: first as? String ?? "")
+            if let voice = options["voiceName"] as? String {
+                utterance.voice = voices().first { $0.name == voice }?.voice
             }
-            if let rate = options["rate"] as? Double { speaker.rate = Swift.Float(180 * rate) }
-            speaker.startSpeaking(first as? String ?? "")
+            if utterance.voice == nil, let lang = options["lang"] as? String { utterance.voice = AVSpeechSynthesisVoice(language: lang) }
+            if let rate = options["rate"] as? Double { utterance.rate = pace(rate) }
+            speaker.speak(utterance)
             return nil
         case "tts.stop":
-            speaker.stopSpeaking()
+            speaker.stopSpeaking(at: .immediate)
             return nil
         case "tts.pause":
-            speaker.pauseSpeaking(at: .immediateBoundary)
+            speaker.pauseSpeaking(at: .immediate)
             return nil
         case "tts.resume":
             speaker.continueSpeaking()
@@ -8685,11 +8705,8 @@ enum ExtensionShims {
         case "tts.isSpeaking":
             return speaker.isSpeaking
         case "tts.getVoices":
-            return NSSpeechSynthesizer.availableVoices.map { voice -> [String: Any] in
-                let attributes = NSSpeechSynthesizer.attributes(forVoice: voice)
-                return ["voiceName": attributes[.name] as? String ?? voice.rawValue,
-                        "lang": (attributes[.localeIdentifier] as? String ?? "").replacingOccurrences(of: "_", with: "-"),
-                        "remote": false, "eventTypes": ["start", "end"]]
+            return voices().map { name, voice -> [String: Any] in
+                ["voiceName": name, "lang": voice.language, "remote": false, "eventTypes": ["start", "end"]]
             }
 
         // MARK: the worker, up before a page talks to it
