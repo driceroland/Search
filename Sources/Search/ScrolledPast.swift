@@ -1,6 +1,6 @@
 import WebKit
 
-/// Settings › Video › Float the video on its own › I scroll down the page.
+/// Settings › Video › Float the video on its own › Float a video you scroll past.
 ///
 /// The page says when the video you are watching leaves its sight, and when it
 /// comes back: an IntersectionObserver on that video, in Search's world, so

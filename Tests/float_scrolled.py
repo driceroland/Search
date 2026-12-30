@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Float the video on its own › I scroll down the page (ScrolledPast.swift),
+"""Float the video on its own › Float a video you scroll past (ScrolledPast.swift),
 in a hidden probe.
 
 Build first (`./build.sh`), then `python3 Tests/float_scrolled.py`. The
