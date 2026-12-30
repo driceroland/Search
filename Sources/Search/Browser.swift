@@ -11627,6 +11627,8 @@ final class Browser: NSObject, ObservableObject {
         if prefs.commandBar, !list.isEmpty { list += AddressCommand.listed(typed, in: self).map(Suggestion.command) }
         // An installed extension's button, to press from the field.
         if prefs.commandBar, !list.isEmpty { list += AddressCommand.extensions(typed, in: self).map(Suggestion.command) }
+        // The tab in front into a group, as its menu's Move to Group (⌘L, "move work").
+        if prefs.commandBar, !list.isEmpty { list += AddressCommand.groupMoves(typed, in: self).map(Suggestion.command) }
         // Neither a page already open nor a command has an address to
         // complete towards. And with a command on top, Return runs it: a
         // grey ending in the field ("history" finishing as history.com)

@@ -56,6 +56,8 @@ struct Suggestion: Identifiable, Equatable {
     /// A command's row can read the same as the search for the same word
     /// ("Settings" typed with its capital), and two rows can't share a name.
     var id: String {
+        // Two groups can share a name: the row is the group it moves to.
+        if case .command(.moveToGroup(let group, _)) = kind { return "command group " + group.uuidString }
         if kind.isCommand { return "command " + key }
         // A tab's name can be exactly the words typed to find it, and two
         // open tabs can have the same title. A row is the tab it takes you
