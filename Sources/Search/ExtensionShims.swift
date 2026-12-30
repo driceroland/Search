@@ -20,7 +20,7 @@ import CryptoKit
 // extension it looks like Chrome. The files are changed after the store's
 // signature has been checked, and only by adding — but for request rules
 // WebKit would carry out beyond the sites they name, which are taken out
-// (see misreadByWebKit).
+// (see misreadByWebKit), and those past the number it holds (see fitRules).
 
 @available(macOS 15.4, *)
 @MainActor
@@ -83,7 +83,7 @@ enum ExtensionShims {
     nonisolated static let stamp = ".search-shim"
     /// Raised when `prepare` changes what it does to a package, so that
     /// extensions prepared before are prepared again.
-    nonisolated private static let preparation = "13"
+    nonisolated private static let preparation = "14"
     nonisolated static let version: String = {
         SHA256.hash(data: Data((script + PasskeyRelay.page + pageIdle + preparation).utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() + (Store.testing ? "-test" : "")
     }()
@@ -331,10 +331,15 @@ enum ExtensionShims {
 
         manifest = holdingPagesPolicy(manifest)
 
+        dropMisreadRules(manifest, in: folder)
+        // Search's to say, not the package's. Prepared again, its lists
+        // already fit and the number from the first time stays.
+        if fresh { manifest[leftOutKey] = nil }
+        let left = fitRules(manifest, in: folder)
+        if left > 0 { manifest[leftOutKey] = (manifest[leftOutKey] as? Int ?? 0) + left }
+
         let data = try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .withoutEscapingSlashes])
         try data.write(to: manifestURL, options: .atomic)
-
-        dropMisreadRules(manifest, in: folder)
 
         // Every page it ships — popup, options, background page, side panel —
         // and scripts a content script may insert into a website. WebKit
@@ -496,7 +501,8 @@ enum ExtensionShims {
     /// page ~30 s after launch, leaving the tab blank (#709). Such a rule
     /// is left out: nothing is rewritten into something the extension
     /// didn't write, and nothing acts beyond what it named. A block or an
-    /// allow of that shape is left as WebKit reads it, as before. The shim
+    /// allow of that shape is left as WebKit reads it, as before (a block
+    /// goes only from lists too long for WebKit, see fitRules). The shim
     /// leaves out the same rules added while the extension runs (`misread`).
     ///
     /// A rule that hangs on a response's headers (`responseHeaders`,
@@ -569,6 +575,155 @@ enum ExtensionShims {
             else { continue }
             try? written.write(to: url, options: .atomic)
         }
+    }
+
+    // MARK: - more request rules than WebKit takes
+
+    /// WebKit makes one list of all the rules an extension has, its rulesets'
+    /// and those it adds while it runs, and refuses the whole of it past this
+    /// many. It writes a rule for every site in a rule's `requestDomains`, so
+    /// 33,000 of Surfshark's became 640,000: not one request was blocked, and
+    /// WebKit worked for 16 s at each start to find that out.
+    nonisolated static let ruleLimit = 150_000
+    /// What the rulesets a package has on from the start are cut to. The rest
+    /// is for one it turns on later and for the rules it adds.
+    nonisolated static let ruleRoom = 130_000
+    /// Where the manifest keeps how many were left out, for Settings to say
+    /// (see Extensions.cantDo). WebKit passes over a key it doesn't know.
+    nonisolated static let leftOutKey = "search_left_out"
+
+    /// How many of WebKit's rules one of Chrome's becomes.
+    nonisolated static func cost(_ rule: [String: Any]) -> Int {
+        guard let condition = rule["condition"] as? [String: Any] else { return 0 }
+        func count(_ key: String) -> Int { (condition[key] as? [Any])?.count ?? 0 }
+        let sites = condition["regexFilter"] == nil ? max(1, count("requestDomains")) : 1
+        var made = sites * max(1, count("requestMethods"))
+        made += count("excludedRequestDomains") * max(1, count("excludedRequestMethods"))
+        if count("excludedRequestDomains") == 0 { made += count("excludedRequestMethods") }
+        if count("initiatorDomains") > 0, count("excludedInitiatorDomains") > 0 { made *= 2 }
+        return (rule["action"] as? [String: Any])?["type"] as? String == "upgradeScheme" ? made * 2 : made
+    }
+
+    /// The sites of a rule that does nothing but block a list of them: one
+    /// fewer there blocks one site less and changes nothing else. Nil for any
+    /// other rule.
+    nonisolated static func plainSites(_ rule: [String: Any]) -> [String]? {
+        guard (rule["action"] as? [String: Any])?["type"] as? String == "block",
+              let condition = rule["condition"] as? [String: Any],
+              Set(condition.keys).isSubset(of: ["requestDomains", "resourceTypes", "excludedResourceTypes", "domainType"])
+        else { return nil }
+        return condition["requestDomains"] as? [String]
+    }
+
+    /// A block with a pattern beside a list of sites, whose pattern can match
+    /// on others: WebKit drops the list (see misreadByWebKit). One whose
+    /// pattern ends the address's host on a listed site, `\.site\.com\/`,
+    /// acts where it says, list or no list. When in doubt it is the former.
+    nonisolated static func blocksBeyondItsSites(_ rule: [String: Any]) -> Bool {
+        guard (rule["action"] as? [String: Any])?["type"] as? String == "block",
+              let condition = rule["condition"] as? [String: Any],
+              let pattern = condition["regexFilter"] as? String,
+              let sites = condition["requestDomains"] as? [String]
+        else { return false }
+        // Another choice (`|`) may name another host.
+        guard !pattern.contains("|") else { return true }
+        let text = pattern.replacingOccurrences(of: "\\/", with: "/")
+        let scheme = text.range(of: "://")
+        let parts = text[(scheme?.upperBound ?? text.startIndex)...].split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
+        // With its slash optional, `\.com\/?` is the start of `.community` too.
+        guard parts.count == 2, !["?", "*", "{"].contains(parts[1].first) else { return true }
+        // A group still open at the slash, `(\.site\.com\/)?`, may be optional.
+        guard parts[0].filter({ "([".contains($0) }).count == parts[0].filter({ ")]".contains($0) }).count else { return true }
+        return !sites.contains { site in
+            let name = site.replacingOccurrences(of: ".", with: "\\.")
+            return parts[0].hasSuffix("\\." + name) || (scheme != nil && parts[0] == name)
+        }
+    }
+
+    /// The rulesets a package has on from the start, cut to `ruleRoom` when
+    /// they come to more than WebKit takes; how many of WebKit's rules that
+    /// left out. Blocking part of the lists beats blocking nothing, which is
+    /// what WebKit makes of them whole.
+    ///
+    /// Only blocks go: first those that would act beyond their sites, which
+    /// did no harm while nothing loaded, then single sites, those blocked for
+    /// some kinds of request before those blocked for all, and the longest
+    /// names first (`a.b.example.com` before `example.com`, which covers
+    /// more). Among equals the lists' own order decides, so the same package
+    /// always gives the same result, and one already cut is left as it is.
+    ///
+    /// Lists that can't all be read or written, or that cutting wouldn't bring
+    /// under the limit, stay as they came.
+    nonisolated static func fitRules(_ manifest: [String: Any], in folder: URL) -> Int {
+        guard let dnr = manifest["declarative_net_request"] as? [String: Any],
+              let resources = dnr["rule_resources"] as? [[String: Any]] else { return 0 }
+        let on = resources.filter { $0["enabled"] as? Bool == true }.map { ($0["path"] as? String).flatMap { inside($0, of: folder) } }
+        // No site is written in under six characters or makes more than 36
+        // rules (nine request methods, and see cost): an ordinary extension's
+        // lists aren't read at all.
+        let size = on.reduce(0) { $0 + ((try? $1?.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
+        guard size > ruleLimit / 6 else { return 0 }
+        var lists: [(url: URL, rules: [[String: Any]])] = []
+        for url in on {
+            guard let url, !lists.contains(where: { $0.url == url }), let data = try? Data(contentsOf: url),
+                  let rules = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return 0 }
+            lists.append((url, rules))
+        }
+        func total(_ rules: [[String: Any]]) -> Int { rules.reduce(0) { $0 + cost($1) } }
+        guard lists.reduce(0, { $0 + total($1.rules) }) > ruleLimit else { return 0 }
+
+        // `some`: blocked for some kinds of request only.
+        func rank(_ site: String, _ some: Bool) -> Int { (some ? 1000 : 0) + min(999, site.split(separator: ".").count) }
+        let within = lists.map { $0.rules.filter { !blocksBeyondItsSites($0) } }
+        var sites: [Int: Int] = [:]
+        for rule in within.joined() {
+            let some = (rule["condition"] as? [String: Any])?["resourceTypes"] != nil
+            for site in plainSites(rule) ?? [] { sites[rank(site, some), default: 0] += 1 }
+        }
+        let whole = within.reduce(0) { $0 + total($1) }
+        guard whole - sites.values.reduce(0, +) <= ruleLimit else { return 0 }
+        // How many go of each rank, the narrowest first.
+        var over = whole - ruleRoom
+        var going: [Int: Int] = [:]
+        for (key, count) in sites.sorted(by: { $0.key > $1.key }) where over > 0 {
+            going[key] = min(over, count)
+            over -= min(over, count)
+        }
+
+        var left = 0
+        var cut: [(url: URL, new: URL, data: Data)] = []
+        for (list, rules) in zip(lists, within) {
+            let kept = rules.compactMap { rule -> [String: Any]? in
+                guard let sites = plainSites(rule), var condition = rule["condition"] as? [String: Any] else { return rule }
+                let some = condition["resourceTypes"] != nil
+                let staying = sites.filter { site in
+                    let key = rank(site, some)
+                    guard let more = going[key], more > 0 else { return true }
+                    going[key] = more - 1
+                    return false
+                }
+                guard staying.count < sites.count else { return rule }
+                // No sites at all would block every one.
+                guard !staying.isEmpty else { return nil }
+                condition["requestDomains"] = staying
+                return rule.merging(["condition": condition]) { $1 }
+            }
+            let fewer = total(list.rules) - total(kept)
+            guard fewer > 0 else { continue }
+            guard let data = try? JSONSerialization.data(withJSONObject: kept, options: [.withoutEscapingSlashes, .sortedKeys]) else { return 0 }
+            cut.append((list.url, list.url.appendingPathExtension("search-cut"), data))
+            left += fewer
+        }
+        // All of them or none: each is written beside its list before the
+        // first takes its place, so a full disk leaves the lists whole.
+        do {
+            for list in cut { try list.data.write(to: list.new, options: .atomic) }
+            for list in cut { _ = try FileManager.default.replaceItemAt(list.url, withItemAt: list.new) }
+        } catch {
+            for list in cut { try? FileManager.default.removeItem(at: list.new) }
+            return 0
+        }
+        return left
     }
 
     /// The request-header rules of each ruleset a manifest declares, by its

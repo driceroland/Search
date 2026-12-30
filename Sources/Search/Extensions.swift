@@ -1045,7 +1045,7 @@ final class Extensions: NSObject, ObservableObject {
     /// WebKit's to allow; said here so the extension isn't taken for broken.
     static func cantDo(_ manifest: [String: Any],
                        macOS: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion) -> String? {
-        let limits = [blocking(manifest), wasm(manifest, macOS: macOS)].compactMap { $0 }
+        let limits = [blocking(manifest), leftOut(manifest), wasm(manifest, macOS: macOS)].compactMap { $0 }
         return limits.isEmpty ? nil : limits.joined(separator: " ")
     }
 
@@ -1056,6 +1056,13 @@ final class Extensions: NSObject, ObservableObject {
         let lite = (manifest["name"] as? String)?.hasPrefix("uBlock Origin") == true
             ? " uBlock Origin Lite, from the Chrome Web Store, blocks them here." : ""
         return "Can’t block requests: Safari’s engine doesn’t let extensions block them with webRequestBlocking. What it does inside pages still works." + lite
+    }
+
+    /// See cantDo: lists of rules cut to what WebKit takes
+    /// (ExtensionShims.fitRules).
+    private static func leftOut(_ manifest: [String: Any]) -> String? {
+        guard let left = manifest[ExtensionShims.leftOutKey] as? Int, left > 0 else { return nil }
+        return "Blocks less than in Chrome: its lists are bigger than Safari’s engine allows, so \(left.formatted()) of their entries are left out."
     }
 
     /// See cantDo: an MV3 extension whose pages' policy asks for WebAssembly.
@@ -1149,6 +1156,12 @@ final class Extensions: NSObject, ObservableObject {
         Task { await install(id: id, confirm: confirm) }
     }
 
+    /// A package just unpacked or copied in, away from the main thread: a
+    /// blocker's lists take seconds to go through.
+    private static func prepare(_ staged: URL, id: String) async throws {
+        try await Task.detached(priority: .userInitiated) { try ExtensionShims.prepare(staged, id: id, fresh: true) }.value
+    }
+
     /// Test runs only: a store package already on disk (Tests/panel_lax.py),
     /// checked against its id exactly as one fetched from the store is.
     func installForTests(crx: Data, id: String) async {
@@ -1159,7 +1172,7 @@ final class Extensions: NSObject, ObservableObject {
         do {
             let zip = try Crx.verifiedZip(crx, id: id)
             try Crx.unpack(zip, into: staged)
-            try ExtensionShims.prepare(staged, id: id, fresh: true)
+            try await Self.prepare(staged, id: id)
             try await admit(staged, as: id, fromStore: true, finalFolder: package(id), confirm: false)
         } catch {
             browser?.announce(error.localizedDescription)
@@ -1183,7 +1196,7 @@ final class Extensions: NSObject, ObservableObject {
             let zip = try Crx.verifiedZip(crx, id: id)
             let target = package(id)
             try Crx.unpack(zip, into: staged)
-            try ExtensionShims.prepare(staged, id: id, fresh: true)
+            try await Self.prepare(staged, id: id)
             try await admit(staged, as: id, fromStore: true, finalFolder: target, confirm: confirm || !Store.testing)
         } catch {
             browser?.announce(error.localizedDescription)
@@ -1222,7 +1235,7 @@ final class Extensions: NSObject, ObservableObject {
                 // The folder itself, wherever a link to it leads.
                 try FileManager.default.copyItem(at: source.resolvingSymlinksInPath(), to: staged)
                 try Extensions.unlinkOutside(staged)
-                try ExtensionShims.prepare(staged, id: id, fresh: true)
+                try await Self.prepare(staged, id: id)
                 try await admit(staged, as: id, fromStore: false, finalFolder: package(id), confirm: confirm || !Store.testing, source: source, fromApp: fromApp)
             } catch {
                 browser?.announce("Couldn't install the extension: \(error.localizedDescription)")
@@ -1263,7 +1276,7 @@ final class Extensions: NSObject, ObservableObject {
                 do {
                     try FileManager.default.copyItem(at: source.resolvingSymlinksInPath(), to: staged)
                     try Extensions.unlinkOutside(staged)
-                    try ExtensionShims.prepare(staged, id: id, fresh: true)
+                    try await Self.prepare(staged, id: id)
                 } catch {
                     browser?.announce("Couldn't copy \(original.name) again: \(error.localizedDescription)")
                     return
@@ -2054,7 +2067,7 @@ final class Extensions: NSObject, ObservableObject {
         do {
             let zip = try Crx.verifiedZip(try await Crx.fetch(item.id), id: item.id)
             try Crx.unpack(zip, into: staged)
-            try ExtensionShims.prepare(staged, id: item.id, fresh: true)
+            try await Self.prepare(staged, id: item.id)
             let found = try await WKWebExtension(resourceBaseURL: staged)
             guard let current = installed.first(where: { $0.id == item.id }), current.fromStore,
                   current.version == item.version else { return true }
