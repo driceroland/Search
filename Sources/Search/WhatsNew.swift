@@ -1506,7 +1506,7 @@ struct WhatsNewCard: View {
     /// The words on the card, short on purpose (WhatsNewTests holds them).
     static let title = "Search is up to date"
     static let stopLabel = "Don't show this after updates"
-    static let lines = ["A few small improvements and fixes.", "New: addresses like umbrel.local now open."]
+    static let lines = ["A few small improvements and fixes."]
 
     /// The email block (OptIn.swift), read once as the card opens: offered
     /// on one card only (OptIn.cardOffers), and kept after an email is
