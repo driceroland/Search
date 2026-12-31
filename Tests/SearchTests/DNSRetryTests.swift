@@ -242,6 +242,25 @@ final class DNSRetryTests: XCTestCase {
         XCTAssertEqual(counter.loads, 1)
     }
 
+    func testAFormSentToAnAddressWithASectionIsNeverSentAgain() {
+        for (method, form) in [("POST", true), ("POST", false), ("GET", true), ("PUT", false)] {
+            let (tab, retry, counter) = tab()
+            retry.going(to: URL(string: "https://example.com/pay#card")!, method: method, form: form)
+            fail(tab, URL(string: "https://example.com/pay")!, .lost)
+            XCTAssertEqual(tab.failure, DNSRetryPolicy.lost, method)
+            XCTAssertFalse(retry.pending, method)
+            retry.fire()
+            XCTAssertEqual(counter.loads, 0, method)
+        }
+    }
+
+    func testABadCertificateIsNeverAReasonToTryAgain() {
+        for code in [NSURLErrorSecureConnectionFailed, NSURLErrorServerCertificateUntrusted, NSURLErrorServerCertificateHasBadDate,
+                     NSURLErrorServerCertificateHasUnknownRoot, NSURLErrorServerCertificateNotYetValid, NSURLErrorClientCertificateRejected] {
+            XCTAssertNil(DNSRetryPolicy.reason(code), "\(code)")
+        }
+    }
+
     func testACutConnectionOnAnotherPageOfTheSiteDoesNotRetry() {
         let (tab, retry, counter) = tab()
         retry.going(to: URL(string: "https://example.com/page")!, method: "GET", form: false)
