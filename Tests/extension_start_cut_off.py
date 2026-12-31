@@ -18,7 +18,8 @@ on a web page:
 - one with a long chain of imports, reloaded before they are all in, with a
   page of its own open, as a popup is, which keeps the web process there for
   the next start: that one starts and answers. Its count of starts says the
-  first one really was cut off;
+  first one really was cut off. A website's page and another extension's,
+  open all along, keep their web processes;
 - one whose worker takes SLOW seconds to start, past the 30 after which
   WebKit unloads an idle background: it is left to, and answers.
 
@@ -114,6 +115,13 @@ def main():
     try:
         sv.setup()
         sv.launch()
+        # A website's page and another extension's, each marked: a page whose
+        # process ended is loaded again, without its mark.
+        other = install(extension("other", WORKER))
+        bystanders = {"a website's page": sv.page("zero"), "another extension's page": sv.cmd({"do": "ext-page", "id": other, "path": "page.html"})["id"]}
+        time.sleep(2)
+        for tid in bystanders.values():
+            sv.ev(tid, "window.__mark = 1")
         id = install(long)
         t.ok("the extension with the long chain of imports loads", id is not None)
         if not id:
@@ -125,6 +133,8 @@ def main():
         r = answer(sv.page("one"), "chain", 25)
         t.ok("reloaded as its worker started, the next one starts and answers", r is not None, r)
         t.ok("the first had been cut off", r is not None and r["starts"] == 1, r)
+        for name, tid in bystanders.items():
+            t.ok(f"{name} was left alone", sv.ev(tid, "window.__mark || 0") == 1)
         t.ok("the slow extension loads", install(slow) is not None)
         r = answer(sv.page("two"), "slow", SLOW + 25)
         t.ok(f"a worker that takes {SLOW}s to start is left to, and answers", r is not None and r["starts"] == 1, r)

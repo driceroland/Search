@@ -560,6 +560,85 @@ final class ExtensionWorkerPortTests: XCTestCase {
         XCTAssertFalse(recovery.isStarting(id), "It went")
     }
 
+    /// Only the process of the background still starting is ever ended: not
+    /// one another background or a website's page is in as well.
+    @MainActor
+    func testACutOffStartEndsNoProcessButItsOwn() async throws {
+        final class Page: WKWebView {
+            var pid = 0
+            @objc(_webProcessIdentifier) var stubbedProcess: Int { pid }
+        }
+        // Pages of a web process each, really running. One stands in for two.
+        func loaded(_ url: String) async throws -> PageView {
+            let view = PageView(frame: .zero, configuration: WKWebViewConfiguration())
+            view.loadHTMLString("<p>page</p>", baseURL: URL(string: url))
+            for _ in 0..<500 where view.isLoading || WebProcess.id(of: view) == nil { try await Task.sleep(nanoseconds: 10_000_000) }
+            return view
+        }
+        let real = try await loaded("https://one.example/")
+        let pid = try XCTUnwrap(WebProcess.id(of: real)), born = try XCTUnwrap(Stuck.started(pid))
+        func alive() -> Bool { Stuck.started(pid) == born }
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("own-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data(#"{"manifest_version":3,"name":"Own","version":"1.0","background":{"service_worker":"bg.js"}}"#.utf8)
+            .write(to: folder.appendingPathComponent("manifest.json"))
+        try Data().write(to: folder.appendingPathComponent("bg.js"))
+        func starting(_ pid: pid_t, in recovery: ExtensionWorkerRecovery) async throws -> (StubContext, Page) {
+            let context = StubContext(for: try await WKWebExtension(resourceBaseURL: folder)), view = Page()
+            context.answers = false
+            view.pid = Int(pid)
+            context.view = view
+            _ = recovery.register(context)
+            recovery.created(view, in: context)
+            recovery.follow(context)
+            for _ in 0..<100 where context.asked == 0 { try await Task.sleep(nanoseconds: 10_000_000) }
+            return (context, view)
+        }
+        let recovery = ExtensionWorkerRecovery(), other = ExtensionWorkerRecovery()
+        let (context, view) = try await starting(pid, in: recovery)
+        let id = context.uniqueIdentifier
+
+        // WebKit has it in another process now, or in none.
+        view.pid = Int(getpid())
+        XCTAssertFalse(recovery.endUnfinishedStart(of: id))
+        view.pid = 0
+        XCTAssertFalse(recovery.endUnfinishedStart(of: id))
+        view.pid = Int(pid)
+
+        // Another profile's or extension's background is in it.
+        var second: (StubContext, Page)? = try await starting(pid, in: other)
+        XCTAssertFalse(recovery.endUnfinishedStart(of: id))
+        XCTAssertTrue(alive())
+        other.unregister(try XCTUnwrap(second).0.uniqueIdentifier)
+        second = nil
+
+        // A website's page is in it.
+        Web.pages.add(real)
+        XCTAssertFalse(recovery.endUnfinishedStart(of: id))
+        Web.pages.remove(real)
+        XCTAssertTrue(alive())
+        XCTAssertTrue(recovery.isStarting(id), "Left alone, it is still waited for")
+
+        // Its own, and nobody else's.
+        XCTAssertTrue(recovery.endUnfinishedStart(of: id))
+        for _ in 0..<300 where alive() { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertFalse(alive())
+        XCTAssertFalse(recovery.endUnfinishedStart(of: id), "Once")
+    }
+
+    @MainActor
+    func testOnlyAnExtensionsOwnAddressesAreItsPages() {
+        let id = "abcdefghijklmnopabcdefghijklmnop", other = "bcdefghijklmnopabcdefghijklmnopa"
+        func own(_ url: String) -> Bool { ExtensionWorkerRecovery.isPage(URL(string: url), of: id) }
+        XCTAssertTrue(own("\(Extensions.scheme)://\(id)/page.html"))
+        XCTAssertFalse(own("\(Extensions.scheme)://\(other)/page.html"))
+        XCTAssertFalse(own("https://\(id)/page.html"))
+        XCTAssertFalse(own("about:blank"))
+        XCTAssertFalse(ExtensionWorkerRecovery.isPage(nil, of: id))
+    }
+
     @MainActor
     func testUnregisterCancelsPendingObserversWithoutClaimingRestart() {
         let recovery = ExtensionWorkerRecovery()
