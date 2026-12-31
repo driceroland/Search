@@ -72,4 +72,40 @@ final class FileChoiceTests: XCTestCase {
             XCTAssertTrue(WKOpenPanelParameters.instancesRespond(to: NSSelectorFromString(name)), name)
         }
     }
+
+    /// What WebKit really hands over, from a page's own field: photos in every
+    /// format a Mac keeps them in, and every file where nothing usable is named.
+    @MainActor
+    func testWhatAPagesFieldComesTo() async throws {
+        final class Asked: NSObject, WKUIDelegate {
+            var types: (([UTType]) -> Void)?
+            func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                         initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+                types?(FileChoice.types(for: parameters))
+                completionHandler(nil)
+            }
+        }
+        let asked = Asked()
+        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 200, height: 200))
+        web.uiDelegate = asked
+        func types(_ accept: String) async -> [UTType]? {
+            var got: [UTType]?
+            let done = expectation(description: accept)
+            asked.types = { got = $0; done.fulfill() }
+            _ = try? await web.evaluateJavaScript(
+                "document.body.innerHTML = \"<input type=file accept='\(accept)'>\"; document.querySelector('input').click(); 1")
+            await fulfillment(of: [done], timeout: 20)
+            return got
+        }
+        for accept in ["image/*", "IMAGE/*", ".jpg"] {
+            let given = await types(accept)
+            let photos = try XCTUnwrap(given, accept)
+            XCTAssertTrue(photos.contains(.jpeg) && photos.contains(.heic), accept)
+            XCTAssertFalse(photos.contains(.pdf), accept)
+        }
+        for accept in ["", "*", "pdf", "*/*", "text/*", "application/x-unknown,.pdf"] {
+            let given = await types(accept)
+            XCTAssertEqual(given, [], "\(accept): every file")
+        }
+    }
 }
