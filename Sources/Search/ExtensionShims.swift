@@ -3561,6 +3561,27 @@ enum ExtensionShims {
             };
           }
         }
+        // This extension's page, framed in this one, wants the keys and WebKit
+        // won't give them to it (see `wanted` below): Vimium's find bar (/)
+        // only focuses its box from inside. Here, where the frame was put,
+        // the frame can be given them. Only for this extension's own frames:
+        // the origin is WebKit's word, and the website doesn't hear of it.
+        if (typeof window !== "undefined" && runtime && typeof runtime.getURL === "function") {
+          const frameOf = (source, within) => {
+            for (const element of within.querySelectorAll("iframe")) if (element.contentWindow === source) return element;
+            for (const element of within.querySelectorAll("*")) {
+              const found = element.shadowRoot && frameOf(source, element.shadowRoot);
+              if (found) return found;
+            }
+            return null;
+          };
+          window.addEventListener("message", (event) => {
+            if (!event.data || event.data.__searchTakesKeys !== true || event.origin + "/" !== runtime.getURL("")) return;
+            event.stopImmediatePropagation();
+            const frame = frameOf(event.source, document);
+            if (frame) frame.focus();
+          }, true);
+        }
         // A frame inside this extension's own page — its offscreen
         // document reading a site, say — is part of that page's tab, and
         // WebKit brings none of its messages to the page around it. So a
@@ -3623,12 +3644,17 @@ enum ExtensionShims {
       // its letters go into the box, and the box's own key handlers hear
       // it too (Escape, Enter, arrows). From then on WebKit lets focus()
       // through for the life of the frame.
+      // Vimium's find bar (/) is focused by its own page alone, so the keys
+      // stayed with the website and the frame never got that first one.
+      // Refused for a box one types in, the frame asks the extension's own
+      // script in the page around it to give it the keys.
       if (embedded && typeof HTMLElement === "function" && typeof document !== "undefined") {
         const focus = HTMLElement.prototype.focus;
         let wanted = null;
         put(HTMLElement.prototype, "focus", function () {
           const result = focus.apply(this, arguments);
           wanted = document.activeElement === this ? null : this;
+          if (wanted && wanted.isConnected && !document.hasFocus() && (wanted.isContentEditable || /^(INPUT|TEXTAREA)$/.test(wanted.tagName))) parent.postMessage({ __searchTakesKeys: true }, "*");
           return result;
         });
         window.addEventListener("keydown", (event) => {
