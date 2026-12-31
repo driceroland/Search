@@ -158,6 +158,11 @@ const settled = () => new Promise((resolve) => setImmediate(resolve));
     kit.calls.length = 0;
     await scripting.registerContentScripts([react[0], { ...react[1], cssOrigin: 'user' }]);
     assert.equal(JSON.stringify(kit.calls), JSON.stringify([['unregister', ['proxy', 'hook']], ['register', ['proxy', 'hook']]]));
+    // And back: what is there has an origin the new one doesn't name.
+    kit.calls.length = 0;
+    await scripting.unregisterContentScripts();
+    await scripting.registerContentScripts(react);
+    assert.equal(JSON.stringify(kit.calls), JSON.stringify([['unregister', ['proxy', 'hook']], ['register', ['proxy', 'hook']]]));
     console.log('PASS with one that differs, WebKit gets the whole list');
   }
   for (const [what, how] of [['a popup, which may close at once', { background: false }], ['a background started a while ago', { age: 6000 }]]) {

@@ -6616,7 +6616,10 @@ enum ExtensionShims {
           && new Set(scripts.map((s) => s && s.id)).size === scripts.length
           && scripts.every((s) => {
             const was = s && leaving && leaving.get(s.id);
-            return !!was && Object.keys(s).every((key) => compared.has(key)) && shape(was) === shape(s);
+            // A style's origin isn't compared: one that had another than the
+            // default is registered afresh.
+            return !!was && String(was.cssOrigin || "author").toLowerCase() === "author"
+              && Object.keys(s).every((key) => compared.has(key)) && shape(was) === shape(s);
           });
         const answer = (promise, callback) => {
           if (typeof callback !== "function") return promise;
