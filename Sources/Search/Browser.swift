@@ -1608,6 +1608,8 @@ final class Browser: NSObject, ObservableObject {
         // Picking the current password must not suppress a different
         // action when the caret moves to the new-password field.
         if case .generate = fill, pickedInto == tab.id { pickedInto = nil }
+        // Nor may a picked name suppress the list for the password box after it (#2920).
+        if passwords, !name, pickedInto == tab.id, looked?.tab == tab.id, looked?.name == true { pickedInto = nil }
         guard tab.id == activeID, pickedInto != tab.id,
               let host = curtain.host(of: tab.pageAddress)
         else { return }
