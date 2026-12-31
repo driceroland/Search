@@ -339,7 +339,8 @@ private struct PaneLayers: View {
 
             // What this page asked, over this page alone.
             if let question = browser.paneQuestions.first(where: { $0.tab == tab.id }) {
-                PaneQuestionCard(browser: browser, tab: tab, question: question, width: width)
+                PaneQuestionCard(question: question, width: width, focus: { browser.focusPane(tab) },
+                                 reply: { browser.answer(question, ok: $0, text: $1) })
                     .id(question.id)
                     .transition(.opacity)
             }
@@ -580,11 +581,14 @@ private struct OpenTabRow: View {
 /// stays there, and a prompt's field gets the keys when it is clicked, which
 /// also focuses the page. For its first half second it takes no click, so
 /// one already on its way can't land on OK.
-private struct PaneQuestionCard: View {
-    @ObservedObject var browser: Browser
-    let tab: Tab
+struct PaneQuestionCard: View {
     let question: PaneQuestion
     let width: CGFloat
+    /// The room it has: in a low window the message scrolls sooner, so the
+    /// buttons stay in it.
+    var height: CGFloat = .infinity
+    var focus: () -> Void = {}
+    let reply: (Bool, String?) -> Void
 
     @State private var text = ""
     @State private var ready = false
@@ -597,7 +601,7 @@ private struct PaneQuestionCard: View {
             Rectangle()
                 .fill(Palette.ground.opacity(0.62))
                 .contentShape(Rectangle())
-                .onTapGesture { browser.focusPane(tab) }
+                .onTapGesture { focus() }
             VStack(alignment: .leading, spacing: 10) {
                 Text(question.host.isEmpty ? "This page says" : question.host)
                     .font(.system(size: 13, weight: .semibold))
@@ -611,7 +615,7 @@ private struct PaneQuestionCard: View {
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxHeight: 200)
+                .frame(maxHeight: min(200, max(40, height - 56 - 16 - (prompting ? 130 : 98))))
                 .fixedSize(horizontal: false, vertical: true)
                 if prompting {
                     TextField("", text: $text)
@@ -633,7 +637,7 @@ private struct PaneQuestionCard: View {
             .background(Palette.ground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
             .shadow(color: .black.opacity(0.14), radius: 18, y: 6)
-            .simultaneousGesture(TapGesture().onEnded { browser.focusPane(tab) })
+            .simultaneousGesture(TapGesture().onEnded { focus() })
             .padding(.top, 56)
         }
         .onAppear {
@@ -646,7 +650,7 @@ private struct PaneQuestionCard: View {
     }
 
     private func answer(_ ok: Bool) {
-        browser.answer(question, ok: ok, text: prompting ? text : nil)
+        reply(ok, prompting ? text : nil)
     }
 
     private func choice(_ title: String, strong: Bool, act: @escaping () -> Void) -> some View {

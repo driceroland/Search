@@ -93,6 +93,9 @@ struct GroupHeading: View {
     /// In the column of icons (SideIcons.swift): the name's first letter in
     /// a short heading, the name itself in its tooltip.
     var compact = false
+    /// Those icons opened over the page: the name beside the letter, as a
+    /// tab's title is beside its icon.
+    var titled = false
 
     @State private var draft = ""
     @State private var hovering = false
@@ -153,11 +156,9 @@ struct GroupHeading: View {
                 .font(.system(size: 6.5, weight: .bold))
                 .rotationEffect(.degrees(group.collapsed ? -90 : 0))
         }
+        .modifier(OpenedHeading(name: titled ? group.name : nil,
+                                fill: dropping ? greys.wash : (hovering ? greys.hover : greys.tile)))
         .foregroundStyle(titleColour(hovering: hovering))
-        .frame(maxWidth: .infinity)
-        .frame(height: Self.compactHeight)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
-            .fill(dropping ? greys.wash : (hovering ? greys.hover : greys.tile)))
         .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         .onTapGesture { browser.toggleTabGroup(group.id) }
         .modifier(GroupHeadingShared(browser: browser, group: group, dragSpace: dragSpace, dropping: $dropping))
@@ -249,6 +250,47 @@ struct GroupHeading: View {
     private func commit() {
         browser.renameTabGroup(group.id, to: draft)
         browser.editingGroupID = nil
+    }
+}
+
+/// The column of icons' heading of a group or a pinned folder: its letter
+/// on a tile as wide as the icons', and, with the icons opened over the page,
+/// its name beside it. The tile stretched across the open column, the letter
+/// alone in its middle.
+struct OpenedHeading: ViewModifier {
+    /// Nil while the icons are alone.
+    let name: String?
+    let fill: Color
+    /// A pinned folder's in the tabs across the top, named already.
+    var across = false
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if across {
+            content
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity)
+                .frame(height: GroupBand.height)
+        } else {
+            tile(content)
+        }
+    }
+
+    private func tile(_ content: Content) -> some View {
+        HStack(spacing: 8) {
+            content
+                .frame(maxWidth: name == nil ? .infinity : Metrics.iconColumn - 20)
+                .frame(height: GroupHeading.compactHeight)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(fill))
+            if let name {
+                Text(name)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(height: GroupHeading.compactHeight)
     }
 }
 

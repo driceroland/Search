@@ -633,6 +633,11 @@ final class Preferences: ObservableObject {
     @Published var openedIconPills: Bool {
         didSet { store.set(openedIconPills, forKey: "sidebar.icons.pills") }
     }
+    /// The sidebar's bookmarks stay in the column of icons too. Off, they
+    /// wait for the column with its titles, and the tabs come first (#2926).
+    @Published var iconBookmarks: Bool {
+        didSet { store.set(iconBookmarks, forKey: "sidebar.icons.bookmarks") }
+    }
     /// The column turned to icons only, or back to its titles, by ⌘S
     /// (foldsToIcons) rather than as chosen in Settings: sideIcons is then
     /// the other way from the layout chosen (#1882).
@@ -1873,9 +1878,8 @@ final class Preferences: ObservableObject {
     }
     nonisolated static let spaceHeadingKey = "spaces.heading"
     var showsSpaceHeading: Bool { spaceHeading && usesSpaces }
-    /// Whether the heading beside a space's name folds its sidebar
-    /// bookmarks and pins away (SpaceHeading). Off unless asked for: the
-    /// chevron is kept out of the way until someone wants it.
+    /// A chevron beside the space's name that folds its sidebar bookmarks
+    /// and pins away (SpaceHeading). Off unless asked for.
     @Published var collapseSpacePins: Bool {
         didSet { store.set(collapseSpacePins, forKey: Preferences.collapseSpacePinsKey) }
     }
@@ -2556,6 +2560,7 @@ final class Preferences: ObservableObject {
         iconCrossInMiddle = store.bool(forKey: "sidebar.icons.crossMiddle")
         iconCrossOnEvery = store.bool(forKey: "sidebar.icons.crossEvery")
         openedIconPills = store.bool(forKey: "sidebar.icons.pills")
+        iconBookmarks = store.object(forKey: "sidebar.icons.bookmarks") as? Bool ?? true
         iconsTurnedByFold = store.bool(forKey: "sidebar.foldTurned")
         foldStaysPut = store.bool(forKey: "sidebar.foldStays")
         saysOpenedBehind = store.object(forKey: "fold.saysOpenedBehind") as? Bool ?? true
@@ -3047,6 +3052,7 @@ final class Preferences: ObservableObject {
         take(\.iconCrossInMiddle, store.bool(forKey: "sidebar.icons.crossMiddle"))
         take(\.iconCrossOnEvery, store.bool(forKey: "sidebar.icons.crossEvery"))
         take(\.openedIconPills, store.bool(forKey: "sidebar.icons.pills"))
+        take(\.iconBookmarks, "sidebar.icons.bookmarks", store.object(forKey: "sidebar.icons.bookmarks") as? Bool, or: true)
         take(\.foldStaysPut, store.bool(forKey: "sidebar.foldStays"))
         take(\.narrowsToIcons, store.object(forKey: "sidebar.narrowIcons") as? Bool ?? true)
         take(\.stripHelm, store.bool(forKey: "sidebar.narrowIcons.helm"))

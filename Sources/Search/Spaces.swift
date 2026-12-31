@@ -185,7 +185,7 @@ enum Spaces {
     /// good, and sync carried it to every device. It is set aside and the
     /// newest copy kept that reads (Backups) put back in its place.
     private static func saved() -> [Space] {
-        guard let data = try? Data(contentsOf: file) else { return [] }
+        guard let data = Store.bytes(of: file) else { return [] }
         if let list = try? JSONDecoder().decode([Space].self, from: data) { return list }
         let kept = Store.recover(file) { (try? JSONDecoder().decode([Space].self, from: $0)) != nil }
         return kept.flatMap { try? JSONDecoder().decode([Space].self, from: $0) } ?? []
@@ -1348,6 +1348,19 @@ extension Browser {
     /// one. Its last is deleted with the profile (see SpaceMenu).
     func canDeleteSpace(_ id: UUID) -> Bool {
         spaces.count > 1 && spaces.contains { $0.id == id }
+    }
+
+    /// Asked first: the space's menu and Settings › Spaces & Pins.
+    func askDeleteSpace(_ space: Space) {
+        guard canDeleteSpace(space.id) else { return }
+        // Signed in with the others, it has no cookies of its own to erase.
+        Ask.sure("Delete “\(space.name)”?",
+                 detail: Spaces.ownsStore(space.id)
+                     ? "Its tabs close, and its cookies and sign-ins are erased from this Mac. History and bookmarks stay."
+                     : "Its tabs and pins close. Your sign-ins, history and bookmarks stay.",
+                 confirm: "Delete") { [weak self] in
+            self?.deleteSpace(space.id)
+        }
     }
 
     /// A space, its tabs, and its cookies and sign-ins, gone. Any space of
@@ -2600,16 +2613,7 @@ enum SpaceMenu {
         menu.addItem(item("Convert “\(here.name)” to Folder…") { browser.askFolderFromSpace(here.id) })
         if browser.canDeleteSpace(here.id) {
             menu.addItem(.separator())
-            // Signed in with the others, it has no cookies of its own to erase.
-            let own = Spaces.ownsStore(here.id)
-            menu.addItem(item("Delete “\(here.name)”…") {
-                Ask.sure("Delete “\(here.name)”?",
-                         detail: own ? "Its tabs close, and its cookies and sign-ins are erased from this Mac. History and bookmarks stay."
-                                     : "Its tabs and pins close. Your sign-ins, history and bookmarks stay.",
-                         confirm: "Delete") {
-                    browser.deleteSpace(here.id)
-                }
-            })
+            menu.addItem(item("Delete “\(here.name)”…") { browser.askDeleteSpace(here) })
         } else if browser.spaces.count == 1, browser.profileID != Profile.personalID {
             // A profile's last space goes with the profile.
             let profile = Profiles.shared.profile(browser.profileID)

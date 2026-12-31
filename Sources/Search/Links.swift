@@ -25,6 +25,8 @@ final class Links: NSObject, NSApplicationDelegate {
     /// Whether the app has finished launching: a link that comes before
     /// then is what launched it (see keepWindowsAway).
     private(set) static var launched = false
+    /// This launch was made for a link, or one came while it was under way.
+    @MainActor private(set) static var launchedByLink = false
     /// When the app was last shown after ⌘H, and last brought in front
     /// (see watchShowing).
     private static var shownAt: Date?
@@ -552,7 +554,7 @@ final class Links: NSObject, NSApplicationDelegate {
             }
             return
         }
-        if MainActor.assumeIsolated({ little(url, sender: sender, pid: pid) }) { return }
+        if MainActor.assumeIsolated({ if !launched { launchedByLink = true }; return little(url, sender: sender, pid: pid) }) { return }
         if let deliver {
             deliver(url)
         } else {

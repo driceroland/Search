@@ -245,6 +245,113 @@ final class DataLossTests: XCTestCase {
         try? files.removeItem(at: file)
     }
 
+    /// `file` as macOS can hand it over for a moment: there, and refusing to
+    /// be read.
+    private func locked(_ file: URL, _ body: () throws -> Void) rethrows {
+        try? files.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        defer { try? files.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path) }
+        try body()
+    }
+
+    private func sweepAside(_ stem: String) {
+        ((try? files.contentsOfDirectory(atPath: Store.folder.path)) ?? [])
+            .filter { $0.hasPrefix("\(stem).unreadable-") }
+            .forEach { try? files.removeItem(at: Store.file($0)) }
+    }
+
+    /// A row that is there but can't be read was read as no row at all, and
+    /// the next save put the empty one in its place: the kept copy comes
+    /// back instead.
+    func testASessionThatCantBeReadIsNotAnEmptyOne() throws {
+        let space = UUID()
+        Session.write(now: true, space: space, row(9))
+        let file = Store.file("session-\(space.uuidString).json")
+        defer { sweepAside("session-\(space.uuidString)"); try? files.removeItem(at: file) }
+        locked(file) {
+            XCTAssertEqual(Session.read(space: space).tabs.count, 9)
+        }
+        XCTAssertEqual(Session.read(space: space).tabs.count, 9)
+        // Never there: an empty row, and nothing made up.
+        XCTAssertEqual(Session.read(space: UUID()).tabs.count, 0)
+    }
+
+    /// The list of spaces and the list of profiles the same: unread, every
+    /// profile's windows opened on Personal, their spaces gone.
+    func testSpacesAndProfilesThatCantBeReadAreNotNone() throws {
+        let made = Profiles.shared.add(named: "Work")
+        defer {
+            Profiles.shared.delete(made.id)
+            sweepAside("spaces")
+            sweepAside("profiles")
+        }
+        let more = Space(id: UUID(), name: "Clients", colour: 2)
+        Spaces.write(Spaces.read(profile: made.id) + [more], profile: made.id)
+        locked(Store.file("spaces.json")) {
+            XCTAssertEqual(Spaces.read(profile: made.id).map(\.name), ["Work", "Clients"])
+        }
+        locked(Store.file("profiles.json")) {
+            XCTAssertEqual(Profiles.read().map(\.name), ["Personal", "Work"])
+        }
+    }
+
+    /// Another profile's window, brought back at launch. Its tabs are in its
+    /// profile's session files, written as they change; its line in
+    /// windows.json has a copy from the last time a window moved. After a
+    /// crash or a forced quit that copy is the older one, and it was written
+    /// over the files: a space filled since came back as it was before.
+    func testAnotherProfilesWindowComesBackWithItsNewestTabs() throws {
+        let made = Profiles.shared.add(named: "Work")
+        let space = made.home
+        var line = WindowRecord(space: space)
+        line.rows = [space.uuidString: Session.Shape(tabs: [], active: 0)]
+        let was = Browsers.all.map(ObjectIdentifier.init)
+        defer {
+            Profiles.shared.delete(made.id)
+            try? files.removeItem(at: Store.file("windows.json"))
+        }
+        Session.write(now: true, space: space, row(7))
+        Disk.drain()
+        try JSONEncoder().encode([WindowRecord(), line]).write(to: Store.file("windows.json"))
+        Browsers.restore()
+        let window = try XCTUnwrap(Browsers.all.first { !was.contains(ObjectIdentifier($0)) && $0.profileID == made.id })
+        XCTAssertTrue(window.usesFiles)
+        XCTAssertEqual(window.tabs.filter { !$0.isBlank }.count, 7)
+        XCTAssertEqual(Session.read(space: space).tabs.count, 7)
+    }
+
+    /// The window you were last in comes back in front. The oldest did: over
+    /// another profile's at the same frame, that one's tabs all looked gone.
+    func testTheWindowLastInFrontComesBackInFront() throws {
+        var lines = [WindowRecord(), WindowRecord(), WindowRecord()]
+        XCTAssertEqual(Browsers.inFront(lines), 0, "written before it was kept: the oldest")
+        lines[2].front = true
+        let read = try JSONDecoder().decode([WindowRecord].self, from: JSONEncoder().encode(lines))
+        XCTAssertEqual(Browsers.inFront(read), 2)
+        let first = Browser(record: WindowRecord()), second = Browser(record: WindowRecord())
+        Browsers.register(first)
+        Browsers.register(second)
+        defer { Browsers.discard(second); Browsers.discard(first) }
+        Front.shared.set(second)
+        XCTAssertNil(Browsers.record(of: first, rows: false).front)
+        XCTAssertEqual(Browsers.record(of: second, rows: false).front, true)
+    }
+
+    /// Its files missing, the line's copy is what there is.
+    func testAnotherProfilesWindowFillsInAMissingFile() throws {
+        let made = Profiles.shared.add(named: "Work")
+        let space = made.home
+        var line = WindowRecord(space: space)
+        line.rows = [space.uuidString: row(4)]
+        defer {
+            Profiles.shared.delete(made.id)
+            try? files.removeItem(at: Store.file("windows.json"))
+        }
+        Disk.drain()
+        try JSONEncoder().encode([WindowRecord(), line]).write(to: Store.file("windows.json"))
+        Browsers.restore()
+        XCTAssertEqual(Session.read(space: space).tabs.count, 4)
+    }
+
     /// Only the files that hold the browser's shape, and only in its folder.
     func testOnlyTheShapeFilesAreKept() {
         for name in ["spaces.json", "pins.json", "pin-folders.json", "windows.json", "profiles.json",

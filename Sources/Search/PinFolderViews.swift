@@ -45,7 +45,7 @@ struct PinFolderHeading: View {
             if compact { short } else { long }
         }
         .background(RoundedRectangle(cornerRadius: compact ? 6 : (prefs.usesArcSidebar ? 10 : 9), style: .continuous)
-            .fill(target ? greys.wash : (hovering ? greys.hover : (compact && !horizontal ? greys.tile : .clear))))
+            .fill(compact && !horizontal ? .clear : fill))
         .contentShape(RoundedRectangle(cornerRadius: compact ? 6 : (prefs.usesArcSidebar ? 10 : 9), style: .continuous))
         .onTapGesture { if interactive && !editing { browser.togglePinFolder(folder.id) } }
         .onHover { on in
@@ -69,6 +69,8 @@ struct PinFolderHeading: View {
         .accessibilityHint(folder.collapsed ? "Folded folder" : "Folder")
     }
 
+    private var fill: Color { target ? greys.wash : (hovering ? greys.hover : (compact && !horizontal ? greys.tile : .clear)) }
+
     private var short: some View {
         HStack(spacing: horizontal ? 6 : 2) {
             if horizontal {
@@ -87,10 +89,8 @@ struct PinFolderHeading: View {
                 .font(.system(size: horizontal ? 8 : 6.5, weight: .bold))
                 .rotationEffect(.degrees(folder.collapsed ? -90 : 0))
         }
+        .modifier(OpenedHeading(name: prefs.iconsOpened ? folder.name : nil, fill: fill, across: horizontal))
         .foregroundStyle(titleColour(hovering: hovering))
-        .padding(.horizontal, horizontal ? 8 : 0)
-        .frame(maxWidth: .infinity)
-        .frame(height: horizontal ? GroupBand.height : GroupHeading.compactHeight)
         // The peek says its name, and more.
         .help(peeks ? "" : folder.collapsed ? "\(folder.name) — folded" : (tip.isEmpty ? folder.name : "\(folder.name) — \(tip)"))
         .popover(isPresented: Binding(get: { editing }, set: { if !$0 { browser.editingPinFolder = nil } }),

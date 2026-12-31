@@ -80,13 +80,18 @@ final class PaneQuestion: Identifiable {
     let host: String
     let message: String
     let kind: Kind
-    let asked = Date()
+    /// When it came on screen: one that waited behind another counts from
+    /// then, or the click that answered the first would answer it too.
+    var asked = Date()
+    /// More than this is no question, and laying out millions of letters
+    /// stopped the whole app: the rest is cut.
+    static let longest = 10_000
     private var reply: ((Bool, String?) -> Void)?
 
     init(tab: Tab.ID, host: String, message: String, kind: Kind, reply: @escaping (Bool, String?) -> Void) {
         self.tab = tab
         self.host = host
-        self.message = message
+        self.message = message.utf8.count > Self.longest ? String(message.unicodeScalars.prefix(Self.longest)) + "…" : message
         self.kind = kind
         self.reply = reply
     }
@@ -111,6 +116,16 @@ extension Browser {
         return tab
     }
 
+    /// A small window's page asks over itself (LittleAsks), never in a sheet:
+    /// a sheet takes the window's close button away and ⌘W with it, so a page
+    /// that kept asking could not be closed, only answered (by email, 29 Dec).
+    private func askInLittle(_ webView: WKWebView, frame: WKFrameInfo, message: String, kind: PaneQuestion.Kind,
+                             reply: @escaping (Bool, String?) -> Void) -> Bool {
+        guard let tab = littleTab(for: webView), let little = LittleWindow.holding(tab.id) else { return false }
+        little.asks.ask(PaneQuestion(tab: tab.id, host: frame.securityOrigin.host, message: message, kind: kind, reply: reply))
+        return true
+    }
+
     private func askInPane(_ tab: Tab, frame: WKFrameInfo, message: String, kind: PaneQuestion.Kind,
                            reply: @escaping (Bool, String?) -> Void) {
         let host = frame.securityOrigin.host
@@ -126,6 +141,7 @@ extension Browser {
     /// A page closed, gone to another address, or out of Split View: what it
     /// asked is answered as dismissed.
     func dropQuestions(for tab: Tab.ID? = nil) {
+        if let tab { LittleWindow.holding(tab)?.asks.drop() }
         // Its question up over the window, too: closed with ⌘W, the tab went
         // and its alert stayed, a page that was no longer there asking.
         if let tab, let alert = askedOver.removeValue(forKey: tab), let window = alert.window.sheetParent {
@@ -202,6 +218,7 @@ extension Browser {
         if let tab = paneAsking(webView) {
             return askInPane(tab, frame: frame, message: message, kind: .alert) { _, _ in done() }
         }
+        if askInLittle(webView, frame: frame, message: message, kind: .alert, reply: { _, _ in done() }) { return }
         ask(from: webView, travels: true, show: { [weak self] in
             guard let self else { return done() }
             let alert = Dialogs.alert(from: frame, saying: message)
@@ -226,6 +243,7 @@ extension Browser {
         if let tab = paneAsking(webView) {
             return askInPane(tab, frame: frame, message: message, kind: .confirm) { ok, _ in completionHandler(ok) }
         }
+        if askInLittle(webView, frame: frame, message: message, kind: .confirm, reply: { ok, _ in completionHandler(ok) }) { return }
         ask(from: webView, travels: true, show: { [weak self] in
             guard let self else { return completionHandler(false) }
             let alert = Dialogs.alert(from: frame, saying: message)
@@ -249,6 +267,8 @@ extension Browser {
                 completionHandler(ok ? (text ?? "") : nil)
             }
         }
+        if askInLittle(webView, frame: frame, message: prompt, kind: .prompt(defaultText ?? ""),
+                       reply: { ok, text in completionHandler(ok ? (text ?? "") : nil) }) { return }
         ask(from: webView, travels: true, show: { [weak self] in
             guard let self else { return completionHandler(nil) }
             let alert = Dialogs.alert(from: frame, saying: prompt)

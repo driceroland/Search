@@ -28,4 +28,13 @@ final class SpaceHeadingTests: XCTestCase {
         prefs.usesSpaces = true
         XCTAssertTrue(prefs.showsSpaceHeading)
     }
+
+    /// A window without pins names its space, but only while there are
+    /// spaces: turned off, "Personal" stayed over the tabs.
+    func testAWindowWithoutPinsNamesNoSpaceWithSpacesOff() {
+        XCTAssertTrue(SideBar.headed(asked: false, bare: true, spaces: true))
+        XCTAssertFalse(SideBar.headed(asked: false, bare: true, spaces: false))
+        XCTAssertFalse(SideBar.headed(asked: false, bare: false, spaces: true))
+        XCTAssertTrue(SideBar.headed(asked: true, bare: false, spaces: true))
+    }
 }

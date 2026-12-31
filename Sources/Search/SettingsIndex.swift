@@ -527,6 +527,10 @@ enum SettingsIndex {
               keys: ["bookmarks.side"], words: ["favorites bar", "bookmarks toolbar", "sidebar", "column", "folders",
                                                  "inline", "tree", "expand", "nested", "fold", "outline"],
               parent: "bookmarks.bar"),
+        .init(id: "sidebar.icons.bookmarks", group: "tablook", icon: "bookmark",
+              title: "Bookmarks in the column of icons", detail: "Off, they show only beside the titles, and the icons are your tabs",
+              keys: ["sidebar.icons.bookmarks"], words: ["icons only", "hide bookmarks", "narrow", "compact", "collapsed", "sidebar"],
+              within: "bookmarks.side"),
         .init(id: "bookmarks.side.reuse", group: "tablook", icon: "arrow.right.square",
               title: "Bookmarks go to their open tab", detail: "A click in the sidebar goes to the tab already on that page, if there is one",
               keys: ["bookmarks.side.reuse"], words: ["switch to tab", "already open", "duplicate", "existing tab", "reuse"],
@@ -943,9 +947,9 @@ enum SettingsIndex {
               words: ["arc", "profiles", "every profile", "all spaces", "spaces", "buttons", "footer", "one window"], parent: "spaces.buttons", advanced: true, within: "spaces.extras"),
         .init(id: "spaces.heading", group: "spaces", icon: "text.alignleft",
               title: "Space name above the tabs", detail: "The space's icon and name, as Arc shows it",
-              more: "A quiet line under the pinned squares, in the space's colour for its icon, so you see which space you are in without looking at the foot of the column. With Collapse & Expand turned on, a chevron beside the name folds this space's bookmarks and pins away, and opens them again. Not shown in the column of icons.",
+              more: "A quiet line under the pinned squares, in the space's colour for its icon, so you see which space you are in without looking at the foot of the column. Not shown in the column of icons.",
               keys: [Preferences.spaceHeadingKey],
-              words: ["arc", "spaces", "name", "title", "heading", "header", "label", "chevron", "collapse", "expand", "fold", "hide pins", "bookmarks"], advanced: true, within: "spaces.extras"),
+              words: ["arc", "spaces", "name", "title", "heading", "header", "label"], advanced: true, within: "spaces.extras"),
         .init(id: "spaces.collapse", group: "spaces", icon: "chevron.down.circle",
               title: "Enable Collapse & Expand of Space's Bookmarks & Pins",
               detail: "A chevron beside the space's name folds its bookmarks and pins away",
@@ -1549,7 +1553,7 @@ enum SettingsIndex {
         case "sidebar.foldIcons", "sidebar.foldStays": return prefs.sidebar && !prefs.sideHides
         case "sidebar.icons.pills": return prefs.sidebar && !prefs.sideHides && prefs.foldsToIcons
         case "bookmarks.side": return prefs.sidebar && prefs.bookmarksBar
-        case "bookmarks.side.reuse": return prefs.sideBookmarks
+        case "bookmarks.side.reuse", "sidebar.icons.bookmarks": return prefs.sideBookmarks
         // Icons only: on the bar above the page or in the column alike.
         case "bookmarks.iconsOnly": return prefs.bookmarksBar
         case "bookmarks.newTabOnly": return prefs.bookmarksBar && !prefs.sideBookmarks
@@ -1613,7 +1617,6 @@ enum SettingsIndex {
             return "Only with Always show the address bar on and Address bar position set to Sidebar"
         }
         if item.id == "spaces.collapse", !prefs.usesSpaces { return "Only with Spaces on" }
-        if item.id == "spaces.collapse", !prefs.spaceHeading { return "Only with Space name above the tabs on" }
         if item.id == SpotifyRowStyle.key, prefs.sidebar, !prefs.sideIcons, !prefs.showsSpotifyPlayer {
             return "Turn on Spotify in the sidebar"
         }
@@ -1668,7 +1671,7 @@ enum SettingsIndex {
         case "tabs.splitRow": return "Only with Drop a tab onto another to split them on"
         case "launcher.key", "launcher.inSearch": return "Only with the address field from any app on"
         case "bookmarks.side": return "Only with the bookmarks bar shown and the tabs down a side"
-        case "bookmarks.side.reuse": return "Only with the bookmarks bar in the sidebar"
+        case "bookmarks.side.reuse", "sidebar.icons.bookmarks": return "Only with the bookmarks bar in the sidebar"
         case "pins.folderPeek": return "Only with the tabs down a side or tab groups on"
         case "pins.slash", "pins.listedTiles", "pins.folderKeepsOpen": return "Only with Pinned rows on"
         case "fullscreen.keepsWindow": return "Only when Full screen in this window is off"

@@ -49,6 +49,8 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     private let note = LittleNote()
     /// The list of other spaces under Open in's chevron.
     let spaces = LittleSpaces()
+    /// What its page asks with alert(), confirm() and prompt().
+    let asks = LittleAsks()
     /// No smaller than this, by hand or from a kept place.
     private static let smallest = NSSize(width: 420, height: 320)
 
@@ -392,7 +394,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         }
         window.delegate = self
         let id = tab.id
-        window.contentView = NSHostingView(rootView: LittleView(tab: tab, note: note, keep: { [weak self] in self?.keep() },
+        window.contentView = NSHostingView(rootView: LittleView(tab: tab, note: note, asks: asks, keep: { [weak self] in self?.keep() },
                                                              keepIn: { [weak self] in self?.keep(in: $0) },
                                                              spaces: spaces,
                                                              home: { [weak self] in self?.home })
@@ -427,6 +429,18 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     /// A key press on the app, before its window has it: nil when a small
     /// window took it.
     static func handle(_ event: NSEvent) -> NSEvent? {
+        // A sheet over it, a name and a password asked for or a file to
+        // choose, takes the close button and the keys: ⌘W still closes the
+        // window, sheet and all. Left to the menu, it went to the browser's
+        // window behind.
+        if let sheet = event.window, let parent = sheet.sheetParent, let little = owning(parent) {
+            guard event.shortcutCharacters == "w",
+                  event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command else { return event }
+            parent.endSheet(sheet, returnCode: .cancel)
+            // On the next turn: the sheet's own answer goes first.
+            DispatchQueue.main.async { little.close() }
+            return nil
+        }
         guard let little = owning(event.window) else { return event }
         if little.pageFirst(event) { return event }
         if little.take(event) { return nil }
@@ -569,6 +583,19 @@ final class LittleWindow: NSObject, NSWindowDelegate {
             }
             switcher.cancel()
             if event.keyCode == 53 { return true }
+        }
+        // Return answers what the page asks, as in a sheet; not in a prompt,
+        // whose own field sends it. Escape closes a link's window, question
+        // and all; a lifted tab stays, its question answered no.
+        if let question = asks.first, flags.isEmpty {
+            if event.keyCode == 36 || event.keyCode == 76, question.kind == .alert || question.kind == .confirm {
+                if !event.isARepeat, Date().timeIntervalSince(question.asked) > 0.5 { asks.answer(question, ok: true) }
+                return true
+            }
+            if event.keyCode == 53, lifted {
+                asks.answer(question, ok: false)
+                return true
+            }
         }
         // Escape is a link's way out. A lifted tab is one of yours, and a
         // page's own Escape closing it lost it: ⌘W or the window's button.
@@ -753,6 +780,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
 
     func keep(into browser: Browser) {
         kept = true
+        asks.drop()
         // In the row, back from the first page goes nowhere, as any tab's.
         tab.leave = nil
         // Its page out of this window first: closed, the window isn't let
@@ -857,6 +885,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         // Browser.writeSession). Taking it off the list here would forget it.
         if Browsers.quitting { return }
         if LittleWindow.switcher.home == tab.id { LittleWindow.switcher.cancel() }
+        asks.shut()
         tab.leave = nil
         let owner = browser
         let from = owner.flatMap { self.space(in: $0) }
@@ -878,6 +907,8 @@ struct LittleView: View {
     @ObservedObject var tab: Tab
     /// Its window's line at the foot; an extension's popup has none.
     var note: LittleNote? = nil
+    /// What its page asks, over the page alone.
+    var asks: LittleAsks? = nil
     let keep: (() -> Void)?
     /// Open in another space, from the menu beside Open in.
     var keepIn: ((UUID) -> Void)? = nil
@@ -917,6 +948,8 @@ struct LittleView: View {
             // paints only an overscroll, tried 11 Dec 2026).
             .background(underLine ? tab.pageColor.map(Color.init(nsColor:)) ?? Palette.ground : Palette.ground)
             .padding(.top, underLine ? 0 : 34)
+            // Under the line, whose close button and Open in stay in reach.
+            if let asks { LittleAsked(asks: asks).padding(.top, 34) }
             HStack(spacing: 0) {
                 HStack(spacing: 10) {
                     // Room for the window's own buttons, which sit on this line.
@@ -1283,6 +1316,61 @@ struct LittleSpacesMenu: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 ? row.space : (hovering == row.space ? nil : hovering) }
         .help(row.name)
+    }
+}
+
+/// What a small window's page is asking (Browser.askInLittle), first come
+/// first shown, over the page and never over the window: the close button,
+/// ⌘W and Escape work whatever the page asks, however often.
+@MainActor
+final class LittleAsks: ObservableObject {
+    @Published private(set) var questions: [PaneQuestion] = []
+    private var closed = false
+
+    var first: PaneQuestion? { questions.first }
+
+    /// Asked of a window on its way out: answered as dismissed, or a page
+    /// asking in a loop would leave one more behind.
+    func ask(_ question: PaneQuestion) {
+        guard !closed else { return question.answer(ok: false) }
+        questions.append(question)
+    }
+
+    func answer(_ question: PaneQuestion, ok: Bool, text: String? = nil) {
+        let next = first?.id == question.id
+        questions.removeAll { $0.id == question.id }
+        if next { first?.asked = Date() }
+        question.answer(ok: ok, text: text)
+    }
+
+    /// The page gone, or into the browser's window: answered as dismissed.
+    func drop() {
+        let dropping = questions
+        questions = []
+        dropping.forEach { $0.answer(ok: false) }
+    }
+
+    func shut() {
+        closed = true
+        drop()
+    }
+}
+
+private struct LittleAsked: View {
+    @ObservedObject var asks: LittleAsks
+
+    var body: some View {
+        GeometryReader { room in
+            if let question = asks.first {
+                PaneQuestionCard(question: question, width: room.size.width, height: room.size.height) { ok, text in
+                    asks.answer(question, ok: ok, text: text)
+                }
+                .id(question.id)
+                .transition(.opacity)
+            }
+        }
+        .animation(Motion.quick, value: asks.questions.map(\.id))
+        .allowsHitTesting(asks.first != nil)
     }
 }
 

@@ -151,7 +151,9 @@ struct DownloadFlightLayer: View {
         GeometryReader { box in
             let origin = box.frame(in: .global).origin
             ZStack(alignment: .topLeading) {
-                if browser.downloadsEdge {
+                // Not over the column brought out by the pointer: it stood on the
+                // puzzle there, a second ring beside the button's own (#2930).
+                if browser.downloadsEdge, !browser.peeking {
                     DownloadsEdge(browser: browser, gauge: gauge)
                         .position(edgeCenter(in: box.size))
                         .transition(.offset(x: onRight ? DownloadFlight.edgeTravel : -DownloadFlight.edgeTravel)

@@ -144,13 +144,16 @@ enum Session {
         Backups.setAside(file(space), going)
     }
 
+    /// Whether a space has a session file, empty or not.
+    static func hasFile(_ space: UUID) -> Bool { FileManager.default.fileExists(atPath: file(space).path) }
+
     static func read(space: UUID = Space.firstID) -> Shape {
         readIfPresent(space: space) ?? Shape(tabs: [], active: 0)
     }
 
     private static func readIfPresent(space: UUID) -> Shape? {
         let file = file(space)
-        guard let data = try? Data(contentsOf: file) else { return nil }
+        guard let data = Store.bytes(of: file) else { return nil }
         guard let shape = try? JSONDecoder().decode(Shape.self, from: data) else {
             // A file that's there but won't decode is not the same as no
             // file: something wrote it, and overwriting it on the next save

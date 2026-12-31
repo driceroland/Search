@@ -266,6 +266,31 @@ extension Browser {
         }
     }
 
+    /// Pinned rows let go right above a folder, in the one it is in (#2911).
+    func movePins(_ pins: [Tab], above target: UUID) {
+        let ids = Set(pins.map(\.id))
+        let moving = tabs.filter { ids.contains($0.id) && takesFolder($0) }
+        guard let last = moving.last?.pinID, let parent = pinFolders.first(where: { $0.id == target }).map(\.parent) else { return }
+        // Not listedPins, which has none with the tabs across the top.
+        let siblings = tabs.filter {
+            $0.pin != nil && $0.listed && !$0.everywhere && !$0.shy && $0.pinFolder == parent && !ids.contains($0.id)
+        }
+        let keys = Set(siblings.compactMap(\.pinID))
+        undoableMove {
+            // The gap it stands in once the pins carried have left theirs.
+            let left = PinTree.leaving(Set(moving.compactMap(\.pinID)), in: Pins.defs(spaceID), folders: pinFolders)
+            let key = left.first { $0.id == target }?.afterPin.flatMap { keys.contains($0) ? $0 : nil }
+            if let key, let over = siblings.last(where: { $0.pinID == key }) {
+                movePins(moving, into: parent, anchor: over.id, after: true)
+            } else {
+                movePins(moving, into: parent, anchor: siblings.first?.id)
+            }
+            savePinFolders(PinTree.putting(last, above: target, after: key, siblings: keys, in: pinFolders))
+            arrangePinFolders()
+            writeSession(now: true)
+        }
+    }
+
     /// A pinned row into a folder (nil: the top), beside `anchor`, or at the
     /// end of that folder's pins (see movePins).
     func movePin(_ tab: Tab, into folder: UUID?, anchor: Tab.ID? = nil, after: Bool = false) {
@@ -276,6 +301,7 @@ extension Browser {
     /// Carried with the other rows picked with it (see carried), they all
     /// go, in their order (idea 1092).
     func movePin(_ tab: Tab, to place: PinTree.Place) {
+        if let folder = place.before { return movePins(carried(with: tab), above: folder) }
         movePins(carried(with: tab), into: place.folder, anchor: place.anchor, after: place.after)
     }
 }
@@ -371,7 +397,19 @@ extension Browser {
         // Leave a reachable leading edge even when scrolled all the way left.
         var x = point.x
         if case .folder = first.line, x < start.minX + start.width / 4 { x = start.minX - 1 }
-        guard let place = PinTree.place(y: x, lines: measured, folders: folders, carrying: tab.id) else { return true }
+        guard var place = PinTree.place(y: x, lines: measured, folders: folders, carrying: tab.id) else { return true }
+        if let folder = place.before {
+            if pins.allSatisfy({ canFilePin($0) }) {
+                filePins(pins, into: place.folder) { movePins(pins, above: folder) }
+                return true
+            }
+            // One that can't stand among folders (a square, say): first in
+            // the row, past its leading edge only.
+            guard x < first.frame.minX else { return true }
+            let top = measured.first { if case .pin(let id, 0) = $0.line { return id != tab.id }; return false }
+            place = PinTree.Place(folder: nil)
+            if case .pin(let id, _)? = top?.line { place.anchor = id }
+        }
         if let id = place.anchor, let anchor = tabs.first(where: { $0.id == id }), !takesFolder(anchor) {
             if pins.allSatisfy({ $0.pinFolder == nil }), let at = displayedTabs.firstIndex(where: { $0.id == id }) {
                 moveDisplayedTab(tab, to: at)

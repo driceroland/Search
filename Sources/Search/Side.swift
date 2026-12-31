@@ -167,6 +167,11 @@ struct SideBar: View {
     /// what stay (see Pinless.swift). The extensions go where Settings puts
     /// them, as in any window: by the address, with the puzzle at the foot.
     private var bare: Bool { browser.hidesPins }
+    private var headed: Bool { SideBar.headed(asked: browser.showsSpaceHeading, bare: bare, spaces: prefs.usesSpaces) }
+    /// Whether the space's name stands over its rows: asked for, or in a
+    /// window that leaves its pins out, where nothing else says it. With
+    /// Spaces off there is no space to name: "Personal" stayed there.
+    static func headed(asked: Bool, bare: Bool, spaces: Bool) -> Bool { spaces && (asked || bare) }
     /// Whether that foot has anything to show: pinned extensions not up by
     /// the address, or the puzzle.
     private var bareFoot: Bool {
@@ -1054,13 +1059,12 @@ struct SideBar: View {
                     }
                     // The space's name over its rows, fixed like the pins
                     // while they scroll. Not in the column of icons.
-                    if browser.showsSpaceHeading || bare, !icons {
+                    if headed, !icons {
                         let space = browser.spaces[index]
-                        let collapsible = prefs.showsSpaceCollapse
                         SpaceHeading(space: space, size: prefs.sideTitle, arc: arc,
                                      convert: browser.regularWindow ? { browser.askFolderFromSpace($0) } : nil,
-                                     showsChevron: collapsible,
-                                     toggle: collapsible ? { browser.toggleSpaceCollapsed(space.id) } : nil)
+                                     showsChevron: foldable,
+                                     toggle: { browser.toggleSpaceCollapsed(space.id) })
                     }
                     // Rows too long for the window scroll between the pins
                     // and the foot, rather than running under the lights at one
@@ -1264,7 +1268,7 @@ struct SideBar: View {
         // Another profile's space has its profile's bookmarks (PeekBeyond).
         let marks = marks ?? browser.bookmarks
         let collapsed = spaceCollapsed(space)
-        let showsMarks = !collapsed && prefs.sideBookmarks && !marks.isEmpty && !bare
+        let showsMarks = !collapsed && prefs.sideBookmarks && !marks.isEmpty && !bare && (!icons || prefs.iconBookmarks)
         // None, as on screen, in a window that leaves them out (Pinless.swift).
         let hidesPins = browser.hidesPins
         let pins = collapsed ? [] : squares(row)
@@ -1305,10 +1309,10 @@ struct SideBar: View {
                 }
                 .padding(.bottom, arc ? 12 : 10)
             }
-            if browser.showsSpaceHeading || bare, !icons, let named = browser.spaces.first(where: { $0.id == space }) {
+            if headed, !icons, let named = browser.spaces.first(where: { $0.id == space }) {
                 SpaceHeading(space: named, size: prefs.sideTitle, arc: arc,
                              convert: browser.regularWindow ? { browser.askFolderFromSpace($0) } : nil,
-                             showsChevron: prefs.showsSpaceCollapse)
+                             showsChevron: foldable)
             }
             // Scrolled as the column will be once the space lands, its tab
             // in the middle (see the rows' onChange), and only the lines in
@@ -1471,7 +1475,7 @@ struct SideBar: View {
                     .padding(.leading, CGFloat(depth) * PinFolderHeading.indent)
             }
         case .heading(let group):
-            GroupHeading(browser: browser, group: group, compact: icons)
+            GroupHeading(browser: browser, group: group, compact: icons, titled: titled)
         case .tab(let tab, let group):
             // Set in under its heading and dimmed when it holds no page, as
             // the column's own rows are (groupRows, SideRow.putAway), so
@@ -1501,20 +1505,29 @@ struct SideBar: View {
         return top + (prefs.extensionsAtAddressShown ? extensionRows : 0) + pinBlock + rowsHeight
     }
 
+    /// Whether the heading has its chevron here. Not in a window that leaves
+    /// its pins out: nothing there would fold, and pressing it would fold
+    /// the space in the other windows.
+    private var foldable: Bool {
+        SideBar.foldable(asked: prefs.showsSpaceCollapse, heading: browser.showsSpaceHeading, bare: bare, icons: icons)
+    }
+    static func foldable(asked: Bool, heading: Bool, bare: Bool, icons: Bool) -> Bool {
+        asked && heading && !bare && !icons
+    }
+
     /// Whether the space on screen has its bookmarks and pins folded under
     /// its heading: only while the heading that opens them is drawn, so a
     /// space folded before the heading was turned off never hides them
     /// without a chevron to bring them back.
     private var spaceCollapsed: Bool {
-        guard prefs.showsSpaceCollapse, browser.showsSpaceHeading || bare, !icons else { return false }
-        return browser.space.collapsed == true
+        foldable && browser.space.collapsed == true
     }
 
     /// The same for another space drawn beside this one as a swipe passes,
     /// or one of another profile's on its way in (PeekBeyond): looked up
     /// beyond this window's own list when it isn't in it.
     private func spaceCollapsed(_ id: UUID) -> Bool {
-        guard prefs.showsSpaceCollapse, browser.showsSpaceHeading || bare, !icons else { return false }
+        guard foldable else { return false }
         if let mine = browser.spaces.first(where: { $0.id == id }) { return mine.collapsed == true }
         return Spaces.known[id]?.collapsed == true
     }
@@ -1526,7 +1539,7 @@ struct SideBar: View {
     private var listedCount: Int { spaceCollapsed ? 0 : browser.listedPins.count }
 
     /// The bookmarks bar in the column (SideBookmarks), when it is there.
-    private var showsMarks: Bool { !spaceCollapsed && prefs.sideBookmarks && !browser.bookmarks.isEmpty && !bare }
+    private var showsMarks: Bool { !spaceCollapsed && prefs.sideBookmarks && !browser.bookmarks.isEmpty && !bare && (!icons || prefs.iconBookmarks) }
     private func marksHeight(_ marks: Bookmarks, lined: Bool) -> CGFloat {
         let lines = SideBookmarks.lines(marks.roots, tiles: SideBookmarks.tiles(prefs, compact: icons),
                                         room: width - 20, row: rowHeight,
@@ -1551,8 +1564,8 @@ struct SideBar: View {
         let looseTabs = browser.looseRow
         let listed = listedCount
         let ungrouped = looseTabs.count
-        let listBlock = spaceCollapsed ? 0 : listedHeight(listed)
-        let keep = showsLine(kept: keptCount, listed: listed, loose: ungrouped) ? KeepLine.height + SideBar.gap : 0
+        let listBlock = listedHeight(listed)
+            + (showsLine(kept: keptCount, listed: listed, loose: ungrouped) ? KeepLine.height + SideBar.gap : 0)
         let grouped = prefs.usesTabGroups ? browser.tabGroups.map { browser.visibleTabs(in: $0) } : []
         let rows = looseTabs + grouped.flatMap { $0 }
         // A split is a line for each page (see SplitTabItem): the lines
@@ -1569,7 +1582,7 @@ struct SideBar: View {
         }
         let loose = CGFloat(rows.count) * (rowHeight + SideBar.gap) + CGFloat(pairs) * rowHeight + headings + insets
         let marks = showsMarks ? marksHeight(browser.bookmarks, lined: marksLined) : 0
-        return marks + listBlock + keep + loose + (prefs.hidesNewTabRow ? 0 : rowHeight) + 8
+        return marks + listBlock + loose + (prefs.hidesNewTabRow ? 0 : rowHeight) + 8
     }
 
     /// The pinned rows' height: each row, or with pin folders each line,
@@ -1917,7 +1930,7 @@ struct SideBar: View {
                     switch line {
                     case .folder(let folder, let depth):
                         PinFolderHeading(browser: browser, prefs: prefs, folder: folder, depth: depth, compact: icons,
-                                         target: (drop?.folder == folder.id && drop?.anchor == nil)
+                                         target: (drop?.folder == folder.id && drop?.anchor == nil && drop?.before == nil)
                                             || (move?.parent == folder.id && move?.before == nil && move?.pin == nil))
                             .modifier(Carried(index: index, steps: lineSteps, vertical: true, space: "listed",
                                               cross: { folderMoveCross(folder, $0) }, land: { folderMoveLand(folder, $0) },
@@ -1984,7 +1997,7 @@ struct SideBar: View {
     /// sits under its heading, indented, even when no child is visible.
     static func folderMark(pin: PinTree.Place?, folder: PinTree.FolderPlace?, lines: [PinRowLine]) -> DropLine? {
         guard pin != nil || folder != nil else { return nil }
-        if let anchor = folder?.before ?? folder?.pin ?? pin?.anchor, let line = lines.first(where: { $0.id == anchor }) {
+        if let anchor = folder?.before ?? folder?.pin ?? pin?.before ?? pin?.anchor, let line = lines.first(where: { $0.id == anchor }) {
             return DropLine(id: anchor, after: folder?.after ?? pin?.after ?? false, depth: line.depth)
         }
         let parent = (folder?.parent ?? pin?.folder).flatMap { id in lines.firstIndex { $0.id == id } }
@@ -2492,7 +2505,7 @@ struct SideBar: View {
                             ghost: Tab?, unit: ColumnPlan.Unit) -> some View {
         VStack(spacing: rowGap) {
             // Its drop frame worked out from the plan (dropFrames), not read.
-            GroupHeading(browser: browser, group: group, compact: icons)
+            GroupHeading(browser: browser, group: group, compact: icons, titled: titled)
                 .modifier(RowDropMark(line: insertion?.line, id: group.id, compact: icons))
                 // Where the heading being named is drawn, for the bench
                 // (`columnscroll`'s "naming"): the rows are lazy. Test runs only.
@@ -2802,14 +2815,16 @@ struct SideBar: View {
             // A split carried over the squares is pinned whole, one square
             // showing each of its pages' icons (PinSquare).
             let takes = tab.pin == nil ? browser.pinsByDrag(tab) : (rowsOn && tab.listed)
-            guard gridShown, takes else { return nil }
-            let origin = frames.grid?.origin ?? .zero
+            // With no square yet, above the rows makes the first; folded,
+            // it would go out of sight as it was let go.
+            guard !collapsed, takes else { return nil }
+            let origin = gridShown ? frames.grid?.origin ?? .zero : .zero
             let slot = PinDrop.gridSlot(CGPoint(x: point.x - origin.x, y: point.y - origin.y),
                                         cells: pinCells(squares.count + 1))
             return .squares(browser.pinSlot(tab, listed: false, proposed: slot))
         case .listed:
             let takes = tab.pin == nil ? browser.pinsByDrag(tab) : !tab.listed
-            guard listedShown, takes, let listed = frames.listed else { return nil }
+            guard takes, let listed = frames.listed else { return nil }
             let rows = browser.listedPins.filter { $0.id != tab.id }
             let slot: Int
             if browser.showsPinFolderRows || !prefs.showsListedPinTiles {
@@ -2982,6 +2997,7 @@ struct SideBar: View {
         // Opened over the page from the icons, the plus stays in their
         // column, as the tiles do (idea 1604).
         .frame(width: titled ? Metrics.iconColumn - 20 : nil)
+        .frame(maxWidth: titled ? .infinity : nil, alignment: .leading)
         .shortcutHelp("New Tab", "file.newTab")
         // The column's menu on a right-click, as round it.
         .overlay { RightClick(menu: columnMenu) }

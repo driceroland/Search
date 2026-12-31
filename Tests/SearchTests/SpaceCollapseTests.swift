@@ -70,6 +70,16 @@ final class SpaceCollapseTests: XCTestCase {
         XCTAssertFalse(prefs.showsSpaceCollapse, "not without spaces")
     }
 
+    /// Nothing is hidden where no chevron is drawn to bring it back, and a
+    /// window that already leaves its pins out has nothing to fold.
+    func testFoldsOnlyWhereTheChevronIsDrawn() {
+        XCTAssertTrue(SideBar.foldable(asked: true, heading: true, bare: false, icons: false))
+        XCTAssertFalse(SideBar.foldable(asked: false, heading: true, bare: false, icons: false))
+        XCTAssertFalse(SideBar.foldable(asked: true, heading: false, bare: false, icons: false))
+        XCTAssertFalse(SideBar.foldable(asked: true, heading: true, bare: true, icons: false))
+        XCTAssertFalse(SideBar.foldable(asked: true, heading: true, bare: false, icons: true))
+    }
+
     func testEachSpaceFoldsAndUnfoldsAndTheWindowFollows() throws {
         _ = NSApplication.shared
         let activation = NSApp.activationPolicy()
@@ -121,9 +131,16 @@ final class SpaceCollapseTests: XCTestCase {
         let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
-        for _ in 0..<4 {
+        // Until the height has stood still for a while: on a busy Mac the
+        // first ones measured are from before the rows are all there.
+        var last: CGFloat?
+        var still = 0
+        for _ in 0..<60 where still < 6 {
             host.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(80))
+            let needed = SideBar.measured["needed"]
+            still = needed != nil && needed == last ? still + 1 : 0
+            last = needed
         }
         host.layoutSubtreeIfNeeded()
         return window
@@ -223,9 +240,8 @@ final class SpaceCollapseTests: XCTestCase {
 
         let width = browser.prefs.columnWidth
         let height: CGFloat = 240
-        // With the switch off the stored fold is not applied: the column is
-        // as it always was, chevron and all of the pins and bookmarks gone
-        // from sight only when the switch is turned on.
+        // The space is stored folded, but with the switch off nothing may
+        // hide: there is no chevron to bring it back.
         let offWindow = try await render(browser, width: width, height: height)
         windows.append(offWindow)
         let expandedNeeded = try XCTUnwrap(SideBar.measured["needed"])
