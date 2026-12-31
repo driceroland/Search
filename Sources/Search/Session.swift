@@ -144,8 +144,10 @@ enum Session {
         Backups.setAside(file(space), going)
     }
 
-    /// Whether a space has a session file, empty or not.
-    static func hasFile(_ space: UUID) -> Bool { FileManager.default.fileExists(atPath: file(space).path) }
+    /// Whether a space's session file says what it holds, empty or not: one
+    /// that is there and reads, or that a kept copy stands in for. One that
+    /// doesn't read and has no copy says nothing.
+    static func holds(_ space: UUID) -> Bool { readIfPresent(space: space) != nil }
 
     static func read(space: UUID = Space.firstID) -> Shape {
         readIfPresent(space: space) ?? Shape(tabs: [], active: 0)

@@ -4552,7 +4552,8 @@ final class Browser: NSObject, ObservableObject {
             // The first window of its profile this run: its rows, if it
             // brought any (⇧⌘T, last launch's windows.json), are the
             // profile's session files from now on; a new one reads them.
-            // At launch only where a file is missing: the files are written
+            // At launch only where a file is missing, or doesn't read and has
+            // no copy: the files are written
             // as the tabs change, its line in windows.json when a window
             // moves or Search quits. After a crash or a forced quit the line
             // is the older one, and written over them it took away every tab
@@ -4560,7 +4561,7 @@ final class Browser: NSObject, ObservableObject {
             if usesFiles {
                 for (key, row) in record.rows {
                     guard let space = UUID(uuidString: key), spaces.contains(where: { $0.id == space }),
-                          !relaunched || !Session.hasFile(space) else { continue }
+                          !relaunched || !Session.holds(space) else { continue }
                     Session.write(now: true, space: space, row)
                 }
                 self.record.rows = [:]
