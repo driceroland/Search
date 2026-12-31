@@ -371,8 +371,10 @@ final class DataLossTests: XCTestCase {
         let made = Profiles.shared.add(named: "Work")
         let gone = UUID(), profileGone = UUID()
         var line = WindowRecord(space: made.home), other = WindowRecord(space: profileGone)
-        line.rows = [gone.uuidString: row(4)]
-        other.rows = [profileGone.uuidString: row(5)]
+        let theirs = "https://\(gone.uuidString.lowercased()).example/"
+        let row = Session.Shape(tabs: [entry(theirs + "1"), entry(theirs + "2")], active: 0)
+        line.rows = [gone.uuidString: row]
+        other.rows = [profileGone.uuidString: row]
         let was = Browsers.all.map(ObjectIdentifier.init)
         try JSONEncoder().encode([WindowRecord(), line, other]).write(to: Store.file("windows.json"))
         Browsers.restore()
@@ -385,7 +387,11 @@ final class DataLossTests: XCTestCase {
         for space in [gone, profileGone] {
             XCTAssertFalse(files.fileExists(atPath: Store.file("session-\(space.uuidString).json").path))
         }
-        XCTAssertTrue(came.allSatisfy { ($0.tabs + $0.parkedTabs).allSatisfy(\.isBlank) })
+        XCTAssertEqual(came.count, 2)
+        // Personal's own may be there: the window of the profile gone is its.
+        for tab in came.flatMap({ $0.tabs + $0.parkedTabs }) {
+            XCTAssertFalse((tab.pending ?? tab.address)?.absoluteString.hasPrefix(theirs) == true)
+        }
     }
 
     /// Two windows of one profile: the first reads the files, the second
