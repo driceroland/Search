@@ -3412,26 +3412,41 @@ enum PuzzleList {
 /// has) held down, as Arc's ⌘E: each press after the one that opened the list
 /// goes one extension down it, round from the last, and letting go presses
 /// the one it stopped on. Let go straight after the first press, the list
-/// stays up, and the key closes it as before.
+/// stays up, and the key closes it as before. Another key pressed meanwhile,
+/// another modifier added or the app left behind ends it with nothing
+/// pressed: the letting go was then for something else.
 @MainActor
 final class ExtensionWalk: ObservableObject {
     /// The extension the walk is on; nil until the second press.
     @Published private(set) var on: String?
     /// The key's modifiers, while they are held since the list opened.
     private(set) var held: NSEvent.ModifierFlags = []
+    private var key: UInt16 = 0
     private var monitor: Any?
+    private var leaving: Any?
     private var land: ((String) -> Void)?
+    /// Whether the events are being watched, for the tests.
+    var watching: Bool { monitor != nil || leaving != nil }
 
-    func begin(_ flags: NSEvent.ModifierFlags, land: @escaping (String) -> Void) {
+    private static let modifiers: NSEvent.ModifierFlags = [.command, .control, .option]
+
+    func begin(_ flags: NSEvent.ModifierFlags, key: UInt16, land: @escaping (String) -> Void) {
         end()
-        let keys = flags.intersection([.command, .control, .option])
+        let keys = flags.intersection(Self.modifiers)
         guard !keys.isEmpty else { return }
         held = keys
+        self.key = key
         self.land = land
         // Any window's: the list, a popover, may have the keys.
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
-            MainActor.assumeIsolated { self?.changed(event.modifierFlags) }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { [weak self] event in
+            MainActor.assumeIsolated {
+                if event.type == .keyDown { self?.pressed(event.keyCode) } else { self?.changed(event.modifierFlags) }
+            }
             return event
+        }
+        // ⌘Tab: ⌘ is let go in another app, and nobody here is told.
+        leaving = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: nil) { [weak self] _ in
+            MainActor.assumeIsolated { self?.end() }
         }
     }
 
@@ -3445,15 +3460,24 @@ final class ExtensionWalk: ObservableObject {
     }
 
     func changed(_ flags: NSEvent.ModifierFlags) {
-        guard !held.isEmpty, !flags.isSuperset(of: held) else { return }
+        let now = flags.intersection(Self.modifiers)
+        guard !held.isEmpty, now != held else { return }
+        guard now.isSubset(of: held) else { return end() }
         let picked = on, land = land
         end()
         if let picked { land?(picked) }
     }
 
+    /// A key gone down: any but the list's own is something else asked for.
+    func pressed(_ code: UInt16) {
+        if code != key { end() }
+    }
+
     func end() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+        if let leaving { NotificationCenter.default.removeObserver(leaving) }
+        leaving = nil
         land = nil
         held = []
         if on != nil { on = nil }
@@ -3470,11 +3494,15 @@ extension Browser {
         let extensions = Extensions.of(profileID)
         guard !extensions.installed.isEmpty else { return extensions.openManager(in: self) }
         let key = Extensions.menuKey(self)
+        let event = NSApp.currentEvent.flatMap { $0.type == .keyDown ? $0 : nil }
+        // Kept down a moment too long, the key repeats: one press, not the
+        // list walked and an extension opened that nobody chose.
+        if event?.isARepeat == true { return }
         // Its key again with ⌘ still down since it opened: on to the next one.
         if extensions.menuOwner == key, extensions.walk.step(extensions.buttons.filter(\.enabled).map(\.id)) { return }
         extensions.walk.end()
-        if extensions.menuOwner != key, let event = NSApp.currentEvent, event.type == .keyDown {
-            extensions.walk.begin(event.modifierFlags) { [weak self, weak extensions] id in
+        if extensions.menuOwner != key, let event {
+            extensions.walk.begin(event.modifierFlags, key: event.keyCode) { [weak self, weak extensions] id in
                 guard let self, let extensions, extensions.menuOwner == key else { return }
                 extensions.menuOwner = nil
                 // The list goes first, as for a click on its row.
@@ -3748,13 +3776,17 @@ private struct ExtensionMenu: View {
                     .foregroundStyle(Palette.muted)
                     .padding(14)
             } else {
-                ScrollView {
-                    VStack(spacing: 1) {
-                        ForEach(buttons) { button in
-                            Row(button: button, browser: browser, extensions: extensions, walk: extensions.walk)
+                ScrollViewReader { list in
+                    ScrollView {
+                        VStack(spacing: 1) {
+                            ForEach(buttons) { button in
+                                Row(button: button, browser: browser, extensions: extensions, walk: extensions.walk)
+                            }
                         }
+                        .padding(6)
                     }
-                    .padding(6)
+                    // The one a walk is on, always in sight in a long list.
+                    .onReceive(extensions.walk.$on) { id in if let id { list.scrollTo(id) } }
                 }
                 .frame(maxHeight: 360)
                 .fixedSize(horizontal: false, vertical: true)
