@@ -99,7 +99,7 @@ final class PinFolderColumnTests: XCTestCase {
         })
         XCTAssertTrue(browser.landTopPin(four, at: CGPoint(x: 40, y: 12), frames: frames))
         XCTAssertNil(four.pinFolder)
-        XCTAssertEqual(browser.topPinLines?.map(\.id), [folder, four.id, three.id])
+        XCTAssertEqual(browser.topPinLines?.map(\.id), [four.id, folder, three.id], "where it was let go: before the folder (#2911)")
     }
 
     func testStripFoldersUseTheSameTreeAndKeepTheActivePin() throws {

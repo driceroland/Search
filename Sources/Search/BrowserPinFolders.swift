@@ -271,7 +271,10 @@ extension Browser {
         let ids = Set(pins.map(\.id))
         let moving = tabs.filter { ids.contains($0.id) && takesFolder($0) }
         guard let last = moving.last?.pinID, let parent = pinFolders.first(where: { $0.id == target }).map(\.parent) else { return }
-        let siblings = listedPins.filter { !$0.everywhere && $0.pinFolder == parent && !ids.contains($0.id) }
+        // Not listedPins, which has none with the tabs across the top.
+        let siblings = tabs.filter {
+            $0.pin != nil && $0.listed && !$0.everywhere && !$0.shy && $0.pinFolder == parent && !ids.contains($0.id)
+        }
         let keys = Set(siblings.compactMap(\.pinID))
         undoableMove {
             // The gap it stands in once the pins carried have left theirs.
