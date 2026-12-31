@@ -32,7 +32,7 @@ enum Web {
         for name in [ScrollRelay.name, VeilRelay.name, FormRelay.name, ImageRelay.name, MediaKeys.name,
                      StoreRelay.name, PasskeyRelay.name, MiddleRelay.name, IconRelay.name, PopupGestureRelay.name, DuskRelay.name,
                      TranslateRelay.name, PageDrafts.name, MeetPiPRelay.name, SelectionRelay.name, YouTubeAmbient.name,
-                     CardRelay.name] {
+                     CardRelay.name, TextReplacer.name] {
             controller.removeScriptMessageHandler(forName: name, contentWorld: world)
             controller.removeScriptMessageHandler(forName: name, contentWorld: .page)
         }
@@ -1880,6 +1880,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         controller.add(PageDrafts.shared, contentWorld: Web.world, name: PageDrafts.name)
         controller.add(YouTubeAmbient.shared, contentWorld: Web.world, name: YouTubeAmbient.name)
         controller.addScriptMessageHandler(passkeyRelay, contentWorld: Web.world, name: PasskeyRelay.name)
+        controller.addScriptMessageHandler(TextReplacer.shared, contentWorld: Web.world, name: TextReplacer.name)
         hovered.tab = self
         controller.add(hovered, contentWorld: .defaultClient, name: HoveredLink.name)
         controller.add(middles, contentWorld: Web.world, name: MiddleRelay.name)
@@ -2227,6 +2228,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             add(PasskeyRelay.page, .atDocumentStart, mainFrameOnly: false, in: .page)
         }
         add(PasskeyRelay.bridge, .atDocumentStart, mainFrameOnly: false, in: Web.world)
+        // The Mac's text replacements where a page turned spell checking off,
+        // which WebKit skips (TextReplacer.swift). Every frame: Word's and
+        // Outlook's boxes can be in one.
+        add(TextReplacer.script, .atDocumentStart, mainFrameOnly: false, in: Web.world)
         // Only with Settings › Privacy › Let sites ask to read a MIDI
         // keyboard on, and never in a private tab: otherwise pages don't
         // see Web MIDI at all (see WebMIDI.swift).
@@ -5122,6 +5127,15 @@ final class PageView: WKWebView, NSTextContent {
     /// How many came back unused and were kept quiet, for the bench.
     static var quieted = 0
 
+    /// Keys pressed here and not yet answered for by TextReplacer: a page's
+    /// process gets one word looked up per key press, never a list tried out.
+    private var keysToSpend = 0
+    func spendKey() -> Bool {
+        guard keysToSpend > 0 else { return false }
+        keysToSpend -= 1
+        return true
+    }
+
     override func keyDown(with event: NSEvent) {
         if let index = handed.firstIndex(where: { PageView.same($0, event) }) {
             handed.remove(at: index)
@@ -5129,6 +5143,7 @@ final class PageView: WKWebView, NSTextContent {
             return
         }
         handed.append(event)
+        keysToSpend = min(keysToSpend + 1, 32)
         // A key the page did use never comes back: only the latest few are
         // kept, and none older than a couple of seconds.
         let now = event.timestamp
