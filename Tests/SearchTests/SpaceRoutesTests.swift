@@ -85,6 +85,22 @@ final class SpaceRoutesTests: XCTestCase {
         }
     }
 
+    /// Hosts written to be read as another site by one reader and not another,
+    /// and a Safe Link in a Safe Link: none is taken for the rule's site.
+    func testADisguisedSiteInASafeLinkPicksNoRule() {
+        let routes = [SpaceRoute(site: "figma.com", space: work.id)]
+        for inner in ["https%3A%2F%2Fevil.example%252F.figma.com%2F", "https%3A%2F%2Fevil.example%255C.figma.com%2F",
+                      "https%3A%2F%2Fevil.example%2523.figma.com%2F", "https%3A%2F%2Fevil.example%2F%40figma.com",
+                      "https%3A%2F%2Fevil.example%23%40figma.com%2F", "https%3A%2F%2Fevil.example%3F.figma.com%2F",
+                      "https%3A%2F%2Ffigma.com%40evil.example%2F", "https%3A%2F%2Ffigma.com.evil.example%2F",
+                      "https%3A%2F%2Ffigma.com%252eevil.example%2F", "javascript%3A%2F%2Ffigma.com%2F", "file%3A%2F%2Ffigma.com%2F",
+                      "https%3A%2F%2Ffigma.com%2F&%75rl=https%3A%2F%2Fevil.example%2F",
+                      "https%3A%2F%2Fnam02.safelinks.protection.outlook.com%2F%3Furl%3Dhttps%253A%252F%252Ffigma.com%252F"] {
+            XCTAssertNil(SpaceRoutes.match(url("https://safelinks.protection.outlook.com/?url=" + inner), in: routes), inner)
+        }
+        XCTAssertNil(SpaceRoutes.match(url("https://safelinks.protection.outlook.com/#?url=https%3A%2F%2Ffigma.com%2F"), in: routes))
+    }
+
     func testARuleForTheWrapperStillWorksAfterTheWrappedSites() {
         let link = url(teams + "?url=https%3A%2F%2Fteams.microsoft.com%2F")
         let wrapper = SpaceRoute(site: "statics.teams.cdn.office.net", space: home.id)
