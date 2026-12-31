@@ -252,4 +252,16 @@ final class AddressCommandTests: XCTestCase {
         let exact = browser.placeOffers(for: "nodes").offers.filter { $0.kind == .visited || $0.kind == .bookmark }
         XCTAssertEqual(exact.first?.url, slip, "a bookmark that fits as typed still leads")
     }
+
+    /// "Give feedback" typed at the field reaches the draft; the lone word
+    /// "feedback" still searches on Return, with the command offered under it.
+    func testFeedbackIsFoundByItsWords() {
+        let browser = Browser(record: WindowRecord())
+        XCTAssertEqual(AddressCommand.matching("give feedback", in: browser), .feedback)
+        XCTAssertEqual(AddressCommand.matching("Send Feedback", in: browser), .feedback)
+        XCTAssertNil(AddressCommand.matching("feedback", in: browser))
+        XCTAssertEqual(AddressCommand.near("feedback", in: browser), .feedback)
+        XCTAssertEqual(AddressCommand.near("give fee", in: browser), .feedback)
+        XCTAssertEqual(AddressCommand.feedback.title, "Send Feedback")
+    }
 }

@@ -62,6 +62,7 @@ struct SettingsTransfer: Codable, Equatable {
             "foldsToIcons": ("Fold the column to icons", \.foldsToIcons),
             "iconCrossInMiddle": ("Close button in the middle of the icon", \.iconCrossInMiddle),
             "iconCrossOnEvery": ("Close button on every tab", \.iconCrossOnEvery),
+            "iconBookmarks": ("Bookmarks in the column of icons", \.iconBookmarks),
             "openedIconPills": ("Opened icons as one pill per tab", \.openedIconPills),
             "foldStaysPut": ("Only ⌘S brings the folded column back", \.foldStaysPut),
             "narrowsToIcons": ("Narrow the column to icons", \.narrowsToIcons),

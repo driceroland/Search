@@ -394,7 +394,19 @@ extension Browser {
         // Leave a reachable leading edge even when scrolled all the way left.
         var x = point.x
         if case .folder = first.line, x < start.minX + start.width / 4 { x = start.minX - 1 }
-        guard let place = PinTree.place(y: x, lines: measured, folders: folders, carrying: tab.id) else { return true }
+        guard var place = PinTree.place(y: x, lines: measured, folders: folders, carrying: tab.id) else { return true }
+        if let folder = place.before {
+            if pins.allSatisfy({ canFilePin($0) }) {
+                filePins(pins, into: place.folder) { movePins(pins, above: folder) }
+                return true
+            }
+            // One that can't stand among folders (a square, say): first in
+            // the row, past its leading edge only.
+            guard x < first.frame.minX else { return true }
+            let top = measured.first { if case .pin(let id, 0) = $0.line { return id != tab.id }; return false }
+            place = PinTree.Place(folder: nil)
+            if case .pin(let id, _)? = top?.line { place.anchor = id }
+        }
         if let id = place.anchor, let anchor = tabs.first(where: { $0.id == id }), !takesFolder(anchor) {
             if pins.allSatisfy({ $0.pinFolder == nil }), let at = displayedTabs.firstIndex(where: { $0.id == id }) {
                 moveDisplayedTab(tab, to: at)

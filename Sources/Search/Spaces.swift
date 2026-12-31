@@ -1331,6 +1331,19 @@ extension Browser {
         spaces.count > 1 && spaces.contains { $0.id == id }
     }
 
+    /// Asked first: the space's menu and Settings › Spaces & Pins.
+    func askDeleteSpace(_ space: Space) {
+        guard canDeleteSpace(space.id) else { return }
+        // Signed in with the others, it has no cookies of its own to erase.
+        Ask.sure("Delete “\(space.name)”?",
+                 detail: Spaces.ownsStore(space.id)
+                     ? "Its tabs close, and its cookies and sign-ins are erased from this Mac. History and bookmarks stay."
+                     : "Its tabs and pins close. Your sign-ins, history and bookmarks stay.",
+                 confirm: "Delete") { [weak self] in
+            self?.deleteSpace(space.id)
+        }
+    }
+
     /// A space, its tabs, and its cookies and sign-ins, gone. Any space of
     /// the profile can go, its home included, as in Arc: the next one in
     /// the order becomes the home, signed in where it was. A space signed
@@ -2581,16 +2594,7 @@ enum SpaceMenu {
         menu.addItem(item("Convert “\(here.name)” to Folder…") { browser.askFolderFromSpace(here.id) })
         if browser.canDeleteSpace(here.id) {
             menu.addItem(.separator())
-            // Signed in with the others, it has no cookies of its own to erase.
-            let own = Spaces.ownsStore(here.id)
-            menu.addItem(item("Delete “\(here.name)”…") {
-                Ask.sure("Delete “\(here.name)”?",
-                         detail: own ? "Its tabs close, and its cookies and sign-ins are erased from this Mac. History and bookmarks stay."
-                                     : "Its tabs and pins close. Your sign-ins, history and bookmarks stay.",
-                         confirm: "Delete") {
-                    browser.deleteSpace(here.id)
-                }
-            })
+            menu.addItem(item("Delete “\(here.name)”…") { browser.askDeleteSpace(here) })
         } else if browser.spaces.count == 1, browser.profileID != Profile.personalID {
             // A profile's last space goes with the profile.
             let profile = Profiles.shared.profile(browser.profileID)

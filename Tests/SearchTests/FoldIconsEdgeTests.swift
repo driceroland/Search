@@ -172,6 +172,18 @@ final class FoldIconsEdgeTests: XCTestCase {
         browser.pin(browser.tabs[0])
         browser.pin(browser.tabs[1], listed: true)
         browser.pair(browser.tabs[3], with: browser.tabs[2], onLeft: false)
+        // A folder of pins and a group, their names beside their letters.
+        let was = (prefs.pinFolders, prefs.usesTabGroups)
+        prefs.pinFolders = true
+        prefs.usesTabGroups = true
+        browser.newTab()
+        browser.tabs.last?.restore(url: URL(string: "https://example.com/five")!, title: "five")
+        let folder = browser.newPinFolder(named: "Work", rename: false)
+        browser.renameTabGroup(browser.addTabGroup(containing: browser.tabs.last!), to: "Reading")
+        defer {
+            if let folder { browser.deletePinFolder(folder) }
+            (prefs.pinFolders, prefs.usesTabGroups) = was
+        }
         _ = browser.bookmarks.add(URL(string: "https://example.com/marked")!, title: "Marked")
         browser.toggleFold()
         XCTAssertTrue(prefs.iconColumn)

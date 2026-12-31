@@ -62,6 +62,47 @@ final class FoldDwellTests: XCTestCase {
         XCTAssertTrue(Fold.rising(from: NSPoint(x: 400, y: 797), to: NSPoint(x: 402, y: 799)))
     }
 
+    /// A pointer crossing the window's side on its way to the one beside it
+    /// keeps the wait starting again; settled, or turning back, it runs.
+    func testAPointerStillHeadingOutWaits() {
+        XCTAssertTrue(Fold.outward(from: NSPoint(x: 27, y: 400), to: NSPoint(x: 15, y: 402), right: false))
+        XCTAssertFalse(Fold.outward(from: NSPoint(x: 15, y: 400), to: NSPoint(x: 15, y: 410), right: false))
+        XCTAssertFalse(Fold.outward(from: NSPoint(x: 15, y: 400), to: NSPoint(x: 18, y: 400), right: false))
+        XCTAssertTrue(Fold.outward(from: NSPoint(x: 1180, y: 400), to: NSPoint(x: 1190, y: 400), right: true))
+        XCTAssertFalse(Fold.outward(from: nil, to: NSPoint(x: 15, y: 400), right: false))
+    }
+
+    /// The window under the pointer holds the column out only when it is a
+    /// panel of the column's own, not Search's other window beside it.
+    @MainActor func testAnotherWindowDoesntHoldTheColumnOut() {
+        TestWorld.enter()
+        func window() -> NSWindow {
+            let made = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 300, height: 200),
+                                styleMask: .borderless, backing: .buffered, defer: false)
+            made.isReleasedWhenClosed = false
+            made.orderFrontRegardless()
+            return made
+        }
+        let mine = window(), beside = window(), panel = window(), theirs = window()
+        let first = Browser(record: WindowRecord()), second = Browser(record: WindowRecord())
+        first.window = mine
+        second.window = beside
+        Browsers.register(first)
+        Browsers.register(second)
+        defer {
+            for shown in [panel, theirs] { shown.parent?.removeChildWindow(shown); shown.close() }
+            Browsers.discard(second)
+            Browsers.discard(first)
+        }
+        XCTAssertFalse(Fold.ownPanel(mine.windowNumber, of: mine))
+        XCTAssertFalse(Fold.ownPanel(beside.windowNumber, of: mine), "the other window")
+        XCTAssertTrue(Fold.ownPanel(panel.windowNumber, of: mine), "a panel standing alone")
+        mine.addChildWindow(panel, ordered: .above)
+        beside.addChildWindow(theirs, ordered: .above)
+        XCTAssertTrue(Fold.ownPanel(panel.windowNumber, of: mine))
+        XCTAssertFalse(Fold.ownPanel(theirs.windowNumber, of: mine), "the other window's own")
+    }
+
     func testAPointerAtRestOrAlongTheEdgeWaitsOutTheDwell() {
         // Pinned against the screen's top, it can't rise any further.
         XCTAssertFalse(Fold.rising(from: NSPoint(x: 400, y: 799), to: NSPoint(x: 400, y: 799)))

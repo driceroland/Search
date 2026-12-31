@@ -1197,6 +1197,7 @@ struct SettingsPanel: View {
                 get: { prefs.bookmarksInSidebar },
                 set: { on in withAnimation(Motion.glide) { prefs.bookmarksInSidebar = on } }
             ))
+        case "sidebar.icons.bookmarks": Switch(on: $prefs.iconBookmarks)
         case "bookmarks.side.reuse": Switch(on: $prefs.sideBookmarksReuse)
         case "motion.instant": Switch(on: $prefs.instantMotion)
         case "motion.downloads": Switch(on: $prefs.animatesDownloads)

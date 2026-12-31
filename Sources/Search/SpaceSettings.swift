@@ -12,11 +12,11 @@ struct SpaceList: View {
             VStack(spacing: 0) {
                 ForEach(browser.spaces) { space in
                     SpaceRow(space: space, index: index(of: space), count: browser.spaces.count,
-                             dragging: $dragging) { step in
+                             dragging: $dragging, move: { step in
                         withAnimation(Motion.settle) {
                             browser.moveSpace(space.id, to: index(of: space) + step)
                         }
-                    }
+                    }, delete: { browser.askDeleteSpace(space) })
                     .onDrop(of: [.text], delegate: SpaceOrderDrop(browser: browser, target: space.id,
                                                                   dragging: $dragging))
                 }
@@ -39,7 +39,9 @@ private struct SpaceRow: View {
     let count: Int
     @Binding var dragging: UUID?
     let move: (Int) -> Void
+    let delete: () -> Void
     @State private var hovering = false
+    @State private var overDelete = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -62,6 +64,19 @@ private struct SpaceRow: View {
                 Spacer(minLength: 8)
                 OrderButtons(name: space.name, index: index, count: count, move: move)
                 handle
+                Button(action: delete) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(overDelete ? Palette.ink : Palette.muted)
+                        .frame(width: 24, height: 24)
+                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(overDelete ? Palette.hover : .clear))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { overDelete = $0 }
+                .animation(Motion.quick, value: overDelete)
+                .help("Delete “\(space.name)”…")
+                .accessibilityLabel("Delete \(space.name)")
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)

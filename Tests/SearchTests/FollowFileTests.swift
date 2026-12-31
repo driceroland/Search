@@ -104,6 +104,8 @@ final class FollowFileTests: XCTestCase {
             "ringsKeptAwakeTabs",
             // The opened icons as one pill per tab (#2483).
             "openedIconPills",
+            // Bookmarks left out of the column of icons (#2926).
+            "iconBookmarks",
             // Open pins under a folded pin folder (#1603).
             "folderKeepsOpen",
             // Arc-style sidebar polish.

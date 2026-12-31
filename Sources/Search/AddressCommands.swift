@@ -25,6 +25,7 @@ enum AddressCommand: Equatable {
     case downloads
     case passwords
     case toggleSidebar
+    case feedback
     /// A menu command, by its id in Command.all.
     case menu(String)
     /// A Settings page, opened on that page.
@@ -40,7 +41,7 @@ enum AddressCommand: Equatable {
 
     /// The words, which run on Return when typed whole.
     static let allCases: [AddressCommand] = [
-        .settings, .newTab, .newPrivateTab, .newSpace, .bookmarks, .history, .downloads, .passwords, .toggleSidebar,
+        .settings, .newTab, .newPrivateTab, .newSpace, .bookmarks, .history, .downloads, .passwords, .toggleSidebar, .feedback,
     ]
 
     /// What you'd type to reach it. The first is what the list shows.
@@ -56,6 +57,7 @@ enum AddressCommand: Equatable {
         case .downloads: return ["downloads"]
         case .passwords: return ["passwords"]
         case .toggleSidebar: return ["toggle sidebar", "sidebar"]
+        case .feedback: return ["send feedback", "give feedback", "report a bug"]
         case .menu(let id): return [Command.named(id)?.title ?? id]
         case .page(let page): return ["\(page.title) Settings"]
         case .extensionButton(_, let name): return ["Open \(name)"]
@@ -84,7 +86,7 @@ enum AddressCommand: Equatable {
         case .passwords: return "app.passwords"
         case .toggleSidebar: return "view.sidebar"
         case .menu(let id): return id
-        case .openBlankTab, .newSpace, .page, .extensionButton, .moveToGroup, .moveToNewGroup, .removeFromGroup:
+        case .openBlankTab, .newSpace, .feedback, .page, .extensionButton, .moveToGroup, .moveToNewGroup, .removeFromGroup:
             return nil
         }
     }
@@ -125,6 +127,7 @@ enum AddressCommand: Equatable {
         case .downloads: browser.showDownloads()
         case .passwords: browser.managing = true
         case .toggleSidebar: browser.toggleSidebar()
+        case .feedback: Links.writeFeedback()
         case .menu(let id): Command.named(id)?.run(browser)
         case .page(let page):
             browser.settingsPage = page
