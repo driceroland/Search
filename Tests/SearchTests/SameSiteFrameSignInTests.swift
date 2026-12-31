@@ -203,6 +203,17 @@ final class SameSiteFrameSignInTests: XCTestCase {
         XCTAssertTrue(js.evaluateScript("posted[0].passwords")?.toBool() ?? false)
         XCTAssertTrue(js.evaluateScript("posted[0].codeFieldID === null")?.toBool() ?? false)
 
+        // As the relay gets it: the card and contact keys are there, null, and
+        // aren't taken for a card's or a contact's box (#2920).
+        let body = try XCTUnwrap(js.evaluateScript("posted[0]")?.toDictionary() as? [String: Any])
+        XCTAssertTrue(body["card"] is NSNull)
+        XCTAssertTrue(body["contact"] is NSNull)
+        XCTAssertFalse(FormRelay.asksForMore(body))
+        for key in ["card", "contact"] {
+            XCTAssertTrue(FormRelay.asksForMore(body.merging([key: "number"]) { $1 }), "a frame can't ask for a \(key)")
+        }
+        XCTAssertFalse(FormRelay.asksForMore([:]))
+
         // Filling inside the iframe writes directly to its inputs.
         XCTAssertTrue(js.evaluateScript("window.__officeForms.fill('user@apple.com', 's3cret')")?.toBool() ?? false)
         XCTAssertEqual(js.evaluateScript("userBox._v")?.toString(), "user@apple.com")

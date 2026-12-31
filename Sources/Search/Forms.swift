@@ -100,6 +100,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
                 // contacts, cards or Messages code hints; its box is offset
                 // by the main frame's frameBox() (#2320).
                 if !isSameOriginFrame {
+                    guard !Self.asksForMore(body) else { return }
                     tab?.signInFrameFocus(message.frameInfo, body: body)
                     break
                 }
@@ -176,6 +177,14 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
                 break
             }
         }
+    }
+
+    /// Whether a focus message names a card's or a contact's box, which a
+    /// same-site sign-in frame has no say in. The script always sends both
+    /// keys, and one left null arrives as NSNull, not as nothing: taken for
+    /// a word, it had every such frame dropped (#2920).
+    nonisolated static func asksForMore(_ body: [String: Any]) -> Bool {
+        ["card", "contact"].contains { key in body[key].map { !($0 is NSNull) } ?? false }
     }
 
     /// Whether a frame's origin is the page's own: scheme, host and port,
