@@ -1463,19 +1463,24 @@ private struct TabPill: View, Equatable {
 
     @ViewBuilder
     private var pinCloseButton: some View {
-        if insidePinFolder && !lettering && shortcutNumbers[tab.id] == nil {
+        // As a pinned row's in the column: a minus puts the pin down, and
+        // only with "A pinned row's cross deletes the pin" on is it a ×
+        // that deletes it.
+        let deletes = browser.prefs.pinCrossDeletes
+        if insidePinFolder && !lettering && shortcutNumbers[tab.id] == nil,
+           RowCross.shows(pinned: true, asleep: tab.asleep, deletes: deletes) {
             ZStack {
                 if hovering {
-                    Image(systemName: "xmark")
+                    Image(systemName: RowCross.symbol(pinned: true, deletes: deletes))
                         .font(.system(size: 7, weight: .bold))
                         .foregroundStyle(Palette.muted)
                         .frame(width: 12, height: 12)
                         .background(live ? greys.pinLive : greys.tileHover, in: Circle())
                         .overlay(Circle().strokeBorder(Palette.hairline, lineWidth: 0.5))
-                        .help("Delete Pin")
+                        .help(deletes ? "Delete Pin" : "Close")
                         .transition(.opacity)
                 }
-                CloseClick(armed: hovering, tab: tab.id, act: { browser.deletePin(tab) })
+                CloseClick(armed: hovering, tab: tab.id, act: { deletes ? browser.deletePin(tab) : browser.close(tab) })
                     .frame(width: 14, height: 14)
             }
             .offset(x: 1, y: -1)
