@@ -452,7 +452,8 @@ final class Bench {
         case "tabs":
             // A private tab is nobody's business but yours: a test run has none
             // of yours, so there every tab is listed.
-            answer(["tabs": browser.tabs.filter { Store.testing || !$0.shy }.map(describe)])
+            let listed = browser.tabs + (Store.testing ? browser.parkedTabs : [])
+            answer(["tabs": listed.filter { Store.testing || !$0.shy }.map(describe)])
 
         case "open":
             guard let url = (request["url"] as? String).flatMap(Address.url(from:)) else {
@@ -8495,7 +8496,11 @@ final class Bench {
     private func find(_ request: [String: Any], in browser: Browser) -> Tab? {
         guard let ref = (request["id"] as? String)?.lowercased(), !ref.isEmpty else { return nil }
         // A coding agent's tab is the agent's, and yours: never a script's.
-        return browser.tabs.first { (Store.testing || $0.bench) && !$0.agent && $0.id.uuidString.lowercased().hasPrefix(ref) }
+        func matches(_ tab: Tab) -> Bool {
+            (Store.testing || tab.bench) && !tab.agent && tab.id.uuidString.lowercased().hasPrefix(ref)
+        }
+        return browser.tabs.first(where: matches)
+            ?? (Store.testing ? browser.parkedTabs.first(where: matches) : nil)
     }
 
     /// The tab a request names, or with "little": true the newest small
