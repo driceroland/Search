@@ -69,7 +69,7 @@ def again(t, label, personal, work):
 def main():
     t = sv.T()
     lines = Path(sv.SUPPORT) / "windows.json"
-    sv.setup(**{"spaces.on": True})
+    sv.setup(**{"spaces": True})
     try:
         sv.launch()
         made = sv.cmd({"do": "profile", "action": "new", "name": "Work"})
@@ -96,7 +96,7 @@ def main():
         rows.write_bytes(whole[:len(whole) // 2])
         again(t, "session file cut", ["p1", "p2", "p3"], ["w1", "w2", "w3", "w4", "w5"])
 
-        sv.cmd({"do": "windows", "action": "front", "index": number("Work")})
+        sv.cmd({"do": "windows", "action": "front", "n": number("Work")})
         time.sleep(2.5)
         front = [bool(line.get("front")) for line in json.loads(lines.read_text())]
         t.ok("the window in front is written down", front == [False, True], front)
