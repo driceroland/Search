@@ -3565,8 +3565,13 @@ enum ExtensionShims {
         // This extension's page, framed in this one, wants the keys and WebKit
         // won't give them to it (see `wanted` below): Vimium's find bar (/)
         // only focuses its box from inside. Here, where the frame was put,
-        // the frame can be given them. Only for this extension's own frames:
-        // the origin is WebKit's word, and the website doesn't hear of it.
+        // the frame can be given them. Only for this extension's own frames
+        // (the origin is WebKit's word, and a message the website made up
+        // isn't trusted), and never out of a box: what is typed into a
+        // password goes on into it when a password manager's list opens
+        // under it. A closed shadow tree or another frame may have such a
+        // box, so not out of those either, and a page that is itself in a
+        // frame, which can't see the boxes around it, needs the keys itself.
         if (typeof window !== "undefined" && runtime && typeof runtime.getURL === "function") {
           const frameOf = (source, within) => {
             for (const element of within.querySelectorAll("iframe")) if (element.contentWindow === source) return element;
@@ -3576,11 +3581,20 @@ enum ExtensionShims {
             }
             return null;
           };
+          const typing = (frame) => {
+            let at = document.activeElement;
+            while (at && at.shadowRoot && at.shadowRoot.activeElement) at = at.shadowRoot.activeElement;
+            if (!at || at === frame || at === document.body || at === document.documentElement) return false;
+            // The last: focused, yet nothing that takes the focus itself, so
+            // it stands for something in a closed shadow tree of its own.
+            return at.isContentEditable || at.tagName.includes("-") || /^(INPUT|TEXTAREA|SELECT|IFRAME|FRAME|OBJECT|EMBED)$/i.test(at.tagName)
+              || (at.tabIndex < 0 && !at.hasAttribute("tabindex"));
+          };
           window.addEventListener("message", (event) => {
-            if (!event.data || event.data.__searchTakesKeys !== true || event.origin + "/" !== runtime.getURL("")) return;
+            if (!event.isTrusted || !event.data || event.data.__searchTakesKeys !== true || event.origin + "/" !== runtime.getURL("")) return;
             event.stopImmediatePropagation();
             const frame = frameOf(event.source, document);
-            if (frame) frame.focus();
+            if (frame && (window === top || document.hasFocus()) && !typing(frame)) frame.focus();
           }, true);
         }
         // A frame inside this extension's own page — its offscreen

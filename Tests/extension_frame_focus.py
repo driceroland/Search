@@ -12,7 +12,9 @@ over the site, focusing the frame, and asking the page to focus its box.
 WebKit refused the box's focus() in a frame from another site until the
 frame had a key or click of its own, so what was typed next went nowhere.
 Checked: the letters typed after T land in the box, and Escape typed as
-the first key reaches the box's own handler.
+the first key reaches the box's own handler. F opens one whose own page
+alone asks for the focus, as Vimium's find bar does; it gets it, but never
+out of a box one is typing in.
 """
 import json
 import shutil
@@ -143,6 +145,24 @@ def main():
         press(3, "f"); time.sleep(1.5)
         press(0, "a"); press(11, "b"); time.sleep(0.6)
         t.ok("letters typed after F land in a box only its own page focused", attr(other, "box") == "ab", attr(other, "box"))
+
+        # A password manager's list under a box: the box keeps the keys. In
+        # the page, and in a shadow tree nobody can look into.
+        for what, put in (("a password box", "document.body.append(b)"),
+                          ("one in a closed shadow tree", "const h = document.createElement('div'); document.body.append(h); h.attachShadow({ mode: 'closed' }).append(b)")):
+            third = sv.page("password")
+            for _ in range(40):
+                if attr(third, "ready") == "1": break
+                time.sleep(0.25)
+            sv.cmd({"do": "click", "id": third, "selector": "body"})
+            time.sleep(0.4)
+            if not has_keys(third): sv.cmd({"do": "key", "id": third, "text": ""})
+            sv.cmd({"do": "eval", "id": third, "js": "{ const b = document.createElement('input'); b.type = 'password'; window.B = b; " + put + "; b.focus(); } 1"})
+            press(3, "f"); time.sleep(1.5)
+            press(0, "a"); press(11, "b"); time.sleep(0.6)
+            typed = sv.cmd({"do": "eval", "id": third, "js": "B.value"}).get("value")
+            opened = sv.cmd({"do": "eval", "id": third, "js": "document.querySelectorAll('iframe').length"}).get("value")
+            t.ok(f"{what} keeps the keys when the extension's frame wants them", opened == 1 and typed == "ab" and attr(third, "box") == "", (opened, typed, attr(third, "box")))
     finally:
         sv.finish()
         for kind in ("WebKit", "Caches", "HTTPStorages"):
