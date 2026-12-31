@@ -267,21 +267,17 @@ final class DNSRetry {
         a.absoluteString == b.absoluteString
     }
 
-    private static func sameSite(_ a: URL, _ b: URL) -> Bool {
-        a.scheme?.lowercased() == b.scheme?.lowercased()
-            && a.host()?.lowercased() == b.host()?.lowercased()
-            && a.port == b.port
-    }
-
+    /// The load that failed was the last one seen, or that one with its
+    /// #section left off, which WebKit does in its error. Never merely the
+    /// same site: one not seen may have sent something, and a cut connection
+    /// can have let it through.
     private static func plainAsk(
-        asked: (url: URL, method: String?, form: Bool)?,
-        failing: URL,
-        reason: DNSRetryPolicy.Reason
+        asked: (url: URL, method: String?, form: Bool)?, failing: URL, reason: DNSRetryPolicy.Reason
     ) -> (url: URL, method: String?, form: Bool)? {
         guard let asked else { return nil }
         if same(asked.url, failing) { return asked }
-        if reason == .lost, sameSite(asked.url, failing) { return asked }
-        return nil
+        func bare(_ url: URL) -> Substring { url.absoluteString.prefix { $0 != "#" } }
+        return reason == .lost && bare(asked.url) == bare(failing) ? asked : nil
     }
 
     // MARK: the network

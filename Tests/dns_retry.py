@@ -27,7 +27,7 @@ PORT = sv.srv.server_port
 
 
 def tab(id):
-    return next(t for t in sv.cmd({"do": "tabs"})["tabs"] if t["id"] == id)
+    return next(t for t in sv.cmd({"do": "tabs", "parked": True})["tabs"] if t["id"] == id)
 
 
 def until(id, check, seconds):

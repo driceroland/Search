@@ -232,16 +232,23 @@ final class DNSRetryTests: XCTestCase {
         XCTAssertEqual(counter.loads, 0)
     }
 
-    func testACutConnectionOnTheSameSiteStillTriesAgain() {
+    func testACutConnectionSaidWithoutItsSectionStillTriesAgain() {
         let (tab, retry, counter) = tab()
-        let asked = URL(string: "https://example.com/page?q=1")!
-        let failing = URL(string: "https://example.com/")!
-        retry.going(to: asked, method: "GET", form: false)
-        fail(tab, failing, .lost)
+        retry.going(to: URL(string: "https://example.com/page?q=1#part")!, method: "GET", form: false)
+        fail(tab, URL(string: "https://example.com/page?q=1")!, .lost)
         XCTAssertEqual(tab.failure, DNSRetryPolicy.lostTrying)
         XCTAssertTrue(retry.pending)
         retry.fire()
         XCTAssertEqual(counter.loads, 1)
+    }
+
+    func testACutConnectionOnAnotherPageOfTheSiteDoesNotRetry() {
+        let (tab, retry, counter) = tab()
+        retry.going(to: URL(string: "https://example.com/page")!, method: "GET", form: false)
+        fail(tab, URL(string: "https://example.com/pay")!, .lost)
+        XCTAssertEqual(tab.failure, DNSRetryPolicy.lost)
+        XCTAssertFalse(retry.pending)
+        XCTAssertEqual(counter.loads, 0)
     }
 
     func testACutConnectionOnAnotherSiteWithoutAskDoesNotRetry() {
