@@ -42,6 +42,68 @@ final class LittleWindowCommandsTests: XCTestCase {
         return (0..<128).map(UInt16.init).first { layout.type($0, modifiers: 0) == letter.lowercased() } ?? qwerty
     }
 
+    /// A scam page asks again and again (by email, 29 Dec): the questions are
+    /// over the page, never a sheet, which greyed the close button and took
+    /// ⌘W; and the window goes at the first ask, its page answered no.
+    func testAPageThatKeepsAskingCannotHoldItsWindow() async throws {
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        for way in ["w", "escape", "button"] {
+            let tab = Tab()
+            browser.prepare(tab)
+            tab.restore(url: URL(string: "about:blank")!, title: "Scam")
+            LittleWindow.show(tab, for: browser, front: false)
+            let little = try XCTUnwrap(LittleWindow.holding(tab.id))
+            let window = try XCTUnwrap(NSApp.window(withWindowNumber: little.windowNumber))
+            tab.web.evaluateJavaScript("setTimeout(() => { for (;;) if (confirm('Call this number')) document.title = 'yes'; }, 0); 0", completionHandler: nil)
+            for _ in 0..<200 where little.asks.first == nil { try await Task.sleep(for: .milliseconds(20)) }
+            let first = try XCTUnwrap(little.asks.first, "\(way): asked over the page")
+            XCTAssertEqual(first.kind, .confirm)
+            XCTAssertNil(window.attachedSheet, "\(way): no sheet")
+            // Answered, it asks again; the window stays as easy to close.
+            little.asks.answer(first, ok: false)
+            for _ in 0..<200 where little.asks.first == nil { try await Task.sleep(for: .milliseconds(20)) }
+            XCTAssertNotNil(little.asks.first, "\(way): it asks again")
+            XCTAssertEqual(window.standardWindowButton(.closeButton)?.isEnabled, true, way)
+            switch way {
+            case "w": XCTAssertTrue(press("w", 13, [.command], in: little))
+            case "escape": XCTAssertTrue(press("\u{1b}", 53, [], in: little))
+            default: little.close()
+            }
+            XCTAssertNil(LittleWindow.holding(tab.id), "\(way): the window is gone")
+            XCTAssertTrue(little.asks.questions.isEmpty, "\(way): and its question with it")
+            // A last question on its way as the window went.
+            var late: Bool?
+            little.asks.ask(PaneQuestion(tab: tab.id, host: "", message: "", kind: .confirm) { ok, _ in late = ok })
+            XCTAssertEqual(late, false, way)
+        }
+    }
+
+    /// Return answers, half a second on, and Escape leaves a tab of yours.
+    func testReturnAndEscapeAnswerWhatItsPageAsks() throws {
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        let (little, tab) = try little(over: browser, at: "https://example.com/aside")
+        defer { little.close() }
+        var said: [String] = []
+        func ask(_ kind: PaneQuestion.Kind) {
+            little.asks.ask(PaneQuestion(tab: tab.id, host: "example.com", message: "?", kind: kind) { ok, text in
+                said.append("\(ok) \(text ?? "-")")
+            })
+        }
+        ask(.confirm)
+        XCTAssertTrue(press("\r", 36, [], in: little))
+        XCTAssertEqual(said, [], "a Return already on its way answers nothing")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        XCTAssertTrue(press("\r", 36, [], in: little))
+        XCTAssertEqual(said, ["true -"])
+        ask(.prompt("a"))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        XCTAssertFalse(press("\r", 36, [], in: little), "a prompt's field sends itself")
+        browser.dropQuestions(for: tab.id)
+        XCTAssertEqual(said, ["true -", "false -"], "its page gone, answered as dismissed")
+    }
+
     func testEachPageCommandHasAKeyTheSmallWindowTakes() throws {
         for id in LittleWindow.pageCommands {
             XCTAssertTrue(Command.all.contains { $0.id == id }, "\(id) is a command Settings › Shortcuts knows")
