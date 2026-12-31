@@ -13876,6 +13876,8 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
                 // Passkeys check the committed page, including here where
                 // the tab has no row yet (#1263).
                 page.didCommit()
+                // What the page before it asked goes with it.
+                LittleWindow.holding(page.id)?.asks.drop()
                 page.applyRememberedZoom()
             }
             return

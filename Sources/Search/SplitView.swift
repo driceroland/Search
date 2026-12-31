@@ -584,6 +584,9 @@ private struct OpenTabRow: View {
 struct PaneQuestionCard: View {
     let question: PaneQuestion
     let width: CGFloat
+    /// The room it has: in a low window the message scrolls sooner, so the
+    /// buttons stay in it.
+    var height: CGFloat = .infinity
     var focus: () -> Void = {}
     let reply: (Bool, String?) -> Void
 
@@ -612,7 +615,7 @@ struct PaneQuestionCard: View {
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxHeight: 200)
+                .frame(maxHeight: min(200, max(40, height - 56 - 16 - (prompting ? 130 : 98))))
                 .fixedSize(horizontal: false, vertical: true)
                 if prompting {
                     TextField("", text: $text)

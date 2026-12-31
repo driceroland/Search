@@ -1337,7 +1337,9 @@ final class LittleAsks: ObservableObject {
     }
 
     func answer(_ question: PaneQuestion, ok: Bool, text: String? = nil) {
+        let next = first?.id == question.id
         questions.removeAll { $0.id == question.id }
+        if next { first?.asked = Date() }
         question.answer(ok: ok, text: text)
     }
 
@@ -1360,7 +1362,7 @@ private struct LittleAsked: View {
     var body: some View {
         GeometryReader { room in
             if let question = asks.first {
-                PaneQuestionCard(question: question, width: room.size.width) { ok, text in
+                PaneQuestionCard(question: question, width: room.size.width, height: room.size.height) { ok, text in
                     asks.answer(question, ok: ok, text: text)
                 }
                 .id(question.id)

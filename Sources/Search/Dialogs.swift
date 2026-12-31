@@ -80,13 +80,18 @@ final class PaneQuestion: Identifiable {
     let host: String
     let message: String
     let kind: Kind
-    let asked = Date()
+    /// When it came on screen: one that waited behind another counts from
+    /// then, or the click that answered the first would answer it too.
+    var asked = Date()
+    /// More than this is no question, and laying out millions of letters
+    /// stopped the whole app: the rest is cut.
+    static let longest = 10_000
     private var reply: ((Bool, String?) -> Void)?
 
     init(tab: Tab.ID, host: String, message: String, kind: Kind, reply: @escaping (Bool, String?) -> Void) {
         self.tab = tab
         self.host = host
-        self.message = message
+        self.message = message.utf8.count > Self.longest ? String(message.unicodeScalars.prefix(Self.longest)) + "…" : message
         self.kind = kind
         self.reply = reply
     }

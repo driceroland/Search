@@ -104,6 +104,62 @@ final class LittleWindowCommandsTests: XCTestCase {
         XCTAssertEqual(said, ["true -", "false -"], "its page gone, answered as dismissed")
     }
 
+    /// A question that waited behind another isn't answered by the press that
+    /// answered the first, and one from the page before goes as the next comes.
+    func testAWaitingQuestionTakesNoPressMeantForTheFirst() throws {
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        let tab = Tab()
+        browser.prepare(tab)
+        tab.restore(url: URL(string: "about:blank")!, title: "Aside")
+        LittleWindow.show(tab, for: browser, front: false)
+        let little = try XCTUnwrap(LittleWindow.holding(tab.id))
+        defer { little.close() }
+        var said: [String] = []
+        for name in ["first", "second"] {
+            little.asks.ask(PaneQuestion(tab: tab.id, host: name, message: "?", kind: .confirm) { ok, _ in said.append("\(name) \(ok)") })
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        XCTAssertTrue(press("\r", 36, [], in: little))
+        XCTAssertTrue(press("\r", 36, [], in: little))
+        XCTAssertEqual(said, ["first true"])
+        browser.webView(tab.web, didCommit: nil)
+        XCTAssertEqual(said, ["first true", "second false"], "another page now: answered as dismissed, once")
+        XCTAssertNil(little.asks.first)
+    }
+
+    /// ⌘W with a sheet over the window, a sign-in or a file chooser: the
+    /// sheet is answered as cancelled, once, and the window goes.
+    func testCommandWClosesTheWindowUnderItsSheet() throws {
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        let (little, tab) = try little(over: browser, at: "https://example.com/aside")
+        let window = try XCTUnwrap(NSApp.window(withWindowNumber: little.windowNumber))
+        let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+        sheet.isReleasedWhenClosed = false
+        // Nothing of it to see on the screen of whoever is working here.
+        window.alphaValue = 0
+        sheet.alphaValue = 0
+        var answers: [NSApplication.ModalResponse] = []
+        window.beginSheet(sheet) { answers.append($0) }
+        try XCTSkipIf(sheet.sheetParent == nil, "no sheet without a screen")
+        let event = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: sheet.windowNumber, context: nil, characters: "w", charactersIgnoringModifiers: "w",
+            isARepeat: false, keyCode: Self.keyCode(typing: "w", or: 13)))
+        XCTAssertNil(LittleWindow.handle(event), "taken, not left to the browser's window behind")
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        XCTAssertEqual(answers, [.cancel])
+        XCTAssertNil(LittleWindow.holding(tab.id), "the window is gone")
+    }
+
+    /// A page can hand over millions of letters: cut, not laid out.
+    func testAnEndlessMessageIsCut() {
+        let question = PaneQuestion(tab: UUID(), host: "", message: "a" + String(repeating: "\u{301}", count: 1_000_000), kind: .alert) { _, _ in }
+        XCTAssertEqual(question.message.unicodeScalars.count, PaneQuestion.longest + 1)
+        XCTAssertEqual(PaneQuestion(tab: UUID(), host: "", message: "Leave?", kind: .confirm) { _, _ in }.message, "Leave?")
+    }
+
     func testEachPageCommandHasAKeyTheSmallWindowTakes() throws {
         for id in LittleWindow.pageCommands {
             XCTAssertTrue(Command.all.contains { $0.id == id }, "\(id) is a command Settings › Shortcuts knows")
