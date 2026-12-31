@@ -714,9 +714,11 @@ enum AppleMessages {
 
     /// An entry kept with a password and no user name, as the Passwords app
     /// lets one be: nobody's name is taken by it, and it is never updated.
-    /// Anything else in the name's place is an answer Search can't read (#2898).
+    /// It still says which site it is for: an entry without that, or with
+    /// anything else in the name's place, is an answer Search can't read, and
+    /// may be an account whose name it missed (#2898).
     private static func nameless(_ entry: [String: Any]) -> Bool {
-        entry["USR"] == nil || entry["USR"] is NSNull
+        (entry["USR"] == nil || entry["USR"] is NSNull) && sites(of: entry).contains { !$0.isEmpty }
     }
 
     /// What an answer that couldn't be read looked like, for the log: its

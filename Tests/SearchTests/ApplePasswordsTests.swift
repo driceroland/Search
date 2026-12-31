@@ -614,7 +614,9 @@ final class ApplePasswordsTests: XCTestCase {
             XCTAssertEqual(try AppleMessages.readSaveLogins(["STATUS": 0, "Entries": [nameless]]), [])
         }
         let secret = "secret.example.test"
-        for answer in [["STATUS": 0], ["STATUS": 0, "Entries": secret], ["STATUS": 0, "Entries": [["USR": 7, "sites": [secret]]]]] as [[String: Any]] {
+        for answer in [["STATUS": 0], ["STATUS": 0, "Entries": secret], ["STATUS": 0, "Entries": [named, [:]]],
+                       ["STATUS": 0, "Entries": [["user": secret, "PWD": secret]]], ["STATUS": 0, "Entry_0": ["user": secret, "sites": []]],
+                       ["STATUS": 0, "Entries": [["USR": [secret], "sites": [secret]]]], ["STATUS": 0, "Entries": [["USR": 7, "sites": [secret]]]]] as [[String: Any]] {
             XCTAssertThrowsError(try AppleMessages.readSaveLogins(answer)) { error in
                 guard case ApplePasswordsError.malformed(let why) = error else { return XCTFail("\(error)") }
                 XCTAssertTrue(why.contains("STATUS"), why)
