@@ -56,7 +56,14 @@ struct Suggestion: Identifiable, Equatable {
     /// A command's row can read the same as the search for the same word
     /// ("Settings" typed with its capital), and two rows can't share a name.
     var id: String {
+        // Two groups can share a name: the row is the group it moves to.
+        if case .command(.moveToGroup(let group, _)) = kind { return "command group " + group.uuidString }
         if kind.isCommand { return "command " + key }
+        // A tab's name can be exactly the words typed to find it, and two
+        // open tabs can have the same title. A row is the tab it takes you
+        // to, not those words (otherwise ForEach can draw a search twice).
+        if case .open = kind, let tab { return "open " + tab.uuidString }
+        if case .search = kind { return "search " + History.identity(for: url) + " " + key }
         if case .suggested = kind { return "suggested " + key }
         // By the page: the same words searched on two sites are two rows.
         if case .searched = kind { return "searched " + History.identity(for: url) }
@@ -91,6 +98,11 @@ private struct PageText: Sendable {
     /// Prefixes its visits count for: host, host/team, host/team/api.
     let trail: [String]
     var weight = 0.0
+
+    /// The title as `findable` holds it, lowercased, without lowercasing it again.
+    var title: Substring {
+        Substring(findable.utf8.dropLast(searchable.utf8.count + 1))
+    }
 }
 
 private struct LoadedHistory: Sendable {
@@ -391,9 +403,7 @@ final class History: ObservableObject {
         let now = Date()
         let newest = visits.values.sorted { $0.last > $1.last }.prefix(History.slack)
         var kept = Set(newest.map(\.key))
-        let best = visits.values
-            .filter { !kept.contains($0.key) }
-            .sorted { History.score($0, now: now) > History.score($1, now: now) }
+        let best = History.ranked(visits.values.filter { !kept.contains($0.key) }, now: now)
             .prefix(History.cap - History.slack)
         kept.formUnion(best.map(\.key))
         let dropped = Set(visits.keys).subtracting(kept)
@@ -601,8 +611,7 @@ final class History: ObservableObject {
             }
             .filter {
                 needle.isEmpty
-                    || pageText[$0.key]?.searchable.contains(needle) == true
-                    || $0.title.lowercased().contains(needle)
+                    || pageText[$0.key].map { $0.searchable.contains(needle) || $0.title.contains(needle) } == true
             }
             .sorted { $0.last > $1.last }
             .compactMap { visit in
@@ -619,8 +628,40 @@ final class History: ObservableObject {
             }
     }
 
+    /// The page `everything()` lists at exactly this address, found by its
+    /// key rather than by listing every page.
+    func trace(at address: String) -> Trace? {
+        guard let url = URL(string: address), let visit = visits[History.identity(for: url)],
+              !(visit.title.isEmpty && pageText[visit.key]?.homepage == true),
+              let kept = URL(string: visit.url), kept.absoluteString == address
+        else { return nil }
+        return Trace(key: visit.key, address: pageText[visit.key]?.address ?? visit.key, title: visit.title,
+                     url: kept, last: visit.last, count: visit.count)
+    }
+
     func forget(_ key: String) {
         forget(keys: [key])
+    }
+
+    /// The page at `address`, however it is spelled and whether or not the
+    /// list shows it: a front door with no title is offered in the field all
+    /// the same. By its key, so one still being read from the file goes too.
+    func forget(at address: String) {
+        guard let url = URL(string: address) else { return }
+        forget(keys: [History.identity(for: url)])
+    }
+
+    /// Every visit from `start` to `end`, both included, in one batch: the
+    /// front doors the list leaves out too, as `forget(since:)` takes them,
+    /// but with the icon a bookmark may wear left.
+    func forget(from start: Date, to end: Date) {
+        if loading != nil { duringLoad.append { $0.forget(from: start, to: end) } }
+        let doomed = visits.values.filter { $0.last >= start && $0.last <= end }
+        let keys = Set(doomed.map(\.key))
+        // As in forget(keys:): not told from half a history.
+        let homes = loading == nil ? unreferencedHomes(removing: keys).subtracting(keys) : []
+        let hidden = doomed.filter { $0.title.isEmpty && pageText[$0.key]?.homepage == true }.map(\.key)
+        removeVisits(doomed + homes.compactMap { visits[$0] }, iconless: homes.union(hidden))
     }
 
     /// A deep page also gave its home a visit that the History list hides.
@@ -867,6 +908,11 @@ final class History: ObservableObject {
         return Double(visit.count) * exp(-days / 30)
     }
 
+    /// Highest score first. Each page is scored once, not on every compare.
+    nonisolated private static func ranked<S: Sequence>(_ visits: S, now: Date) -> [Visit] where S.Element == Visit {
+        visits.map { ($0, score($0, now: now)) }.sorted { $0.1 > $1.1 }.map(\.0)
+    }
+
     private func strip(_ typed: String) -> String { History.stripped(typed) }
 
     // MARK: - the file
@@ -1027,7 +1073,7 @@ final class History: ObservableObject {
         // by score on its own.
         let snapshot = visits
         Disk.write(file, now: now) {
-            let list = Array(snapshot.values.sorted { History.score($0, now: date) > History.score($1, now: date) }.prefix(History.cap))
+            let list = Array(History.ranked(snapshot.values, now: date).prefix(History.cap))
             return try? JSONEncoder().encode(list)
         }
     }

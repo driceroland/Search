@@ -28,13 +28,16 @@ enum FloatStyle: String, CaseIterable, Identifiable {
 enum NativePiP {
     /// Whether picture in picture is the choice (Prefs.floatStyle).
     static var chosen: Bool { Store.settings.string(forKey: "float.style") == FloatStyle.system.rawValue }
+    /// Whether pages may go into it at all: it is the choice, or a video
+    /// scrolled past goes there whatever is chosen (ScrolledPast).
+    static var allowed: Bool { chosen || ScrolledPast.on }
 
     /// WebKit lets a page into picture in picture on macOS only with a
     /// preference outside the public framework, off by default there (Safari
-    /// turns it on). On only while picture in picture is the choice, so with
-    /// Search's window nothing changes for any page; asked for first, as
+    /// turns it on). On only while something goes there (`allowed`), so
+    /// otherwise nothing changes for any page; asked for first, as
     /// Web.inspector asks, and a WebKit without it answers "refused".
-    static func allow(_ preferences: WKPreferences, on: Bool = chosen) {
+    static func allow(_ preferences: WKPreferences, on: Bool = allowed) {
         let set = NSSelectorFromString("_setAllowsPictureInPictureMediaPlayback:")
         guard preferences.responds(to: set) else { return }
         typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
@@ -104,9 +107,10 @@ enum NativePiP {
     }
 
     /// The largest video playing, into picture in picture. `toggle`: one
-    /// already there comes back instead. Answers "in", "out", "none" (no
+    /// already there comes back instead. `scrolled`: one scrolled past flies
+    /// out from the edge it left by (inSight). Answers "in", "out", "none" (no
     /// video playing) or "refused".
-    static func script(toggle: Bool) -> String {
+    static func script(toggle: Bool, scrolled: Bool = false) -> String {
         // Leaving a tab or the app, only a video somebody watches (see
         // Isolate.real). ⇧⌘P takes any.
         (toggle ? "" : Isolate.real) + """
@@ -145,10 +149,45 @@ enum NativePiP {
           }
           if (!best) return 'none';
           if (!best.webkitSupportsPresentationMode || !best.webkitSupportsPresentationMode('picture-in-picture')) return 'refused';
-          try { best.webkitSetPresentationMode('picture-in-picture'); return 'in'; } catch (e) { return 'refused'; }
+          var undo = \(scrolled ? "(\(inSight))(best)" : "null");
+          try { best.webkitSetPresentationMode('picture-in-picture'); } catch (e) { if (undo) undo(); return 'refused'; }
+          if (undo) {
+            window.__officePictured = best;
+            best.addEventListener('webkitpresentationmodechanged', function () { setTimeout(undo, 0); }, { once: true });
+            // When WebKit doesn't say that it went.
+            setTimeout(undo, 1500);
+          }
+          return 'in';
         })();
         """
     }
+
+    /// Moves a video out of sight to just inside the page's edge it left
+    /// by, until it is in picture in picture. macOS flies picture in
+    /// picture out from where WebKit says the video is, and from a place
+    /// nobody can see it falls back to the screen's corner. Only `translate`
+    /// moves it: nothing in the page is laid out again, and a player that
+    /// clips its video keeps it out of sight. Answers the undo.
+    static let inSight = """
+    function (v) {
+      var b = v.getBoundingClientRect(), w = window.innerWidth, h = window.innerHeight, dx = 0, dy = 0;
+      if (b.left < 0 || b.width > w) dx = -b.left; else if (b.right > w) dx = w - b.right;
+      if (b.top < 0 || b.height > h) dy = -b.top; else if (b.bottom > h) dy = h - b.bottom;
+      if (!dx && !dy) return function () {};
+      var s = v.style, was = {};
+      ['translate', 'transition'].forEach(function (p) { was[p] = [s.getPropertyValue(p), s.getPropertyPriority(p)]; });
+      s.setProperty('transition', 'none', 'important');
+      s.setProperty('translate', dx + 'px ' + dy + 'px', 'important');
+      window.__officeFlying = true;
+      var done = false;
+      return function () {
+        if (done) return;
+        done = true;
+        window.__officeFlying = false;
+        ['translate', 'transition'].forEach(function (p) { s.setProperty(p, was[p][0], was[p][1]); });
+      };
+    }
+    """
 
     /// Back into the page, whatever is in picture in picture there.
     static let off = """

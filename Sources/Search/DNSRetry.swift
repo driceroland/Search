@@ -14,9 +14,47 @@ import WebKit
 // tries are used up, or as you go somewhere else. Nothing that would send
 // something again is retried — a form, a POST — nor an address that was
 // only ever a guess at what you typed (see DNSRetryPolicy.mayRetry).
+//
+// The same for a page whose connection was cut before it came (-1005), and
+// one WebKit had no network for (-1009): a phone's hotspot does both for a
+// moment while the Mac is online, and "No connection." stood there until a
+// reload that worked at once. With no network, the page goes on waiting once
+// the tries are used up, and is asked for again when the network is back.
 
 /// What decides, with nothing of a tab or WebKit in it, for the tests.
 enum DNSRetryPolicy {
+    /// Why a page didn't come, of the reasons worth asking again for.
+    enum Reason { case lookup, lost, offline }
+
+    static func reason(_ code: Int) -> Reason? {
+        switch code {
+        case NSURLErrorNetworkConnectionLost: return .lost
+        case NSURLErrorNotConnectedToInternet: return .offline
+        default: return isLookupFailure(code) ? .lookup : nil
+        }
+    }
+
+    static func trying(_ reason: Reason) -> String {
+        switch reason {
+        case .lookup: return trying
+        case .lost: return lostTrying
+        case .offline: return offlineWaiting
+        }
+    }
+
+    static func gaveUp(_ reason: Reason) -> String {
+        switch reason {
+        case .lookup: return gaveUp
+        case .lost: return lost
+        case .offline: return offline
+        }
+    }
+
+    static let lost = "The connection was lost."
+    static let lostTrying = "The connection was lost. Trying again…"
+    static let offline = "No connection."
+    static let offlineWaiting = "No connection. Waiting for it to come back…"
+
     /// The waits before each try, the first after one second.
     static let delays: [TimeInterval] = [1, 3, 8]
 
@@ -67,10 +105,13 @@ final class DNSRetry {
     private(set) var done = 0
     /// Whether this page may be tried at all, judged when it first failed.
     private var eligible = false
+    private var reason = DNSRetryPolicy.Reason.lookup
     /// The try waiting for its time to come.
     private var timer: DispatchWorkItem?
     /// Out of sight when its time came: it goes as the tab is looked at.
     private(set) var waitingForSight = false
+    /// Out of tries with no network: it goes when the network is back.
+    private(set) var waitingForNetwork = false
     /// The last page the tab's own frame was let go to, and how.
     private var asked: (url: URL, method: String?, form: Bool)?
     /// An address typed without a scheme, sent as the field guessed it.
@@ -82,8 +123,8 @@ final class DNSRetry {
     init(tab: Tab) { self.tab = tab }
 
     /// Whether the try in hand is still under way: waiting for its time or
-    /// for the tab to be looked at.
-    var pending: Bool { timer != nil || waitingForSight }
+    /// for the tab to be looked at, or for the network.
+    var pending: Bool { timer != nil || waitingForSight || waitingForNetwork }
 
     // MARK: what the browser tells it
 
@@ -92,14 +133,22 @@ final class DNSRetry {
     func going(to url: URL, method: String?, form: Bool) {
         asked = (url, method, form)
         if let guessed, guessed.host()?.lowercased() != url.host()?.lowercased() { self.guessed = nil }
-        if let tried = self.url, !Self.same(tried, url) { stop() }
+        // Nor is a form sent to that same address one of its tries.
+        if let tried = self.url, !Self.same(tried, url) || form || !["GET", "HEAD"].contains((method ?? "GET").uppercased()) { stop() }
+    }
+
+    /// Whether the tab last went to `url` by a form or anything but a plain
+    /// GET (EmptyAnswer).
+    func askedByForm(_ url: URL) -> Bool {
+        guard let asked, Self.same(asked.url, url) else { return false }
+        return asked.form || !["GET", "HEAD"].contains((asked.method ?? "GET").uppercased())
     }
 
     /// The field sent the tab to an address it made from what was typed.
     func typedGuess(_ url: URL) { guessed = url }
 
-    /// The page at `url` failed on its lookup. What the page should say.
-    func failed(_ url: URL, known: (String) -> Bool) -> String {
+    /// The page at `url` failed for `reason`. What the page should say.
+    func failed(_ url: URL, _ reason: DNSRetryPolicy.Reason = .lookup, known: (String) -> Bool) -> String {
         if let tried = self.url, Self.same(tried, url) {
             // The same page again: a try that didn't work, or Try again.
         } else {
@@ -107,16 +156,28 @@ final class DNSRetry {
             self.url = url
             done = 0
             let ask = asked.flatMap { Self.same($0.url, url) ? $0 : nil }
-            let guess = guessed.map { $0.host()?.lowercased() == url.host()?.lowercased() } ?? false
+            // A guess can be a typo only where the name wasn't found.
+            let guess = reason == .lookup && guessed.map { $0.host()?.lowercased() == url.host()?.lowercased() } ?? false
             eligible = DNSRetryPolicy.mayRetry(url, method: ask?.method, form: ask?.form ?? false,
                                                guessed: guess, known: guess ? known(url.host()?.lowercased() ?? "") : true)
+            // Cut off, what was asked may have reached the site: only a
+            // load seen to be a plain one is asked for again.
+            if reason == .lost, ask == nil { eligible = false }
         }
+        self.reason = reason
         cancelTimer()
+        waitingForNetwork = false
         nextWait = eligible ? DNSRetryPolicy.delay(after: done) : nil
         guard let wait = nextWait else {
             waitingForSight = false
+            if eligible, reason == .offline {
+                waitingForNetwork = true
+                Self.all.add(self)
+                DNSRetry.watchNetwork()
+                return DNSRetryPolicy.trying(reason)
+            }
             Self.all.remove(self)
-            return DNSRetryPolicy.gaveUp
+            return DNSRetryPolicy.gaveUp(reason)
         }
         Self.all.add(self)
         DNSRetry.watchNetwork()
@@ -127,13 +188,21 @@ final class DNSRetry {
         } else {
             waitingForSight = true
         }
-        return DNSRetryPolicy.trying
+        return DNSRetryPolicy.trying(reason)
+    }
+
+    /// The person stopped the page: no more tries, and it says so.
+    func stopped() {
+        guard let tab, url != nil, tab.failure != nil else { return }
+        stop()
+        tab.failure = DNSRetryPolicy.gaveUp(reason)
     }
 
     /// Nothing more to try: a page came, or the tab went elsewhere.
     func stop() {
         cancelTimer()
         waitingForSight = false
+        waitingForNetwork = false
         nextWait = nil
         url = nil
         eligible = false
@@ -171,6 +240,9 @@ final class DNSRetry {
             return
         }
         waitingForSight = false
+        // The network is back: its tries start over.
+        if waitingForNetwork { done = 0 }
+        waitingForNetwork = false
         done += 1
         load(tab)
     }
@@ -183,9 +255,10 @@ final class DNSRetry {
     }
 
     /// The Mac's network changed or came back: every try waiting for its
-    /// time, in sight, goes now.
+    /// time, in sight, goes now, and one waiting for the network; that one
+    /// goes as its tab is looked at if it is out of sight.
     static func networkChanged() {
-        for retry in all.allObjects where retry.timer != nil && retry.inSight {
+        for retry in all.allObjects where retry.waitingForNetwork || (retry.timer != nil && retry.inSight) {
             retry.fire()
         }
     }
@@ -224,6 +297,8 @@ final class DNSRetry {
     /// Test runs only: hosts whose next loads fail on their lookup, as if
     /// the Mac's resolver had failed, and how many of them.
     static var testFailures: [String: Int] = [:]
+    /// What those loads fail with: a lookup unless the test says.
+    static var testCode = NSURLErrorCannotFindHost
 
     /// Whether a load of `url` should fail as if its lookup had (test runs).
     static func failsForTest(_ url: URL) -> Bool {

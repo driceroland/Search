@@ -141,6 +141,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
                     break
                 }
                 tab?.fieldFrame = card != nil ? message.frameInfo : nil
+                tab?.fieldVisit = body["visit"] as? String
                 if let rect = body["rect"] as? [String: Double],
                    let x = rect["x"], let y = rect["y"], let w = rect["w"], let h = rect["h"] {
                     // `wide`: a box that is clearly a sign-in's, offered the
@@ -730,7 +731,9 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       }
       function aside(el) {
         if (/^(q|to|cc|bcc|subject)$/.test(((el.name || '') + '').toLowerCase()) || /^(q|to|cc|bcc|subject)$/.test((el.id || '').toLowerCase())) return true;
-        if (/(^|[\\s_\\-\\[])title($|[\\s_\\-\\]])|query|search|recherche|suche|buscar|otp|otc|one-time|captcha|code|coupon|promo|voucher|gift|recipient|destinataire|comment|message|description|project|projet/.test(words(el))) return true;
+        var said = words(el);
+        if (/(^|[\\s_\\-\\[])title($|[\\s_\\-\\]])|query|search|recherche|suche|buscar|otp|otc|one-time|captcha|coupon|promo|voucher|gift|recipient|destinataire|comment|message|description|project|projet/.test(said)) return true;
+        if (said.indexOf('code') >= 0 && !namesUser(said)) return true;
         return !!(el.closest && el.closest('[role="search"], [role="combobox"] input, form[role="search"]'))
           || (el.getAttribute('role') || '') === 'combobox' && !vouched(el);
       }
@@ -753,6 +756,19 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           return said.length <= 40 ? said.toLowerCase() : '';
         }
         return '';
+      }
+      // Words for a user name outright, beside a code that is somebody's own.
+      // A broker's sign-in asks for "Client Code/ User Name" in a box with no
+      // name of its own (#2831): "code" there is the client's, not one to
+      // check. Not a code sent to a user name ("Enter the code for your user
+      // name"), nor a country's or a promotion's beside one: unless it says
+      // whose code it is, a box that says code is taken for a code's.
+      var userName = /(user|login)[\\s_\\-]?(name|id)(?![a-z])|benutzername|nutzername|gebruikersnaam|nom d.utilisateur|nombre de usuario|nome (de )?(usu[a\\u00e1]rio|utilizador|utente)/;
+      var ownCode = /(client|customer|member|employee|staff|dealer|broker|branch|agent|agency|trading|company|student|school|kunden?|klant|mitarbeiter|personeels|medewerkers?)([\\s_\\-]|.s )?code|code[\\s_\\-]+(du |de l.|d.|de |del |do |da )?(client|adh[e\\u00e9]rent|agent|agence|employ[e\\u00e9])/;
+      var sentCode = /(^|[^a-z])(sent|send|sms|text(ed)?|digits?|envoy[e\\u00e9]e?|gesendet|verzonden|enviado|inviato)([^a-z]|$)/;
+      function namesUser(said) {
+        return userName.test(said) && ownCode.test(said) && !sentCode.test(said)
+          && !codeWords.test(said) && !saysCodeAbroad(said) && !otherCode.test(said);
       }
       // A form, or a page, that is clearly about something else.
       var otherForm = /project|projet|title|titre|descri|comment|message|compose|reply|(?<!e-?mail[\\s_\\-]?)address|adresse|coupon|promo|newsletter|subscri|abonn|checkout|cart|basket|panier|shipping|billing|payment|paiement|search|contact|feedback|survey|invite|share/;
@@ -930,7 +946,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         if (saysCode(el) || cells(el)) return true;
         if (elsewhere(el) || vouched(el) || (el.type || '').toLowerCase() === 'email') return false;
         var said = words(el);
-        if (otherCode.test(said)) return false;
+        if (otherCode.test(said) || namesUser(said)) return false;
         var scope = el.form || (el.closest && el.closest('form')) || document;
         // Not what a form's address asks: that is often a long random token.
         if (otherForm.test(about(scope).split('?')[0]) || otherPage.test(location.pathname.toLowerCase())) return false;
@@ -1708,6 +1724,10 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // filled, not under every box after it on the page. Within one form,
       // from the name to the password, it stays away.
       var hungFrom = null;
+      // The caret's stay in that box: a new one each time it comes to a box,
+      // the same through scrolls, clicks and a focus said again. What Escape
+      // put away stays away for that long.
+      var visit = '';
       // A box the page says takes a passkey: autocomplete="username webauthn".
       function forPasskeys(el) {
         return !!(el && (el.tagName || '').toLowerCase() === 'input' &&
@@ -1837,6 +1857,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           if (sameSiteFrame) clearMsg.ancestors = frameAncestors;
           window.webkit.messageHandlers.officeForms.postMessage(clearMsg);
         }
+        if (rect && hungFrom !== el) visit = Math.random().toString(36).slice(2);
         hungFrom = rect ? el : null;
         var msg = {
           kind: 'focus',
@@ -1852,7 +1873,8 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           contact: contact,
           card: card,
           box: card ? cards.idOf(el) : contact ? boxId(el) : null,
-          typed: typed
+          typed: typed,
+          visit: visit
         };
         if (sameSiteFrame) msg.ancestors = frameAncestors;
         else if (!framed && !rect && isFrame(el)) msg.inChildFrame = true;

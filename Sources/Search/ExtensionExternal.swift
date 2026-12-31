@@ -24,7 +24,34 @@ import Foundation
 // own build of Claude in Chrome first and takes any answer but a refusal for
 // done: given nothing, it never asked the real one and spun for good.
 
+//
+// Recall's website picks the name it calls its extension by from the browser's
+// user agent, so in Search it calls the one inside its Safari app, heard
+// nothing, and said the extension isn't installed (idea 1159). `SafariName`.
+
 enum ExtensionExternal {
+    /// A site that asks for its Safari extension, by the name Safari gives it,
+    /// though the one installed here is the same maker's from the Chrome Web
+    /// Store. On that origin alone, a message to that one name goes to the
+    /// store's extension, when it is installed from there, on, and lists the
+    /// page itself: it hears what it would have heard had the site called it
+    /// by its own id, and nothing else changes.
+    struct SafariName: Equatable {
+        let origin: String
+        let safari: String
+        let store: String
+    }
+
+    nonisolated static let safariNames = [
+        SafariName(origin: "https://app.recall.it", safari: "com.wiki.recall.SafariExtension.Extension (25UGTC8NG3)",
+                   store: "ldbooahljamnocpaahaidnmlgfklbben"),
+    ]
+
+    /// Those whose extension is among `ids`: from the store, on and loaded.
+    nonisolated static func safariNames(for ids: Set<String>) -> [SafariName] {
+        safariNames.filter { ids.contains($0.store) }
+    }
+
     /// The `externally_connectable` patterns of every extension loaded now,
     /// those Chrome would take and no others, by the extension's id.
     @available(macOS 15.4, *)
@@ -126,13 +153,20 @@ enum ExtensionExternal {
     /// scripts; nil with nothing listed anywhere.
     @available(macOS 15.4, *)
     @MainActor static func script(for owner: Extensions) -> String? {
-        let found = listings(for: owner)
+        let store = Set(owner.installed.filter { $0.fromStore && $0.enabled && owner.contexts[$0.id] != nil }.map(\.id))
+        return script(listings: listings(for: owner), names: safariNames(for: store))
+    }
+
+    nonisolated static func script(listings found: [String: [String]], names: [SafariName]) -> String? {
+        let called = names.map { ["origin": $0.origin, "safari": $0.safari, "store": $0.store] }
         guard !found.isEmpty,
               let data = try? JSONSerialization.data(withJSONObject: found, options: .sortedKeys),
-              let list = String(data: data, encoding: .utf8)
+              let list = String(data: data, encoding: .utf8),
+              let named = try? JSONSerialization.data(withJSONObject: called, options: .sortedKeys),
+              let names = String(data: named, encoding: .utf8)
         else { return nil }
         return """
-        (function (listings) {
+        (function (listings, names) {
           var made = window.browser, runtime = made && made.runtime;
           if (typeof window.chrome !== 'undefined' || !runtime || typeof runtime.sendMessage !== 'function') return;
           // Chrome's match patterns: scheme, host, then path. A host with a
@@ -160,6 +194,18 @@ enum ExtensionExternal {
           // The extensions that list this page: the only ones it can reach.
           var reached = Object.keys(listings).filter(function (id) { return listings[id].some(listed); });
           if (!reached.length) return;
+          // A site asking for its Safari extension by name (SafariName): the
+          // store's, if it lists this page. Such a site calls `browser`.
+          names.forEach(function (name) {
+            if (location.origin !== name.origin || reached.indexOf(name.store) < 0) return;
+            var send = runtime.sendMessage;
+            var renamed = function () {
+              var args = Array.prototype.slice.call(arguments);
+              if (args[0] === name.safari) args[0] = name.store;
+              return send.apply(runtime, args);
+            };
+            try { Object.defineProperty(runtime, 'sendMessage', { value: renamed, configurable: true, writable: true, enumerable: true }); } catch (e) {}
+          });
           var chromeRuntime = {
             sendMessage: function (id, message, options, callback) {
               if (typeof options === 'function') { callback = options; options = undefined; }
@@ -181,7 +227,7 @@ enum ExtensionExternal {
               value: { runtime: chromeRuntime }, configurable: true, writable: true, enumerable: false
             });
           } catch (e) {}
-        })(\(list));
+        })(\(list), \(names));
         """
     }
 }

@@ -52,6 +52,101 @@ final class PinFolderColumnTests: XCTestCase {
         try await super.tearDown()
     }
 
+    func testHorizontalFolderHeaderWidthAndBandFollowVisiblePins() throws {
+        XCTAssertFalse(Preferences().horizontalPinFolders)
+        let browser = makeBrowser()
+        let (one, two, three, _) = try pinned(browser)
+        let folder = try XCTUnwrap(browser.newPinFolder(named: "Travel", holding: one, rename: false))
+        browser.movePin(two, into: folder)
+        browser.select(three)
+        browser.prefs.sidebar = false
+        browser.prefs.folderKeepsOpen = false
+        XCTAssertFalse(browser.offersPinFolders)
+        XCTAssertNil(browser.topPinLines)
+        browser.prefs.horizontalPinFolders = true
+        let lines = try XCTUnwrap(browser.topPinLines)
+        let header = try XCTUnwrap(lines.first { $0.id == folder })
+        XCTAssertGreaterThan(header.stripWidth, Metrics.pinWidth)
+        XCTAssertEqual(lines.first { $0.id == one.id }?.stripWidth, Metrics.pinWidth)
+        let pieces = PinFolderBand.pieces(lines, horizontal: true)
+        XCTAssertEqual(pieces[folder]?.first, true)
+        XCTAssertEqual(pieces[folder]?.last, false)
+        XCTAssertEqual(pieces[one.id]?.first, false)
+        XCTAssertEqual(pieces[two.id]?.last, true)
+        XCTAssertNil(pieces[three.id])
+        browser.togglePinFolder(folder)
+        let folded = try XCTUnwrap(browser.topPinLines)
+        XCTAssertEqual(folded.first { $0.id == folder }?.stripWidth, header.stripWidth)
+        XCTAssertEqual(PinFolderBand.pieces(folded, horizontal: true)[folder]?.last, true)
+        browser.renamePinFolder(folder, to: String(repeating: "Wide", count: 40))
+        XCTAssertEqual(browser.topPinLines?.first { $0.id == folder }?.stripWidth, 166)
+    }
+
+    func testFarLeftDropDoesNotFileIntoFoldedHeading() throws {
+        let browser = makeBrowser()
+        let (one, two, three, four) = try pinned(browser)
+        let folder = try XCTUnwrap(browser.newPinFolder(holding: one, rename: false))
+        browser.movePin(two, into: folder)
+        browser.select(three)
+        browser.prefs.folderKeepsOpen = false
+        browser.prefs.sidebar = false
+        browser.prefs.horizontalPinFolders = true
+        browser.togglePinFolder(folder)
+        let lines = try XCTUnwrap(browser.topPinLines)
+        XCTAssertEqual(lines.map(\.id), [folder, three.id, four.id])
+        let frames = Dictionary(uniqueKeysWithValues: lines.enumerated().map {
+            ($0.element.id, CGRect(x: 50 + $0.offset * 100, y: 0, width: 100, height: 28))
+        })
+        XCTAssertTrue(browser.landTopPin(four, at: CGPoint(x: 40, y: 12), frames: frames))
+        XCTAssertNil(four.pinFolder)
+        XCTAssertEqual(browser.topPinLines?.map(\.id), [folder, four.id, three.id])
+    }
+
+    func testStripFoldersUseTheSameTreeAndKeepTheActivePin() throws {
+        let browser = makeBrowser()
+        let (one, two, three, four) = try pinned(browser)
+        browser.prefs.folderKeepsOpen = false
+        let folder = try XCTUnwrap(browser.newPinFolder(holding: two, rename: false))
+        let nested = try XCTUnwrap(browser.newPinFolder(in: folder, rename: false))
+        browser.movePin(three, into: nested)
+        browser.setListed(one, false)
+        browser.prefs.sidebar = false
+        browser.prefs.listsPins = false
+        browser.prefs.horizontalPinFolders = true
+        XCTAssertEqual(browser.topPinLines?.map(\.id), [one.id, folder, nested, three.id, two.id, four.id])
+        browser.select(three)
+        browser.togglePinFolder(folder)
+        XCTAssertEqual(browser.topPinLines?.map(\.id), [one.id, folder, three.id, four.id])
+        browser.select(four)
+        XCTAssertEqual(browser.topPinLines?.map(\.id), [one.id, folder, four.id])
+        browser.prefs.usesTabGroups = true
+        browser.filePins([one], into: UUID()) { XCTFail("stale destination") }
+        XCTAssertFalse(one.listed)
+        let frames = Dictionary(uniqueKeysWithValues: try XCTUnwrap(browser.topPinLines).enumerated().map {
+            ($0.element.id, CGRect(x: $0.offset * 100, y: 0, width: 100, height: 28))
+        })
+        XCTAssertTrue(browser.landTopPin(one, at: CGPoint(x: 150, y: 12), frames: frames))
+        XCTAssertTrue(browser.canUndoMove)
+        browser.undoMove()
+        XCTAssertFalse(one.listed)
+        XCTAssertNil(one.pinFolder)
+        XCTAssertTrue(browser.landTopPin(one, at: CGPoint(x: 150, y: 12), frames: frames))
+        XCTAssertTrue(one.listed)
+        XCTAssertEqual(one.pinFolder, folder)
+        browser.togglePinFolder(folder)
+        XCTAssertEqual(browser.topPinLines?.map(\.id), [folder, nested, three.id, two.id, one.id, four.id])
+        browser.prefs.pinFolders = false
+        XCTAssertNil(browser.topPinLines)
+        XCTAssertEqual(one.pinFolder, folder)
+        browser.prefs.pinFolders = true
+        browser.prefs.horizontalPinFolders = false
+        XCTAssertNil(browser.topPinLines)
+        browser.prefs.sidebar = true
+        browser.prefs.listsPins = true
+        XCTAssertNil(browser.topPinLines)
+        XCTAssertEqual(browser.pinRowLines().map(\.id), [folder, nested, three.id, two.id, one.id, four.id])
+    }
+
     func testFoldersKeepTheRowInTheOrderDrawn() throws {
         let browser = makeBrowser()
         let (one, two, three, four) = try pinned(browser)
@@ -546,11 +641,11 @@ final class PinFolderColumnTests: XCTestCase {
         let prefs = Shared.prefs
         let previous = (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.pinFolders,
                         prefs.usesSpaces, prefs.sharesPins, prefs.pinFolderPeek)
-        let kept = (prefs.folderKeepsOpen, prefs.pinsGoHome, prefs.pinsPeek)
+        let kept = (prefs.folderKeepsOpen, prefs.pinsGoHome, prefs.pinsPeek, prefs.horizontalPinFolders)
         restorePreferences = {
             (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.pinFolders,
              prefs.usesSpaces, prefs.sharesPins, prefs.pinFolderPeek) = previous
-            (prefs.folderKeepsOpen, prefs.pinsGoHome, prefs.pinsPeek) = kept
+            (prefs.folderKeepsOpen, prefs.pinsGoHome, prefs.pinsPeek, prefs.horizontalPinFolders) = kept
         }
         let browser = Browser(record: WindowRecord())
         browsers.append(browser)
@@ -559,6 +654,7 @@ final class PinFolderColumnTests: XCTestCase {
         browser.prefs.splitView = false
         browser.prefs.listsPins = true
         browser.prefs.pinFolders = true
+        browser.prefs.horizontalPinFolders = false
         browser.prefs.sharesPins = false
         for word in ["one", "two", "three", "four"] {
             if browser.tabs.last?.isBlank == false { browser.newTab() }
@@ -596,5 +692,54 @@ final class PinFolderColumnTests: XCTestCase {
         XCTAssertTrue(titles.contains("two.example"))
         XCTAssertTrue(titles.contains("three.example"))
         XCTAssertTrue(titles.contains("four.example"))
+    }
+
+    func testHorizontalDropLooseTabUndoStaysListedRow() throws {
+        let browser = makeBrowser()
+        let (one, _, _, _) = try pinned(browser)
+        let work = try XCTUnwrap(browser.newPinFolder(named: "Work", holding: one, rename: false))
+        let loose = try XCTUnwrap(browser.open(URL(string: "https://loose.example")!, foreground: true))
+        browser.prefs.sidebar = false
+        browser.prefs.pinFolders = true
+        browser.prefs.horizontalPinFolders = true
+
+        let lines = try XCTUnwrap(browser.topPinLines)
+        var frames: [UUID: CGRect] = [:]
+        var x: CGFloat = 0
+        for line in lines {
+            frames[line.id] = CGRect(x: x, y: 0, width: line.stripWidth, height: 28)
+            x += line.stripWidth + 6
+        }
+        let workFrame = try XCTUnwrap(frames[work])
+        XCTAssertTrue(browser.landTopPin(loose, at: CGPoint(x: workFrame.midX, y: workFrame.midY), frames: frames))
+        XCTAssertEqual(loose.pinFolder, work)
+        XCTAssertTrue(loose.listed)
+
+        browser.undoMove()
+        XCTAssertTrue(loose.pin != nil && loose.listed, "Undo must not convert a newly filed loose tab into a square pin")
+        XCTAssertNil(loose.pinFolder)
+    }
+
+    func testHorizontalDropPastLastPinMovesToEnd() throws {
+        let browser = makeBrowser()
+        let (one, two, three, four) = try pinned(browser)
+        let work = try XCTUnwrap(browser.newPinFolder(named: "Work", holding: one, rename: false))
+        for tab in [two, three, four] { browser.movePin(tab, into: nil) }
+        browser.prefs.sidebar = false
+        browser.prefs.pinFolders = true
+        browser.prefs.horizontalPinFolders = true
+
+        let lines = try XCTUnwrap(browser.topPinLines)
+        var frames: [UUID: CGRect] = [:]
+        var x: CGFloat = 0
+        for line in lines {
+            frames[line.id] = CGRect(x: x, y: 0, width: line.stripWidth, height: 28)
+            x += line.stripWidth + 6
+        }
+        let lastFrame = try XCTUnwrap(frames[lines.last!.id])
+        XCTAssertTrue(browser.landTopPin(two, at: CGPoint(x: lastFrame.maxX + 40, y: lastFrame.midY), frames: frames))
+        XCTAssertEqual(browser.topPinLines?.compactMap { if case .pin(let t, _) = $0, t.pinFolder == nil { return t.id }; return nil },
+                       [three.id, four.id, two.id])
+        XCTAssertEqual(one.pinFolder, work)
     }
 }

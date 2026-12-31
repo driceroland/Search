@@ -9,6 +9,21 @@ import XCTest
 /// printing. Nothing is shown and nothing is printed.
 @MainActor
 final class PrintJobTests: XCTestCase {
+    /// AppKit's own margins left a wide border and cut the right side off any
+    /// page wider than 936 points on Letter: WebKit shrinks by half at most.
+    func testMarginsLeaveRoomForThePage() {
+        let shared = NSPrintInfo.shared
+        let before = [shared.leftMargin, shared.rightMargin, shared.topMargin, shared.bottomMargin]
+        let info = shared.copy() as! NSPrintInfo
+        Browser.slimMargins(info)
+        for margin in [info.leftMargin, info.rightMargin, info.topMargin, info.bottomMargin] {
+            XCTAssertGreaterThanOrEqual(margin, 18)
+            XCTAssertLessThanOrEqual(margin, 48)
+        }
+        XCTAssertGreaterThan((info.paperSize.width - info.leftMargin - info.rightMargin) * 2, 1024)
+        XCTAssertEqual([shared.leftMargin, shared.rightMargin, shared.topMargin, shared.bottomMargin], before)
+    }
+
     func testJobKeepsTheSharedSettingsAndLeavesThemAlone() {
         let shared = NSPrintInfo.shared
         let pagination = shared.horizontalPagination

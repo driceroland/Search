@@ -53,8 +53,46 @@ final class ArcSidebarTests: XCTestCase {
             XCTAssertEqual(cell, CGRect(x: (i % 4) * 55, y: (i / 4) * 55, width: 47, height: 47))
         }
         XCTAssertEqual(SideBar.arcPinCells(4, room: 212, size: .compact), Array(cells.prefix(4)))
-        XCTAssertEqual(SideBar.arcPinCells(1, room: 212, size: .compact), [cells[0]])
+        for count in [5, 7, 8, 10, 11] {
+            let partial = SideBar.arcPinCells(count, room: 212, size: .compact)
+            XCTAssertTrue(partial.allSatisfy { $0.width == 47 && $0.height == 47 })
+        }
         XCTAssertTrue(SideBar.arcPinCells(0, room: 212, size: .compact).isEmpty)
+    }
+
+    func testOneOrTwoFavouritesFillOnlyTheirSingleRow() {
+        for room: CGFloat in [100, 151, 168, 176, 208, 212, 262] {
+            for helm: Bool? in [nil, true, false] {
+                XCTAssertEqual(SideBar.arcPinCells(1, room: room, size: .compact, helmBelow: helm),
+                               [CGRect(x: 0, y: 0, width: room, height: 47)])
+                let width = (room - 8) / 2
+                XCTAssertEqual(SideBar.arcPinCells(2, room: room, size: .compact, helmBelow: helm),
+                               [CGRect(x: 0, y: 0, width: width, height: 47),
+                                CGRect(x: width + 8, y: 0, width: width, height: 47)])
+            }
+        }
+        // Large tiles keep their chosen minimum width: a narrow column has
+        // only one place, and the second still goes on the next row.
+        XCTAssertEqual(SideBar.arcPinCells(2, room: 176, size: .large),
+                       [CGRect(x: 0, y: 0, width: 176, height: 47),
+                        CGRect(x: 0, y: 55, width: 176, height: 47)])
+        XCTAssertEqual(SideBar.arcPinCells(2, room: 212, size: .large),
+                       [CGRect(x: 0, y: 0, width: 102, height: 47),
+                        CGRect(x: 110, y: 0, width: 102, height: 47)])
+        XCTAssertEqual(SideBar.arcPinCells(1, room: 176, size: .large),
+                       [CGRect(x: 0, y: 0, width: 176, height: 47)])
+    }
+
+    func testThePlaceOpenedForADragUsesTheNewRowsCells() {
+        // With one favourite already there, the ghost and the favourite
+        // share the row. With two there, a third opens a row of thirds.
+        for count in [2, 3, 4, 5] {
+            let cells = SideBar.arcPinCells(count, room: 212, size: .compact)
+            for (index, cell) in cells.enumerated() {
+                let centre = CGPoint(x: cell.midX, y: cell.midY)
+                XCTAssertEqual(PinDrop.gridSlot(centre, cells: cells), index)
+            }
+        }
     }
 
     func testThreeSixAndNineUseFullRowsOfThreeWithoutGrowingTaller() {

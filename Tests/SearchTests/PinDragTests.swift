@@ -145,6 +145,30 @@ final class PinDragTests: XCTestCase {
 
     // MARK: - the real gestures
 
+    func testTwoArcFavouritesDragBetweenWideCells() async throws {
+        let browser = makeBrowser(count: 3)
+        let prefs = browser.prefs
+        let previous = (prefs.arcSidebar, prefs.sideWidth, prefs.addressLine, prefs.pinSize)
+        defer { (prefs.arcSidebar, prefs.sideWidth, prefs.addressLine, prefs.pinSize) = previous }
+        prefs.arcSidebar = true
+        prefs.sideWidth = 232
+        prefs.addressLine = false
+        prefs.pinSize = .compact
+        let t = browser.tabs
+        browser.pin(t[0]); browser.pin(t[1])
+        browser.select(t[2])
+        let window = makeWindow(browser)
+        try await settle()
+        // 212pt split into 102pt, an 8pt gap, then 102pt.
+        let row = Metrics.strip + 23.5
+        try await drag(from: point(x: 61, y: row, in: window), through: [
+            point(x: 90, y: row, in: window),
+            point(x: 128, y: row, in: window),
+            point(x: 171, y: row, in: window),
+        ], in: window)
+        XCTAssertEqual(browser.squarePins.map(\.id), [t[1], t[0]].map(\.id))
+    }
+
     func testArcFavouritesDragFromFirstToFourthCell() async throws {
         let browser = makeBrowser(count: 5)
         let prefs = browser.prefs
@@ -250,6 +274,64 @@ final class PinDragTests: XCTestCase {
         ], in: window)
         XCTAssertNotNil(t[1].pin)
         XCTAssertEqual(browser.tabs.first?.id, t[1].id)
+    }
+
+    /// While creating the first square, only its 47 point row and the
+    /// margin under it should move the untouched rows. The carried row
+    /// must not enlarge the ZStack by its travel above the row's origin.
+    func testFirstArcPinDoesNotStretchLooseRowsWhileHeld() async throws {
+        let browser = makeBrowser(count: 4)
+        let prefs = browser.prefs
+        let previous = (prefs.arcSidebar, prefs.sideWidth, prefs.addressLine, prefs.pinSize,
+                        prefs.newTabPlace, prefs.newTabRowOnTop, prefs.hidesNewTabRow)
+        defer {
+            (prefs.arcSidebar, prefs.sideWidth, prefs.addressLine, prefs.pinSize,
+             prefs.newTabPlace, prefs.newTabRowOnTop, prefs.hidesNewTabRow) = previous
+        }
+        prefs.arcSidebar = true
+        prefs.sideWidth = 232
+        prefs.addressLine = false
+        prefs.pinSize = .compact
+        prefs.newTabPlace = .end
+        prefs.newTabRowOnTop = false
+        prefs.hidesNewTabRow = false
+        let tabs = browser.tabs
+        browser.select(tabs[0])
+        let window = makeWindow(browser)
+        let until = Date().addingTimeInterval(3)
+        let expectedFit: CGFloat = 1
+        while Date() < until,
+              SideBar.liveRows[tabs[0].id] == nil || SideBar.measured["fits"] != expectedFit {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try await settle()
+        let lead = try XCTUnwrap(SideBar.liveRows[tabs[0].id], "the source row is visible").midY
+        let before = try XCTUnwrap(SideBar.measured["drawn"])
+        let rowBefore = SideBar.newTabRow?.midY
+        let fitBefore = try XCTUnwrap(SideBar.measured["fits"])
+        XCTAssertEqual(fitBefore, expectedFit, "the viewport fits all original rows")
+        let start = point(x: 70, y: lead, in: window)
+        let last = try await carry(from: start, through: [
+            point(x: 70, y: lead - prefs.sideRow, in: window),
+            point(x: 70, y: lead - prefs.sideRow - 12, in: window),
+            point(x: 70, y: lead - 6, in: window),
+        ], in: window)
+        // A drop has not happened yet, but the first favourite's place
+        // is open. An unaffected row moves exactly by that block's height.
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertEqual(browser.pinnedCount, 0)
+        XCTAssertEqual(try XCTUnwrap(SideBar.measured["drawn"]), before, accuracy: 2)
+        XCTAssertEqual(try XCTUnwrap(SideBar.newTabRow).midY - XCTUnwrap(rowBefore), 59, accuracy: 2)
+        XCTAssertEqual(SideBar.measured["fits"], fitBefore, "No artificial scroll room")
+        try await send(.leftMouseUp, at: last, in: window)
+        try await settle()
+        XCTAssertEqual(browser.squarePins.map(\.id), [tabs[0].id])
+        XCTAssertEqual(try XCTUnwrap(SideBar.measured["drawn"]), before - prefs.sideRow - 2, accuracy: 2)
+        XCTAssertEqual(try XCTUnwrap(SideBar.newTabRow).midY - XCTUnwrap(rowBefore),
+                       59 - prefs.sideRow - 2, accuracy: 2)
+        browser.unpin(tabs[0])
+        window.contentView = nil
+        window.close()
     }
 
     func testReorderingStaysWithinEachBlock() async throws {

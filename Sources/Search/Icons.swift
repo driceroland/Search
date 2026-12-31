@@ -429,7 +429,10 @@ final class Favicons {
     /// follows Search's light or dark look, and a site that swaps its icon
     /// with it from script (GitHub), rather than declaring both, would
     /// otherwise have one look's icon overwrite the other's (#423).
-    func fetch(for tab: Tab, changed: Bool = false) {
+    ///
+    /// `early`: the document is in but the page is still loading. Only an icon
+    /// the page names is asked for; with none yet, nothing is concluded.
+    func fetch(for tab: Tab, changed: Bool = false, early: Bool = false) {
         // An extension's page has nothing to fetch, and its extension may
         // only have finished loading after the tab took its icon from the
         // cache (a tab brought back at launch).
@@ -461,7 +464,7 @@ final class Favicons {
 
         let shy = tab.shy
         let store = tab.store
-        tab.web.evaluateJavaScript(Favicons.probe) { [weak self, weak live] answer, error in
+        tab.web.evaluateJavaScript(Favicons.probe) { [weak self, weak live, weak tab] answer, error in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 // Navigation can replace the document before WebKit runs the probe.
@@ -473,6 +476,13 @@ final class Favicons {
                 }
                 // A failed probe can still fall back to the requested site's favicon.ico.
                 let declared = (result?["icons"] as? [[String: String]]) ?? []
+                if early, declared.isEmpty {
+                    self.busy.remove(busyKey)
+                    // The page may have finished meanwhile, and its own ask
+                    // been turned away as this one was under way.
+                    if let tab, !tab.loading { self.fetch(for: tab) }
+                    return
+                }
                 let candidates = Favicons.rank(declared, page: url, dark: dark)
                 Task { await self.download(candidates, site: site, page: page, dark: dark, shy: shy, store: store, live: live) }
             }

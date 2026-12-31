@@ -1,4 +1,5 @@
 import Foundation
+import JavaScriptCore
 import XCTest
 @testable import Search
 
@@ -70,5 +71,51 @@ final class ExtensionExternalTests: XCTestCase {
                        ["first", "last"])
         XCTAssertEqual(ExtensionExternal.pendingIDs(for: URL(string: "https://example.com/about")!, in: pending),
                        ["last"])
+    }
+
+    // MARK: - a site that calls its Safari extension by name (idea 1159)
+
+    private let recall = "ldbooahljamnocpaahaidnmlgfklbben"
+    private let safari = "com.wiki.recall.SafariExtension.Extension (25UGTC8NG3)"
+
+    /// Whom `browser.runtime.sendMessage(id, …)` reaches on a page at
+    /// `address`, as Recall's site calls it, with these extensions about.
+    private func reached(_ id: String, at address: String, listings: [String: [String]], store: Set<String>) throws -> String? {
+        let url = try XCTUnwrap(URL(string: address)), page = try XCTUnwrap(JSContext())
+        page.evaluateScript("""
+            var window = this, sent = null;
+            var location = { origin: "\(url.scheme!)://\(url.host!)", protocol: "\(url.scheme!):", hostname: "\(url.host!)", port: "", pathname: "/", search: "" };
+            var browser = { runtime: { sendMessage: function () { sent = Array.prototype.slice.call(arguments); return "answer"; } } };
+            """)
+        if let script = ExtensionExternal.script(listings: listings, names: ExtensionExternal.safariNames(for: store)) { page.evaluateScript(script) }
+        page.setObject(id, forKeyedSubscript: "id" as NSString)
+        XCTAssertEqual(page.evaluateScript("browser.runtime.sendMessage(id, { type: 'x' }, 7)")?.toString(), "answer")
+        XCTAssertNil(page.exception)
+        XCTAssertEqual(page.evaluateScript("JSON.stringify(sent.slice(1))")?.toString(), #"[{"type":"x"},7]"#, "the message itself is left alone")
+        return page.evaluateScript("sent[0]")?.toString()
+    }
+
+    func testRecallsSafariNameReachesTheStoresRecallOnItsOwnSiteOnly() throws {
+        let listings = [recall: ["https://app.recall.it/*"]]
+        XCTAssertEqual(try reached(safari, at: "https://app.recall.it/", listings: listings, store: [recall]), recall)
+        for elsewhere in ["https://recall.it/", "https://www.recall.it/", "http://app.recall.it/", "https://app.recall.it.example.com/", "https://example.com/"] {
+            XCTAssertEqual(try reached(safari, at: elsewhere, listings: listings, store: [recall]), safari, elsewhere)
+        }
+        // Not even where the extension lists another site.
+        XCTAssertEqual(try reached(safari, at: "https://example.com/", listings: [recall: ["https://example.com/*"]], store: [recall]), safari)
+    }
+
+    func testRecallsSafariNameNeedsTheStoresRecallThereAndListingThePage() throws {
+        let at = "https://app.recall.it/"
+        XCTAssertEqual(try reached(safari, at: at, listings: [recall: ["https://app.recall.it/*"]], store: []), safari, "off, or from a folder")
+        XCTAssertEqual(try reached(safari, at: at, listings: [recall: ["https://www.recall.it/*"]], store: [recall]), safari, "it no longer lists the page")
+        XCTAssertEqual(try reached(safari, at: at, listings: ["other": ["https://app.recall.it/*"]], store: [recall]), safari, "only another lists it")
+        XCTAssertEqual(try reached(safari, at: at, listings: [:], store: [recall]), safari)
+    }
+
+    func testEveryOtherIdIsLeftAlone() throws {
+        for id in [recall, "fgmemcockgckdpnachigffjipkffdghj", "com.wiki.recall.SafariExtension.Extension", safari.lowercased(), "toString"] {
+            XCTAssertEqual(try reached(id, at: "https://app.recall.it/", listings: [recall: ["https://app.recall.it/*"]], store: [recall]), id)
+        }
     }
 }

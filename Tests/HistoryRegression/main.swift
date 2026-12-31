@@ -499,6 +499,90 @@ private func testTitleChurnWaitsForTheNextWrite() {
     Checks.expect(quit.contains("(3) Inbox"), "quitting should write the latest title")
 }
 
+@MainActor
+private func testEverythingMatchesTitleOrAddress() {
+    Store.use("everything-matching")
+    let history = History()
+    let page = url("https://docs.example.test/q3")
+    history.record(page, title: "Weekly Report")
+    history.record(url("https://travel.example.test/trip"), title: "Straße nach İstanbul")
+    func titles(_ typed: String) -> [String] { history.everything(matching: typed).map(\.title) }
+
+    Checks.expect(titles("REPORT") == ["Weekly Report"], "a title should match whatever its case, got \(titles("REPORT"))")
+    Checks.expect(titles("docs.example") == ["Weekly Report"], "the address should match, got \(titles("docs.example"))")
+    Checks.expect(titles("report docs").isEmpty, "the end of a title and the start of its address are not one match")
+    Checks.expect(titles("İstanbul").count == 1 && titles("straße").count == 1, "a title that lowercases to other bytes should match")
+
+    history.retitle(page, "Monthly Summary")
+    Checks.expect(titles("summary") == ["Monthly Summary"] && titles("weekly").isEmpty, "a new title should replace the old one")
+}
+
+@MainActor
+private func testTraceAtAnAddressAndForgettingABatch() {
+    Store.use("trace-at")
+    let history = loadedHistory()
+    history.record(url("https://docs.example.test/q3#notes"), title: "Report")
+    let stored = history.everything().first { $0.title == "Report" }?.url.absoluteString ?? ""
+    Checks.expect(history.trace(at: stored)?.title == "Report", "the address as kept should find its page")
+    Checks.expect(history.trace(at: "https://DOCS.example.test/q3") == nil, "another spelling of it should not, as before")
+    Checks.expect(history.trace(at: "https://docs.example.test/") == nil, "a front door with no title is not listed, so not found")
+    Checks.expect(history.trace(at: "https://other.example.test/") == nil, "a page never visited is not found")
+
+    func filled(_ name: String) -> History {
+        Store.use(name)
+        // Read first: a page forgotten while the file is still being read
+        // leaves its front door for the read to settle.
+        let made = loadedHistory()
+        made.record(url("https://site.example.test/a"), title: "A")
+        made.record(url("https://site.example.test/b"), title: "B")
+        made.record(url("https://kept.example.test/c"), title: "C")
+        return made
+    }
+    let doomed: Set<String> = ["https://site.example.test/a", "https://site.example.test/b"]
+    let oneByOne = filled("forget-one-by-one"), batch = filled("forget-batch")
+    for key in doomed { oneByOne.forget(key) }
+    batch.forget(keys: doomed)
+    let left = { (h: History) in h.suggestions(for: "site", limit: 5).map(\.key) + h.everything().map(\.key) }
+    Checks.expect(left(oneByOne) == left(batch), "a batch should leave what one by one leaves, got \(left(batch)) and \(left(oneByOne))")
+    Checks.expect(!batch.suggestions(for: "site", limit: 5).contains { $0.kind == .visited }, "the front door those pages credited should go with them")
+}
+
+/// chrome.history.deleteUrl and deleteRange: nothing they name stays, listed or not.
+@MainActor
+private func testForgettingWhatTheListLeavesOut() {
+    let asked = ["https://a.example.test/x?q=a|b", "https://a.example.test/[x]", "https://a.example.test/100%", "https://m\u{fc}nchen.example.test/a#x",
+                 "https://A.example.test:443/b/", "https://a.example.test/c#one"]
+    Store.use("forget-at")
+    let history = loadedHistory()
+    for address in asked { history.record(url(address), title: "Page") }
+    for trace in history.everything() {
+        Checks.expect(history.trace(at: trace.url.absoluteString) == trace, "a page should be found at the address it is listed at: \(trace.url)")
+    }
+    for trace in history.everything() { history.forget(at: trace.url.absoluteString) }
+    Checks.expect(history.everything().isEmpty, "every listed address should be forgotten, left \(history.everything().map(\.key))")
+    Checks.expect(history.suggestions(for: "example.test", limit: 9).allSatisfy { $0.kind != .visited }, "and their front doors with them")
+
+    history.record(url("https://site.example.test/p#one"), title: "P")
+    history.forget(at: "https://site.example.test/p#two")
+    Checks.expect(history.everything().isEmpty, "a page is kept once for every section, so any of them forgets it")
+
+    // A front door visited, forgotten before its title came.
+    history.record(url("https://door.example.test/"), title: "")
+    history.forget(at: "https://door.example.test/")
+    Checks.expect(history.suggestions(for: "door", limit: 5).allSatisfy { $0.kind != .visited }, "a hidden front door should go by its address")
+
+    let then = Date(timeIntervalSinceNow: -7200), before = Date(timeIntervalSinceNow: -90_000)
+    history.record(url("https://old.example.test/kept"), title: "Kept", at: before)
+    history.record(url("https://door.example.test/"), title: "", at: then)
+    history.record(url("https://range.example.test/p"), title: "P", at: then)
+    history.forget(from: then.addingTimeInterval(-60), to: then.addingTimeInterval(60))
+    Checks.expect(history.everything().map(\.title) == ["Kept"], "a range should leave only what is outside it")
+    for gone in ["door", "range"] {
+        Checks.expect(history.suggestions(for: gone, limit: 5).allSatisfy { $0.kind != .visited }, "\(gone) should not be offered after its range went")
+    }
+    Checks.expect(history.suggestions(for: "old", limit: 5).contains { $0.kind == .visited }, "a page outside the range stays offered")
+}
+
 @main
 private struct HistoryRegression {
     @MainActor
@@ -515,6 +599,9 @@ private struct HistoryRegression {
         testTitlesPathsAndSlipsFillWhatTheAddressLeaves()
         testTitleChurnWaitsForTheNextWrite()
         testTrailingSlashIsOnePage()
+        testEverythingMatchesTitleOrAddress()
+        testTraceAtAnAddressAndForgettingABatch()
+        testForgettingWhatTheListLeavesOut()
 
         guard Checks.failures.isEmpty else {
             fputs("\(Checks.failures.count) History regression assertion(s) failed.\n", stderr)

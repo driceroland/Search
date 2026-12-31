@@ -54,7 +54,6 @@ struct HistoryPanel: View {
     @State private var clearsSpan: History.Span = .all
     /// The date and time Custom… clears from, initially the start of today.
     @State private var customStart = Calendar.current.startOfDay(for: Date())
-    @State private var picking = false
     @State private var picked = Set<String>()
     @State private var pickAnchor: String?
     private var clearing: Bool { browser.recallMode == .clearing }
@@ -86,8 +85,8 @@ struct HistoryPanel: View {
                                         if !first { Rule() }
                                         Row(
                                             trace: trace,
-                                            picking: picking,
                                             picked: picked.contains(trace.key),
+                                            choosing: !picked.isEmpty,
                                             go: {
                                                 // In this tab, as Chrome's
                                                 // history does: Back returns here.
@@ -107,7 +106,7 @@ struct HistoryPanel: View {
                                                 browser.history.forget(trace.key)
                                                 refresh()
                                             },
-                                            activatePick: { activatePick(trace.key) },
+                                            togglePick: { togglePick(trace.key) },
                                             rememberAnchor: { pickAnchor = trace.key }
                                         )
                                     }
@@ -135,7 +134,7 @@ struct HistoryPanel: View {
         } foot: {
             if clearing {
                 sweeps
-            } else if picking {
+            } else if !picked.isEmpty {
                 HStack {
                     Text(picked.count == 1 ? "1 selected" : "\(picked.count) selected")
                         .font(.system(size: 12))
@@ -145,9 +144,7 @@ struct HistoryPanel: View {
                         Pill("Select All") { picked = Set(traces.map(\.key)) }
                     }
                     Pill("Remove", tint: .red) { forgetPicked() }
-                        .opacity(picked.isEmpty ? 0.35 : 1)
-                        .allowsHitTesting(!picked.isEmpty)
-                    Pill("Cancel") { stopPicking() }
+                    Pill("Clear Selection") { clearSelection() }
                 }
             } else {
                 HStack {
@@ -155,9 +152,6 @@ struct HistoryPanel: View {
                         .font(.system(size: 12))
                         .foregroundStyle(Palette.muted)
                     Spacer()
-                    if !traces.isEmpty {
-                        Pill("Select") { withAnimation(Motion.quick) { picking = true } }
-                    }
                     Pill("Export…") { browser.exportHistory() }
                     Pill("Clear…") { withAnimation(Motion.settle) { browser.recallMode = .clearing } }
                 }
@@ -175,9 +169,9 @@ struct HistoryPanel: View {
         // Another space may keep a history of its own (Spaces.history).
         .onChange(of: browser.spaceID) { _, _ in refresh() }
         .onChange(of: clearing) { _, clearing in
-            if clearing { stopPicking() }
+            if clearing { clearSelection() }
+            syncPickKeys()
         }
-        .onChange(of: picking) { _, _ in syncPickKeys() }
         .onChange(of: picked) { _, _ in syncPickKeys() }
         .onChange(of: traces.count) { _, _ in syncPickKeys() }
         .onChange(of: hunting) { _, _ in syncPickKeys() }
@@ -185,31 +179,31 @@ struct HistoryPanel: View {
 
     private func syncPickKeys() {
         HistoryPickKeys.handlers = HistoryPickKeys.Handlers(
-            active: { picking && !clearing },
+            active: { !clearing && !traces.isEmpty },
+            window: { [weak browser] in browser?.window },
+            picked: { !picked.isEmpty },
             searchFocused: { hunting },
             selectAll: { picked = Set(traces.map(\.key)) },
             remove: { forgetPicked() },
-            cancel: { stopPicking() }
+            cancel: { clearSelection() }
         )
     }
 
-    private func activatePick(_ key: String) {
+    private func togglePick(_ key: String) {
         let order = traces.map(\.key)
         let flags = TabClick.flags
-        HistoryPick.click(
+        HistoryPick.checkbox(
             order: order,
             key: key,
             command: flags.contains(.command),
             shift: flags.contains(.shift),
-            picking: &picking,
             picked: &picked,
             anchor: &pickAnchor
         )
     }
 
-    private func stopPicking() {
+    private func clearSelection() {
         withAnimation(Motion.quick) {
-            picking = false
             picked.removeAll()
             pickAnchor = nil
         }
@@ -219,7 +213,7 @@ struct HistoryPanel: View {
         let keys = picked
         guard !keys.isEmpty else { return }
         browser.history.forget(keys: keys)
-        stopPicking()
+        clearSelection()
         refresh()
     }
 
@@ -314,9 +308,7 @@ struct HistoryPanel: View {
         }
         lines = made
         if !picked.isEmpty {
-            let visible = Set(traces.map(\.key))
-            picked = picked.intersection(visible)
-            if picked.isEmpty, picking { picking = false }
+            picked = picked.intersection(Set(traces.map(\.key)))
         }
     }
 
@@ -355,74 +347,87 @@ struct HistoryPanel: View {
     /// scan for, in the order you scan them.
     private struct Row: View {
         let trace: History.Trace
-        let picking: Bool
         let picked: Bool
+        /// Something in the list is picked: every row shows its check.
+        let choosing: Bool
         let go: () -> Void
         let newTab: (_ front: Bool) -> Void
         let forget: () -> Void
-        let activatePick: () -> Void
+        let togglePick: () -> Void
         let rememberAnchor: () -> Void
 
         @State private var hovering = false
 
         var body: some View {
             HStack(spacing: 12) {
-                if picking {
-                    Image(systemName: picked ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 16, weight: .regular))
-                        .foregroundStyle(picked ? Palette.ink : Palette.muted)
-                        .frame(width: 16, height: 16)
-                        .accessibilityHidden(true)
+                // The site's mark, or the row's check: under the pointer,
+                // and on every row once one is picked. A click there picks
+                // the row; anywhere else opens the page.
+                ZStack {
+                    if picked || choosing || hovering {
+                        Image(systemName: picked ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 16, weight: .regular))
+                            .foregroundStyle(picked ? Palette.ink : Palette.muted)
+                    } else {
+                        Mark(icon: Favicons.shared.cached(for: trace.url),
+                             letter: trace.address.first.map { String($0).uppercased() } ?? "•", size: 16)
+                    }
                 }
-                Mark(icon: Favicons.shared.cached(for: trace.url),
-                     letter: trace.address.first.map { String($0).uppercased() } ?? "•", size: 16)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(trace.title.isEmpty ? Address.withoutWWW(trace.address) : trace.title)
-                        .font(.system(size: 13))
-                        .foregroundStyle(Palette.ink)
-                        .lineLimit(1)
-                    Text(Address.withoutWWW(trace.address))
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                .frame(width: 16, height: 16)
+                .padding(8)
+                .contentShape(Rectangle())
+                .onTapGesture { togglePick() }
+                .padding(-8)
+                .accessibilityElement()
+                .accessibilityLabel(picked ? "Deselect" : "Select")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { togglePick() }
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(trace.title.isEmpty ? Address.withoutWWW(trace.address) : trace.title)
+                            .font(.system(size: 13))
+                            .foregroundStyle(Palette.ink)
+                            .lineLimit(1)
+                        Text(Address.withoutWWW(trace.address))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(Palette.muted)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer(minLength: 8)
+                    if hovering {
+                        Quick("Remove", tint: .red.opacity(0.75), act: forget)
+                    } else {
+                        Text(When.clock(trace.last))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(Palette.muted)
+                            .monospacedDigit()
+                    }
                 }
-                Spacer(minLength: 8)
-                if !picking, hovering {
-                    Quick("Remove", tint: .red.opacity(0.75), act: forget)
-                } else if !picking {
-                    Text(When.clock(trace.last))
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(Palette.muted)
-                        .monospacedDigit()
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    let flags = TabClick.flags
+                    if flags.contains(.shift), !flags.contains(.command) {
+                        togglePick()
+                        return
+                    }
+                    if flags.contains(.command) {
+                        rememberAnchor()
+                        newTab(flags.contains(.shift))
+                        return
+                    }
+                    rememberAnchor()
+                    go()
                 }
+                .overlay { MiddleClick { newTab(false) } }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
-            .background((picking && picked) || hovering ? Palette.hover : .clear)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                let flags = TabClick.flags
-                if picking {
-                    activatePick()
-                    return
-                }
-                if flags.contains(.shift), !flags.contains(.command) {
-                    activatePick()
-                    return
-                }
-                if flags.contains(.command) {
-                    rememberAnchor()
-                    newTab(flags.contains(.shift))
-                    return
-                }
-                rememberAnchor()
-                go()
-            }
+            .background(picked || hovering ? Palette.hover : .clear)
             .onHover { hovering = $0 }
             .animation(Motion.quick, value: hovering)
             .animation(Motion.quick, value: picked)
-            .accessibilityAddTraits(picking && picked ? .isSelected : [])
+            .accessibilityAddTraits(picked ? .isSelected : [])
         }
     }
 }
@@ -536,6 +541,7 @@ struct DownloadsPanel: View {
                                     KeptRow(
                                         keep: keep,
                                         prefs: browser.prefs,
+                                        compact: compact,
                                         open: { loot.open(keep) },
                                         reveal: { loot.reveal(keep) },
                                         forget: { loot.forget(keep) }
@@ -785,6 +791,7 @@ struct DownloadsPanel: View {
     private struct KeptRow: View {
         let keep: Keep
         @ObservedObject var prefs: Preferences
+        let compact: Bool
         let open: () -> Void
         let reveal: () -> Void
         let forget: () -> Void
@@ -810,12 +817,15 @@ struct DownloadsPanel: View {
                 }
                 Spacer(minLength: 8)
                 if hovering {
-                    if prefs.downloadIcons {
+                    // Three words leave the name no room in the narrow list.
+                    if prefs.downloadIcons || compact {
                         HStack(spacing: 2) {
+                            if keep.stillThere { QuickIcon("arrow.up.forward.app", "Open", act: open) }
                             if keep.stillThere { QuickIcon("folder", "Show in Finder", act: reveal) }
                             QuickIcon("xmark", "Remove", tint: .red, act: forget)
                         }
                     } else {
+                        if keep.stillThere { Quick("Open", act: open) }
                         if keep.stillThere { Quick("Show in Finder", act: reveal) }
                         Quick("Remove", tint: .red.opacity(0.75), act: forget)
                     }

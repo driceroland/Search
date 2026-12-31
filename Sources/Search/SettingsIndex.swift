@@ -153,7 +153,8 @@ enum SettingsIndex {
 
     // MARK: - rows
 
-    static let items: [SettingsItem] = ([
+    /// Every row there is, whatever this Mac has: what the budget counts.
+    static let written: [SettingsItem] = [
         // General
         .init(id: "general.default", group: "browser", icon: "link.badge.plus",
               title: "Open links from other apps", detail: "Make Search the browser Mail, Slack and the rest send links to",
@@ -470,7 +471,7 @@ enum SettingsIndex {
               words: ["toolbar", "buttons", "navigation", "hide", "back", "forward", "reload", "minimal", "clean"], kind: .wide, advanced: true, within: "buttons.shown"),
         .init(id: "foot.shown", group: "tablook", icon: "square.grid.3x1.below.line.grid.1x2",
               title: "Buttons under the column", detail: "Untick New tab, extensions, bookmarks or your profile to hide its button",
-              more: "New tab is the row under the tabs; ⌘T, a double-click below the tabs and the column's menu still open one. Across the top, the other buttons sit at the row's end. A pinned extension keeps its own button, and Bookmarks and Settings › Extensions are still in the menus.",
+              more: "New tab is the row under the tabs, or above them with New tab row on top; ⌘T, a double-click below the tabs and the column's menu still open one. Across the top, the other buttons sit at the row's end. A pinned extension keeps its own button, and Bookmarks and Settings › Extensions are still in the menus.",
               keys: ["column.newTab.hidden", "foot.extensions.hidden", "foot.bookmarks.hidden", "foot.profile.hidden"],
               words: ["toolbar", "buttons", "footer", "bottom", "hide", "new tab", "plus", "extensions", "puzzle", "bookmarks", "profile", "customise", "customize", "minimal", "clean"], kind: .wide, advanced: true, within: "buttons.shown"),
         .init(id: "sidebar.foldButton", group: "tablook", icon: "sidebar.left",
@@ -490,6 +491,11 @@ enum SettingsIndex {
               title: "What's playing in other tabs", detail: "At the foot of the sidebar, to pause it, play it again or go to it",
               more: "A tab playing sound while you're on another one shows above the sidebar's foot.",
               keys: ["sidebar.player"], words: ["media", "music", "now playing", "pause", "player", "sound", "audio"], kind: .note, findOnly: true),
+        .init(id: "sidebar.expandPlayers", group: "window", icon: "play.rectangle",
+              title: "Expand player on hover",
+              detail: "Seek, jump 10 seconds, change volume and control Spotify from the sidebar",
+              keys: ["sidebar.expandPlayers"], words: ["media", "video", "music", "seek", "volume", "spotify", "player", "hover"],
+              advanced: true, within: "window.column"),
         .init(id: SpotifyPlayer.settingKey, group: "window", icon: "music.note",
               title: "Spotify in the sidebar", detail: "The song playing in your Spotify app shows at the foot of the sidebar",
               more: "Pause, play, skip or go back, or bring Spotify to the front from its row. macOS asks once whether Search may control Spotify; no Spotify account is connected. The Album art row loads the song's cover from Spotify's image server.",
@@ -521,6 +527,10 @@ enum SettingsIndex {
               keys: ["bookmarks.side"], words: ["favorites bar", "bookmarks toolbar", "sidebar", "column", "folders",
                                                  "inline", "tree", "expand", "nested", "fold", "outline"],
               parent: "bookmarks.bar"),
+        .init(id: "bookmarks.side.reuse", group: "tablook", icon: "arrow.right.square",
+              title: "Bookmarks go to their open tab", detail: "A click in the sidebar goes to the tab already on that page, if there is one",
+              keys: ["bookmarks.side.reuse"], words: ["switch to tab", "already open", "duplicate", "existing tab", "reuse"],
+              within: "bookmarks.side"),
         .init(id: "bookmarks.extras", group: "tablook", icon: "bookmark",
               title: "Bookmarks bar", detail: "Icons only, or only on new tabs",
               kind: .wide, advanced: true),
@@ -555,8 +565,12 @@ enum SettingsIndex {
         // Tabs
         .init(id: "tabs.newPlace", group: "newtabs", icon: "arrow.right.to.line",
               title: "New tab position", detail: "Where a link or ⌘T's new tab goes in the row",
-              more: "After current puts a link you ⌘-click right after its page; ⌘T's new tab goes at the end unless ⌘T opens after current too is on. Pins stay first; a link from a group stays in it. With the tabs down the side, Top also puts the New tab row above the tabs, under any groups.",
+              more: "After current puts a link you ⌘-click right after its page; ⌘T's new tab goes at the end unless ⌘T opens after current too is on. Pins stay first; a link from a group stays in it. With the tabs down the side, Top also puts the New tab row above the tabs, under any groups; New tab row on top puts the row there without moving new tabs.",
               keys: ["tabs.newPlace"], words: ["new tab", "order"]),
+        .init(id: "tabs.newRowTop", group: "newtabs", icon: "arrow.up.to.line",
+              title: "New tab row on top", detail: "Put the New tab row above the tabs in the column",
+              more: "Only the row moves: new tabs still open where New tab position says, so with After current and ⌘T opens after current too, a new tab from ⌘T or the row comes right after the tab you're on. A link you ⌘-click already goes after its page. New tab position on Top puts the row there anyway. Across the top the + stays where it is.",
+              keys: ["column.newTab.top"], words: ["new tab", "plus", "button", "row", "top", "above", "column", "sidebar", "order", "position"], within: "tabs.newPlace"),
         .init(id: "tabs.privateWindow", group: "newtabs", icon: "macwindow",
               title: "Open private tabs in a separate window", detail: "⇧⌘N and Open in Private Tab use one private window for each profile",
               keys: ["tabs.privateWindow"], words: ["private browsing", "incognito"], within: "tabs.newPlace"),
@@ -593,7 +607,7 @@ enum SettingsIndex {
               advanced: true, within: "tabs.closeShortcut"),
         .init(id: "tabs.keepWindow", group: "closing", icon: "macwindow",
               title: "Keep the window when its last tab closes", detail: "⌘W on the last, empty tab leaves it; ⇧⌘W closes the window",
-              more: "As in Arc: closing the last page leaves an empty tab, and closing that one does nothing more, so a window isn't closed by a ⌘W too many.",
+              more: "As in Arc: closing the last page leaves an empty tab, and closing that one does nothing more, so a window isn't closed by a ⌘W too many. A window with several spaces keeps its empty tab either way, so the other spaces don't close with it, unless Close the window with its last page is on.",
               keys: ["tabs.keepWindow"], words: ["last tab", "close window", "keep window", "cmd w"], advanced: true, within: "tabs.closeShortcut"),
         .init(id: "tabs.closeWindowWithPage", group: "closing", icon: "xmark.rectangle",
               title: "Close the window with its last page", detail: "⌘W on the only page closes the window instead of leaving an empty tab",
@@ -810,6 +824,10 @@ enum SettingsIndex {
               title: "Float the video on its own", detail: "A playing video comes out when you leave its tab, or Search",
               more: "It goes back into its tab when you return, and stays put while its window is still in view on another screen. ⇧⌘P still floats one by hand. A Google Meet call has its own switch: Google Meet's own mini window.",
               keys: ["float.leave", "float.away"], words: ["pip", "picture in picture", "switch apps"], kind: .wide),
+        .init(id: ScrolledPast.key, group: "video", icon: "arrow.down.to.line",
+              title: "Float a video you scroll past", detail: "Picture in picture while you read below it, back in the page when you scroll up to it",
+              more: "Once about half of the video is out of sight. Always macOS's picture in picture, even when The floating video is Search's window, which would take the whole page along. Picture in picture's own button, or View › Float Video, puts the video back and scrolls to it.",
+              keys: [ScrolledPast.key], words: ["pip", "picture in picture", "float", "scroll", "scroll past", "scroll down", "comments", "pop out"], within: "float.own"),
         .init(id: "float.minimize", group: "video", icon: "minus.circle",
               title: "Minimize the floating video", detail: "A button tucks the floating video small. The same button brings it back",
               keys: ["float.minimize"], words: ["minimize", "pip", "collapse", "small"], kind: .note, findOnly: true),
@@ -822,6 +840,9 @@ enum SettingsIndex {
               more: "As in Safari. Stop Media with Sound lets a muted video start and keeps sound waiting for a click; a site's card can let it play sound. Allow All lets every site play with sound, Never lets none start until clicked.",
               keys: [Preferences.waitsKey, Preferences.soundKey],
               words: ["autoplay", "auto-play", "videos wait for a click", "sound", "allow all", "never auto-play", "stop media with sound"]),
+        .init(id: Preferences.smoothSpeedKey, group: "video", icon: "gauge.with.dots.needle.67percent",
+              title: "Smoother speed changes (may use more energy)", detail: "Reduces pauses when changing playback speed. Reopen the tab after changing this setting.",
+              keys: [Preferences.smoothSpeedKey], words: ["playback speed", "playback rate", "stutter", "freeze", "2x", "video speed controller"], within: "media.click"),
         .init(id: "video.keys", group: "video", icon: "space",
               title: "Space and arrow keys control videos", detail: "Space plays or pauses a clicked video, and ← → skip five seconds, as in Chrome",
               more: "For videos with the browser's own controls. Players a site draws itself, as on YouTube, keep their own keys.",
@@ -984,6 +1005,11 @@ enum SettingsIndex {
               title: "Pinned rows", detail: "Pins as rows under the squares, and Clear over the rest",
               more: "As in Arc: squares for the sites you live in, rows for pages you keep, and a line over the rest with Clear. Right-click a tab to pin it as a row. A row taken away from its page goes back with a click on its icon.",
               keys: ["pins.list"], words: ["arc", "pinned", "back to pinned page", "reset pin", "favicon", "go home"], parent: "tabs.layout"),
+        .init(id: "pins.meetings", group: "pins", icon: "calendar.badge.clock",
+              title: "Next meeting on calendar pins", detail: "A countdown on a calendar's pinned square for a meeting in the next 15 minutes",
+              more: "As in Arc: a pinned Google Calendar, Notion Calendar or Outlook calendar shows \"5m\" on its square in the last 15 minutes before your next meeting, and \"now\" while it runs. Read from the Mac's Calendar, which holds your Google, Exchange and iCloud accounts, so macOS asks once; nothing is read from the page, and nothing is stored or sent. The meeting's title shows with the pointer on the pin. All-day, declined and free events are left out. Every calendar on the Mac counts until you choose some off with Choose…, for a pinned work calendar.",
+              keys: ["pins.meetings"], words: ["calendar", "meeting", "event", "countdown", "google calendar", "notion calendar", "outlook", "arc", "favourites", "choose calendars", "which calendars", "work calendar"],
+              within: "pins.list"),
         .init(id: "pins.listedTiles", group: "pins", icon: "square.grid.2x2",
               title: "Listed pins as tiles", detail: "The space's own pins as a bare tile grid, as Zen's Essentials",
               more: "Under the squares every space keeps. Off unless turned on: with Pinned rows they stay tall rows. Pin folders and pins inside them stay as rows. Tiles are clear at rest and grey under the pointer or when live.",
@@ -996,11 +1022,13 @@ enum SettingsIndex {
               keys: ["pins.preview"],
               words: ["preview", "hover", "hover card", "glance", "peek", "thumbnail", "pinned", "gmail", "unread", "calendar", "arc"], kind: .note, findOnly: true),
         .init(id: "pins.folders", group: "pins", icon: "folder",
-              title: "Folders in pinned rows", detail: "Pinned rows in folders, folders in folders, as in Arc",
-              more: "Right-click a pinned row and choose New Folder, or drag a row onto a folder. Right-click the folder › Colour… to give it a colour, or None to clear it. A folder folds with a click and holds up to five levels. Bringing Arc over keeps its folders as folders here. New Live Folder… fills one from a site's RSS or Atom feed, kept fresh every half hour.",
-              keys: ["pins.folders"],
+              title: "Folders in pinned rows", detail: "Group pins in folders in the sidebar or across the top",
+              more: "Right-click a pinned tab across the top or a pinned row in the sidebar and choose New Folder, or drag a pin onto a folder. Right-click the folder › Colour… to give it a colour, or None to clear it. A folder folds with a click and holds up to five levels. Bringing Arc over keeps its folders as folders here. New Live Folder… fills one from a site's RSS or Atom feed, kept fresh every half hour.",
               words: ["arc", "folder", "folders", "nested", "subfolder", "pinned folder", "pinned tabs", "organise", "organize",
-                      "live folder", "feed", "rss", "atom", "color", "colour"], kind: .note, findOnly: true),
+                      "live folder", "feed", "rss", "atom", "color", "colour"], kind: .wide, advanced: true),
+        .init(id: "tabs.horizontalPinFolders", group: "pins", icon: "folder",
+              title: "Show pin folders in the horizontal tab bar", detail: "Group pinned tabs into folders when tabs are across the top",
+              keys: ["tabs.horizontalPinFolders"], words: ["pin folders", "pinned tabs", "top tab bar", "horizontal"], advanced: true, within: "pins.folders"),
         .init(id: "pins.clicks", group: "pins", icon: "pin",
               title: "Clicks on pins", detail: "⌘-click opens a tab, and links from a pin open beside it",
               kind: .wide, advanced: true),
@@ -1009,19 +1037,19 @@ enum SettingsIndex {
               more: "After half a second, a small list beside the column shows the pages in the folder itself, not in the folders inside it, the one opened last at the top and any not opened yet after them, in the folder's order. A click opens one and the folder stays folded. Live folders are left out. A folded tab group's heading does the same, listing the group's tabs, below the heading when the tabs are along the top.",
               keys: ["pins.folderPeek"],
               words: ["arc", "folder", "folded", "collapsed", "peek", "preview", "hover", "list", "pinned folder", "recent", "tab group", "group"],
-              parent: "pins.list", advanced: true),
+              parent: "pins.list", advanced: true, within: "pins.folders"),
         .init(id: "tabs.preview", group: "pins", icon: "rectangle.on.rectangle",
               title: "Preview every tab on hover", detail: "The card pins show, for any tab in the column too",
               more: "Rest the pointer on a tab's row, its tile in the column of icons or a page in a peek list, and after a moment a small card shows its page as it is, or as it was left if it's asleep, with its title and unread count. Never for the tab in front. Pins show it without this switch.",
               keys: ["tabs.preview"],
               words: ["preview", "hover", "hover card", "glance", "thumbnail", "tab preview", "tab hover", "chrome"],
-              advanced: true, within: "pins.folderPeek"),
+              advanced: true, within: "pins.folders"),
         .init(id: "pins.folderKeepsOpen", group: "pins", icon: "eye",
               title: "Open pins stay under a folded folder", detail: "Its pages you have open stay listed under its heading, as in Arc, until ⌘W",
               more: "A folded pin folder keeps listing, under its heading, its own pins that are open, and those Search put to sleep after a while or that you put to sleep. One closed with ⌘W, or not opened since Search started, goes back in, still in the folder. Those in a folder inside it stay listed too, and live folders are left as they are. Off, only the page you are on shows under a folded folder.",
               keys: ["pins.folderKeepsOpen"],
               words: ["arc", "folder", "folded", "collapsed", "open", "opened", "loaded", "awake", "visible", "keep", "pinned folder", "tabs"],
-              advanced: true, within: "pins.folderPeek"),
+              advanced: true, within: "pins.folders"),
         .init(id: "pins.slash", group: "pins", icon: "slash.circle",
               title: "A slash on a pinned row away from its page",
               detail: "Between its icon and its title, while the pin is somewhere else",
@@ -1223,7 +1251,7 @@ enum SettingsIndex {
               keys: ["tabs.splitRow"], words: ["split", "side by side", "half", "50/50", "one line", "column", "sidebar"],
               parent: "tabs.dropOnto", advanced: true, within: "peek.split"),
         .init(id: "mouse.habits", group: "mouse", icon: "computermouse",
-              title: "Mouse and key habits", detail: "Backspace goes back, swipe taps, middle-button scrolling, a smooth wheel, menu extras",
+              title: "Mouse and key habits", detail: "Backspace goes back, middle-button scrolling, a smooth wheel, page bounce, menu extras",
               kind: .wide, advanced: true),
         .init(id: "keys.backspaceBack", group: "mouse", icon: "delete.left",
               title: "Backspace goes back", detail: "⌫ goes back a page and ⇧⌫ forward, as older browsers did",
@@ -1253,6 +1281,9 @@ enum SettingsIndex {
               title: "Smooth scrolling with a mouse wheel", detail: "Each notch of the wheel glides over a few frames, as in Chrome, instead of jumping",
               more: "A trackpad, and a mouse that scrolls smoothly on its own, are left as they are. With ⌘, ⌃ or ⌥ held a notch goes to the page as it comes, for zooming.",
               keys: ["wheel.smooth"], words: ["smooth scrolling", "mouse wheel", "notch", "logitech", "jumpy", "choppy", "chrome"], advanced: true, within: "mouse.habits"),
+        .init(id: "pages.bounce", group: "mouse", icon: "arrow.up.and.down",
+              title: "Bounce at the top and bottom", detail: "Pages stretch past their ends and spring back, as in Safari",
+              keys: ["pages.bounce"], words: ["elastic", "rubber band", "spring", "bouncy", "overscroll", "scroll", "trackpad", "arc"], advanced: true, within: "mouse.habits"),
         .init(id: "wheel.zoom", group: "mouse", icon: "plus.magnifyingglass",
               title: "Zoom with ⌘ and the mouse wheel", detail: "Each notch with ⌘ held zooms the page in or out, as ⌘+ and ⌘− do",
               more: "A trackpad pinches to zoom and is left as it is. Off, ⌘ and the wheel go to the page, which maps and design tools use themselves.",
@@ -1396,7 +1427,9 @@ enum SettingsIndex {
         .init(id: "note.flick", group: "video", icon: "hand.raised.fingers.spread",
               title: "Flick the floating video to a corner", detail: "Always there: two fingers send it to the corner they point at",
               keys: ["float.flicks"], words: ["flick", "corner"], kind: .note, findOnly: true),
-    ] as [SettingsItem]).filter(offered)
+    ]
+
+    static let items = written.filter(offered)
 
     /// Rows for a feature this Mac's WebKit doesn't have aren't listed at
     /// all, on the page or in the find field (see Privacy.swift).
@@ -1478,7 +1511,7 @@ enum SettingsIndex {
         case "inspector.dark": return prefs.look != .dark
         case YouTubePiPSkip.key: return prefs.floatStyle == .search
         case SpotifyRowStyle.key: return prefs.showsSpotifyPlayer && prefs.sidebar && !prefs.sideIcons
-        case "sidebar.roomy", "sidebar.player", "sidebar.spotify", "sidebar.doorsUp", "sidebar.foldButton", "sidebar.narrowIcons", "sidebar.arc": return prefs.sidebar && !prefs.sideIcons
+        case "sidebar.roomy", "sidebar.player", "sidebar.expandPlayers", "sidebar.spotify", "sidebar.doorsUp", "sidebar.foldButton", "sidebar.narrowIcons", "sidebar.arc": return prefs.sidebar && !prefs.sideIcons
         case "sidebar.narrowIcons.helm": return prefs.sidebar && !prefs.sideIcons && prefs.narrowsToIcons && !prefs.toolbar && prefs.helmDoors > 0
         // Above the page with the address, the doors aren't in the column;
         // one alone never goes down to a row of its own (it would under 116).
@@ -1488,7 +1521,7 @@ enum SettingsIndex {
         case "tabs.sleep.selfSaving", PageLimit.key: return prefs.sleepsTabs
         case "downloads.twice": return !prefs.asksWhereToSave
         case "downloads.rememberFolder": return prefs.asksWhereToSave
-        case "sidebar.hides", "sidebar.slides", "sidebar.liveReflow", "layout.cards", "pins.list": return prefs.sidebar
+        case "sidebar.hides", "sidebar.slides", "sidebar.liveReflow", "layout.cards", "pins.list", "pins.meetings": return prefs.sidebar
         case "extensions.atAddress": return prefs.sidebar && !prefs.iconColumn && prefs.addressLine && !prefs.toolbar
         case "extensions.atTop": return prefs.extensionsAtTopOffered
         case "layout.cardsFullScreen": return prefs.sidebar && prefs.cards
@@ -1508,12 +1541,15 @@ enum SettingsIndex {
         case "window.glass.pages", "window.glass.dark": return prefs.glass
         // With spaces on they are in the space's Colour…, beside its colour.
         case "window.glass.clear", "window.glass.grain": return prefs.glass && !prefs.usesSpaces
-        case "pins.folders", "pins.slash", "pins.listedTiles", "pins.folderKeepsOpen": return prefs.sidebar && prefs.listsPins
-        case "pins.folderPeek": return prefs.sidebar || prefs.usesTabGroups
+        case "tabs.horizontalPinFolders": return !prefs.sidebar
+        case "pins.folderKeepsOpen": return !prefs.sidebar || prefs.listsPins
+        case "pins.slash", "pins.listedTiles": return prefs.sidebar && prefs.listsPins
+        case "pins.folderPeek": return prefs.sidebar || prefs.usesTabGroups || prefs.horizontalPinFolders
         case "tabs.preview": return prefs.sidebar
         case "sidebar.foldIcons", "sidebar.foldStays": return prefs.sidebar && !prefs.sideHides
         case "sidebar.icons.pills": return prefs.sidebar && !prefs.sideHides && prefs.foldsToIcons
         case "bookmarks.side": return prefs.sidebar && prefs.bookmarksBar
+        case "bookmarks.side.reuse": return prefs.sideBookmarks
         // Icons only: on the bar above the page or in the column alike.
         case "bookmarks.iconsOnly": return prefs.bookmarksBar
         case "bookmarks.newTabOnly": return prefs.bookmarksBar && !prefs.sideBookmarks
@@ -1537,6 +1573,7 @@ enum SettingsIndex {
         case "spaces.buttons.everyProfile": return prefs.showsSpaceButtons && prefs.profilesInOneWindow && Profiles.shared.several
         case "spaces.spreadPages": return prefs.usesSpaces && prefs.spreadDoor
         case "tabs.frontBeside", "tabs.newAfterCurrent": return prefs.newTabPlace == .next
+        case "tabs.newRowTop": return prefs.sidebar
         case "newtab.recent", "newtab.arc": return prefs.floatingNewTab
         case "mail.default": return prefs.webmail != .none
         case "links.peek.stays", "links.peek.mission": return prefs.peeksLinks || prefs.pinsPeek
@@ -1591,7 +1628,7 @@ enum SettingsIndex {
         case "inspector.dark": return "Only while Search isn't set to Dark"
         case "downloads.rememberFolder": return "Turn on Ask where to save each file in General › Downloads"
         case YouTubePiPSkip.key: return "Choose Search’s window under Browsing › The floating video"
-        case "toolbar.left", "tabs.compact", "address.width", "window.top": return "Only with the tabs across the top"
+        case "toolbar.left", "tabs.compact", "address.width", "window.top", "tabs.horizontalPinFolders": return "Only with the tabs across the top"
         case "bookmarks.extras": return "Only with the bookmarks bar shown"
         case "tabs.click": return "Only with titles in the column or tabs across the top"
         case "sidebar.roomy", "sidebar.doorsUp", "sidebar.foldButton", "sidebar.narrowIcons", "sidebar.arc": return "Only with titles in the column"
@@ -1623,7 +1660,7 @@ enum SettingsIndex {
         case "spaces.dots", "spaces.plus": return "Only with One button per space on"
         case "spaces.buttons.everyProfile": return "Only with One button per space and Profiles in one window on"
         case "spaces.spreadPages": return "Only with Every space side by side on"
-        case "sidebar.player", "sidebar.spotify", SpotifyRowStyle.key: return "Only with titles in the sidebar"
+        case "sidebar.player", "sidebar.expandPlayers", "sidebar.spotify", SpotifyRowStyle.key: return "Only with titles in the sidebar"
         case "tabs.frontBeside", "tabs.newAfterCurrent": return "Only with New tab position on After current"
         case "newtab.recent", "newtab.arc": return "Only with the new tab in a floating field"
         case "mail.default": return "Only with a webmail chosen for email links"
@@ -1631,6 +1668,7 @@ enum SettingsIndex {
         case "tabs.splitRow": return "Only with Drop a tab onto another to split them on"
         case "launcher.key", "launcher.inSearch": return "Only with the address field from any app on"
         case "bookmarks.side": return "Only with the bookmarks bar shown and the tabs down a side"
+        case "bookmarks.side.reuse": return "Only with the bookmarks bar in the sidebar"
         case "pins.folderPeek": return "Only with the tabs down a side or tab groups on"
         case "pins.slash", "pins.listedTiles", "pins.folderKeepsOpen": return "Only with Pinned rows on"
         case "fullscreen.keepsWindow": return "Only when Full screen in this window is off"
@@ -1891,6 +1929,7 @@ extension SettingsIndex {
             "tabs.groupCommandLinks": prefs.groupsCommandLinks,
             "links.peek": prefs.peekChoice.rawValue,
             "media.click": prefs.autoplay.rawValue,
+            Preferences.smoothSpeedKey: prefs.smoothSpeed,
             "pages.120": prefs.fastPages.rawValue,
             "swipe.history": prefs.holdsHistory,
             "tabs.address": prefs.showsAddress,
@@ -2041,6 +2080,9 @@ extension SettingsIndex {
         case "media.click":
             guard let choice = (value as? String).flatMap(AutoplayChoice.init) else { return false }
             prefs.autoplay = choice
+        case Preferences.smoothSpeedKey:
+            guard let on = value as? Bool else { return false }
+            prefs.smoothSpeed = on
         case InWindowFullScreen.key:
             guard let on = value as? Bool else { return false }
             prefs.fullScreenInWindow = on

@@ -79,6 +79,7 @@ enum IconTiles {
         var lines = [tab.label.isEmpty ? "New Tab" : tab.label]
         if let address { lines.append(address.text) }
         var marks: [String] = []
+        if let name = AgentControl.shared.ownerName(of: tab) { marks.append("Agent: \(name)") }
         if tab.shy { marks.append("Private") }
         if tab.recording { marks.append("Recording") }
         marks += CaptureSign.words(tab)
@@ -751,12 +752,16 @@ struct IconPair: View {
                  close: { browser.close(tab) }, interactive: interactive, half: true)
             .opacity(separation.leaving.map { leaving in leaving != tab.id && pages.contains { $0.id == leaving } } == true ? 0.35 : 1)
             .background {
-                if focused == tab.id {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(greys.pinLive)
-                        .padding(2)
-                        .modifier(LiveMatch(id: LivePill.id(browser), in: pill))
+                ZStack {
+                    if focused == tab.id {
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(greys.pinLive)
+                            .padding(2)
+                            .modifier(LiveMatch(id: LivePill.id(browser), in: pill))
+                    }
                 }
+                // Its own, as a tile's ground (see SideBar's body).
+                .animation(Motion.quick, value: focused == tab.id)
             }
     }
 }

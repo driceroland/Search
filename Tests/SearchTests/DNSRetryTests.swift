@@ -180,6 +180,127 @@ final class DNSRetryTests: XCTestCase {
         XCTAssertFalse(retry.pending)
     }
 
+    // MARK: a connection cut, or none at all
+
+    func testWhichFailuresAreTriedAgain() {
+        XCTAssertEqual(DNSRetryPolicy.reason(NSURLErrorCannotFindHost), .lookup)
+        XCTAssertEqual(DNSRetryPolicy.reason(NSURLErrorNetworkConnectionLost), .lost)
+        XCTAssertEqual(DNSRetryPolicy.reason(NSURLErrorNotConnectedToInternet), .offline)
+        for code in [NSURLErrorTimedOut, NSURLErrorCannotConnectToHost, NSURLErrorSecureConnectionFailed, NSURLErrorCancelled] {
+            XCTAssertNil(DNSRetryPolicy.reason(code))
+        }
+    }
+
+    private func fail(_ tab: Tab, _ url: URL, _ reason: DNSRetryPolicy.Reason) {
+        tab.failed(at: url)
+        tab.failure = tab.dnsRetry.failed(url, reason) { _ in false }
+    }
+
+    func testACutConnectionIsTriedThenSaysSo() {
+        let (tab, retry, counter) = tab()
+        // An address typed for the first time: nothing says it's a typo.
+        retry.typedGuess(site)
+        for _ in 0..<3 {
+            retry.going(to: site, method: "GET", form: false)
+            fail(tab, site, .lost)
+            XCTAssertEqual(tab.failure, DNSRetryPolicy.lostTrying)
+            retry.fire()
+        }
+        fail(tab, site, .lost)
+        XCTAssertEqual(counter.loads, 3)
+        XCTAssertEqual(tab.failure, DNSRetryPolicy.lost)
+        XCTAssertFalse(retry.pending)
+    }
+
+    func testACutPostIsNotSentAgain() {
+        for reason in [DNSRetryPolicy.Reason.lost, .offline] {
+            let (tab, retry, counter) = tab()
+            retry.going(to: site, method: "POST", form: true)
+            fail(tab, site, reason)
+            XCTAssertEqual(tab.failure, DNSRetryPolicy.gaveUp(reason))
+            retry.fire()
+            DNSRetry.networkChanged()
+            XCTAssertEqual(counter.loads, 0)
+        }
+    }
+
+    func testACutLoadNobodySawAskedForIsNotSentAgain() {
+        let (tab, retry, counter) = tab()
+        fail(tab, site, .lost)
+        XCTAssertEqual(tab.failure, DNSRetryPolicy.lost)
+        XCTAssertFalse(retry.pending)
+        XCTAssertEqual(counter.loads, 0)
+    }
+
+    func testAPostToTheAddressBeingTriedEndsItsTries() {
+        let (tab, retry, counter) = tab()
+        retry.going(to: site, method: "GET", form: false)
+        fail(tab, site, .lost)
+        XCTAssertTrue(retry.pending)
+        retry.going(to: site, method: "POST", form: false)
+        XCTAssertFalse(retry.pending)
+        fail(tab, site, .lost)
+        XCTAssertEqual(tab.failure, DNSRetryPolicy.lost)
+        XCTAssertFalse(retry.pending)
+        XCTAssertEqual(counter.loads, 0)
+    }
+
+    func testStoppingEndsTheTriesAndSaysSo() {
+        let (tab, retry, counter) = tab()
+        for _ in 0..<3 { fail(tab, site, .offline); retry.fire() }
+        fail(tab, site, .offline)
+        retry.stopped()
+        XCTAssertEqual(tab.failure, DNSRetryPolicy.offline)
+        DNSRetry.networkChanged()
+        XCTAssertFalse(retry.pending)
+        XCTAssertEqual(counter.loads, 3)
+    }
+
+    /// A network that comes and goes: one load for each change at most, and
+    /// none while one is under way.
+    func testAFlappingNetworkAsksOncePerFailure() {
+        let (tab, retry, counter) = tab()
+        for _ in 0..<3 { fail(tab, site, .offline); retry.fire() }
+        fail(tab, site, .offline)
+        for _ in 0..<20 { DNSRetry.networkChanged() }
+        XCTAssertEqual(counter.loads, 4)
+    }
+
+    func testWithNoNetworkThePageWaitsForItToComeBack() {
+        let (tab, retry, counter) = tab()
+        for _ in 0..<3 {
+            fail(tab, site, .offline)
+            retry.fire()
+        }
+        fail(tab, site, .offline)
+        XCTAssertEqual(counter.loads, 3)
+        XCTAssertTrue(retry.waitingForNetwork)
+        XCTAssertNil(retry.nextWait)
+        XCTAssertEqual(tab.failure, DNSRetryPolicy.offlineWaiting)
+        // Out of sight as the network comes back: once it is looked at.
+        counter.inSight = false
+        DNSRetry.networkChanged()
+        XCTAssertEqual(counter.loads, 3)
+        XCTAssertTrue(retry.waitingForSight)
+        counter.inSight = true
+        retry.fire()
+        XCTAssertEqual(counter.loads, 4)
+        XCTAssertFalse(retry.pending)
+        // Its tries start over.
+        fail(tab, site, .offline)
+        XCTAssertEqual(retry.nextWait, 3)
+    }
+
+    func testGoingElsewhereStopsWaitingForTheNetwork() {
+        let (tab, retry, counter) = tab()
+        for _ in 0..<3 { fail(tab, site, .offline); retry.fire() }
+        fail(tab, site, .offline)
+        retry.going(to: URL(string: "https://example.com/")!, method: "GET", form: false)
+        DNSRetry.networkChanged()
+        XCTAssertEqual(counter.loads, 3)
+        XCTAssertFalse(retry.pending)
+    }
+
     func testTheTimerFiresByItself() {
         let (tab, _, counter) = tab()
         fail(tab, site)

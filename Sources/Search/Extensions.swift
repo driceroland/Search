@@ -122,6 +122,7 @@ final class Extensions: NSObject, ObservableObject {
     let profile: UUID
     let defaults: UserDefaults
     let recovery = ExtensionWorkerRecovery()
+    let takenBack = ExtensionTakenBack()
     // A group change should only wake workers that can see that group.
     lazy var groupWatch = GroupWatch(
         read: { [weak self] in
@@ -271,6 +272,7 @@ final class Extensions: NSObject, ObservableObject {
             owner.updateClock?.invalidate()
             owner.updateRound?.cancel()
             for id in Array(owner.contexts.keys) { owner.unload(id) }
+            owner.takenBack.drop()
             for watchers in owner.grantWatchers.values {
                 watchers.forEach { NotificationCenter.default.removeObserver($0) }
             }
@@ -944,7 +946,7 @@ final class Extensions: NSObject, ObservableObject {
             }
         }
         let generation = recovery.generation(for: item.id)
-        try? await Task.detached(priority: .userInitiated) { try ExtensionShims.prepare(folder, workerGeneration: generation) }.value
+        try? await Task.detached(priority: .userInitiated) { try ExtensionShims.prepare(folder, id: item.id, workerGeneration: generation) }.value
         do {
             let found = try await WKWebExtension(resourceBaseURL: package(item.id))
             // Switched off, removed, or loaded again while this one waited
@@ -993,6 +995,9 @@ final class Extensions: NSObject, ObservableObject {
             Extensions.fence(context)
             Extensions.watchTouches()
             context.hasAccessToPrivateData = mayGoPrivate(context)
+            if ExtensionTakenBack.registers(found), let pageScripts {
+                takenBack.keep(pageScripts, for: controller, store: websites)
+            }
             let undoRecovery = recovery.register(context)
             do { try controller.load(context) }
             catch { undoRecovery(); throw error }
@@ -1154,7 +1159,7 @@ final class Extensions: NSObject, ObservableObject {
         do {
             let zip = try Crx.verifiedZip(crx, id: id)
             try Crx.unpack(zip, into: staged)
-            try ExtensionShims.prepare(staged, fresh: true)
+            try ExtensionShims.prepare(staged, id: id, fresh: true)
             try await admit(staged, as: id, fromStore: true, finalFolder: package(id), confirm: false)
         } catch {
             browser?.announce(error.localizedDescription)
@@ -1178,7 +1183,7 @@ final class Extensions: NSObject, ObservableObject {
             let zip = try Crx.verifiedZip(crx, id: id)
             let target = package(id)
             try Crx.unpack(zip, into: staged)
-            try ExtensionShims.prepare(staged, fresh: true)
+            try ExtensionShims.prepare(staged, id: id, fresh: true)
             try await admit(staged, as: id, fromStore: true, finalFolder: target, confirm: confirm || !Store.testing)
         } catch {
             browser?.announce(error.localizedDescription)
@@ -1217,7 +1222,7 @@ final class Extensions: NSObject, ObservableObject {
                 // The folder itself, wherever a link to it leads.
                 try FileManager.default.copyItem(at: source.resolvingSymlinksInPath(), to: staged)
                 try Extensions.unlinkOutside(staged)
-                try ExtensionShims.prepare(staged, fresh: true)
+                try ExtensionShims.prepare(staged, id: id, fresh: true)
                 try await admit(staged, as: id, fromStore: false, finalFolder: package(id), confirm: confirm || !Store.testing, source: source, fromApp: fromApp)
             } catch {
                 browser?.announce("Couldn't install the extension: \(error.localizedDescription)")
@@ -1258,7 +1263,7 @@ final class Extensions: NSObject, ObservableObject {
                 do {
                     try FileManager.default.copyItem(at: source.resolvingSymlinksInPath(), to: staged)
                     try Extensions.unlinkOutside(staged)
-                    try ExtensionShims.prepare(staged, fresh: true)
+                    try ExtensionShims.prepare(staged, id: id, fresh: true)
                 } catch {
                     browser?.announce("Couldn't copy \(original.name) again: \(error.localizedDescription)")
                     return
@@ -1582,6 +1587,32 @@ final class Extensions: NSObject, ObservableObject {
         }
     }
 
+    /// How many errors a context holds, without reading them.
+    nonisolated static func errorCount(of context: WKWebExtensionContext) -> Int {
+        (context.value(forKey: "errors") as? NSArray)?.count ?? 0
+    }
+
+    /// Whether a worker that failed to start is among the latest errors.
+    /// WebKit keeps every error for as long as the extension is loaded, and
+    /// one in a loop has it note thousands a second (#2825): the last ones
+    /// are looked at, never the whole list, latest first.
+    nonisolated static func startFailed(in value: Any?, last: Int = 2000) -> Bool {
+        guard let array = value as? NSArray else { return false }
+        for index in stride(from: array.count - 1, through: max(0, array.count - last), by: -1) {
+            let item = array.object(at: index) as AnyObject
+            guard item.responds(to: NSSelectorFromString("domain")),
+                  (item.value(forKey: "code") as? NSNumber)?.intValue == WKWebExtensionContext.Error.backgroundContentFailedToLoad.rawValue,
+                  item.value(forKey: "domain") as? String == WKWebExtensionContext.errorDomain else { continue }
+            return true
+        }
+        return false
+    }
+
+    /// Extensions whose errors are about to be looked at: once a second at
+    /// most, however many WebKit notes meanwhile. Read again at each one,
+    /// a loop's hundreds of thousands took the main thread and gigabytes.
+    private var lookingAtErrors: Set<String> = []
+
     /// WebKit records a worker that failed to start as an error on its
     /// context, and then doesn't try again: the extension would be dead
     /// until someone noticed. It is taken up afresh as soon as that shows.
@@ -1596,24 +1627,31 @@ final class Extensions: NSObject, ObservableObject {
         if let old = errorWatchers[id] { NotificationCenter.default.removeObserver(old) }
         errorWatchers[id] = NotificationCenter.default.addObserver(forName: WKWebExtensionContext.errorsDidUpdateNotification, object: context, queue: .main) { [weak self, weak context] _ in
             MainActor.assumeIsolated {
-                guard let self, let context, self.contexts[id] === context else { return }
-                let failed = Extensions.errors(of: context).contains {
-                    $0.domain == WKWebExtensionContext.errorDomain && $0.code == WKWebExtensionContext.Error.backgroundContentFailedToLoad.rawValue
-                }
-                guard failed else { return }
-                // WebKit's own start failed. Search asks for one more start
-                // a moment later; only if that fails too — two failed starts
-                // in a row — is the extension taken up afresh. WebKit can
-                // also succeed on a later try by itself (#2592), and every
-                // later update of the list still holds the old error, so
-                // that is asked at most every half minute.
-                if let at = self.checkedAt[id], Date().timeIntervalSince(at) < 30 { return }
-                self.checkedAt[id] = Date()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-                    guard let self, self.contexts[id] === context else { return }
-                    self.check(id, context, because: "its worker failed to start")
+                guard let self, let context, self.contexts[id] === context,
+                      self.lookingAtErrors.insert(id).inserted else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak context] in
+                    guard let self else { return }
+                    self.lookingAtErrors.remove(id)
+                    guard let context, self.contexts[id] === context else { return }
+                    self.lookAtErrors(id, context)
                 }
             }
+        }
+    }
+
+    private func lookAtErrors(_ id: String, _ context: WKWebExtensionContext) {
+        guard Extensions.startFailed(in: context.value(forKey: "errors")) else { return }
+        // WebKit's own start failed. Search asks for one more start a
+        // moment later; only if that fails too — two failed starts in a
+        // row — is the extension taken up afresh. WebKit can also succeed
+        // on a later try by itself (#2592), and every later update of the
+        // list still holds the old error, so that is asked at most every
+        // half minute.
+        if let at = checkedAt[id], Date().timeIntervalSince(at) < 30 { return }
+        checkedAt[id] = Date()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak context] in
+            guard let self, let context, self.contexts[id] === context else { return }
+            self.check(id, context, because: "its worker failed to start")
         }
     }
 
@@ -2016,7 +2054,7 @@ final class Extensions: NSObject, ObservableObject {
         do {
             let zip = try Crx.verifiedZip(try await Crx.fetch(item.id), id: item.id)
             try Crx.unpack(zip, into: staged)
-            try ExtensionShims.prepare(staged, fresh: true)
+            try ExtensionShims.prepare(staged, id: item.id, fresh: true)
             let found = try await WKWebExtension(resourceBaseURL: staged)
             guard let current = installed.first(where: { $0.id == item.id }), current.fromStore,
                   current.version == item.version else { return true }
@@ -2310,7 +2348,13 @@ final class Extensions: NSObject, ObservableObject {
         BrowserProxy.shared.extensionsChanged(self)
         let allowed = mayGoPrivate(context)
         guard context.hasAccessToPrivateData != allowed else { return }
+        // Let in, WebKit fills the private pages already open from the same
+        // list as a new page (see ExtensionTakenBack).
+        let open = allowed && takenBack.keeps ? Web.pages.allObjects.map(\.configuration)
+            .filter { !$0.websiteDataStore.isPersistent && $0.webExtensionController === controller }
+            .map { ($0.userContentController, HeldScripts($0.userContentController)) } : []
         context.hasAccessToPrivateData = allowed
+        for (scripts, had) in open { takenBack.clear(scripts, had: had) }
         // WebKit takes a tab's privacy from its window, and a window here
         // holds both kinds, so the extension is told of private tabs here:
         // opened when it is let in, closed when it is shut out, which also
@@ -2658,9 +2702,10 @@ final class Extensions: NSObject, ObservableObject {
         if let page = tab?.tab { grantClick(context, on: page) }
         if let tab { context.userGesturePerformed(in: tab) }
         // An extension that asked for its button to open its side panel,
-        // with one turned on over this tab.
-        if ExtensionShims.panelOnClick.contains(scoped(id)), context.action(for: tab)?.presentsPopup != true,
-           ExtensionShims.openPanel(context, owner: self) {
+        // with one turned on over this tab: the panel, before any popup, as
+        // Chrome decides it.
+        if ExtensionShims.panelOnClick.contains(scoped(id)),
+           ExtensionShims.openPanel(context, owner: self, popup: context.action(for: tab)?.presentsPopup == true) {
             return
         }
         // A popup is opened here, straight away. Left to WebKit, it builds
@@ -3001,7 +3046,11 @@ extension Extensions: WKWebExtensionControllerDelegate {
         guard Extensions.asksForNative(extensionContext) else {
             throw ExtensionNative.Refused(why: "Access to native messaging requires the nativeMessaging permission.")
         }
-        try ExtensionNative.connect(port, from: id, scope: scoped(id))
+        // The worker running as the port arrives, held while the port is open.
+        let worker = recovery.worker(of: id)
+        try ExtensionNative.connect(port, from: id, scope: scoped(id)) { [weak self] in
+            if let worker { self?.recovery.hold(id, worker: worker) }
+        }
     }
 }
 
@@ -3351,6 +3400,40 @@ enum PuzzleList {
     /// outside it): let go only if the list was this copy's to show.
     static func closed(owner: ObjectIdentifier?, key: ObjectIdentifier, live: Bool) -> ObjectIdentifier? {
         open(owner: owner, key: key, live: live) ? nil : owner
+    }
+}
+
+extension Browser {
+    /// View › Extensions: the puzzle button's list in this window, open or
+    /// shut, with the button hidden too. A column or strip folded away comes
+    /// out first, and the list hangs from it once it is there. With no
+    /// extension, or no button to hang from, Settings › Extensions instead.
+    func toggleExtensionsMenu() {
+        guard #available(macOS 15.4, *), !isPopup, !frontFillsHere else { return }
+        let extensions = Extensions.of(profileID)
+        guard !extensions.installed.isEmpty else { return extensions.openManager(in: self) }
+        let key = Extensions.menuKey(self)
+        if extensions.menuOwner == key {
+            extensions.menuOwner = nil
+            if folded, peeking, !floatingSidebarHeld { peek(false) }
+            return
+        }
+        guard let button = extensions.anchors[key]?[Extensions.menuAnchor]?.view, button.window != nil else {
+            return extensions.openManager(in: self)
+        }
+        // The toolbar stays when the column folds, and its button with it.
+        if folded, !peeking, !Extensions.inSight(button) {
+            // Held out, as Toggle Floating Sidebar does, until the list is.
+            floatingSidebarHeld = true
+            peek(true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                guard let self, self.floatingSidebarHeld, self.peeking else { return }
+                extensions.menuOwner = key
+                self.floatingSidebarHeld = false
+            }
+            return
+        }
+        extensions.menuOwner = key
     }
 }
 

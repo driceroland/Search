@@ -105,6 +105,29 @@ if __name__ == "__main__":
         t.ok("POST: gave up at once, with the hint", posted["failure"] == GAVE_UP and posted["dnsTries"] == 0 and not posted["dnsPending"], posted)
         t.ok("POST: asked for once only", left == 4, left)
 
+        # A connection cut before the page came (-1005): the same tries.
+        id = front_tab("about:blank")
+        sv.cmd({"do": "dnsfail", "host": HOST, "times": 1, "code": -1005})
+        sv.cmd({"do": "go", "id": id, "url": f"{sv.BASE}/cut"})
+        cut = until(id, lambda x: x["failure"] != "", 3)
+        t.ok("cut connection: says so, not that the Mac is offline",
+             cut["failure"] == "The connection was lost. Trying again…", cut)
+        came = until(id, lambda x: x["title"] == "cut", 4)
+        t.ok("cut connection: the page arrived by itself", came["title"] == "cut" and came["failure"] == "", came)
+
+        # No network (-1009): the tries, then it waits for the network.
+        id = front_tab("about:blank")
+        sv.cmd({"do": "dnsfail", "host": HOST, "times": 4, "code": -1009})
+        sv.cmd({"do": "go", "id": id, "url": f"{sv.BASE}/offline"})
+        out = until(id, lambda x: x["dnsTries"] == 3 and sv.cmd({"do": "dnsfail"})["left"].get(HOST) == 0, 16)
+        time.sleep(1.0)
+        out = tab(id)
+        t.ok("no network: out of tries, still waiting",
+             out["failure"] == "No connection. Waiting for it to come back…" and out["dnsPending"], out)
+        sv.cmd({"do": "dnsfail", "network": True})
+        back = until(id, lambda x: x["title"] == "offline", 4)
+        t.ok("network back: the page loads", back["title"] == "offline" and back["failure"] == "", back)
+
         # 5. A typed guess at a site never visited: a typo, not tried again.
         id = front_tab("about:blank")
         sv.cmd({"do": "dnsfail", "host": "dnstypo.example", "times": 3})

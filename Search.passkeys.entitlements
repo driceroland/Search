@@ -12,6 +12,9 @@
   <!-- Your own card in Contacts, for filling in forms (MeCard.swift), once
        you turn it on. -->
   <key>com.apple.security.personal-information.addressbook</key><true/>
+  <!-- The next meeting on a pinned calendar (Meetings.swift), as in
+       Search.entitlements. -->
+  <key>com.apple.security.personal-information.calendars</key><true/>
   <!-- Spotify in the sidebar (Spotify.swift), as in Search.entitlements. -->
   <key>com.apple.security.automation.apple-events</key><true/>
   <!-- Passkeys, for any site. Apple grants this to browsers on request; it

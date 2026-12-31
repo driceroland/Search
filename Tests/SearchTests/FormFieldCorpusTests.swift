@@ -251,6 +251,73 @@ final class FormFieldCorpusTests: XCTestCase {
         XCTAssertEqual(answer?["value"] as? String, "")
     }
 
+    /// A broker's "Client Code/ User Name" (#2831): a pick from the password
+    /// box puts the name in too, the captcha after it stays empty, and the
+    /// sign-in is saved with its name.
+    func testAPickFillsANameBoxThatAlsoSaysCode() async throws {
+        let web = try await load("signin-client-code-name")
+        let answer = try await call(web, """
+        const [name, password, captcha] = document.querySelectorAll('input');
+        password.focus();
+        const done = window.__officeForms.fill('tester', 'fixture-password');
+        document.querySelector('form').dispatchEvent(new Event('submit'));
+        return { done: done, name: name.value, password: password.value, captcha: captcha.value,
+                 captchaOffered: !!window.__officeForms.verdict(captcha) };
+        """) as? [String: Any]
+        XCTAssertEqual(answer?["done"] as? Bool, true)
+        XCTAssertEqual(answer?["name"] as? String, "tester")
+        XCTAssertEqual(answer?["password"] as? String, "fixture-password")
+        XCTAssertEqual(answer?["captcha"] as? String, "")
+        XCTAssertEqual(answer?["captchaOffered"] as? Bool, false)
+        let submitted = listening?.heard.last { $0["kind"] as? String == "submit" }
+        XCTAssertEqual(submitted?["user"] as? String, "tester")
+    }
+
+    /// "Code" beside the words for a user name is a name box; a code that
+    /// only mentions one still isn't.
+    func testOnlyABoxThatNamesTheUserMaySayCode() async throws {
+        let web = try await load("signin-client-code-name")
+        func offered(_ placeholder: String) async throws -> Bool? {
+            try await call(web, """
+            const box = document.querySelector('[data-probe]');
+            box.placeholder = \(String(reflecting: placeholder));
+            return !!window.__officeForms.verdict(box);
+            """) as? Bool
+        }
+        for name in ["Client Code/ User Name", "Username or employee code", "Dealer code / User ID", "Login ID (branch code first)",
+                     "Kundencode / Benutzername", "Code client ou nom d'utilisateur", "Klantcode of gebruikersnaam"] {
+            let got = try await offered(name)
+            XCTAssertEqual(got, true, name)
+        }
+        for other in ["Verification code sent to your username", "Promo code for this username", "Username country code",
+                      "Captcha code (not your username)", "One-time code for your user ID", "User code",
+                      "Enter the code we sent to your user name", "Code for login ID", "Confirmation code for username",
+                      "6-digit client code for your username", "Client code sent by SMS to your user name",
+                      "Username: enter code", "Code pour le nom d'utilisateur", "Code f\u{fc}r Benutzername",
+                      "Code voor gebruikersnaam", "Code enviado: nombre de usuario", "Gift code, username"] {
+            let got = try await offered(other)
+            XCTAssertEqual(got, false, other)
+        }
+    }
+
+    /// A real code's box that mentions a user name is still offered codes,
+    /// never the name, alone in its form for digits as such a step is.
+    func testACodeBoxThatMentionsTheUserNameStaysOne() async throws {
+        let web = try await load("signin-client-code-name")
+        for (said, attributes) in [("Enter the code we sent to your user name", "inputmode=\"numeric\""),
+                                   ("Verification code for your username", ""), ("Client code / user name", "autocomplete=\"one-time-code\""),
+                                   ("Code envoy\u{e9} au nom d'utilisateur", "maxlength=\"6\""), ("Best\u{e4}tigungscode f\u{fc}r Benutzername", "")] {
+            let got = try await call(web, """
+            document.body.innerHTML = '<form action="/login"><input type="text" id="only" \(attributes)><button>Sign in</button></form>';
+            const box = document.getElementById('only');
+            box.placeholder = \(String(reflecting: said));
+            return { code: !!window.__officeForms.coded(box), name: !!window.__officeForms.verdict(box) };
+            """) as? [String: Any]
+            XCTAssertEqual(got?["code"] as? Bool, true, said)
+            XCTAssertEqual(got?["name"] as? Bool, false, said)
+        }
+    }
+
     /// The fixtures the brief names are all there, so the corpus can't
     /// quietly shrink.
     func testTheCorpusCoversTheNamedSites() throws {

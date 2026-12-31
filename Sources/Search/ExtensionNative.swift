@@ -119,10 +119,17 @@ enum ExtensionNative {
         return try await pipe.request(message)
     }
 
+    /// How often a worker holding a port to an app is kept, and the slack
+    /// macOS has to batch it. Together well inside the 30 seconds after
+    /// which WebKit unloads an idle worker.
+    private static let holdEvery: TimeInterval = 20, holdSlack: TimeInterval = 5
+
     /// `runtime.connectNative`: run, and keep the two talking until either
-    /// end lets go.
+    /// end lets go. `hold` keeps the worker that opened the port from going
+    /// idle; called now and then for as long as the port is open.
     @MainActor
-    static func connect(_ port: WKWebExtension.MessagePort, from extensionID: String, scope: String) throws {
+    static func connect(_ port: WKWebExtension.MessagePort, from extensionID: String, scope: String,
+                        hold: @escaping @MainActor () -> Void) throws {
         guard let name = port.applicationIdentifier else { throw Refused(why: "No host named") }
         let program = try host(name, for: extensionID)
         // A new port is often a worker starting over; the one before may
@@ -170,14 +177,23 @@ enum ExtensionNative {
                 // here a word on the port now and then, heard only by the
                 // shim, has the worker answer on it, which is what WebKit
                 // counts.
+                // That alone isn't enough: as any one port of a worker's
+                // closes (another app's, a page's, the shim's own for a
+                // fetch), WebKit forgets every port the worker still has
+                // open, whatever is said on them, and unloads it after 30
+                // idle seconds. 1Password's, woken by its alarm each
+                // minute, was then started and unloaded a thousand times
+                // in a day, its host with it, until one start failed and
+                // its popup stayed blank (#2592). So the worker is held as
+                // well, from now on.
                 if beating == nil {
-                    beating = Timer.scheduledTimer(withTimeInterval: 25, repeats: true) { timer in
+                    hold()
+                    beating = Timer.scheduledTimer(withTimeInterval: holdEvery, repeats: true) { timer in
                         guard !port.isDisconnected else { timer.invalidate(); return }
+                        MainActor.assumeIsolated { hold() }
                         port.sendMessage(["__searchNative": "alive"], completionHandler: nil)
                     }
-                    // Some slack lets macOS batch the beat; 30 s at most is still far inside
-                    // the two minutes WebKit allows.
-                    beating?.tolerance = 5
+                    beating?.tolerance = holdSlack
                 }
                 return
             }

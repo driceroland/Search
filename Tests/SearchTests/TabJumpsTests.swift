@@ -61,6 +61,25 @@ final class TabJumpsTests: XCTestCase {
         XCTAssertEqual(step(&jumps, back: true), a)
     }
 
+    func testBackAndForwardListsNearestFirst() {
+        var jumps = trail(a, b, c, d)
+        _ = step(&jumps, back: true)
+        _ = step(&jumps, back: true)
+        XCTAssertEqual(jumps.backList { _ in true }, [a])
+        XCTAssertEqual(jumps.forwardList { _ in true }, [c, d])
+        XCTAssertEqual(jumps.forwardList { $0 != c }, [d], "the unusable left out")
+    }
+
+    func testGoingToATabOfTheTrailKeepsTheStepsAhead() {
+        var jumps = trail(a, b, c, d)
+        XCTAssertTrue(jumps.go(to: a))
+        jumps.visit(a)
+        XCTAssertEqual(jumps.trail, [a, b, c, d])
+        XCTAssertEqual(step(&jumps, back: false), b)
+        XCTAssertFalse(jumps.go(to: UUID()))
+        XCTAssertEqual(jumps.index, 1)
+    }
+
     func testTheTrailIsKeptShort() {
         var jumps = TabJumps()
         for _ in 0..<(TabJumps.limit + 20) { jumps.visit(UUID()) }
@@ -101,5 +120,60 @@ final class TabJumpsBrowserTests: XCTestCase {
         browser.select(tabs[1])
         browser.jumpTab(back: true)
         XCTAssertEqual(browser.activeID, tabs[0].id)
+    }
+}
+
+/// ⌘K before typing: six tabs in the order Previous and Next Visited Tab go
+/// to them, the tab Previous Visited Tab goes to picked.
+@MainActor
+final class SummonTrailTests: XCTestCase {
+    override class func setUp() {
+        TestWorld.enter()
+        super.setUp()
+    }
+
+    private func pages(_ count: Int) throws -> Browser {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        let browser = Browser(record: WindowRecord())
+        browser.welcoming = false
+        browser.newsShowing = false
+        for number in 1...count {
+            if number > 1 { browser.newTab() }
+            browser.tabs.last?.restore(url: try XCTUnwrap(URL(string: "https://example.com/\(number)")), title: "Tab \(number)")
+        }
+        return browser
+    }
+
+    func testBeforeWalkingBackItIsTheSixLookedAtLast() throws {
+        let browser = try pages(8)
+        defer { browser.closeAll() }
+        let tabs = browser.tabs
+        for tab in tabs { browser.select(tab) }
+        browser.summon()
+        XCTAssertEqual(browser.offers.compactMap(\.tab), tabs.dropLast().reversed().prefix(6).map(\.id))
+        XCTAssertEqual(browser.picked, 0)
+    }
+
+    func testAfterWalkingBackTheStepsAheadAreAboveThePickedRow() throws {
+        let browser = try pages(5)
+        defer { browser.closeAll() }
+        let tabs = browser.tabs
+        for tab in tabs { browser.select(tab) }
+        browser.jumpTab(back: true)
+        browser.jumpTab(back: true)
+        XCTAssertEqual(browser.activeID, tabs[2].id)
+        browser.summon()
+        XCTAssertEqual(browser.offers.compactMap(\.tab), [tabs[4], tabs[3], tabs[1], tabs[0]].map(\.id))
+        XCTAssertEqual(browser.picked, 2, "the one Previous Visited Tab goes to")
+
+        browser.take(browser.offers[3])
+        XCTAssertEqual(browser.activeID, tabs[0].id)
+        browser.jumpTab(back: false)
+        XCTAssertEqual(browser.activeID, tabs[1].id, "the steps ahead are still there")
+
+        browser.summon()
+        browser.typed = "Tab 5"
+        XCTAssertEqual(browser.offers.compactMap(\.tab), [tabs[4].id], "typing filters as before")
     }
 }

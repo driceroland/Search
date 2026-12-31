@@ -13,7 +13,7 @@ extension Browser {
     /// What the row was just before a move: its order, each tab's group and
     /// folder, the space's groups and folders, and its splits.
     struct MoveUndo {
-        enum Kind { case move, split, resize }
+        enum Kind { case move, folder, split, resize }
         weak var browser: Browser?
         let space: UUID
         let row: [Tab.ID]
@@ -37,7 +37,7 @@ extension Browser {
 
     /// The row as compared for ⌘Z: order, groups, folders and splits.
     var moveScene: [String] {
-        [spaceID.uuidString] + tabs.map { "\($0.id)/\($0.groupID?.uuidString ?? "")/\($0.pinFolder?.uuidString ?? "")" }
+        [spaceID.uuidString] + tabs.map { "\($0.id)/\($0.listed)/\($0.groupID?.uuidString ?? "")/\($0.pinFolder?.uuidString ?? "")" }
             + tabGroups.map { "\($0.id)/\($0.collapsed)" } + pinFolders.map { "\($0.id)/\($0.parent?.uuidString ?? "")/\($0.afterPin?.uuidString ?? "")" }
             + splits.map { split in
                 "\(split.id)/\(split.axis.rawValue)/\(split.tabs.map(\.uuidString).joined(separator: ","))"
@@ -83,7 +83,7 @@ extension Browser {
         for tab in tabs {
             if let group = last.groupOf[tab.id] { tab.groupID = group }
             if let folder = last.folderOf[tab.id] { tab.pinFolder = folder }
-            if last.kind == .split, let listed = last.listedOf[tab.id] { tab.listed = listed }
+            if last.kind == .split || last.kind == .folder, let listed = last.listedOf[tab.id] { tab.listed = listed }
         }
         let place = Dictionary(last.row.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { a, _ in a })
         // A tab opened since the move (none while it can be undone) keeps
@@ -101,7 +101,7 @@ extension Browser {
         switch last.kind {
         case .split: announce("Split undone")
         case .resize: announce("Size undone")
-        case .move: announce("Move undone")
+        case .move, .folder: announce("Move undone")
         }
     }
 

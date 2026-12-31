@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A worker's port to an app on the Mac outlives two idle minutes, in a
-hidden probe (#1122).
+hidden probe (#1122), also once another of its ports has closed (#2592).
 
 Build first (`./build.sh debug`), then `python3 Tests/native_port_idle.py`.
 It runs a copy of build/Search.app under a bundle id of its own, in a world
@@ -13,21 +13,31 @@ browse. WebKit unloads a worker whose ports have been quiet for two minutes;
 the helper goes with the worker, and with it the pairing, so the extension
 asked for a code again every couple of minutes. Chrome keeps such a worker.
 
-Here an extension's worker opens a port to a host of the probe's own (read
-from the probe world's NativeMessagingHosts folder), says hello once, and
-then nothing. After `IDLE` seconds:
+As any one of a worker's ports closes, WebKit forgets the others it still has
+open and unloads it after 30 idle seconds, whatever is said on them. 1Password's
+worker, woken by its alarm each minute, was started and unloaded all day, its
+host with it, until its popup stayed blank.
 
-- the host it started is the one still running, never told to stop;
+Here an extension's worker opens a port to a host of the probe's own (read
+from the probe world's NativeMessagingHosts folder), says hello once, opens a
+second port and lets it go, and then nothing. After `IDLE` seconds:
+
+- the first host it started is still running, never told to stop;
 - the worker is the same one (it wrote when it started; no second start);
 - the port still answers: a message sent now comes back.
 
-Without the shim's answer to the browser's "alive" (ExtensionShims), WebKit
-unloads this worker after about 150 seconds and its host is told to stop:
-this probe then fails its last three checks.
+And nothing is kept past its port: once the worker lets it go, or its host
+dies, the worker is unloaded when idle like any other; turned off, the
+extension's host goes with it and none is started again.
+
+Without the browser holding the worker (ExtensionWorkerRecovery.hold), WebKit
+unloads it about 30 seconds after the second port has gone: this probe then
+fails the checks on the worker and its port.
 """
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -41,6 +51,8 @@ sv.use("native-port-idle")
 BUNDLE = "com.officecommun.search.nativeportidle"
 HOST = "com.officecommun.search.probe.echo"
 IDLE = int(os.environ.get("IDLE", "170"))
+# Past the 30 idle seconds after which WebKit unloads a worker.
+AFTER = int(os.environ.get("AFTER", "75"))
 work = Path(tempfile.mkdtemp(prefix="search-nativeportidle-"))
 log = work / "host.log"
 
@@ -70,7 +82,8 @@ FILES = {
         "permissions": ["storage", "nativeMessaging"],
     }),
     # Asked by a page of its own ("go"), opens one port, says hello, then
-    # waits. "ping" has it send one more, to see the port still answers.
+    # waits. "other" has it open a second port and let it go once answered;
+    # "ping" has it send one more, to see the port still answers.
     "bg.js": f"""
 const started = Date.now();
 chrome.storage.local.get("starts").then(v => chrome.storage.local.set({{ starts: (v.starts || 0) + 1, started }}));
@@ -79,10 +92,16 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {{
   if (m === "go" && !port) {{
     port = chrome.runtime.connectNative({HOST!r});
     port.onMessage.addListener(m => chrome.storage.local.set({{ ["echo_" + (m.echo && m.echo.n)]: Date.now() - started }}));
-    port.onDisconnect.addListener(() => chrome.storage.local.set({{ gone: Date.now() - started }}));
+    port.onDisconnect.addListener(() => {{ port = null; chrome.storage.local.set({{ gone: Date.now() - started }}); }});
     port.postMessage({{ n: "hello" }});
   }}
+  if (m === "other") {{
+    const other = chrome.runtime.connectNative({HOST!r});
+    other.onMessage.addListener(() => {{ other.disconnect(); chrome.storage.local.set({{ let_go: Date.now() - started }}); }});
+    other.postMessage({{ n: "other" }});
+  }}
   if (m === "ping" && port) port.postMessage({{ n: "ping" }});
+  if (m === "leave" && port) {{ port.disconnect(); port = null; }}
   reply(started);
 }});
 """,
@@ -177,9 +196,16 @@ def main():
         t.ok("the host answers the worker's hello", "echo_hello" in first, (first, notes()))
         if "echo_hello" not in first:
             return t
-        started = [n for n in notes() if n["what"] == "start"]
+        host = next(n["pid"] for n in notes() if n["what"] == "start")
+        sv.ev(page, "chrome.runtime.sendMessage('other').catch(() => {});1")
+        for _ in range(40):
+            if "let_go" in stored(page) and any(n["pid"] != host and n["what"] in ("eof", "term") for n in notes()):
+                break
+            time.sleep(0.5)
+        t.ok("a second port's host ends once the worker lets it go",
+             any(n["pid"] != host and n["what"] in ("eof", "term") for n in notes()), notes())
         time.sleep(IDLE)
-        ended = [n for n in notes() if n["what"] in ("eof", "term")]
+        ended = [n for n in notes() if n["pid"] == host and n["what"] in ("eof", "term")]
         t.ok(f"after {IDLE}s idle the host is still running", not ended, notes())
         page = opened(ext["id"])
         sv.ev(page, "chrome.runtime.sendMessage('ping').catch(() => {});1")
@@ -188,7 +214,53 @@ def main():
         t.ok("the worker is the same one", later.get("starts") == first.get("starts") and later.get("started") == first.get("started"),
              (first, later))
         t.ok("the port still answers", "echo_ping" in later and "gone" not in later, later)
-        t.ok("one host, started once", len([n for n in notes() if n["what"] == "start"]) == len(started) == 1, notes())
+        t.ok("no host started again", len([n for n in notes() if n["what"] == "start"]) == 2, notes())
+
+        def ended(pid, within=10):
+            for _ in range(within * 2):
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    return True
+                time.sleep(0.5)
+            return False
+
+        def tell(word):
+            sv.ev(page, f"chrome.runtime.sendMessage({word!r}).catch(() => {{}});1")
+
+        def fresh():
+            """The pid of a host started for a port opened now."""
+            before = {n["pid"] for n in notes()}
+            tell("go")
+            for _ in range(40):
+                new = [n["pid"] for n in notes() if n["what"] == "start" and n["pid"] not in before]
+                if new:
+                    time.sleep(3)
+                    return new[0]
+                time.sleep(0.5)
+            return None
+
+        tell("leave")
+        t.ok("let go by the worker after another had closed, its host ends", ended(host), notes())
+        time.sleep(AFTER)
+        tell("nothing"); time.sleep(1.5)
+        starts = stored(page).get("starts")
+        t.ok("and the worker is unloaded once idle", starts == later.get("starts") + 1, (starts, later))
+
+        second = fresh()
+        os.kill(second, signal.SIGKILL)
+        time.sleep(1.5)
+        t.ok("its host killed, the port closes", "gone" in stored(page), stored(page))
+        time.sleep(AFTER)
+        tell("nothing"); time.sleep(1.5)
+        t.ok("and that worker is unloaded too", stored(page).get("starts") == starts + 1, stored(page))
+
+        third = fresh()
+        count = len([n for n in notes() if n["what"] == "start"])
+        sv.cmd({"do": "ext-enable", "id": ext["id"], "on": False})
+        time.sleep(AFTER)
+        t.ok("turned off, its host has gone and none is started", ended(third, 1)
+             and len([n for n in notes() if n["what"] == "start"]) == count, notes())
     finally:
         sv.finish()
         for kind in ("WebKit", "Caches", "HTTPStorages"):

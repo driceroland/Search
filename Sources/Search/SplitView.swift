@@ -8,8 +8,7 @@ import SwiftUI
 struct SplitStage: View {
     @ObservedObject var browser: Browser
     /// Told when the page of a space on its way in is to be drawn
-    /// (Browser.aheadDrawn). Only the stage and window-centred New Tab
-    /// field need this update.
+    /// (Browser.aheadDrawn), along with its address and New Tab field.
     @ObservedObject var aheadDrawn: SwipeSide
     /// Each page's corners, as a card (see CardEdge).
     var corner: CGFloat = 0
@@ -59,7 +58,7 @@ struct SplitStage: View {
                 }
             },
             hover: { hovered = $0 },
-            find: browser.finding ? browser : nil,
+            find: browser.finding && !browser.peekInFront ? browser : nil,
             accounts: browser.suggestionShown.map { (browser, $0) },
             pairing: browser.applePairing.map { (browser, $0) },
             corner: corner,
@@ -71,6 +70,7 @@ struct SplitStage: View {
         .overlay(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
                 ForEach(shown) { tab in
+                    let focused = browser.activeID == tab.id
                     if shown.count == 1, browser.prefs.liveReflow {
                         // Live reflow: one page fills the stage and follows
                         // its layout animation as the column slides, rather
@@ -78,14 +78,17 @@ struct SplitStage: View {
                         // later with animation off — which snapped the New
                         // Tab page ahead of the column and left its ground
                         // showing between them.
-                        PaneLayers(browser: browser, tab: tab, paired: false,
+                        PaneLayers(browser: browser, tab: tab, focused: focused, paired: false,
                                    width: frames[tab.id]?.width ?? 0,
                                    hovered: hovered == tab.id, corner: corner, squareTop: squareTop)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                             .transition(tab.isBlank ? .opacity : .identity)
                     } else if let frame = SplitStage.frame(for: tab.id, in: frames, shown: shown.count) {
-                        PaneLayers(browser: browser, tab: tab, paired: shown.count > 1, width: frame.width,
-                                   hovered: hovered == tab.id, corner: corner, squareTop: squareTop)
+                        // A closed split pane goes at once. A single New Tab
+                        // fades out with its space, just as it came in.
+                        let removal: AnyTransition = shown.count > 1 ? .identity : .opacity
+                        PaneLayers(browser: browser, tab: tab, focused: focused, paired: shown.count > 1,
+                                   width: frame.width, hovered: hovered == tab.id, corner: corner, squareTop: squareTop)
                             .frame(width: frame.width, height: frame.height)
                             .offset(x: frame.minX, y: frame.minY)
                             // At the pages' own frames, never on a spring:
@@ -96,8 +99,7 @@ struct SplitStage: View {
                             .transaction { $0.animation = nil }
                             // Only opacity moves. Keep the frame and the
                             // AppKit views inside the animation-free subtree.
-                            // Gone at once, as a closed page's picture is.
-                            .transition(tab.isBlank ? .asymmetric(insertion: .opacity, removal: .identity) : .identity)
+                            .transition(tab.isBlank ? .asymmetric(insertion: .opacity, removal: removal) : .identity)
                     }
                 }
                 // Each page's own toolbar, in the room the stage left above it.
@@ -171,6 +173,13 @@ struct SplitStage: View {
     }
 }
 
+/// The shape and margin the bands and the panes of the preview share, so
+/// nothing shifts as one gives way to the other.
+enum SplitDropSurface {
+    static let inset: CGFloat = 6
+    static var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 10, style: .continuous) }
+}
+
 /// A page's two sides while a tab is carried over it: the bands that split
 /// it, as wide as TabDrag reads them, tinted with the accent colour and
 /// outlined so they show on any page, white or dark, and the page shows
@@ -208,7 +217,7 @@ struct SplitDropHint: View {
             Image(systemName: "rectangle.split.2x1")
                 .font(.system(size: 15, weight: .medium))
         }
-        .padding(6)
+        .padding(SplitDropSurface.inset)
         .frame(width: TabDrag.band(for: width))
     }
 
@@ -217,7 +226,7 @@ struct SplitDropHint: View {
             Image(systemName: "rectangle.split.1x2")
                 .font(.system(size: 15, weight: .medium))
         }
-        .padding(6)
+        .padding(SplitDropSurface.inset)
         .frame(height: TabDrag.downBand(for: height))
     }
 }
@@ -231,7 +240,7 @@ struct SplitDropMark<Label: View>: View {
     @ViewBuilder let label: () -> Label
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = SplitDropSurface.shape
         ZStack {
             shape.fill(Color.accentColor.opacity(emphasis ? 0.22 : 0.14))
             shape.strokeBorder(Color.black.opacity(0.28), lineWidth: emphasis ? 4.5 : 3.5)
@@ -251,11 +260,13 @@ extension EnvironmentValues {
 }
 
 struct BlankField: View {
-    @ObservedObject var browser: Browser
+    let browser: Browser
     let tab: Tab.ID
+    // Read outside the transition. A preview still fading out on a quick
+    // reversal must never make a second editor when the same tab lands.
+    let preview: Bool
 
     var body: some View {
-        let preview = tab != browser.activeID
         ZStack {
             HomeGrid(browser: browser)
             Omnibox(browser: browser, over: false, fitted: true, tab: tab)
@@ -272,14 +283,13 @@ struct BlankField: View {
 private struct PaneLayers: View {
     @ObservedObject var browser: Browser
     @ObservedObject var tab: Tab
+    let focused: Bool
     let paired: Bool
     let width: CGFloat
     var hovered = false
     /// The page's corners, for Search's own pages drawn here (see InternalPages.swift).
     var corner: CGFloat = 0
     var squareTop = false
-
-    private var focused: Bool { browser.activeID == tab.id }
 
     /// Whose page the other one is, said on the page itself: under the
     /// pointer, or all the time while the tabs are folded away and nothing
@@ -314,7 +324,7 @@ private struct PaneLayers: View {
                     .ignoresSafeArea()
             }
             if tab.isBlank, focused || !paired, browser.windowBlankID == nil, !browser.fieldOverPeek {
-                BlankField(browser: browser, tab: tab.id)
+                BlankField(browser: browser, tab: tab.id, preview: !focused)
             } else if focused, !tab.isBlank, !browser.fieldOnWindow, !browser.fieldOverPeek {
                 Omnibox(browser: browser, over: true, fitted: true, tab: tab.id,
                         corner: corner, squareTop: squareTop)
@@ -421,7 +431,7 @@ struct SplitDropPreview: View {
         let made = self.made
         let label: (Tab.ID) -> String = { id in tabs.first { $0.id == id }?.label ?? "Page" }
         GeometryReader { geo in
-            let laid = made.geometry(in: geo.size, gutter: 2)
+            let laid = made.geometry(in: geo.size, gutter: PaneStage.gutter)
             ZStack(alignment: .topLeading) {
                 ForEach(Array(made.tabs.enumerated()), id: \.element) { index, id in
                     let frame = index < laid.pages.count ? laid.pages[index] : .zero
@@ -432,7 +442,9 @@ struct SplitDropPreview: View {
                 }
             }
         }
-        .padding(10)
+        // Once round the whole, not round each pane: between two, the gap
+        // is the one the split will have.
+        .padding(SplitDropSurface.inset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.ground.opacity(0.12))
     }
@@ -445,13 +457,10 @@ struct SplitDropPreview: View {
             if proposed {
                 // Where the carried tab goes: tinted and outlined, on any page.
                 SplitDropMark(emphasis: true) { name }
-                    .padding(6)
             } else {
                 // The page that stays: veiled, so the carried one stands out.
-                Rectangle().fill(Palette.ground.opacity(0.55))
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Palette.ink.opacity(0.14), lineWidth: 1)
-                    .padding(6)
+                SplitDropSurface.shape.fill(Palette.ground.opacity(0.55))
+                SplitDropSurface.shape.strokeBorder(Palette.ink.opacity(0.14), lineWidth: 1)
                 name.foregroundStyle(Palette.ink.opacity(0.55))
                     .padding(.horizontal, 20)
             }

@@ -62,6 +62,25 @@ enum Swipe {
         unsafeBitCast(web.method(for: set), to: Setter.self)(web, set, sides | (bounces ? top | bottom : 0))
     }
 
+    // The same signal WebKit's PendingSwipeTracker checks before waiting for
+    // WebCore. It covers nested horizontal scrollers and wheel listeners.
+    private typealias HandlesWheel = @convention(c) (UnsafeRawPointer) -> Bool
+    private static let handlesWheel: HandlesWheel? = {
+        guard let webkit = dlopen("/System/Library/Frameworks/WebKit.framework/WebKit", RTLD_NOW),
+              let symbol = dlsym(webkit, "WKPageWillHandleHorizontalScrollEvents") else { return nil }
+        return unsafeBitCast(symbol, to: HandlesWheel.self)
+    }()
+
+    @MainActor static func canSkipWheelCheck(_ web: PageView) -> Bool? {
+        let pinned = NSSelectorFromString("_pinnedState")
+        guard web.responds(to: pinned), let handlesWheel, let page = PageView.pageRef(of: web) else { return nil }
+        if handlesWheel(page) { return false }
+        typealias Edges = @convention(c) (AnyObject, Selector) -> UInt
+        let edges = unsafeBitCast(web.method(for: pinned), to: Edges.self)(web, pinned)
+        let sides: UInt = (1 << 0) | (1 << 2)
+        return edges & sides == sides
+    }
+
     /// Whether a sideways swipe here would scroll something. Said once per
     /// change of mind, and at most ten times a second, so the page is never
     /// made to shout.
@@ -196,6 +215,22 @@ enum Swipe {
         return false;
       }
 
+      // Native wheel routing does not include CSS overscroll policy. Share
+      // the root's answer with the existing document-ready message. If the
+      // root changes during load, go back to asking at the pointer.
+      window.__officeSwipeLoading = function () {
+        if (document.readyState === 'complete' || window.frames.length || rootHolds()) return false;
+        var observer = new MutationObserver(function () {
+          observer.disconnect();
+          window.webkit.messageHandlers.officeScroll.postMessage({ loadingSwipe: false });
+        });
+        var options = { attributes: true, attributeFilter: ['style', 'class'] };
+        observer.observe(document.documentElement, options);
+        if (document.body) observer.observe(document.body, options);
+        window.addEventListener('load', function () { observer.disconnect(); }, { once: true });
+        return true;
+      };
+
       function deepestAt(x, y) {
         var root = document, el = null;
         while (root && root.elementFromPoint) {
@@ -221,7 +256,7 @@ enum Swipe {
       };
 
       // Listened for only while a swipe may be going on: armed by the app
-      // as a gesture first leans sideways (PageView.armSwipe), and let go
+      // as a gesture first leans sideways (PageView.listenForSwipe), and let go
       // by itself `keep` ms after the last. A wheel
       // listener, even a passive one, has WebKit send every wheel event to
       // the page's main thread, hit-test it and hand it out, and keep the

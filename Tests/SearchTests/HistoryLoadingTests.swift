@@ -57,6 +57,26 @@ final class HistoryLoadingTests: XCTestCase {
         print("History.init ms: \(times), median \(times.sorted()[times.count / 2])")
     }
 
+    /// An extension removing a page or a range just after launch: what is
+    /// still only in the file goes too, once it is read.
+    func testWhatAnExtensionRemovesWhileTheFileIsReadGoes() async throws {
+        let (name, file) = try fixture()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let gate = DispatchSemaphore(value: 0)
+        let one = History(file: name, read: { gate.wait(); return try? Data(contentsOf: $0) })
+        let range = History(file: name, read: { gate.wait(); return try? Data(contentsOf: $0) })
+        one.forget(at: "https://site0.example/article/0")
+        range.forget(from: Date(timeIntervalSinceNow: -3600), to: Date(timeIntervalSinceNow: 3600))
+        gate.signal(); gate.signal()
+        for _ in 0..<2_000 where one.everything().isEmpty { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertNil(one.trace(at: "https://site0.example/article/0"))
+        XCTAssertEqual(one.everything().count, 1_999)
+        one.retire()
+        range.flush()
+        XCTAssertTrue(range.everything().isEmpty)
+        range.retire()
+    }
+
     func testEarlyChangesWaitForTheFileAndReplayInOrder() async throws {
         let (name, file) = try fixture()
         defer { try? FileManager.default.removeItem(at: file) }

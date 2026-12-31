@@ -59,6 +59,11 @@ SHAPES = {
                              '<button type="button">Login</button>'),
     "/spa-text-noname": late('<form onsubmit="return false"><input id="u" type="text"><input id="p" type="password">'
                              '<button>Login</button></form>'),
+    # A broker's (#2831): the name box says "code" too, its <label> is not
+    # tied to it, and a captcha follows the password.
+    "/client-code": f'<form novalidate><div><label>Username</label><input id="u" type="text" placeholder="Client Code/ User Name"></div>'
+                    f'<div><label>Password</label><input id="p" type="password" autocomplete="password" placeholder="Password"></div>'
+                    f'<div><input id="c" type="text" placeholder="Enter Captcha"></div>{BTN}</form>',
     "/late-email": late('<form action="/login" method="post"><input id="u" name="email" type="email">'
                         '<input id="p" name="password" type="password"><button>Login</button></form>', 1500),
     "/shadow": '<x-login></x-login><script>customElements.define("x-login", class extends HTMLElement {'
@@ -127,6 +132,8 @@ def main():
             acc(pick=0); time.sleep(0.6)
             v = sv.ev(tab, f"[{box('u')}.value, {box('p')}.value]")
             t.ok(f"{path}: a pick fills both", v == [USER, PASS], v)
+            if path == "/client-code":
+                t.ok("/client-code: the captcha stays empty", sv.ev(tab, f"{box('c')}.value") == "")
             if path == "/with-aside":
                 for id in ("q", "nl"):
                     sv.ev(tab, "document.activeElement.blur(); true"); time.sleep(0.3)

@@ -156,7 +156,7 @@ private struct ActionButton: View {
 /// — which the tests read from the bench — exactly as it was.
 private struct Wording {
     enum Kind {
-        case refused, offline, timeout, insecure, notFound, retrying, crashed, memory, captive, document, other
+        case refused, offline, waiting, lost, reconnecting, timeout, insecure, notFound, retrying, crashed, memory, captive, document, other
     }
 
     let kind: Kind
@@ -173,8 +173,14 @@ private struct Wording {
         switch message {
         case "The site refused the connection.":
             kind = .refused; lead = "The site refused"; tail = "the connection."
-        case "No connection.":
+        case DNSRetryPolicy.offline:
             kind = .offline; lead = "No"; tail = "connection."
+        case DNSRetryPolicy.offlineWaiting:
+            kind = .waiting; lead = "No"; tail = "connection."
+        case DNSRetryPolicy.lost:
+            kind = .lost; lead = "The connection"; tail = "was lost."
+        case DNSRetryPolicy.lostTrying:
+            kind = .reconnecting; lead = "The connection"; tail = "was lost."
         case "The site took too long to answer.":
             kind = .timeout; lead = "The site took"; tail = "too long to answer."
         case "The connection isn't secure.":
@@ -229,6 +235,16 @@ private struct Wording {
                             "The server refused the connection. It may be down or not accepting requests right now.")
         case .offline:
             return base("Your Mac isn't connected to the internet. Check your Wi-Fi or network connection, then try again.")
+        case .waiting:
+            return base("Your Mac doesn't seem to be connected to the internet. This page will load on its own when the connection is back.")
+        case .lost:
+            return withSite("The connection to ",
+                            " was cut before the page arrived. Try again in a moment.",
+                            "The connection was cut before the page arrived. Try again in a moment.")
+        case .reconnecting:
+            return withSite("The connection to ",
+                            " was cut before the page arrived. It's trying again on its own.",
+                            "The connection was cut before the page arrived. It's trying again on its own.")
         case .timeout:
             return withSite("The site at ",
                             " didn't answer in time. It may be busy or temporarily unreachable.",

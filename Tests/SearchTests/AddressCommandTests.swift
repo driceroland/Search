@@ -182,6 +182,56 @@ final class AddressCommandTests: XCTestCase {
         XCTAssertFalse(browser.placeOffers(for: "bookmarks bar").offers.contains { $0.kind.isCommand }, "off means off")
     }
 
+    /// ⌘L, "move work": the tab in front into a group by its name, into a
+    /// new one or out of its own, where the tab menu's Move to Group is.
+    func testTheTabInFrontMovesToAGroupByName() throws {
+        _ = NSApplication.shared
+        let browser = Browser(record: WindowRecord())
+        let prefs = browser.prefs
+        let saved = prefs.commandBar
+        defer { prefs.commandBar = saved }
+        prefs.commandBar = true
+
+        let tab = browser.newTab()
+        tab.restore(url: try XCTUnwrap(URL(string: "https://example.com/doc")), title: "Doc")
+        let name = "Shelf \(UUID().uuidString.prefix(4))"
+        let shelf = try XCTUnwrap(browser.addTabGroup(containing: [browser.newTab()]))
+        if let at = browser.tabGroups.firstIndex(where: { $0.id == shelf }) { browser.tabGroups[at].name = name }
+        browser.select(tab)
+
+        let toShelf = AddressCommand.moveToGroup(id: shelf, name: name)
+        XCTAssertEqual(toShelf.title, "Move to Group: \(name)")
+        XCTAssertEqual(AddressCommand.groupMoves("move shelf", in: browser), [toShelf])
+        XCTAssertEqual(AddressCommand.groupMoves("new group", in: browser), [.moveToNewGroup])
+        XCTAssertFalse(AddressCommand.groupMoves("remove gro", in: browser).contains(.removeFromGroup), "in no group")
+        XCTAssertTrue(AddressCommand.groupMoves("sh", in: browser).isEmpty, "two letters are any search")
+        XCTAssertTrue(AddressCommand.groupMoves("shelf", in: browser).isEmpty, "a group's name alone is a search")
+        XCTAssertTrue(AddressCommand.groupMoves("new", in: browser).isEmpty, "so is new")
+        XCTAssertTrue(AddressCommand.groupMoves("shelf.com", in: browser).isEmpty, "never an address")
+        let offers = browser.placeOffers(for: "move shelf").offers
+        XCTAssertFalse(offers.first?.kind.isCommand ?? true, "Return still searches")
+        XCTAssertEqual(offers.last?.kind, .command(toShelf))
+
+        toShelf.run(on: browser)
+        XCTAssertEqual(tab.groupID, shelf)
+        XCTAssertTrue(AddressCommand.groupMoves("move shelf", in: browser).isEmpty, "already in it")
+        XCTAssertTrue(AddressCommand.groupMoves("move to group", in: browser).contains(.removeFromGroup))
+        AddressCommand.removeFromGroup.run(on: browser)
+        XCTAssertNil(tab.groupID)
+        AddressCommand.moveToNewGroup.run(on: browser)
+        XCTAssertNotNil(tab.groupID)
+        XCTAssertNotEqual(tab.groupID, shelf)
+
+        browser.pin(tab)
+        XCTAssertTrue(AddressCommand.groupMoves("move group", in: browser).isEmpty, "a pin is in no group")
+        browser.unpin(tab)
+
+        let blank = browser.newTab()
+        browser.select(blank)
+        XCTAssertFalse(blank.isWeb)
+        XCTAssertTrue(AddressCommand.groupMoves("move group", in: browser).isEmpty, "not a web page, as Settings isn't")
+    }
+
     func testABookmarkFoundOnlyThroughATypoGoesUnderHistory() throws {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())

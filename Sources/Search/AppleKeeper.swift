@@ -598,9 +598,9 @@ final class KeeperChannel {
     private var closed = false
 
     init(fd: Int32) {
+        // Quiet already: made by UnixSocket.connect, or handed over by a
+        // listener of AgentControl.listen's.
         self.fd = fd
-        var quietly = Int32(1)
-        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &quietly, socklen_t(MemoryLayout<Int32>.size))
     }
 
     func start() {
@@ -806,6 +806,9 @@ enum UnixSocket {
     static func connect(_ path: URL) -> Int32? {
         let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { return nil }
+        // Before it connects: a keeper that refuses hangs up at once, and
+        // macOS won't take it after that (AgentControl.keepQuiet).
+        AgentControl.keepQuiet(fd)
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
         let room = MemoryLayout.size(ofValue: address.sun_path)

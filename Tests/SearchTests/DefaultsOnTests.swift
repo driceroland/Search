@@ -20,7 +20,7 @@ final class DefaultsOnTests: XCTestCase {
     /// Still off unless turned on.
     /// "wheel.smooth" was on from 25 Nov 2026 until 27 Nov: off again, it
     /// cost about four times the CPU per notch.
-    static let offKeys = ["fold.loadingLine", "search.suggest", "pages.bounce", "passwords.fill.prove", "tabs.lazy", "links.little.tabs", "tabs.closeAfterApp", "wheel.smooth"]
+    static let offKeys = ["fold.loadingLine", "search.suggest", "pages.bounce", "passwords.fill.prove", "tabs.lazy", "links.little.tabs", "tabs.closeAfterApp", "float.scrolled", "wheel.smooth"]
 
     private func read(_ prefs: Preferences) -> [String: Bool] {
         ["privacy.httpsFirst": prefs.triesHTTPSFirst && HTTPSFirst.on,
@@ -99,7 +99,28 @@ final class DefaultsOnTests: XCTestCase {
                             "meet.pip", "pins.preview", "swipe.history", UpdateNotice.key, "pins.home", "pins.peek",
                             // Off until 27 Nov 2026, on for everyone since.
                             "newtab.recent"]
-    static let retiredOff = ["tabs.reading", "tabs.give", "reader.twins", "field.hidesPage", "tabs.clickAddressOnly", "pages.bounce"]
+    static let retiredOff = ["tabs.reading", "tabs.give", "reader.twins", "field.hidesPage", "tabs.clickAddressOnly"]
+
+    /// Back in Settings since 24 Dec 2026: off for a new Search, a line left
+    /// from before its switch went away stands, and it is no longer listed
+    /// among the earlier choices.
+    func testBounceIsASwitchAgain() {
+        let store = Store.settings
+        let saved = store.object(forKey: "pages.bounce")
+        defer {
+            if let saved { store.set(saved, forKey: "pages.bounce") } else { store.removeObject(forKey: "pages.bounce") }
+            _ = Preferences()
+        }
+        store.removeObject(forKey: "pages.bounce")
+        let prefs = Preferences()
+        XCTAssertFalse(prefs.bounces || Swipe.bounces)
+        prefs.bounces = true
+        XCTAssertTrue(Swipe.bounces, "at once")
+        XCTAssertEqual(store.object(forKey: "pages.bounce") as? Bool, true)
+        let again = Preferences()
+        XCTAssertTrue(again.bounces && Swipe.bounces, "after a relaunch, or a line from before")
+        XCTAssertFalse(Retired.earlier().contains { $0.key == "pages.bounce" })
+    }
 
     func testRetiredSwitchesAreFixedWhateverTheLineSays() {
         let store = Store.settings
@@ -125,7 +146,7 @@ final class DefaultsOnTests: XCTestCase {
             XCTAssertTrue(prefs.showsUpdateReady && prefs.pinsKeepSite && prefs.pinsGoHome && prefs.pinsPeek, said)
             XCTAssertTrue(prefs.recentInNewTab, said)
             XCTAssertFalse(prefs.showsReading || prefs.tabsGive || prefs.readsTwins || prefs.fieldHidesPage
-                           || prefs.tabClickAddressOnly || prefs.bounces || Swipe.bounces, said)
+                           || prefs.tabClickAddressOnly, said)
             Motion.testLowPower = true
             XCTAssertTrue(Motion.savingPower, said)
             store.set("dark", forKey: "reader.look")
@@ -210,7 +231,7 @@ final class DefaultsOnTests: XCTestCase {
         all.forEach(store.removeObject(forKey:))
         let fresh = Preferences()
         XCTAssertTrue(fresh.showsPinCounts && fresh.undoReopensTab && fresh.pinsKeepSite && fresh.meetPiP && MeetPiP.on)
-        XCTAssertFalse(fresh.showsReading || fresh.bounces || Swipe.bounces)
+        XCTAssertFalse(fresh.showsReading || fresh.tabsGive)
         XCTAssertTrue(Retired.earlier().isEmpty, "never touched: no group")
         XCTAssertTrue(all.allSatisfy { store.object(forKey: $0) == nil }, "nothing written")
 
@@ -222,12 +243,12 @@ final class DefaultsOnTests: XCTestCase {
         // The case Drice met, alone.
         all.forEach(store.removeObject(forKey:))
         store.set(false, forKey: "tabs.pinCounts")
-        store.set(true, forKey: "pages.bounce")
+        store.set(true, forKey: "tabs.give")
         var prefs = Preferences()
         XCTAssertFalse(prefs.showsPinCounts, "pin counts turned off stay off")
-        XCTAssertTrue(prefs.bounces && Swipe.bounces, "bounce turned on stays on")
+        XCTAssertTrue(prefs.tabsGive, "tabs that give, turned on, stay on")
         XCTAssertTrue(prefs.undoReopensTab, "the rest as built in")
-        XCTAssertEqual(Retired.earlier().map(\.key), ["tabs.pinCounts", "pages.bounce"])
+        XCTAssertEqual(Retired.earlier().map(\.key), ["tabs.pinCounts", "tabs.give"])
         XCTAssertEqual(Retired.earlier().first?.title, "Show counts on pins")
         prefs.reread()
         XCTAssertFalse(prefs.showsPinCounts, "read again, still off")
@@ -236,7 +257,7 @@ final class DefaultsOnTests: XCTestCase {
         prefs.setRetired("tabs.pinCounts", true)
         XCTAssertTrue(prefs.showsPinCounts)
         XCTAssertNil(store.object(forKey: "tabs.pinCounts"))
-        XCTAssertEqual(Retired.earlier().map(\.key), ["pages.bounce"])
+        XCTAssertEqual(Retired.earlier().map(\.key), ["tabs.give"])
         // Flipped the other way again from the group: a choice once more.
         prefs.setRetired("tabs.pinCounts", false)
         XCTAssertEqual(store.object(forKey: "tabs.pinCounts") as? Bool, false)
@@ -253,7 +274,7 @@ final class DefaultsOnTests: XCTestCase {
         XCTAssertFalse(prefs.meetPiP || MeetPiP.on || prefs.pinPreviews || prefs.holdsHistory || PageView.holdsHistory)
         XCTAssertFalse(prefs.showsUpdateReady || prefs.pinsKeepSite || prefs.recentInNewTab)
         XCTAssertTrue(prefs.showsReading && prefs.tabsGive && prefs.readsTwins && prefs.fieldHidesPage
-                      && prefs.tabClickAddressOnly && prefs.bounces && Swipe.bounces)
+                      && prefs.tabClickAddressOnly)
         Motion.testLowPower = true
         XCTAssertFalse(Motion.savingPower, "Low Power motion turned off stays off")
         store.set("dark", forKey: "reader.look")

@@ -229,6 +229,7 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         await checkHorizontalHitScrollsIntoView()
         await checkLongHitScrollsIntoView()
         await checkCenteredRangeScrolling()
+        await checkEmptyClippingBoxes()
         await checkCutWalkFallsBackToWebKit()
         await checkSealedFrameFallsBackToWebKit()
     }
@@ -332,6 +333,33 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
                     document.querySelector('iframe').contentWindow.postMessage('?', '*');
                 });
                 """, arguments: [:], in: nil, in: .page) { continuation.resume(returning: (try? $0.get()) as? [Any]) }
+        }
+    }
+
+    /// YouTube's body is 0 tall with `overflow` set and everything in it
+    /// placed absolutely: all of it is on screen, none of it was found.
+    private func checkEmptyClippingBoxes() async {
+        web.loadHTMLString("""
+            <!doctype html><style>body { margin: 0; overflow: auto scroll; }
+            #app { position: absolute; top: 0; } .empty { height: 0; overflow: hidden; }</style>
+            <body><div id="app"><p>appword</p><p>dell\u{2019}oro \u{201C}quoted\u{201D}</p>
+            <div class="empty"><p>flowword</p><p style="position:absolute">escapedword</p><p style="position:fixed;top:90px">fixedword</p></div>
+            <div class="empty" style="position:relative"><p style="position:absolute">heldword</p></div>
+            <div class="empty" style="transform:scale(1)"><p style="position:fixed">heldword</p></div>
+            </div></body>
+            """, baseURL: URL(string: "https://find-tests.invalid/empty-body")!)
+        for _ in 0..<200 {
+            if (try? await evaluate("document.readyState === 'complete' && !!document.querySelector('#app')")) as? Bool == true { break }
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+        let height = (try? await evaluate("document.body.offsetHeight")) as? Int
+        check(height == 0, "The page's body is 0 tall, as YouTube's (got \(height ?? -1))")
+        for word in ["appword", "escapedword", "fixedword", "dell'oro", "dell\u{2019}oro", "\"quoted\""] {
+            expect(await update(word), count: 1, index: 1, "\(word) is on screen and found")
+        }
+        for word in ["flowword", "heldword"] {
+            let hidden = await update(word)
+            check(!hidden.found && hidden.count == 0, "\(word) is clipped away and not counted (got \(describe(hidden)))")
         }
     }
 

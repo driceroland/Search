@@ -275,6 +275,8 @@ struct Command: Identifiable {
         // Settings › Appearance's Light or Dark, whichever isn't on screen (#2758).
         Command("view.look", "Toggle Dark Mode", .view, nil) { $0.prefs.toggleLook() },
         Command(Command.floatingSidebar, "Toggle Floating Sidebar", .view, nil) { $0.toggleFloatingSidebar() },
+        // The puzzle button's list, as Arc's ⌘E. No key until you give one.
+        Command(Command.extensions, "Extensions", .view, nil) { $0.toggleExtensionsMenu() },
         // Every tab group of the space at once, as Arc's folders (⌥⌘[ and ⌥⌘],
         // beside ⌘[ and ⌘], which go back and forward).
         Command("view.foldGroups", "Fold All Groups", .view, KeyCombo("[", option: true)) { $0.foldAllGroups(true) },
@@ -377,6 +379,11 @@ struct Command: Identifiable {
         Command("tabs.pinRow", "Pin Tab as Row", .tabs, nil) { browser in
             guard let tab = browser.active else { return }
             if tab.pin != nil { browser.unpin(tab) } else if tab.isWeb { browser.pin(tab, listed: browser.prefs.showsPinRows) }
+        },
+        // No key until you give one (#2832), as Pin Tab: the row's Back to
+        // Pinned Page, for the pin on screen, square or row.
+        Command("tabs.pinHome", "Back to Pinned Page", .tabs, nil) { browser in
+            if let tab = browser.active, tab.awayFromPin { browser.goHome(tab) }
         },
         Command("tabs.rename", "Rename Tab", .tabs, nil) { browser in
             if let tab = browser.active { browser.beginTabRename(tab) }
@@ -785,6 +792,7 @@ extension Command {
     static let recentTabs = "tabs.recent"
     static let downloadsPanel = "history.toggleDownloadsPanel"
     static let floatingSidebar = "view.floatingSidebar"
+    static let extensions = "view.extensions"
 
     /// Split View's commands: with it off, not listed, and their keys go on
     /// to the page.

@@ -59,7 +59,7 @@ ALWAYS = {"splitView", "tabs.groups", "panel.sites", "translate.pages", "tabs.ke
           "swipe.history", "pins.home", "pins.peek"}
 # Taken out on 27 Nov 2026: no row finds them any more.
 GONE = {"tabs.reading": "how far", "tabs.give": "pressed", "reader.twins": "markdown",
-        "field.hidesPage": "hide the page", "tabs.clickAddressOnly": "address only", "pages.bounce": "bounce"}
+        "field.hidesPage": "hide the page", "tabs.clickAddressOnly": "address only"}
 
 
 def settings(**f): return sv.cmd({"do": "settings", **f})

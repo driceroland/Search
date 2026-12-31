@@ -68,8 +68,18 @@ enum DownloadsFloat {
         let relayout: (Any) -> Void = { _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { if self.presence === presence { place(animated: true) } } }
         }
+        // The column sliding out or away takes the button with it: placed
+        // again once it is still. ⇧⌘J with the column away left the card
+        // where the button had been, half of it off the screen.
+        let follow: (Bool) -> Void = { _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + DownloadsFloat.slide) {
+                MainActor.assumeIsolated { if self.presence === presence { place(animated: true) } }
+            }
+        }
         listening = [browser.loot.$kept.dropFirst().sink(receiveValue: relayout),
-                     browser.fetches.$entries.dropFirst().sink(receiveValue: relayout)]
+                     browser.fetches.$entries.dropFirst().sink(receiveValue: relayout),
+                     browser.$peeking.dropFirst().removeDuplicates().sink(receiveValue: follow),
+                     browser.$folded.dropFirst().removeDuplicates().sink(receiveValue: follow)]
         // In, from the next frame: the first one draws it as it starts.
         DispatchQueue.main.async {
             guard self.presence === presence else { return }
@@ -179,6 +189,9 @@ enum DownloadsFloat {
     /// At the column's 8 points it was cut off flat at the window's edge.
     static let nearGap: CGFloat = 18
 
+    /// By when a column sliding out or away is at rest (Fold.swift).
+    private static let slide: TimeInterval = 0.45
+
     static func insets(_ edge: Edge) -> EdgeInsets {
         let near = nearGap
         return EdgeInsets(top: edge == .bottom ? near : margin, leading: edge == .trailing ? near : margin,
@@ -236,7 +249,8 @@ enum DownloadsFloat {
     /// button — can be checked for every edge and every squeeze. `content`:
     /// how tall the card would be to show everything (nil: as tall as it
     /// may be). `hanging`: beside the button, level with its top and going
-    /// down, instead of level with its bottom and going up.
+    /// down, instead of level with its bottom and going up. A button put away
+    /// with its column is past the window's edge: the card stays inside it.
     static func layout(edge: Edge, button: NSRect, room: NSRect, width asked: CGFloat,
                        windowHeight: CGFloat, content: CGFloat? = nil,
                        hanging: Bool = false) -> (card: NSRect, window: NSRect) {
@@ -258,13 +272,15 @@ enum DownloadsFloat {
             card = NSRect(x: button.maxX - width, y: button.maxY + gap, width: width, height: height)
             card.origin.x = max(min(card.minX, room.maxX - width), room.minX)
         case .trailing:
-            width = max(least, min(width, room.maxX - button.maxX - gap))
-            card = NSRect(x: button.maxX + gap, y: hanging ? button.maxY - height : button.minY,
+            let start = max(button.maxX + gap, room.minX)
+            width = max(least, min(width, room.maxX - start))
+            card = NSRect(x: start, y: hanging ? button.maxY - height : button.minY,
                           width: width, height: height)
             card.origin.y = max(min(card.minY, room.maxY - height), room.minY)
         case .leading:
-            width = max(least, min(width, button.minX - gap - room.minX))
-            card = NSRect(x: button.minX - gap - width, y: hanging ? button.maxY - height : button.minY,
+            let end = min(button.minX - gap, room.maxX)
+            width = max(least, min(width, end - room.minX))
+            card = NSRect(x: end - width, y: hanging ? button.maxY - height : button.minY,
                           width: width, height: height)
             card.origin.y = max(min(card.minY, room.maxY - height), room.minY)
         }

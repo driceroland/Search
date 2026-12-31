@@ -32,9 +32,11 @@ final class Float {
     /// Step over the bit you missed, or back to it.
     var onSkip: ((Double) -> Void)?
     var onSkipAd: (() -> Void)?
+    /// To a place in it, in seconds: the line along the bottom edge, dragged.
+    var onSeek: ((Double) -> Void)?
     /// Asked every half second while the window is up, for the line along the
-    /// bottom edge.
-    var onProgress: ((@escaping (Double, Bool, Bool) -> Void) -> Void)?
+    /// bottom edge. How long the video is comes last, nought if it has no end.
+    var onProgress: ((@escaping (Double, Bool, Bool, Double) -> Void) -> Void)?
     /// Asked every half second while the window is up: whether the video
     /// has gone from its page (Isolate.gone), and the window with it.
     var onGone: ((@escaping (Bool) -> Void) -> Void)?
@@ -178,6 +180,15 @@ final class Float {
         if bottom < edge { return .bottom }
         if top < edge { return .top }
         return nil
+    }
+
+    /// The line along the bottom shares its edge with the resize handle, so
+    /// which way a drag from there sets off says which it is: along the line
+    /// seeks (true), up or down resizes (false). Nil until it has gone far
+    /// enough to tell.
+    nonisolated static func seeks(_ way: CGVector) -> Bool? {
+        guard max(abs(way.dx), abs(way.dy)) >= 3 else { return nil }
+        return abs(way.dx) > abs(way.dy)
     }
 
     /// The handle the pointer shows over `point`, for the cursor: nil, the
@@ -360,6 +371,12 @@ final class Float {
             self?.onSkipAd?()
             self?.refreshControls()
         }
+        // Asked again straight after: an answer already on its way is from
+        // before, and would take the line back for half a second.
+        controls.onSeek = { [weak self] seconds in
+            self?.onSeek?(seconds)
+            self?.refreshControls()
+        }
         // Brought up to date as the pointer arrives, being asked for only
         // while it is there.
         controls.onEnter = { [weak self] in self?.refreshControls() }
@@ -414,8 +431,8 @@ final class Float {
 
     /// How far through the video is, and whether it plays, for the controls.
     private func refreshControls() {
-        onProgress? { [weak controls] through, playing, canSkipAd in
-            controls?.progress = through
+        onProgress? { [weak controls] through, playing, canSkipAd, duration in
+            controls?.follow(through, of: duration)
             controls?.playing = playing
             controls?.canSkipAd = canSkipAd
         }
@@ -517,16 +534,25 @@ final class Float {
         var onPlayPause: (() -> Void)?
         var onSkip: ((Double) -> Void)?
         var onSkipAd: (() -> Void)?
+        var onSeek: ((Double) -> Void)?
         var onEnter: (() -> Void)?
 
         var playing = true {
             didSet { pause.image = glyph(playing ? "pause.fill" : "play.fill", 17) }
         }
 
-        /// Nought to one. Drawn as a hairline along the bottom edge.
-        var progress: Double = 0 {
-            didSet { line.through = progress }
+        /// How far through, nought to one, drawn as a hairline along the
+        /// bottom edge. While it is dragged, what the page answers is already
+        /// out of date.
+        func follow(_ through: Double, of duration: Double) {
+            guard !seeking else { return }
+            length = duration
+            line.through = through
         }
+
+        /// How long the video is, in seconds. Nought, a live stream for one,
+        /// and there is nowhere to drag the line to.
+        private var length: Double = 0
 
         var canSkipAd = false {
             didSet { skipAd.isHidden = !canSkipAd }
@@ -541,6 +567,8 @@ final class Float {
         private let skipAd = NSButton()
         private let scrim = CAGradientLayer()
         private let line = Line()
+        /// Where the line is being dragged to, above it.
+        private let time = NSTextField(labelWithString: "")
         private var near = false
         /// Whether the pointer is over the window, where the controls show.
         var isNear: Bool { near }
@@ -578,6 +606,14 @@ final class Float {
 
             line.alphaValue = 0
             addSubview(line)
+            time.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+            time.textColor = .white
+            time.alignment = .center
+            time.wantsLayer = true
+            time.layer?.backgroundColor = NSColor(white: 0.1, alpha: 0.55).cgColor
+            time.layer?.cornerRadius = 7
+            time.isHidden = true
+            addSubview(time)
             buttons.forEach { $0.alphaValue = 0 }
         }
 
@@ -648,7 +684,7 @@ final class Float {
         /// Float.controlsTracking). Left alone mid-resize: the drag keeps
         /// the cursor it started with.
         private func pointCursor(_ event: NSEvent) {
-            guard resizing == nil || NSEvent.pressedMouseButtons == 0 else { return }
+            guard (resizing == nil && !seeking) || NSEvent.pressedMouseButtons == 0 else { return }
             let at = convert(event.locationInWindow, from: nil)
             let handle = Float.pointerHandle(at: at, in: bounds, docked: docked != nil)
             (handle.map(Self.cursor(for:)) ?? .arrow).set()
@@ -660,7 +696,10 @@ final class Float {
             fade(to: 1)
             onEnter?()
         }
-        override func mouseExited(with event: NSEvent) { fade(to: 0) }
+        override func mouseExited(with event: NSEvent) {
+            // Dragged past the window's edge, the line stays until it is let go.
+            if !seeking { fade(to: 0) }
+        }
 
         private func fade(to value: CGFloat) {
             near = value > 0
@@ -697,6 +736,10 @@ final class Float {
         private var grab = NSPoint.zero
         private var origin = NSRect.zero
         private var resizing: ResizeHandle?
+        /// Where a press on the line was, until it is known which way it goes
+        /// (see Float.seeks), and whether it turned out to go along it.
+        private var pressedLine: NSPoint?
+        private var seeking = false
 
         private static func cursor(for handle: ResizeHandle) -> NSCursor {
             if #available(macOS 15, *) {
@@ -754,6 +797,7 @@ final class Float {
             grab = NSEvent.mouseLocation
             origin = window.frame
             resizing = Float.resizeHandle(at: convert(event.locationInWindow, from: nil), in: bounds)
+            pressedLine = resizing == .bottom && length > 0 && !line.isHidden ? event.locationInWindow : nil
             keptAt = nil
             if resizing == nil {
                 // Read once a drag, not on every step of it.
@@ -770,6 +814,14 @@ final class Float {
 
         override func mouseDragged(with event: NSEvent) {
             guard let window, !ignoringDrag else { return }
+            if let from = pressedLine {
+                let to = event.locationInWindow
+                guard let along = Float.seeks(CGVector(dx: to.x - from.x, dy: to.y - from.y)) else { return }
+                pressedLine = nil
+                seeking = along
+                if along { resizing = nil }
+            }
+            if seeking { return seek(to: convert(event.locationInWindow, from: nil).x) }
             let now = NSEvent.mouseLocation
             let dx = now.x - grab.x
             let dy = now.y - grab.y
@@ -847,7 +899,28 @@ final class Float {
             if spot != window.frame.origin { glide(to: spot, bouncing: true) }
         }
 
+        /// The line and the time go with the pointer; the video, once it is
+        /// let go.
+        private func seek(to x: CGFloat) {
+            line.through = min(1, max(0, x / max(bounds.width, 1)))
+            time.stringValue = MediaTimeline.clock(line.through * length)
+            let size = time.fittingSize, wide = size.width + 10
+            // Inside the window, and clear of Skip Ad while it is up.
+            let end = (canSkipAd ? skipAd.frame.minX : bounds.width) - 6
+            time.frame = NSRect(x: max(6, min(x - wide / 2, end - wide)), y: 10, width: wide, height: size.height)
+            time.isHidden = false
+        }
+
         override func mouseUp(with event: NSEvent) {
+            pressedLine = nil
+            if seeking {
+                seeking = false
+                time.isHidden = true
+                onSeek?(line.through * length)
+                // Let go outside the window, which the pointer has left already.
+                if let window, !window.frame.contains(NSEvent.mouseLocation) { fade(to: 0) }
+                return
+            }
             guard resizing != nil else {
                 // Let go stretched past an edge: it springs back in, a
                 // little past where it stays, and settles.
@@ -1355,7 +1428,7 @@ extension Browser {
     /// Not in a private tab, which remembers nothing.
     private func groundHost(_ tab: Tab) -> String? {
         guard !tab.shy, let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased()),
-              prefs.floatsOnLeave || prefs.floatsAway || MeetPiP.applies(url) else { return nil }
+              prefs.floatsOnLeave || prefs.floatsAway || prefs.floatsScrolled || MeetPiP.applies(url) else { return nil }
         return url.host()
     }
 
@@ -2100,7 +2173,21 @@ enum Isolate {
         """
     }
 
-    /// Progress, playback and whether this video's ad can be skipped.
+    /// To a place in it, in seconds.
+    static func seek(to seconds: Double) -> String {
+        """
+        (function () {
+          var video = document.querySelector('[data-office-float]')
+            || document.querySelector('video');
+          if (!video) return false;
+          video.currentTime = \(max(0, seconds));
+          return true;
+        })();
+        """
+    }
+
+    /// Progress, playback, whether this video's ad can be skipped, and how
+    /// long it is: nought when it has no end, as a live stream.
     static func controls(skipAdHosts: [String]) -> String {
         let canSkip = skipAdHosts.isEmpty ? "false" : YouTubePiPSkip.floating(hosts: skipAdHosts)
         return """
@@ -2108,8 +2195,8 @@ enum Isolate {
           var video = document.querySelector('[data-office-float]')
             || document.querySelector('video');
           var canSkip = \(canSkip);
-          if (!video || !video.duration || !isFinite(video.duration)) return [0, true, canSkip];
-          return [video.currentTime / video.duration, !video.paused, canSkip];
+          if (!video || !video.duration || !isFinite(video.duration)) return [0, true, canSkip, 0];
+          return [video.currentTime / video.duration, !video.paused, canSkip, video.duration];
         })();
         """
     }

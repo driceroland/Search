@@ -10,8 +10,12 @@ Search.app to check that build instead.
 WebKit's extension service workers can deadlock wrapping or unwrapping keys
 on the web process's main thread. Read the actual key from another extension
 page as well as from a newly started background, and decrypt the old text.
+
+With SEARCH_NORDPASS=1 (needs the network), the real NordPass from the Chrome
+Web Store too: its background runs as a page (#2779).
 """
 import json
+import os
 import secrets
 import shutil
 import subprocess
@@ -23,10 +27,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import split_view as sv  # noqa: E402
 
-sv.use("extension-worker-cryptokey")
+sv.use("ext-cryptokey")
 work = Path(tempfile.mkdtemp(prefix="search-cryptokey-"))
 BUNDLE = "com.officecommun.search.cryptokey." + secrets.token_hex(5)
 NAME = "KeyStore"
+NORDPASS = "eiaeiblijfjekdanodkjadfinkhbfgcd"
 
 FILES = {
     "manifest.json": json.dumps({
@@ -119,6 +124,35 @@ def probe_copy():
     subprocess.run(["codesign", "-f", "-s", "-", "--entitlements", str(Path(sv.ROOT, "Search.entitlements")), "--deep", str(app)],
                    check=True, capture_output=True)
     return str(app)
+
+
+def nordpass(t):
+    """The real one from the store (needs the network): its background is a
+    page, and starts. Nobody signs in."""
+    sv.cmd({"do": "ext-add", "id": NORDPASS, "yes": True})
+    ext = None
+    for _ in range(180):
+        ext = next((x for x in sv.cmd({"do": "extensions"})["extensions"] if x["id"] == NORDPASS and x["loaded"]), None)
+        if ext: break
+        time.sleep(0.5)
+    t.ok("NordPass installs from the Chrome Web Store and loads", ext is not None)
+    if not ext: return
+    time.sleep(8)
+    found = list(Path(sv.SUPPORT).rglob(f"{NORDPASS}/manifest.json"))
+    background = json.loads(found[0].read_text())["background"] if found else {}
+    t.ok("its background is run as a page", "js/background.js" in background.get("scripts", []), background)
+    # Its consent page, which its background opens after an install: the
+    # popup waits on that one, drawing nothing to read.
+    asked = None
+    for _ in range(40):
+        asked = next((x for x in sv.sp("state")["tabs"] if x["url"].startswith(f"chrome-extension://{NORDPASS}/app.html")), None)
+        if asked: break
+        time.sleep(0.5)
+    t.ok("its background opens its first page", asked is not None)
+    if not asked: return
+    tab = asked["id"]
+    page = sv.ev(tab, "(() => { const b = chrome.extension.getBackgroundPage && chrome.extension.getBackgroundPage(); return b ? typeof b.document : 'none'; })()")
+    t.ok("its background is there, with a document", page == "object", page)
 
 
 def main():
@@ -215,6 +249,7 @@ def main():
         time.sleep(1)
         recovered = ask("read")
         t.ok("the keys also survive quitting and relaunching Search", recovered == expected, recovered)
+        if os.environ.get("SEARCH_NORDPASS") == "1": nordpass(t)
     finally:
         sv.finish()
         for kind in ("WebKit", "Caches", "HTTPStorages"):
