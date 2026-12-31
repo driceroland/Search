@@ -44,6 +44,8 @@ final class EdgeScroll: NSObject {
     private var edge: CGFloat = 0
     /// What is left of a step smaller than a pixel, kept for the next.
     private var remainder: CGFloat = 0
+    /// A step made since the drag was last told of a list at rest.
+    private var behind = false
     /// Off the list for now: over the page, or over the pins.
     private var paused = false
     /// How far the rows have gone by under the hand since it picked one up,
@@ -106,6 +108,7 @@ final class EdgeScroll: NSObject {
         edge = 0
         remainder = 0
         shift = 0
+        behind = false
         paused = false
     }
 
@@ -151,13 +154,22 @@ final class EdgeScroll: NSObject {
             // At the end: nothing gathered for when it turns back.
             velocity = 0
             remainder = 0
+            // Told once more now that the last step is laid out: counted
+            // from the rows as they were before it, the place it would land
+            // stayed a row or two short of the end under a still hand.
+            if behind { behind = false; tell(window) }
             return
         }
         clip.scroll(to: origin)
         scroll.reflectScrolledClipView(clip)
         let moved = vertical ? origin.y - before.y : origin.x - before.x
         shift += moved * upright
-        // The hand still, the rows gone by under it: the drag told again.
+        behind = true
+        tell(window)
+    }
+
+    /// The hand still, the rows gone by under it: the drag told again.
+    private func tell(_ window: NSWindow) {
         if let event = NSEvent.mouseEvent(with: .leftMouseDragged, location: hand,
                                           modifierFlags: NSEvent.modifierFlags,
                                           timestamp: ProcessInfo.processInfo.systemUptime,
