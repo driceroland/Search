@@ -336,7 +336,7 @@ enum ExtensionShims {
         // already fit and the number from the first time stays.
         if fresh { manifest[leftOutKey] = nil }
         let left = fitRules(manifest, in: folder)
-        if left > 0 { manifest[leftOutKey] = (manifest[leftOutKey] as? Int ?? 0) + left }
+        if left > 0 { manifest[leftOutKey] = (manifest[leftOutKey] as? Int ?? 0).addingReportingOverflow(left).partialValue }
 
         let data = try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .withoutEscapingSlashes])
         try data.write(to: manifestURL, options: .atomic)
@@ -716,11 +716,21 @@ enum ExtensionShims {
         }
         // All of them or none: each is written beside its list before the
         // first takes its place, so a full disk leaves the lists whole.
+        // One that can't be replaced puts back those already done, which are
+        // kept beside until then.
+        let files = FileManager.default
+        func beside(_ url: URL) -> URL { url.appendingPathExtension("search-whole") }
+        var done: [URL] = []
+        defer { for list in cut { for url in [list.new, beside(list.url)] { try? files.removeItem(at: url) } } }
         do {
             for list in cut { try list.data.write(to: list.new, options: .atomic) }
-            for list in cut { _ = try FileManager.default.replaceItemAt(list.url, withItemAt: list.new) }
+            for list in cut {
+                _ = try files.replaceItemAt(list.url, withItemAt: list.new, backupItemName: beside(list.url).lastPathComponent,
+                                            options: .withoutDeletingBackupItem)
+                done.append(list.url)
+            }
         } catch {
-            for list in cut { try? FileManager.default.removeItem(at: list.new) }
+            for url in done { _ = try? files.replaceItemAt(url, withItemAt: beside(url)) }
             return 0
         }
         return left

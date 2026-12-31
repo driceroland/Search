@@ -115,6 +115,54 @@ final class ExtensionLargeRulesetsTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("ads.json.search-cut").path))
     }
 
+    /// The second list locked, so that the first has taken its place already.
+    func testAListThatCantBeReplacedPutsTheOthersBack() throws {
+        let (folder, manifest) = try folder(large)
+        let locked = folder.appendingPathComponent("images.json")
+        let ads = try bytes("ads", in: folder), images = try bytes("images", in: folder)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: locked.path)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: locked.path) }
+        XCTAssertEqual(ExtensionShims.fitRules(manifest, in: folder), 0)
+        XCTAssertEqual(try bytes("ads", in: folder), ads)
+        XCTAssertEqual(try bytes("images", in: folder), images)
+        try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: locked.path)
+        // Tried again, it is cut, and nothing of Search's stays beside.
+        XCTAssertEqual(ExtensionShims.fitRules(manifest, in: folder), 30_006)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted(), ["ads.json", "images.json", "manifest.json"])
+    }
+
+    /// Whatever lets something through is all still there, beside blocks
+    /// cut from under it.
+    func testNoAllowRuleGoes() throws {
+        var lists = large
+        for (n, type) in ["allow", "allowAllRequests"].enumerated() {
+            lists["ads"]?.append(["id": 20 + n, "priority": 1, "action": ["type": type],
+                                  "condition": ["requestDomains": sites(3_000, "deep.example"), "resourceTypes": ["main_frame"]]])
+            lists["images"]?.append(["id": 30 + n, "action": ["type": type],
+                                     "condition": ["regexFilter": "\\/x", "requestDomains": ["listed.example"], "resourceTypes": ["sub_frame"]]])
+        }
+        let (folder, manifest) = try folder(lists)
+        XCTAssertGreaterThan(ExtensionShims.fitRules(manifest, in: folder), 0)
+        for (name, before) in lists {
+            let after = try rules(name, in: folder)
+            for rule in before where (rule["action"] as? [String: Any])?["type"] as? String != "block" {
+                XCTAssertTrue((rule as NSDictionary).isEqual(to: after[rule["id"] as? Int ?? 0] ?? [:]), "\(name) \(rule["id"] ?? "")")
+            }
+        }
+    }
+
+    /// Search quit with some lists cut and the stamp not written: prepared
+    /// again at the next launch, what is there then fits.
+    func testCutOffHalfWayItIsFinishedNextTime() throws {
+        let (whole, manifest) = try folder(large), (half, _) = try folder(large)
+        XCTAssertEqual(ExtensionShims.fitRules(manifest, in: whole), 30_006)
+        try bytes("images", in: whole).write(to: half.appendingPathComponent("images.json"))
+        _ = ExtensionShims.fitRules(manifest, in: half)
+        let left = try ["ads", "images"].flatMap { try rules($0, in: half).values }.reduce(0) { $0 + ExtensionShims.cost($1) }
+        XCTAssertLessThanOrEqual(left, ExtensionShims.ruleLimit, "WebKit takes them")
+        XCTAssertNotNil(try rules("ads", in: half)[4], "the allow is there")
+    }
+
     /// A rule for some request methods becomes one for each of them, so a
     /// small file can hold too many.
     func testRequestMethodsAreCounted() throws {
