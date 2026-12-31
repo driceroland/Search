@@ -96,22 +96,76 @@ final class Favicons {
     private static var index: URL { folder.appendingPathComponent("pages.json") }
     private static let disk = DispatchQueue(label: "Favicons.disk", qos: .utility)
 
-    /// Clear History: every icon kept on disk goes. The tabs open now keep
-    /// theirs until they are closed.
-    func forgetAll() {
-        try? FileManager.default.removeItem(at: Favicons.folder)
-        pages.removeAll()
+    /// Clear History: every icon kept on disk goes, but the ones the tabs
+    /// and pins open now wear, in every space and window. A tab not clicked
+    /// since launch takes its icon only from here, and their addresses stay
+    /// in the session anyway. Each is kept under its tab's own page, seen
+    /// now, so neither the page it was found on nor when goes with it.
+    func forgetAll() { forgetAll(keeping: Favicons.open) }
+
+    func forgetAll(keeping open: [URL]) {
+        load()
+        var kept: [String: [String: Page]] = [:]
+        let now = Date().timeIntervalSince1970
+        for url in open where ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+            guard let site = Favicons.site(url) else { continue }
+            let page = Favicons.page(url)
+            let light = worn(site, page: page, dark: false), dark = worn(site, page: page, dark: true)
+            guard light != nil || dark != nil else { continue }
+            kept[site, default: [:]][page] = Page(light: light, dark: dark == light ? nil : dark, seen: now)
+        }
+        let keep = Set(kept.values.flatMap { $0.values.flatMap { [$0.light, $0.dark].compactMap { $0 } } })
+        let names = Set(keep.flatMap { [$0 + ".png", $0 + ".svg"] })
+        let folder = Favicons.folder
+        // On the queue that writes them, so an icon still being written
+        // goes too, or stays, with the rest.
+        Favicons.disk.async {
+            let all = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+            for name in all where !names.contains(name) {
+                try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+            }
+        }
+        pages = kept
         shyPages.removeAll()
         memory.removeAllObjects()
         shyImages.removeAll()
-        pendingImages.removeAll()
+        pendingImages = pendingImages.filter { keep.contains($0.key) }
         dropped.removeAll()
-        loaded = true
         missing.removeAll()
         failed.removeAll()
         unreachable.removeAll()
         absent.removeAll()
         if #available(macOS 15.4, *) { ExtensionShims.forgetIcons() }
+        // Written now, behind the files going, with only these in it.
+        saving = true
+        write(now: false)
+    }
+
+    /// Every address open now and each pin's own page, private tabs left
+    /// out: the tabs of every window and the spaces it isn't showing, and
+    /// each space's session and pins, for the spaces no window has open.
+    private static var open: [URL] {
+        var found: [URL?] = []
+        for browser in Browsers.all {
+            for tab in browser.tabs + browser.parked.values.flatMap(\.tabs) where !tab.shy {
+                found += [tab.address, tab.home]
+            }
+        }
+        var texts: [String] = []
+        let spaces = Spaces.read()
+        for space in spaces {
+            texts += Session.read(space: space.id).tabs.flatMap { [$0.url] + [$0.home].compactMap { $0 } }
+            texts += Pins.defs(space.id).map(\.home)
+        }
+        for profile in Set(spaces.map(\.profileID)) { texts += Pins.shared(profile).map(\.home) }
+        return found.compactMap { $0 } + texts.compactMap(URL.init(string:))
+    }
+
+    /// The icon `lookup` would find for a page in one look, by its name on
+    /// disk.
+    private func worn(_ site: String, page: String, dark: Bool) -> String? {
+        let other = site.hasPrefix("www.") ? String(site.dropFirst(4)) : "www." + site
+        return (nearest(site, page: page, shy: false, dark: dark) ?? nearest(other, page: page, shy: false, dark: dark))?.ident
     }
 
     /// One address forgotten from History: its page goes from the index,
@@ -314,13 +368,13 @@ final class Favicons {
             if known.missing { return nil }
         }
         let other = site.hasPrefix("www.") ? String(site.dropFirst(4)) : "www." + site
-        let found = nearest(site, page: page, shy: shy) ?? nearest(other, page: page, shy: shy)
+        let dark = Favicons.dark
+        let found = (nearest(site, page: page, shy: shy, dark: dark) ?? nearest(other, page: page, shy: shy, dark: dark))?.image
         lookups[key] = Lookup(found)
         return found
     }
 
-    private func nearest(_ site: String, page: String?, shy: Bool) -> NSImage? {
-        let dark = Favicons.dark
+    private func nearest(_ site: String, page: String?, shy: Bool, dark: Bool) -> (ident: String, image: NSImage)? {
         let kept = shy ? (pages[site] ?? [:]).merging(shyPages[site] ?? [:]) { _, shy in shy } : pages[site] ?? [:]
         if let page, let exact = kept[page], let hit = image(exact, dark: dark) { return hit }
         guard !kept.isEmpty else { return nil }
@@ -347,9 +401,10 @@ final class Favicons {
         return nil
     }
 
-    private func image(_ page: Page, dark: Bool) -> NSImage? {
-        if dark, let ident = page.dark, let hit = known(ident) { return hit }
-        return page.light.flatMap(known)
+    private func image(_ page: Page, dark: Bool) -> (ident: String, image: NSImage)? {
+        if dark, let ident = page.dark, let hit = known(ident) { return (ident, hit) }
+        guard let ident = page.light, let hit = known(ident) else { return nil }
+        return (ident, hit)
     }
 
     private func known(_ ident: String) -> NSImage? {
@@ -398,7 +453,7 @@ final class Favicons {
             // stays on until it comes. Another page's would be a guess.
             let page = Favicons.page(url)
             let own = Favicons.site(url).flatMap { (tab.shy ? shyPages[$0]?[page] : nil) ?? pages[$0]?[page] }
-            tab.icon = cached(for: url, shy: tab.shy) ?? own.flatMap { image($0, dark: !Favicons.dark) }
+            tab.icon = cached(for: url, shy: tab.shy) ?? own.flatMap { image($0, dark: !Favicons.dark)?.image }
             // A page still on its way is asked when it finishes loading:
             // asked now, it answers from the document before it, or from
             // nothing yet, and is set down as having no icon.
