@@ -1572,6 +1572,15 @@ final class Browser: NSObject, ObservableObject {
         announce("Never for \(offer.login.host)")
     }
 
+    /// Whether the caret came from a first step's name box straight to the
+    /// password box that goes with it, in the same page or frame: the one move
+    /// that brings the list back after a pick. Never to another frame's box,
+    /// nor from a password just filled.
+    nonisolated static func passwordAfterName(from last: (name: Bool, frame: String),
+                                              to box: (passwords: Bool, name: Bool, code: Bool, frame: String)) -> Bool {
+        last.name && box.passwords && !box.name && !box.code && last.frame == box.frame
+    }
+
     /// The caret in a sign-in box: the accounts kept for this site, and the
     /// Mac's passkeys for a page waiting for one, hang from the box, and go
     /// when the caret does. Nothing is filled on its own — the way Safari
@@ -1609,7 +1618,9 @@ final class Browser: NSObject, ObservableObject {
         // action when the caret moves to the new-password field.
         if case .generate = fill, pickedInto == tab.id { pickedInto = nil }
         // Nor may a picked name suppress the list for the password box after it (#2920).
-        if passwords, !name, pickedInto == tab.id, looked?.tab == tab.id, looked?.name == true { pickedInto = nil }
+        let frameKey = Self.gateFrame(tab.fieldFrame)?.origin ?? "page"
+        if pickedInto == tab.id, let looked, looked.tab == tab.id,
+           Self.passwordAfterName(from: (looked.name, lookedFrame), to: (passwords, name, code, frameKey)) { pickedInto = nil }
         guard tab.id == activeID, pickedInto != tab.id,
               let host = curtain.host(of: tab.pageAddress)
         else { return }
@@ -1623,7 +1634,6 @@ final class Browser: NSObject, ObservableObject {
         // its first half second, which every frame used to start again);
         // a box with no accounts stays without, and the keychain isn't
         // asked again until the caret leaves.
-        let frameKey = Self.gateFrame(tab.fieldFrame)?.origin ?? "page"
         if let looked, looked.tab == tab.id, looked.host == host, looked.clear == inTheClear, looked.name == name,
            looked.wide == wide, looked.code == code, looked.fill == fill, lookedFrame == frameKey {
             // A keystroke in the box: the same accounts, narrowed.

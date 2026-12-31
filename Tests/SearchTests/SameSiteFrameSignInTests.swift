@@ -30,6 +30,22 @@ final class SameSiteFrameSignInTests: XCTestCase {
         XCTAssertEqual(FormRelay.accountsHost(page: "example.com", frame: "", signInFrame: true), "example.com")
     }
 
+    /// After a pick, the list comes back for one move only: from the name to
+    /// the password box after it, in the same page or frame.
+    func testAPickedNameBringsTheListBackForItsPasswordBoxAlone() {
+        let frame = "https://idmsa.apple.com"
+        func back(_ from: (Bool, String), _ passwords: Bool, _ name: Bool, _ code: Bool, _ to: String) -> Bool {
+            Browser.passwordAfterName(from: (from.0, from.1), to: (passwords, name, code, to))
+        }
+        XCTAssertTrue(back((true, frame), true, false, false, frame))
+        XCTAssertTrue(back((true, "page"), true, false, false, "page"))
+        XCTAssertFalse(back((true, "page"), true, false, false, frame), "a frame's box isn't the page's next step")
+        XCTAssertFalse(back((true, frame), true, false, false, "page"))
+        XCTAssertFalse(back((false, frame), true, false, false, frame), "a password just filled")
+        XCTAssertFalse(back((true, frame), true, true, false, frame), "still the name")
+        XCTAssertFalse(back((true, frame), false, false, true, frame), "a code's box")
+    }
+
     func testSameSiteFrameAllowsAppleSignInIframesAndBlocksAttacks() {
         let asc = URL(string: "https://appstoreconnect.apple.com/apps")!
         let account = URL(string: "https://account.apple.com/")!
