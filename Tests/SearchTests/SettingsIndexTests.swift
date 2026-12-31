@@ -822,6 +822,17 @@ final class SettingsIndexTests: XCTestCase {
         }
     }
 
+    /// A line that only counts with a switch on sits right under that
+    /// switch, not in a row further down or under Advanced (#2938).
+    func testLinesSitUnderTheSwitchTheyNeed() {
+        for (line, row) in ["newtab.arc": "newtab.floating", "pins.slash": "pins.list", "pins.listedTiles": "pins.list",
+                            "window.glass.style": "window.glass", "window.glass.clear": "window.glass",
+                            "window.glass.grain": "window.glass"] {
+            XCTAssertEqual(SettingsIndex.item(line)?.within, row, line)
+            XCTAssertEqual(SettingsIndex.item(row)?.advanced, false, row)
+        }
+    }
+
     /// The switches taken out are gone from the pages but the find field
     /// still says they are always there, or finds them in their menu.
     func testRetiredSwitchesAreFoundAsAlwaysOn() {
