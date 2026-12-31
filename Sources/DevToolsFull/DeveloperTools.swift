@@ -2329,7 +2329,7 @@ final class DeveloperToolsSession: ObservableObject {
 
     /// What the inspector panels say when this macOS's WebKit lacks what
     /// DeveloperInspectorLink asks for.
-    static let notAvailable = "Not available on this macOS"
+    nonisolated static let notAvailable = "Not available on this macOS"
 
     private enum Error: LocalizedError {
         case unavailable

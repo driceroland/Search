@@ -2174,7 +2174,7 @@ final class Preferences: ObservableObject {
     @Published var spacesOnCommand: Bool {
         didSet { store.set(spacesOnCommand, forKey: Preferences.spacesOnCommandKey) }
     }
-    static let spacesOnCommandKey = "spaces.commandNumbers"
+    nonisolated static let spacesOnCommandKey = "spaces.commandNumbers"
     @Published var profileExtensions: Bool {
         didSet { store.set(profileExtensions, forKey: "profiles.extensions") }
     }
@@ -2404,7 +2404,7 @@ final class Preferences: ObservableObject {
     }
     /// The note after an update (WhatsNew.swift): on unless turned off, from
     /// the card's own "Don't show this after updates" or Settings.
-    static let updateNoteKey = "whatsnew.note"
+    nonisolated static let updateNoteKey = "whatsnew.note"
     @Published var updateNote: Bool {
         didSet { store.set(updateNote, forKey: Self.updateNoteKey) }
     }

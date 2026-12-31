@@ -508,7 +508,7 @@ final class SidePanelPages: NSObject {
         web.navigationDelegate = delegate
         web.uiDelegate = delegate
         web.allowsMagnification = true
-        if #available(macOS 13.3, *) { web.isInspectable = true }
+        web.isInspectable = true
         SidePanelPages.holdForFirstFrame(web)
         SidePanelPages.leaveKeys(web)
         web.load(URLRequest(url: url))

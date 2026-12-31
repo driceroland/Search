@@ -607,7 +607,7 @@ final class Passkeys: NSObject {
 
     /// Whether this Mac can derive keys from a passkey at all: the PRF
     /// extension, which sites use to encrypt data only your passkey opens.
-    static var prfAvailable: Bool {
+    nonisolated static var prfAvailable: Bool {
         if #available(macOS 15.0, *) { return true }
         return false
     }
@@ -1081,8 +1081,8 @@ private struct CBOR {
 final class PasskeyRelay: NSObject, WKScriptMessageHandlerWithReply {
     static let name = "officePasskeys"
     /// The page's word to Search's side, and the answer back (see `bridge`).
-    static let asked = "search-passkeys-ask"
-    static let answered = "search-passkeys-answer"
+    nonisolated static let asked = "search-passkeys-ask"
+    nonisolated static let answered = "search-passkeys-answer"
 
     func userContentController(
         _ controller: WKUserContentController,
@@ -1117,7 +1117,7 @@ final class PasskeyRelay: NSObject, WKScriptMessageHandlerWithReply {
     /// functions, and nothing of Search's is there for a page to find — no
     /// window.webkit, no global of its own. Requests go to Search's side as
     /// events on the window (see `bridge`).
-    static let page = script(keysOnly: false)
+    nonisolated static let page = script(keysOnly: false)
 
     /// The same with passkeys off, in a build that can reach a security key
     /// (see Passkeys.forSecurityKey): put ahead of FormRelay.withoutPasskeys,
@@ -1125,7 +1125,7 @@ final class PasskeyRelay: NSObject, WKScriptMessageHandlerWithReply {
     /// browser can do stays the off patch's to say.
     static let keysOnly = script(keysOnly: true)
 
-    private static func script(keysOnly: Bool) -> String { """
+    nonisolated private static func script(keysOnly: Bool) -> String { """
     (function () {
       if (!window.PublicKeyCredential || !window.CredentialsContainer) return;
       var proto = CredentialsContainer.prototype;
@@ -1414,7 +1414,7 @@ final class PasskeyRelay: NSObject, WKScriptMessageHandlerWithReply {
     """ }
 
     /// What this browser says it can do, with passkeys on.
-    private static let capabilities = """
+    nonisolated private static let capabilities = """
       // What this browser can and can't do, for the pages that ask first:
       // passkeys from the Mac, a phone or a key, under the field too, and
       // none of what WebKit would have answered for itself.

@@ -27,10 +27,10 @@ struct AccountList: View {
     var top: CGFloat = 0
 
     /// Kept clear between the list and the host's edge.
-    static let margin: CGFloat = 8
+    nonisolated static let margin: CGFloat = 8
     /// Less room than this under the box, and more above it: the list goes
     /// above. Never shorter than this either, if the page is that small.
-    static let least: CGFloat = 140
+    nonisolated static let least: CGFloat = 140
 
     /// Where the list goes for a box at `spot` on a page `height` tall:
     /// under it or above it, and how tall it may be.

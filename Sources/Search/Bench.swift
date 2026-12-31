@@ -224,7 +224,7 @@ final class Bench {
             unlink(path)
             return
         }
-        fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
+        _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
 
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
         source.setEventHandler { [weak self] in self?.accept() }
@@ -291,7 +291,7 @@ final class Bench {
             self.fd = fd
             self.handle = handle
             self.gone = gone
-            fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
+            _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
             source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
             source.setEventHandler { [weak self] in self?.read() }
             source.resume()
@@ -3260,7 +3260,7 @@ final class Bench {
                 let roots = browser.bookmarks.roots
                 let hidden = roots.filter { hiddenIDs.contains($0.id) }
                 let menu = BookmarkMenu.shared.overflow(hidden, title: "More Bookmarks")
-                func lines(_ items: [NSMenuItem], _ depth: Int) -> [[String: Any]] {
+                @MainActor func lines(_ items: [NSMenuItem], _ depth: Int) -> [[String: Any]] {
                     items.flatMap { item -> [[String: Any]] in
                         var out: [[String: Any]] = [["depth": depth, "title": item.title, "folder": item.submenu != nil]]
                         if let sub = item.submenu {

@@ -1,4 +1,5 @@
 import Foundation
+import os
 import WebKit
 
 // An extension's own fetch to a site it has been granted, sent as Chrome
@@ -517,10 +518,9 @@ enum ExtensionFetch {
     /// 60 characters ran 0.6 s past a 50 ms deadline). So a request waits
     /// for matching no longer than its budget
     /// (see `within`), and a slow pattern isn't given a second go.
-    nonisolated(unsafe) private static var slow = Set<String>()
-    private static let slowLock = NSLock()
-    nonisolated static func tooSlow(_ source: String) -> Bool { slowLock.lock(); defer { slowLock.unlock() }; return slow.contains(source) }
-    nonisolated static func markTooSlow(_ source: String) { slowLock.lock(); slow.insert(source); slowLock.unlock() }
+    nonisolated private static let slow = OSAllocatedUnfairLock(initialState: Set<String>())
+    nonisolated static func tooSlow(_ source: String) -> Bool { slow.withLock { $0.contains(source) } }
+    nonisolated static func markTooSlow(_ source: String) { slow.withLock { _ = $0.insert(source) } }
 
     /// Compiled once, kept for the next request.
     nonisolated(unsafe) private static let regexCache: NSCache<NSString, NSRegularExpression> = {
@@ -630,14 +630,14 @@ enum ExtensionFetch {
         func leave() { lock.lock(); waiting -= 1; lock.unlock() }
         var count: Int { lock.lock(); defer { lock.unlock() }; return waiting }
     }
-    nonisolated(unsafe) private static var lanes: [String: Lane] = [:]
-    private static let lanesLock = NSLock()
+    nonisolated private static let lanes = OSAllocatedUnfairLock(initialState: [String: Lane]())
     nonisolated private static func lane(_ id: String) -> Lane {
-        lanesLock.lock(); defer { lanesLock.unlock() }
-        if let lane = lanes[id] { return lane }
-        let lane = Lane(id)
-        lanes[id] = lane
-        return lane
+        lanes.withLock { lanes in
+            if let lane = lanes[id] { return lane }
+            let lane = Lane(id)
+            lanes[id] = lane
+            return lane
+        }
     }
     /// Test runs: how many of an extension's matchings are queued or running.
     nonisolated static func waiting(for id: String) -> Int { lane(id).count }
@@ -906,7 +906,7 @@ enum ExtensionFetch {
 
         nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                                     newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
-            nonisolated(unsafe) let handler = completionHandler
+            let handler = completionHandler
             Task { @MainActor in
                 if let store = self.store { await ExtensionFetch.keep(response, in: store, for: self.context) }
                 // "manual" and "error" stop here: the redirect itself is the
@@ -962,7 +962,7 @@ enum ExtensionFetch {
 
         nonisolated func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                                     completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
-            nonisolated(unsafe) let handler = completionHandler
+            let handler = completionHandler
             Task { @MainActor in
                 guard !self.stopped else { return handler(.cancel) }
                 guard let http = response as? HTTPURLResponse else { self.fail(); return handler(.cancel) }

@@ -2491,7 +2491,7 @@ final class Browser: NSObject, ObservableObject {
         if !replacing, takeSettingsFile(url) { return }
         // Search's own spaces file (File › Export Spaces…): its spaces.
         if !replacing, let said = takeSpacesFile(url) { announce(said); return }
-        Task { announce((await takeFile(url, replacing: replacing ? { [weak self] in self?.confirmReplacing($0, $1, dropped: $2) ?? false } : nil)).said) }
+        Task { announce((await takeFile(url, replacing: replacing ? { self.confirmReplacing($0, $1, dropped: $2) } : nil)).said) }
     }
 
     /// Asked before a file's bookmarks take the place of these: what goes
@@ -10907,7 +10907,7 @@ final class Browser: NSObject, ObservableObject {
                     attempt.stage?.letGo(attempt.page)
                     return
                 }
-                guard let tab = attempt.tab else {
+                guard attempt.tab != nil else {
                     finish()
                     if let spaceRequest = attempt.spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
                     return
@@ -11073,7 +11073,7 @@ final class Browser: NSObject, ObservableObject {
             // stayed in front of you (#1270). One that didn't take is
             // neither kept nor listed.
             tab.stillShows(veil.target) { [weak self, weak tab] shows in
-                guard let self, let tab else { return }
+                guard let self, tab != nil else { return }
                 guard shows else { return announce("Hidden — ⌘Z puts it back") }
                 if let veil = curtain.veils(on: host).first(where: { $0.selector == selector }) {
                     curtain.restore(veil, on: host)
@@ -12780,13 +12780,13 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
                 Browser.handedOff.append("\(scheme): asked")
             } else {
                 let name = Mail.webmail.title
-                ask(from: webView, show: {
+                ask(from: webView, show: { [weak self, weak source] in
                     let alert = NSAlert()
                     alert.messageText = "Write an email in \u{201C}\(name)\u{201D}?"
                     alert.informativeText = "\(webView.url?.host() ?? "This page") wants to start an email."
                     alert.addButton(withTitle: "Write")
                     alert.addButton(withTitle: "Cancel")
-                    Dialogs.show(alert, over: webView) { [weak self, weak source] answer in
+                    Dialogs.show(alert, over: webView) { answer in
                         guard answer == .alertFirstButtonReturn else { return }
                         self?.openCompose(compose, beside: source)
                     }
@@ -14701,7 +14701,7 @@ extension Browser: WKDownloadDelegate {
             }
             keepDownloadsFolder(picked.deletingLastPathComponent(), for: refused)
             target = picked
-            defer { for (browser, other) in waiting { browser.moveAfterRefusal(other) } }
+            for (browser, other) in waiting { browser.moveAfterRefusal(other) }
         }
         entry.retryName = target.lastPathComponent
         guard let operation = fetches.beginRetry(entry, destination: { target }),

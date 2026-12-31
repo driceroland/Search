@@ -189,7 +189,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
 
     /// Whether a frame's origin is the page's own: scheme, host and port,
     /// a port left out standing for the scheme's own.
-    nonisolated static func sameOrigin(_ origin: WKSecurityOrigin, as page: URL?) -> Bool {
+    static func sameOrigin(_ origin: WKSecurityOrigin, as page: URL?) -> Bool {
         sameOrigin(scheme: origin.protocol, host: origin.host, port: origin.port, as: page)
     }
 
