@@ -320,8 +320,7 @@ struct WebStage: NSViewRepresentable {
     let page: NSView?
     var corner: CGFloat = 0
     /// How far the page's top lies under a line drawn over it (LittleView),
-    /// which WebKit keeps the page's start out from under. Set by every
-    /// stage that shows the page, so one that has none (0) takes it back off.
+    /// which WebKit keeps the page's start out from under (StageView.top).
     var top: CGFloat = 0
 
     // The hosted page's previous bounds are not an ideal size for this layout.
@@ -336,10 +335,8 @@ struct WebStage: NSViewRepresentable {
 
     func updateNSView(_ view: StageView, context: Context) {
         view.corner = corner
+        view.top = top
         view.show(page)
-        if #available(macOS 26, *), let web = page as? WKWebView, web.obscuredContentInsets.top != top {
-            web.obscuredContentInsets = NSEdgeInsets(top: top, left: 0, bottom: 0, right: 0)
-        }
     }
 }
 
@@ -349,6 +346,13 @@ final class StageView: NSView {
     /// to keep clear of. Left to AppKit, a side-docked inspector inherited
     /// the title bar's safe area and lost the top of its tab row to it.
     override var safeAreaInsets: NSEdgeInsets { NSEdgeInsetsZero }
+
+    /// How far a page here lies under a line drawn over it (WebStage.top).
+    /// Put on each page as it is placed, so a stage with nothing over it (0)
+    /// takes off what the last one set. Split View's stage (PaneStage) has no
+    /// WebStage, and a page kept from a small window stood in it under an
+    /// empty strip as tall as that window's line.
+    var top: CGFloat = 0
 
     /// What this stage has been told to show, and the only thing it keeps.
     ///
@@ -867,6 +871,9 @@ final class StageView: NSView {
 
     private func placeWanted() {
         guard let wanted, window != nil else { return }
+        if #available(macOS 26, *), let web = wanted as? WKWebView, web.obscuredContentInsets.top != top {
+            web.obscuredContentInsets = NSEdgeInsets(top: top, left: 0, bottom: 0, right: 0)
+        }
         let docked = inspecting
         if wanted.superview === self, wanted.alphaValue == 0, wanted !== parting,
            (wanted as? PageView)?.unpainted != true {

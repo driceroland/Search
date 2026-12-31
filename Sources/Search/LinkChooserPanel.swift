@@ -123,7 +123,9 @@ final class LinkChooserPanel: ObservableObject {
         if pruned != prefs.linkChoices { prefs.linkChoices = pruned }
         title = LinkChooser.title(sender: current.sender)
         address = Address.pretty(current.url)
-        site = SpaceRoutes.site(of: current.url)
+        // A Safe Link's is the site it wraps, as rules match it: Always on
+        // Outlook's own host would take every link in every mail.
+        site = SpaceRoutes.site(of: SpaceRoutes.unwrapped(current.url) ?? current.url)
         alwaysShown = prefs.sendsLinksToSpaces && site != nil
         always = false
         gone = false

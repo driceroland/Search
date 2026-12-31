@@ -30,6 +30,22 @@ final class SameSiteFrameSignInTests: XCTestCase {
         XCTAssertEqual(FormRelay.accountsHost(page: "example.com", frame: "", signInFrame: true), "example.com")
     }
 
+    /// After a pick, the list comes back for one move only: from the name to
+    /// the password box after it, in the same page or frame.
+    func testAPickedNameBringsTheListBackForItsPasswordBoxAlone() {
+        let frame = "https://idmsa.apple.com"
+        func back(_ from: (Bool, String), _ passwords: Bool, _ name: Bool, _ code: Bool, _ to: String) -> Bool {
+            Browser.passwordAfterName(from: (from.0, from.1), to: (passwords, name, code, to))
+        }
+        XCTAssertTrue(back((true, frame), true, false, false, frame))
+        XCTAssertTrue(back((true, "page"), true, false, false, "page"))
+        XCTAssertFalse(back((true, "page"), true, false, false, frame), "a frame's box isn't the page's next step")
+        XCTAssertFalse(back((true, frame), true, false, false, "page"))
+        XCTAssertFalse(back((false, frame), true, false, false, frame), "a password just filled")
+        XCTAssertFalse(back((true, frame), true, true, false, frame), "still the name")
+        XCTAssertFalse(back((true, frame), false, false, true, frame), "a code's box")
+    }
+
     func testSameSiteFrameAllowsAppleSignInIframesAndBlocksAttacks() {
         let asc = URL(string: "https://appstoreconnect.apple.com/apps")!
         let account = URL(string: "https://account.apple.com/")!
@@ -202,6 +218,17 @@ final class SameSiteFrameSignInTests: XCTestCase {
         XCTAssertEqual(js.evaluateScript("posted[0].rect.y")?.toDouble(), 24)
         XCTAssertTrue(js.evaluateScript("posted[0].passwords")?.toBool() ?? false)
         XCTAssertTrue(js.evaluateScript("posted[0].codeFieldID === null")?.toBool() ?? false)
+
+        // As the relay gets it: the card and contact keys are there, null, and
+        // aren't taken for a card's or a contact's box (#2920).
+        let body = try XCTUnwrap(js.evaluateScript("posted[0]")?.toDictionary() as? [String: Any])
+        XCTAssertTrue(body["card"] is NSNull)
+        XCTAssertTrue(body["contact"] is NSNull)
+        XCTAssertFalse(FormRelay.asksForMore(body))
+        for key in ["card", "contact"] {
+            XCTAssertTrue(FormRelay.asksForMore(body.merging([key: "number"]) { $1 }), "a frame can't ask for a \(key)")
+        }
+        XCTAssertFalse(FormRelay.asksForMore([:]))
 
         // Filling inside the iframe writes directly to its inputs.
         XCTAssertTrue(js.evaluateScript("window.__officeForms.fill('user@apple.com', 's3cret')")?.toBool() ?? false)

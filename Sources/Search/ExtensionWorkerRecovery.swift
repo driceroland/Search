@@ -17,6 +17,10 @@ final class ExtensionWorkerRecovery {
     }
     private var waiting: [String: [String: Observation]] = [:]
     static let observerLimit = 4096
+    /// Every profile's, to tell whether a web process is also another's.
+    private static let all = NSHashTable<ExtensionWorkerRecovery>.weakObjects()
+
+    init() { Self.all.add(self) }
 
     private final class WeakContext {
         weak var value: WKWebExtensionContext?
@@ -25,6 +29,14 @@ final class ExtensionWorkerRecovery {
     private final class Background {
         weak var view: WKWebView?
         let lifetime = UUID()
+        /// By a clock that stands still while the Mac sleeps: a start the
+        /// lid was closed on hasn't hung.
+        let began = ProcessInfo.processInfo.systemUptime
+        /// Its start, followed (see `follow`), hasn't been heard to finish.
+        var starting = false
+        /// Its web process, by number and when that began: a number alone
+        /// may have gone to another process.
+        var process: (pid: pid_t, born: UInt64)?
         init(_ view: WKWebView) { self.view = view }
     }
 
@@ -92,6 +104,116 @@ final class ExtensionWorkerRecovery {
     func hold(_ id: String, worker: UUID) {
         guard lifetime(for: id) == worker else { return }
         contexts[id]?.value?.loadBackgroundContent { _ in }
+    }
+
+    /// How long a start may take before it counts as hung: what WebKit
+    /// allows one too, from the version that asks at all (its 328395@main).
+    static let longestStart: TimeInterval = 60
+    /// Well inside the 30 seconds after which WebKit unloads a background.
+    private static let startHeldEvery: TimeInterval = 20
+
+    /// A background WebKit has just begun to start, followed until it runs.
+    /// Unloaded while its worker's imports still load, a start leaves its
+    /// web process unable to finish any other: 1Password's popup stayed
+    /// blank, until that process crashed letting go of the imports (#2592).
+    /// WebKit's idle timer does that to a start slower than 30 seconds, so
+    /// it is held off meanwhile. One that takes longer than `longestStart`
+    /// has hung, and its process is ended, for the next to have a new one.
+    func follow(_ context: WKWebExtensionContext) {
+        let id = context.uniqueIdentifier
+        guard !context.webExtension.hasPersistentBackgroundContent,
+              contexts[id]?.value === context, let background = backgrounds[id] else { return }
+        background.starting = true
+        // WebKit says so before it asks the view for anything.
+        DispatchQueue.main.async { [weak self] in
+            self?.noteProcess(of: background)
+            self?.holdStart(of: id, background)
+        }
+    }
+
+    /// WebKit has a number for the process only once it is up.
+    private func noteProcess(of background: Background) {
+        guard background.starting, background.process == nil, let view = background.view else { return }
+        if let pid = WebProcess.id(of: view), let born = Stuck.started(pid) {
+            background.process = (pid, born)
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self, weak background] in
+            if let background { self?.noteProcess(of: background) }
+        }
+    }
+
+    private func holdStart(of id: String, _ background: Background) {
+        // Asked of any other background, WebKit would start one, and a
+        // failed one would only be kept from being cleared away.
+        guard background.starting, lifetime(for: id) == background.lifetime,
+              let context = contexts[id]?.value, !startFailed(context) else { return }
+        guard ProcessInfo.processInfo.systemUptime - background.began < Self.longestStart else {
+            // Ended here, not left to the fresh start, which may have to
+            // wait its turn (ExtensionWorkerRestarts).
+            endUnfinishedStart(of: id)
+            Extensions.owner(of: context)?.revive(id, because: "its worker was still starting after a minute", checkFirst: false)
+            return
+        }
+        context.loadBackgroundContent { [weak background] error in
+            MainActor.assumeIsolated { if error == nil { background?.starting = false } }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.startHeldEvery) { [weak self, weak background] in
+            guard let self, let background else { return }
+            self.holdStart(of: id, background)
+        }
+    }
+
+    /// WebKit takes a failed start off the context's errors as it begins
+    /// another, so one found there is the last one's.
+    private func startFailed(_ context: WKWebExtensionContext) -> Bool {
+        Extensions.startFailed(in: context.value(forKey: "errors"))
+    }
+
+    /// Whether its background is still starting, neither failed nor hung:
+    /// one to wait for, not to start afresh.
+    func isStarting(_ id: String) -> Bool {
+        guard let background = backgrounds[id], background.starting, lifetime(for: id) == background.lifetime,
+              let context = contexts[id]?.value else { return false }
+        return ProcessInfo.processInfo.systemUptime - background.began < Self.longestStart && !startFailed(context)
+    }
+
+    /// Ends the web process of a background still starting, about to be
+    /// unloaded or given up on: the next one would hang in it. True if there
+    /// was one. A background that runs, or failed by itself, is left alone.
+    /// The extension's own open pages share that process and go with it; a
+    /// process anything else of Search's is in is never ended.
+    @discardableResult
+    func endUnfinishedStart(of id: String) -> Bool {
+        guard let background = backgrounds[id], background.starting, let view = background.view,
+              let context = contexts[id]?.value, !startFailed(context) else { return false }
+        noteProcess(of: background)
+        // The one WebKit has the background in now, and still the process
+        // that had that number then.
+        guard let process = background.process, WebProcess.id(of: view) == process.pid,
+              process.pid != getpid(), PACPage.isWebContent(process.pid),
+              !Self.sharedBeyond(id, view, process.pid),
+              Stuck.started(process.pid) == process.born else { return false }
+        background.starting = false
+        // Killed, not asked to end, as WebKit would: a worker that loops
+        // never hears it, and the next start fails while it is there.
+        kill(process.pid, SIGKILL)
+        return true
+    }
+
+    /// Whether a page that isn't this extension's own, or any other
+    /// background, is in the process. WebKit gives each extension one of its
+    /// own; were it ever to put two together, the hang is the lesser harm.
+    private static func sharedBeyond(_ id: String, _ view: WKWebView, _ pid: pid_t) -> Bool {
+        let others = all.allObjects.flatMap { $0.backgrounds.values.compactMap(\.view) }
+        if others.contains(where: { $0 !== view && WebProcess.id(of: $0) == pid }) { return true }
+        return Web.pages.allObjects.contains { $0 !== view && !isPage($0.url, of: id) && WebProcess.id(of: $0) == pid }
+    }
+
+    /// Whether an address is one of the extension's own pages.
+    static func isPage(_ url: URL?, of id: String) -> Bool {
+        guard let url, let scheme = url.scheme?.lowercased() else { return false }
+        return [Extensions.scheme, Extensions.formerScheme].contains(scheme) && url.host()?.lowercased() == id.lowercased()
     }
 
     func observe(_ id: String, generation: Int, token: String) async -> Int? {

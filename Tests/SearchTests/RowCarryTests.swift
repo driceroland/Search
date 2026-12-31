@@ -135,12 +135,19 @@ final class RowCarryTests: XCTestCase {
             try await send(.leftMouseDragged, at: NSPoint(x: start.x, y: y), in: window)
         }
         // Held until the column has gone all the way down.
-        let end = (scroll.documentView?.frame.height ?? 0) - scroll.contentView.bounds.height
-        let deadline = Date().addingTimeInterval(5)
-        while scroll.contentView.bounds.origin.y < end - 1, Date() < deadline {
+        // The end asked for each time: a lazy column's height is a guess
+        // until its rows are made.
+        func atEnd() -> Bool {
+            scroll.contentView.bounds.origin.y > (scroll.documentView?.frame.height ?? 0) - scroll.contentView.bounds.height - 1
+        }
+        let deadline = Date().addingTimeInterval(15)
+        while !atEnd(), Date() < deadline {
             try await Task.sleep(for: .milliseconds(50))
         }
-        XCTAssertGreaterThan(scroll.contentView.bounds.origin.y, end - 1, "scrolled to the end")
+        XCTAssertTrue(atEnd(), "scrolled to the end")
+        // The place it would land follows the last step of the scroll: on a
+        // busy Mac, let go at once it was still the one before.
+        try await settle()
         try await send(.leftMouseUp, at: NSPoint(x: start.x, y: y), in: window)
         try await settle()
         XCTAssertEqual(browser.tabs.last?.id, first, "landed last")

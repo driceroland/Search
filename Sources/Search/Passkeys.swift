@@ -452,6 +452,40 @@ final class Passkeys: NSObject {
         }
     }
 
+    /// Whether a list of credentials names one a security key may hold: over
+    /// USB, NFC or Bluetooth, or without saying where.
+    static func namesSecurityKey(_ list: Any?) -> Bool { !onSecurityKeys(list).isEmpty }
+
+    private static func onSecurityKeys(_ list: Any?) -> [[String: Any]] {
+        (list as? [[String: Any]] ?? []).filter { item in
+            let named = item["transports"] as? [String] ?? []
+            return data(item["id"])?.isEmpty == false && (named.isEmpty || named.contains { ["usb", "nfc", "ble"].contains($0) })
+        }
+    }
+
+    /// A sign-in with a security key alone, for an extension's own page
+    /// (ExtensionAuthenticator, which has checked who asks and for which
+    /// site). The Mac's window, and the reply a website gets.
+    func useSecurityKey(rp: String, origin: String, challenge: Data, keys: Any?, verification: Any?, token: String, in window: NSWindow?) async -> [String: Any] {
+        guard #available(macOS 14.4, *), Passkeys.securityKeysPossible else {
+            return Passkeys.failure("NotAllowedError", "The operation either timed out or was not allowed.")
+        }
+        Passkeys.asked += 1
+        Passkeys.last = ["kind": "get", "rp": rp, "origin": origin, "requests": 1, "keysOnly": true, "topOrigin": "", "crossOrigin": false]
+        Passkeys.log.notice("a security key for \(rp, privacy: .private) from \(origin, privacy: .private)")
+        // A test run never shows the Mac's window (see perform).
+        if Store.testing { return Passkeys.rehearsal("get", rp: rp, origin: origin, challenge: challenge, key: true) }
+        let request = ASAuthorizationSecurityKeyPublicKeyCredentialProvider(relyingPartyIdentifier: rp)
+            .createCredentialAssertionRequest(clientData: ASPublicKeyCredentialClientData(challenge: challenge, origin: origin))
+        request.allowedCredentials = Passkeys.descriptors(Passkeys.onSecurityKeys(keys)).map {
+            ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor(credentialID: $0.id, transports: $0.transports)
+        }
+        request.userVerificationPreference = Passkeys.verification(verification)
+        return await withCheckedContinuation { done in
+            begin([request], token: token, in: window) { done.resume(returning: $0) }
+        }
+    }
+
     private func begin(_ requests: [ASAuthorizationRequest], token: String?, in window: NSWindow?, answer: @escaping ([String: Any]) -> Void) {
         if let running = controller {
             let previous = self.answer

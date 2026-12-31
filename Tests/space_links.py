@@ -8,6 +8,7 @@ Two. Pages are served from 127.0.0.1, which no rule names, and link to
 localhost on the same port. Checked:
 
 - a link from another app to localhost opens in Two, and Search switches to it;
+- so does one wrapped in a Microsoft Safe Link, which the tab still opens;
 - links to 127.0.0.1 open in the space you were last in;
 - a link that launches Search opens in the space its window restores;
 - a target=_blank click and a ⌘-click from a page in the first space open
@@ -23,7 +24,7 @@ import sys
 import time
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import split_view as sv  # noqa: E402
@@ -33,6 +34,8 @@ sv.use("space-links")
 LINK = 'style="display:block;font-size:60px;line-height:120px;padding:0 20px"'
 PORT = sv.srv.server_port
 LOCAL = f"http://localhost:{PORT}"
+# On a port WebKit refuses to connect to, so nothing is asked of Microsoft.
+SAFE = f"https://nam02.safelinks.protection.outlook.com:1/?url={quote(LOCAL + '/safe', safe='')}"
 
 
 class H(BaseHTTPRequestHandler):
@@ -109,6 +112,11 @@ def main():
         t.ok("not in the first space", "/ext" not in paths(), paths())
         link(f"{sv.BASE}/elsewhere"); time.sleep(1.5)
         t.ok("a link no rule names stays where you are", current() == first and "/elsewhere" in paths(), (current(), paths()))
+
+        link(SAFE); time.sleep(1.5)
+        t.ok("a Safe Link to localhost switches to Two", current() == "Two", current())
+        t.ok("and opens there as it came", SAFE in [x["url"] for x in tabs()], tabs())
+        home()
 
         # From a page in the first space.
         page = opened(f"{sv.BASE}/blank")

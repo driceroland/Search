@@ -372,7 +372,11 @@ enum Browsers {
         if !browser.tucked, let window = browser.window, window.isExcludedFromWindowsMenu { window.isExcludedFromWindowsMenu = false }
         browser.shut = false
         if !browser.isPopup, !browser.tucked, browser.window?.isVisible == true { everShown = true }
+        let wasLast = Front.shared.regular
         Front.shared.set(browser)
+        // Which window was last in front is in windows.json (see restore),
+        // for a launch after a crash too.
+        if restored, Front.shared.regular !== wasLast { saveSoon() }
         // A private window's space is only its profile's home: new pages
         // stay in the space of the regular window you were in.
         if !browser.privateWindow { Spaces.current = browser.spaceID }
@@ -1154,7 +1158,15 @@ enum Browsers {
     /// from save to save until they were brought back.
     static func carried(_ open: [WindowRecord], over stored: [WindowRecord]) -> [WindowRecord] {
         var seen = Set(open.map(\.id))
-        return open + stored.dropFirst().filter { seen.insert($0.id).inserted }
+        let waiting = stored.dropFirst().filter { seen.insert($0.id).inserted }
+        // The one last in front is among those still to come back: it stays
+        // so, not the first window for having been the only one up meanwhile.
+        guard waiting.contains(where: { $0.front == true }) else { return open + waiting }
+        return open.map { record in
+            var record = record
+            record.front = nil
+            return record
+        } + waiting
     }
 
     /// Soon, not now: a window being dragged moves many times a second.

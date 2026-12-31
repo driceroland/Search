@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import WebKit
 import Combine
 import NaturalLanguage
@@ -20,7 +21,7 @@ import CryptoKit
 // extension it looks like Chrome. The files are changed after the store's
 // signature has been checked, and only by adding — but for request rules
 // WebKit would carry out beyond the sites they name, which are taken out
-// (see misreadByWebKit).
+// (see misreadByWebKit), and those past the number it holds (see fitRules).
 
 @available(macOS 15.4, *)
 @MainActor
@@ -83,7 +84,7 @@ enum ExtensionShims {
     nonisolated static let stamp = ".search-shim"
     /// Raised when `prepare` changes what it does to a package, so that
     /// extensions prepared before are prepared again.
-    nonisolated private static let preparation = "13"
+    nonisolated private static let preparation = "14"
     nonisolated static let version: String = {
         SHA256.hash(data: Data((script + PasskeyRelay.page + pageIdle + preparation).utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() + (Store.testing ? "-test" : "")
     }()
@@ -331,10 +332,15 @@ enum ExtensionShims {
 
         manifest = holdingPagesPolicy(manifest)
 
+        dropMisreadRules(manifest, in: folder)
+        // Search's to say, not the package's. Prepared again, its lists
+        // already fit and the number from the first time stays.
+        if fresh { manifest[leftOutKey] = nil }
+        let left = fitRules(manifest, in: folder)
+        if left > 0 { manifest[leftOutKey] = (manifest[leftOutKey] as? Int ?? 0).addingReportingOverflow(left).partialValue }
+
         let data = try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .withoutEscapingSlashes])
         try data.write(to: manifestURL, options: .atomic)
-
-        dropMisreadRules(manifest, in: folder)
 
         // Every page it ships — popup, options, background page, side panel —
         // and scripts a content script may insert into a website. WebKit
@@ -496,7 +502,8 @@ enum ExtensionShims {
     /// page ~30 s after launch, leaving the tab blank (#709). Such a rule
     /// is left out: nothing is rewritten into something the extension
     /// didn't write, and nothing acts beyond what it named. A block or an
-    /// allow of that shape is left as WebKit reads it, as before. The shim
+    /// allow of that shape is left as WebKit reads it, as before (a block
+    /// goes only from lists too long for WebKit, see fitRules). The shim
     /// leaves out the same rules added while the extension runs (`misread`).
     ///
     /// A rule that hangs on a response's headers (`responseHeaders`,
@@ -569,6 +576,165 @@ enum ExtensionShims {
             else { continue }
             try? written.write(to: url, options: .atomic)
         }
+    }
+
+    // MARK: - more request rules than WebKit takes
+
+    /// WebKit makes one list of all the rules an extension has, its rulesets'
+    /// and those it adds while it runs, and refuses the whole of it past this
+    /// many. It writes a rule for every site in a rule's `requestDomains`, so
+    /// 33,000 of Surfshark's became 640,000: not one request was blocked, and
+    /// WebKit worked for 16 s at each start to find that out.
+    nonisolated static let ruleLimit = 150_000
+    /// What the rulesets a package has on from the start are cut to. The rest
+    /// is for one it turns on later and for the rules it adds.
+    nonisolated static let ruleRoom = 130_000
+    /// Where the manifest keeps how many were left out, for Settings to say
+    /// (see Extensions.cantDo). WebKit passes over a key it doesn't know.
+    nonisolated static let leftOutKey = "search_left_out"
+
+    /// How many of WebKit's rules one of Chrome's becomes.
+    nonisolated static func cost(_ rule: [String: Any]) -> Int {
+        guard let condition = rule["condition"] as? [String: Any] else { return 0 }
+        func count(_ key: String) -> Int { (condition[key] as? [Any])?.count ?? 0 }
+        let sites = condition["regexFilter"] == nil ? max(1, count("requestDomains")) : 1
+        var made = sites * max(1, count("requestMethods"))
+        made += count("excludedRequestDomains") * max(1, count("excludedRequestMethods"))
+        if count("excludedRequestDomains") == 0 { made += count("excludedRequestMethods") }
+        if count("initiatorDomains") > 0, count("excludedInitiatorDomains") > 0 { made *= 2 }
+        return (rule["action"] as? [String: Any])?["type"] as? String == "upgradeScheme" ? made * 2 : made
+    }
+
+    /// The sites of a rule that does nothing but block a list of them: one
+    /// fewer there blocks one site less and changes nothing else. Nil for any
+    /// other rule.
+    nonisolated static func plainSites(_ rule: [String: Any]) -> [String]? {
+        guard (rule["action"] as? [String: Any])?["type"] as? String == "block",
+              let condition = rule["condition"] as? [String: Any],
+              Set(condition.keys).isSubset(of: ["requestDomains", "resourceTypes", "excludedResourceTypes", "domainType"])
+        else { return nil }
+        return condition["requestDomains"] as? [String]
+    }
+
+    /// A block with a pattern beside a list of sites, whose pattern can match
+    /// on others: WebKit drops the list (see misreadByWebKit). One whose
+    /// pattern ends the address's host on a listed site, `\.site\.com\/`,
+    /// acts where it says, list or no list. When in doubt it is the former.
+    nonisolated static func blocksBeyondItsSites(_ rule: [String: Any]) -> Bool {
+        guard (rule["action"] as? [String: Any])?["type"] as? String == "block",
+              let condition = rule["condition"] as? [String: Any],
+              let pattern = condition["regexFilter"] as? String,
+              let sites = condition["requestDomains"] as? [String]
+        else { return false }
+        // Another choice (`|`) may name another host.
+        guard !pattern.contains("|") else { return true }
+        let text = pattern.replacingOccurrences(of: "\\/", with: "/")
+        let scheme = text.range(of: "://")
+        let parts = text[(scheme?.upperBound ?? text.startIndex)...].split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
+        // With its slash optional, `\.com\/?` is the start of `.community` too.
+        guard parts.count == 2, !["?", "*", "{"].contains(parts[1].first) else { return true }
+        // A group still open at the slash, `(\.site\.com\/)?`, may be optional.
+        guard parts[0].filter({ "([".contains($0) }).count == parts[0].filter({ ")]".contains($0) }).count else { return true }
+        return !sites.contains { site in
+            let name = site.replacingOccurrences(of: ".", with: "\\.")
+            return parts[0].hasSuffix("\\." + name) || (scheme != nil && parts[0] == name)
+        }
+    }
+
+    /// The rulesets a package has on from the start, cut to `ruleRoom` when
+    /// they come to more than WebKit takes; how many of WebKit's rules that
+    /// left out. Blocking part of the lists beats blocking nothing, which is
+    /// what WebKit makes of them whole.
+    ///
+    /// Only blocks go: first those that would act beyond their sites, which
+    /// did no harm while nothing loaded, then single sites, those blocked for
+    /// some kinds of request before those blocked for all, and the longest
+    /// names first (`a.b.example.com` before `example.com`, which covers
+    /// more). Among equals the lists' own order decides, so the same package
+    /// always gives the same result, and one already cut is left as it is.
+    ///
+    /// Lists that can't all be read or written, or that cutting wouldn't bring
+    /// under the limit, stay as they came.
+    nonisolated static func fitRules(_ manifest: [String: Any], in folder: URL) -> Int {
+        guard let dnr = manifest["declarative_net_request"] as? [String: Any],
+              let resources = dnr["rule_resources"] as? [[String: Any]] else { return 0 }
+        let on = resources.filter { $0["enabled"] as? Bool == true }.map { ($0["path"] as? String).flatMap { inside($0, of: folder) } }
+        // No site is written in under six characters or makes more than 36
+        // rules (nine request methods, and see cost): an ordinary extension's
+        // lists aren't read at all.
+        let size = on.reduce(0) { $0 + ((try? $1?.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
+        guard size > ruleLimit / 6 else { return 0 }
+        var lists: [(url: URL, rules: [[String: Any]])] = []
+        for url in on {
+            guard let url, !lists.contains(where: { $0.url == url }), let data = try? Data(contentsOf: url),
+                  let rules = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return 0 }
+            lists.append((url, rules))
+        }
+        func total(_ rules: [[String: Any]]) -> Int { rules.reduce(0) { $0 + cost($1) } }
+        guard lists.reduce(0, { $0 + total($1.rules) }) > ruleLimit else { return 0 }
+
+        // `some`: blocked for some kinds of request only.
+        func rank(_ site: String, _ some: Bool) -> Int { (some ? 1000 : 0) + min(999, site.split(separator: ".").count) }
+        let within = lists.map { $0.rules.filter { !blocksBeyondItsSites($0) } }
+        var sites: [Int: Int] = [:]
+        for rule in within.joined() {
+            let some = (rule["condition"] as? [String: Any])?["resourceTypes"] != nil
+            for site in plainSites(rule) ?? [] { sites[rank(site, some), default: 0] += 1 }
+        }
+        let whole = within.reduce(0) { $0 + total($1) }
+        guard whole - sites.values.reduce(0, +) <= ruleLimit else { return 0 }
+        // How many go of each rank, the narrowest first.
+        var over = whole - ruleRoom
+        var going: [Int: Int] = [:]
+        for (key, count) in sites.sorted(by: { $0.key > $1.key }) where over > 0 {
+            going[key] = min(over, count)
+            over -= min(over, count)
+        }
+
+        var left = 0
+        var cut: [(url: URL, new: URL, data: Data)] = []
+        for (list, rules) in zip(lists, within) {
+            let kept = rules.compactMap { rule -> [String: Any]? in
+                guard let sites = plainSites(rule), var condition = rule["condition"] as? [String: Any] else { return rule }
+                let some = condition["resourceTypes"] != nil
+                let staying = sites.filter { site in
+                    let key = rank(site, some)
+                    guard let more = going[key], more > 0 else { return true }
+                    going[key] = more - 1
+                    return false
+                }
+                guard staying.count < sites.count else { return rule }
+                // No sites at all would block every one.
+                guard !staying.isEmpty else { return nil }
+                condition["requestDomains"] = staying
+                return rule.merging(["condition": condition]) { $1 }
+            }
+            let fewer = total(list.rules) - total(kept)
+            guard fewer > 0 else { continue }
+            guard let data = try? JSONSerialization.data(withJSONObject: kept, options: [.withoutEscapingSlashes, .sortedKeys]) else { return 0 }
+            cut.append((list.url, list.url.appendingPathExtension("search-cut"), data))
+            left += fewer
+        }
+        // All of them or none: each is written beside its list before the
+        // first takes its place, so a full disk leaves the lists whole.
+        // One that can't be replaced puts back those already done, which are
+        // kept beside until then.
+        let files = FileManager.default
+        func beside(_ url: URL) -> URL { url.appendingPathExtension("search-whole") }
+        var done: [URL] = []
+        defer { for list in cut { for url in [list.new, beside(list.url)] { try? files.removeItem(at: url) } } }
+        do {
+            for list in cut { try list.data.write(to: list.new, options: .atomic) }
+            for list in cut {
+                _ = try files.replaceItemAt(list.url, withItemAt: list.new, backupItemName: beside(list.url).lastPathComponent,
+                                            options: .withoutDeletingBackupItem)
+                done.append(list.url)
+            }
+        } catch {
+            for url in done { _ = try? files.replaceItemAt(url, withItemAt: beside(url)) }
+            return 0
+        }
+        return left
     }
 
     /// The request-header rules of each ruleset a manifest declares, by its
@@ -1156,6 +1322,134 @@ enum ExtensionShims {
             if (reply && reply.error) throw new Error(reply.error);
             return reply ? reply.value : undefined;
           });
+      // navigator.credentials on the extension's own pages: WebKit refuses
+      // every WebAuthn request there, so the browser answers them as
+      // Chrome's own authenticator does (ExtensionAuthenticator). NordPass
+      // unlocks with Touch ID this way. Anything but a passkey, and a web
+      // page, where Search's passkey patch is, stays WebKit's.
+      if (!inContent && credentials && typeof document !== "undefined" && root.PublicKeyCredential && root.CredentialsContainer) {
+        const { PublicKeyCredential, CredentialsContainer, AuthenticatorAttestationResponse, AuthenticatorAssertionResponse } = root;
+        const encode = (source, what) => {
+          // Bytes, or a TypeError as Chrome's: anything else made an empty
+          // or a zeroed list of them here.
+          const view = ArrayBuffer.isView(source);
+          if (!view && Object.prototype.toString.call(source) !== "[object ArrayBuffer]") throw new TypeError(what + " must be an ArrayBuffer or a view of one.");
+          const bytes = view ? new Uint8Array(source.buffer, source.byteOffset, source.byteLength) : new Uint8Array(source);
+          let text = "";
+          for (const byte of bytes) text += String.fromCharCode(byte);
+          return btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+        };
+        const decode = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)).buffer;
+        const made = (prototype, values) => {
+          const object = Object.create(prototype);
+          for (const [key, value] of Object.entries(values)) Object.defineProperty(object, key, { value, enumerable: true, configurable: true });
+          return object;
+        };
+        const credential = (r) => {
+          const answer = r.attestationObject
+            ? made(AuthenticatorAttestationResponse.prototype, {
+              clientDataJSON: decode(r.clientDataJSON), attestationObject: decode(r.attestationObject),
+              getAuthenticatorData: () => decode(r.authenticatorData), getPublicKey: () => decode(r.publicKey),
+              getPublicKeyAlgorithm: () => -7, getTransports: () => ["internal"],
+            })
+            : made(AuthenticatorAssertionResponse.prototype, {
+              clientDataJSON: decode(r.clientDataJSON), authenticatorData: decode(r.authenticatorData),
+              signature: decode(r.signature), userHandle: r.userHandle ? decode(r.userHandle) : null,
+            });
+          const response = r.attestationObject
+            ? { clientDataJSON: r.clientDataJSON, attestationObject: r.attestationObject, authenticatorData: r.authenticatorData,
+                publicKey: r.publicKey, publicKeyAlgorithm: -7, transports: ["internal"] }
+            : { clientDataJSON: r.clientDataJSON, authenticatorData: r.authenticatorData, signature: r.signature, userHandle: r.userHandle };
+          return made(PublicKeyCredential.prototype, {
+            id: r.id, rawId: decode(r.id), type: "public-key", authenticatorAttachment: r.attachment || "platform", response: answer,
+            getClientExtensionResults: () => ({}),
+            toJSON: () => ({ id: r.id, rawId: r.id, type: "public-key", authenticatorAttachment: r.attachment || "platform", clientExtensionResults: {}, response }),
+          });
+        };
+        // The requests this page still waits for, each with how it is given
+        // up. Search asks for one by its name before the Mac's question and
+        // again after it: which page it is, and whether it is still there.
+        const waiting = new Map();
+        try {
+          Object.defineProperty(root, Symbol.for("search.ext.passkeyRequest"), { value: (token) => waiting.has(token), configurable: false, writable: false, enumerable: false });
+        } catch (e) {}
+        root.addEventListener("pagehide", () => { for (const stop of [...waiting.values()]) stop(); });
+        // Left out, it is the extension's own; anything else is read as text.
+        const named = (rp) => (rp === undefined ? undefined : String(rp));
+        const refused = (message = "The operation either timed out or was not allowed.") => new DOMException(message, "NotAllowedError");
+        const ask = async (kind, options, signal) => {
+          if (signal && signal.aborted) throw signal.reason;
+          const challenge = encode(options.challenge, "publicKey.challenge");
+          if (!challenge) throw new TypeError("publicKey.challenge must not be empty.");
+          const listed = (kind === "create" ? options.excludeCredentials : options.allowCredentials) || [];
+          const above = [...(location.ancestorOrigins || [])];
+          const body = {
+            challenge, credentials: listed.map((c) => encode(c.id, "A credential's id")),
+            crossOrigin: above.some((origin) => origin !== location.origin),
+          };
+          if (kind === "create") {
+            const wanted = [...(options.pubKeyCredParams || [])], algorithms = wanted.filter((p) => p.type === "public-key").map((p) => p.alg | 0);
+            Object.assign(body, {
+              rp: named(options.rp.id), user: encode(options.user.id, "publicKey.user.id"), algorithms,
+              attachment: options.authenticatorSelection && options.authenticatorSelection.authenticatorAttachment,
+              attestation: options.attestation,
+            });
+            // None named means the defaults; some, and none of them a
+            // public key, doesn't.
+            if (wanted.length && !algorithms.length) throw new DOMException("None of the credential types asked for is supported.", "NotSupportedError");
+            // Never one made from inside a website.
+            if (body.crossOrigin) throw refused();
+          } else {
+            body.rp = named(options.rpId);
+            // For a security key, where Search holds none of these itself.
+            body.keys = listed.map((c, i) => ({ id: body.credentials[i], transports: [...(c.transports || [])].map(String) }));
+            body.verification = options.userVerification;
+            // Used from there only on a click or a key in this very frame. An
+            // invisible one, as NordPass keeps in websites for MFA, is always
+            // refused: nobody can click there, so nobody could have asked.
+            if (body.crossOrigin && !(navigator.userActivation && navigator.userActivation.isActive)) throw refused();
+          }
+          const token = body.token = encode(root.crypto.getRandomValues(new Uint8Array(16)));
+          let stop, timer;
+          const stopped = new Promise((_, reject) => {
+            const give = (reason) => {
+              if (!waiting.delete(token)) return;
+              native("webauthn.cancel", [{ token }]).catch(() => {});
+              reject(reason);
+            };
+            waiting.set(token, () => give(refused()));
+            stop = () => give(signal.reason);
+            if (signal) signal.addEventListener("abort", stop, { once: true });
+            // The page's own limit; past what a timer takes, it would be none.
+            const limit = Number(options.timeout);
+            if (limit > 0) timer = setTimeout(() => give(refused()), Math.min(limit, 0x7fffffff));
+          });
+          try {
+            const reply = await Promise.race([native("webauthn." + kind, [body]), stopped]);
+            if (reply && reply.refused === "TypeError") throw new TypeError(reply.message);
+            if (!reply || reply.refused) throw new DOMException(reply ? reply.message : "", reply ? reply.refused : "NotAllowedError");
+            return credential(reply);
+          } finally {
+            waiting.delete(token);
+            clearTimeout(timer);
+            if (signal) signal.removeEventListener("abort", stop);
+          }
+        };
+        for (const kind of ["create", "get"]) {
+          const own = CredentialsContainer.prototype[kind];
+          Object.defineProperty(CredentialsContainer.prototype, kind, { configurable: true, enumerable: true, writable: true, value: {
+            [kind](options) {
+              if (!options || !options.publicKey) return own.apply(this, arguments);
+              // No list under a field to offer them in: nothing to answer.
+              if (options.mediation === "conditional") return Promise.reject(new DOMException("Conditional mediation is not supported.", "NotSupportedError"));
+              return ask(kind, options.publicKey, options.signal);
+            },
+          }[kind] });
+        }
+        const says = (name, value) => Object.defineProperty(PublicKeyCredential, name, { configurable: true, enumerable: true, writable: true, value });
+        says("isUserVerifyingPlatformAuthenticatorAvailable", () => native("webauthn.available").then((yes) => yes === true, () => false));
+        says("isConditionalMediationAvailable", () => Promise.resolve(false));
+      }
       // Chrome's APIs take a callback last, or return a promise without one.
       const call = (api) => (...args) => {
         const callback = args.length && typeof args[args.length - 1] === "function" ? args.pop() : null;
@@ -3268,6 +3562,41 @@ enum ExtensionShims {
             };
           }
         }
+        // This extension's page, framed in this one, wants the keys and WebKit
+        // won't give them to it (see `wanted` below): Vimium's find bar (/)
+        // only focuses its box from inside. Here, where the frame was put,
+        // the frame can be given them. Only for this extension's own frames
+        // (the origin is WebKit's word, and a message the website made up
+        // isn't trusted), and never out of a box: what is typed into a
+        // password goes on into it when a password manager's list opens
+        // under it. A closed shadow tree or another frame may have such a
+        // box, so not out of those either, and a page that is itself in a
+        // frame, which can't see the boxes around it, needs the keys itself.
+        if (typeof window !== "undefined" && runtime && typeof runtime.getURL === "function") {
+          const frameOf = (source, within) => {
+            for (const element of within.querySelectorAll("iframe")) if (element.contentWindow === source) return element;
+            for (const element of within.querySelectorAll("*")) {
+              const found = element.shadowRoot && frameOf(source, element.shadowRoot);
+              if (found) return found;
+            }
+            return null;
+          };
+          const typing = (frame) => {
+            let at = document.activeElement;
+            while (at && at.shadowRoot && at.shadowRoot.activeElement) at = at.shadowRoot.activeElement;
+            if (!at || at === frame || at === document.body || at === document.documentElement) return false;
+            // The last: focused, yet nothing that takes the focus itself, so
+            // it stands for something in a closed shadow tree of its own.
+            return at.isContentEditable || at.tagName.includes("-") || /^(INPUT|TEXTAREA|SELECT|IFRAME|FRAME|OBJECT|EMBED)$/i.test(at.tagName)
+              || (at.tabIndex < 0 && !at.hasAttribute("tabindex"));
+          };
+          window.addEventListener("message", (event) => {
+            if (!event.isTrusted || !event.data || event.data.__searchTakesKeys !== true || event.origin + "/" !== runtime.getURL("")) return;
+            event.stopImmediatePropagation();
+            const frame = frameOf(event.source, document);
+            if (frame && (window === top || document.hasFocus()) && !typing(frame)) frame.focus();
+          }, true);
+        }
         // A frame inside this extension's own page — its offscreen
         // document reading a site, say — is part of that page's tab, and
         // WebKit brings none of its messages to the page around it. So a
@@ -3330,12 +3659,17 @@ enum ExtensionShims {
       // its letters go into the box, and the box's own key handlers hear
       // it too (Escape, Enter, arrows). From then on WebKit lets focus()
       // through for the life of the frame.
+      // Vimium's find bar (/) is focused by its own page alone, so the keys
+      // stayed with the website and the frame never got that first one.
+      // Refused for a box one types in, the frame asks the extension's own
+      // script in the page around it to give it the keys.
       if (embedded && typeof HTMLElement === "function" && typeof document !== "undefined") {
         const focus = HTMLElement.prototype.focus;
         let wanted = null;
         put(HTMLElement.prototype, "focus", function () {
           const result = focus.apply(this, arguments);
           wanted = document.activeElement === this ? null : this;
+          if (wanted && wanted.isConnected && !document.hasFocus() && (wanted.isContentEditable || /^(INPUT|TEXTAREA)$/.test(wanted.tagName))) parent.postMessage({ __searchTakesKeys: true }, "*");
           return result;
         });
         window.addEventListener("keydown", (event) => {
@@ -6406,11 +6740,102 @@ enum ExtensionShims {
           const js = s.js.filter((file) => file !== "search-shim.js");
           return { ...s, js: [...before.filter((file) => !js.includes(file)), ...js] };
         }) : scripts;
+        // Taken out, then put back as they were: React Developer Tools does
+        // it at every start of its worker, and its worker starts again each
+        // time WebKit lets it sleep, which every open page's port wakes. Each
+        // time, WebKit sent every tab its scripts again, the content shim
+        // put before each of them, and the main process kept every copy
+        // while the tab stayed open: with React Developer Tools and three
+        // other extensions, 18 tabs left alone grew it by up to 315 MB in ten
+        // minutes. So the scripts an unregister names stay with WebKit until
+        // what the extension does next in the same turn: registered again
+        // there, all as they were, nothing is sent; anything else, they are
+        // taken out first, as asked.
+        //
+        // Only in the background, and only as it starts. A popup that turns
+        // its scripts off may close at once, and its timer with it: the
+        // scripts would have stayed on every page. And only for that turn,
+        // so a tab reloaded after they went doesn't run them again. Not
+        // Search's own registrations for chrome.userScripts, whose files
+        // change under the same names.
+        const rawGet = typeof scripting.getRegisteredContentScripts === "function"
+          ? scripting.getRegisteredContentScripts.bind(scripting) : null;
+        const rawUnregister = typeof scripting.unregisterContentScripts === "function"
+          ? scripting.unregisterContentScripts.bind(scripting) : null;
+        // What is on its way out, and the unregister still being worked out:
+        // the extension may not wait for it before its next call.
+        let leaving = null, turn = null;
+        const ours = (s) => s && typeof s.id === "string" && !s.id.startsWith("search-us-");
+        const flush = () => {
+          const ids = leaving ? [...leaving.keys()] : [];
+          leaving = null;
+          return ids.length ? Promise.resolve(rawUnregister({ ids })).catch(() => {}) : Promise.resolve();
+        };
+        const strings = (v) => Array.isArray(v) ? v.map(String) : [];
+        const shape = (s) => JSON.stringify([
+          strings(s.js), strings(s.css), strings(s.matches), strings(s.excludeMatches),
+          !!s.allFrames, String(s.runAt || "document_idle"), String(s.world || "ISOLATED").toUpperCase(),
+          !!s.matchOriginAsFallback, s.persistAcrossSessions !== false,
+        ]);
+        const compared = new Set(["id", "js", "css", "matches", "excludeMatches", "allFrames", "runAt", "world",
+          "matchOriginAsFallback", "persistAcrossSessions"]);
+        // All of them or none, as a registration is: with one that differs,
+        // or that names something not compared here, WebKit gets the whole list.
+        const asTheyWere = (scripts) => Array.isArray(scripts) && scripts.length > 0
+          && new Set(scripts.map((s) => s && s.id)).size === scripts.length
+          && scripts.every((s) => {
+            const was = s && leaving && leaving.get(s.id);
+            // A style's origin isn't compared: one that had another than the
+            // default is registered afresh.
+            return !!was && String(was.cssOrigin || "author").toLowerCase() === "author"
+              && Object.keys(s).every((key) => compared.has(key)) && shape(was) === shape(s);
+          });
+        const answer = (promise, callback) => {
+          if (typeof callback !== "function") return promise;
+          promise.then((value) => callback(value), (e) => withLastError(e, callback));
+        };
         for (const name of ["registerContentScripts", "updateContentScripts"]) {
           const original = scripting[name];
           if (typeof original === "function") {
-            put(scripting, name, function (scripts, ...rest) { return original.call(scripting, first(scripts, name === "updateContentScripts"), ...rest); });
+            const updating = name === "updateContentScripts";
+            put(scripting, name, function (scripts, ...rest) {
+              if (!leaving && !turn) return original.call(scripting, first(scripts, updating), ...rest);
+              const callback = typeof rest[rest.length - 1] === "function" ? rest.pop() : null;
+              return answer((async () => {
+                await turn;
+                const list = first(scripts, updating);
+                const same = !updating && asTheyWere(list);
+                if (same) for (const s of list) leaving.delete(s.id);
+                await flush();
+                if (!same) return original.call(scripting, list, ...rest);
+              })(), callback);
+            });
           }
+        }
+        if (rawGet && rawUnregister) {
+          put(scripting, "unregisterContentScripts", function (...args) {
+            if (!leaving && !turn && !(background && Date.now() - shimStarted < 5000)) return rawUnregister(...args);
+            const callback = typeof args[args.length - 1] === "function" ? args.pop() : null;
+            const filter = args[0];
+            const before = turn;
+            const p = (async () => {
+              await before;
+              // One after another goes as WebKit has it, its answer for an id
+              // already gone included.
+              await flush();
+              const now = (await rawGet()) || [];
+              const ids = filter && Array.isArray(filter.ids) ? filter.ids.map(String) : null;
+              const known = new Set(now.filter(ours).map((s) => s.id));
+              if (ids && !ids.every((id) => known.has(id))) return rawUnregister(filter);
+              const others = ids ? [] : now.filter((s) => s && !ours(s)).map((s) => s.id);
+              if (others.length) await rawUnregister({ ids: others });
+              leaving = new Map(now.filter((s) => ours(s) && (!ids || ids.includes(s.id))).map((s) => [s.id, s]));
+              setTimeout(flush, 0);
+            })();
+            const done = p.catch(() => {}).then(() => { if (turn === done) turn = null; });
+            turn = done;
+            return answer(p, callback);
+          });
         }
         // Read back as the extension registered it: without the files put
         // before its own, and without Search's own registrations for
@@ -6438,7 +6863,9 @@ enum ExtensionShims {
             }) : list;
           put(scripting, "getRegisteredContentScripts", function (filter, callback) {
             if (typeof filter === "function") { callback = filter; filter = undefined; }
-            const read = Promise.resolve(filter === undefined ? raw() : raw(filter)).then(bare);
+            const get = () => Promise.resolve(filter === undefined ? raw() : raw(filter));
+            // Not what is on its way out: that goes first.
+            const read = (leaving || turn ? Promise.resolve(turn).then(flush).then(get) : get()).then(bare);
             if (typeof callback !== "function") return read;
             read.then((value) => callback(value), (e) => withLastError(e, callback));
           });
@@ -7427,7 +7854,25 @@ enum ExtensionShims {
     /// shim found it (sidePanel.placed).
     static var panelTabIDs: [String: [Int: Tab.ID]] = [:]
     /// One voice for every extension that reads aloud.
-    static let speaker = NSSpeechSynthesizer()
+    static let speaker = AVSpeechSynthesizer()
+
+    /// Chrome's rate, 1 the usual pace and 2 twice as fast, as the
+    /// synthesizer counts it. Its 0.5 is the usual pace, but its 1 is four
+    /// times that and its 0 half (measured on macOS 26's voices), so each
+    /// side of 1 has a slope of its own.
+    nonisolated static func pace(_ rate: Double) -> Swift.Float {
+        guard rate.isFinite else { return AVSpeechUtteranceDefaultSpeechRate }
+        let pace = 0.5 + (rate > 1 ? (rate - 1) / 6 : rate - 1)
+        return min(max(Swift.Float(pace), AVSpeechUtteranceMinimumSpeechRate), AVSpeechUtteranceMaximumSpeechRate)
+    }
+
+    /// The Mac's voices by the name an extension picks one with. Some share
+    /// theirs across languages (Eddy speaks fourteen), so those say which.
+    static func voices() -> [(name: String, voice: AVSpeechSynthesisVoice)] {
+        let all = AVSpeechSynthesisVoice.speechVoices()
+        let shared = Dictionary(grouping: all, by: \.name).filter { $0.value.count > 1 }
+        return all.map { (shared[$0.name] == nil ? $0.name : "\($0.name) (\($0.language))", $0) }
+    }
 
     static func answer(_ message: Any, from context: WKWebExtensionContext, owner: Extensions) async throws -> Any? {
         guard let body = message as? [String: Any], let api = body["api"] as? String else {
@@ -7669,12 +8114,13 @@ enum ExtensionShims {
         }
     }
 
-    /// Evaluates a boolean JS expression in `frame` (nil = main frame) of `web`.
-    private static func evaluateClipboardToken(_ token: String, in frame: WKFrameInfo?, of web: WKWebView) async -> Bool {
+    /// Whether `frame` (nil = main frame) of `web` knows `token`, asked of the
+    /// function its page keeps under `name`.
+    static func holds(_ token: String, under name: String, in frame: WKFrameInfo?, of web: WKWebView) async -> Bool {
         await withCheckedContinuation { continuation in
             web.callAsyncJavaScript(
-                "return Boolean(globalThis[Symbol.for('search.ext.clipboardToken')]?.(token));",
-                arguments: ["token": token], in: frame, in: .page
+                "return Boolean(globalThis[Symbol.for(name)]?.(token));",
+                arguments: ["token": token, "name": name], in: frame, in: .page
             ) { result in
                 MainActor.assumeIsolated {
                     if case .success(let value) = result {
@@ -7693,11 +8139,11 @@ enum ExtensionShims {
         if !embeddedOnly {
             guard let url = web.url, let scheme = url.scheme, Browser.extensionScheme(scheme),
                   url.host()?.lowercased() == id.lowercased() else { return false }
-            return await evaluateClipboardToken(token, in: nil, of: web)
+            return await holds(token, under: "search.ext.clipboardToken", in: nil, of: web)
         }
         let frames = await childFrames(of: web, matchingExtension: id)
         for frame in frames {
-            if await evaluateClipboardToken(token, in: frame, of: web) { return true }
+            if await holds(token, under: "search.ext.clipboardToken", in: frame, of: web) { return true }
         }
         return false
     }
@@ -7847,6 +8293,9 @@ enum ExtensionShims {
     private static func run(_ api: String, _ args: [Any], context: WKWebExtensionContext, owner: Extensions) async throws -> Any? {
         if api.hasPrefix("devtools.") {
             return try await ExtensionDevtools.run(api, args, context: context, owner: owner)
+        }
+        if api.hasPrefix("webauthn.") {
+            return try await ExtensionAuthenticator.run(api, args, context: context, owner: owner)
         }
         guard let browser = owner.browser else { throw Unsupported(what: "No browser window") }
         let first = args.first
@@ -8249,19 +8698,20 @@ enum ExtensionShims {
         // MARK: speech
         case "tts.speak":
             let options = (args.count > 1 ? args[1] : nil) as? [String: Any] ?? [:]
-            if !(options["enqueue"] as? Bool ?? false) { speaker.stopSpeaking() }
-            if let voice = options["voiceName"] as? String,
-               let match = NSSpeechSynthesizer.availableVoices.first(where: { NSSpeechSynthesizer.attributes(forVoice: $0)[.name] as? String == voice }) {
-                speaker.setVoice(match)
+            if !(options["enqueue"] as? Bool ?? false) { speaker.stopSpeaking(at: .immediate) }
+            let utterance = AVSpeechUtterance(string: first as? String ?? "")
+            if let voice = options["voiceName"] as? String {
+                utterance.voice = voices().first { $0.name == voice }?.voice
             }
-            if let rate = options["rate"] as? Double { speaker.rate = Swift.Float(180 * rate) }
-            speaker.startSpeaking(first as? String ?? "")
+            if utterance.voice == nil, let lang = options["lang"] as? String { utterance.voice = AVSpeechSynthesisVoice(language: lang) }
+            if let rate = options["rate"] as? Double { utterance.rate = pace(rate) }
+            speaker.speak(utterance)
             return nil
         case "tts.stop":
-            speaker.stopSpeaking()
+            speaker.stopSpeaking(at: .immediate)
             return nil
         case "tts.pause":
-            speaker.pauseSpeaking(at: .immediateBoundary)
+            speaker.pauseSpeaking(at: .immediate)
             return nil
         case "tts.resume":
             speaker.continueSpeaking()
@@ -8269,11 +8719,8 @@ enum ExtensionShims {
         case "tts.isSpeaking":
             return speaker.isSpeaking
         case "tts.getVoices":
-            return NSSpeechSynthesizer.availableVoices.map { voice -> [String: Any] in
-                let attributes = NSSpeechSynthesizer.attributes(forVoice: voice)
-                return ["voiceName": attributes[.name] as? String ?? voice.rawValue,
-                        "lang": (attributes[.localeIdentifier] as? String ?? "").replacingOccurrences(of: "_", with: "-"),
-                        "remote": false, "eventTypes": ["start", "end"]]
+            return voices().map { name, voice -> [String: Any] in
+                ["voiceName": name, "lang": voice.language, "remote": false, "eventTypes": ["start", "end"]]
             }
 
         // MARK: the worker, up before a page talks to it
