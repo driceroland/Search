@@ -10019,13 +10019,19 @@ final class Browser: NSObject, ObservableObject {
     /// for first, and a WebKit without it prints the whole page.
     ///
     /// The job is left to WebKit as WebKit's own browser leaves it: a copy of
-    /// the shared settings, nothing forced on it. WebKit lays the pages out,
+    /// the shared settings, with only the margins changed. AppKit's are for a
+    /// text editor, an inch at the sides and an inch and a quarter at the top
+    /// and bottom, and they cost more than the white border: WebKit shrinks a
+    /// page to half at most, so with 468 of a Letter sheet's 612 points left,
+    /// any page laid out wider than 936 lost its right side. A quarter of an
+    /// inch, or what the printer can't reach, leaves room for 1152. WebKit lays the pages out,
     /// sizes its printing view and places each page itself; the fit-to-width
     /// pagination, left alignment and window-sized view this used to force
     /// on top of that were in reports of the left side cut off and Scale
     /// doing nothing (idea 1670), and the shared settings stay untouched.
     static func printing(_ web: WKWebView, frame: AnyObject? = nil) -> NSPrintOperation {
         let info = NSPrintInfo.shared.copy() as! NSPrintInfo
+        slimMargins(info)
         let forFrame = NSSelectorFromString("_printOperationWithPrintInfo:forFrame:")
         let job: NSPrintOperation
         if let frame, web.responds(to: forFrame) {
@@ -10035,6 +10041,17 @@ final class Browser: NSObject, ObservableObject {
             job = web.printOperation(with: info)
         }
         return job
+    }
+
+    static func slimMargins(_ info: NSPrintInfo) {
+        let paper = info.paperSize, reach = info.imageablePageBounds
+        // What the printer leaves blank on each side, when it says so and
+        // the answer makes sense; half an inch and a bit at the very most.
+        func margin(_ blank: CGFloat) -> CGFloat { reach.isEmpty ? 18 : min(48, max(18, blank)) }
+        info.leftMargin = margin(reach.minX)
+        info.rightMargin = margin(paper.width - reach.maxX)
+        info.bottomMargin = margin(reach.minY)
+        info.topMargin = margin(paper.height - reach.maxY)
     }
 
     /// A space's row as its session left it, made without touching the one
