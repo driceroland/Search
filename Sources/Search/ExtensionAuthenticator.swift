@@ -39,13 +39,20 @@ enum ExtensionAuthenticator {
     /// The question that is up: the page's name for its request, and the
     /// words it is asked in.
     private struct Question {
-        let token: String
+        let asker: Asker
         let context: LAContext
         let words: String
         /// The Mac's own window for a security key, not Search's question.
         var onKey = false
     }
     private static var asking: Question?
+
+    /// The question taken back, for whom nobody waits any more.
+    private static func withdraw(_ question: Question) {
+        question.context.invalidate()
+        asking = nil
+        if question.onKey { Passkeys.shared.cancel(token: question.asker.token) }
+    }
 
     /// When the Mac's owner last said no to an extension, by its scope. It
     /// may ask again only once it has been used since: the click or key that
@@ -71,12 +78,8 @@ enum ExtensionAuthenticator {
         case "webauthn.available":
             return available
         case "webauthn.cancel":
-            if let asking, asking.token == body["token"] as? String {
-                asking.context.invalidate()
-                // Refused already, on the page's side.
-                self.asking = nil
-                if asking.onKey { Passkeys.shared.cancel(token: asking.token) }
-            }
+            // Refused already, on the page's side.
+            if let asking, asking.asker.token == body["token"] as? String { withdraw(asking) }
             return nil
         case "webauthn.create", "webauthn.get":
             do {
@@ -232,13 +235,16 @@ enum ExtensionAuthenticator {
     /// and what it gave only if who asked still waits for it.
     private static func asked<Answer>(_ asker: Asker, _ words: String, onKey: Bool = false, context: WKWebExtensionContext, owner: Extensions,
                                       _ answer: @MainActor (LAContext) async throws -> Answer) async throws -> Answer {
+        // One whose page went without a word, its popup torn down, can't
+        // keep everyone after it waiting.
+        if let before = asking, await !before.asker.waits(), asking?.context === before.context { withdraw(before) }
         guard asking == nil else { throw Refusal.pending }
         guard let load = owner.load(of: context) else { throw Refusal.notAllowed }
         // Only for someone who is in Search: not out of the blue, over
         // another app, from an extension's page behind.
         guard Store.testing || NSApp.isActive else { throw Refusal.notAllowed }
         let question = LAContext()
-        asking = Question(token: asker.token, context: question, words: words, onKey: onKey)
+        asking = Question(asker: asker, context: question, words: words, onKey: onKey)
         // The question takes the focus, which would close the popup that
         // asked, and its request with it.
         let release = ExtensionPopup.shared.hold(context.uniqueIdentifier)

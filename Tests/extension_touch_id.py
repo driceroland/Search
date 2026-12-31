@@ -128,7 +128,8 @@ window.both = async (key) => {
   const { made } = await chrome.storage.local.get("made");
   const active = navigator.userActivation.isActive;
   const got = await tried(() => use(undefined, made)), created = await tried(() => make(undefined, who(9)));
-  await chrome.storage.local.set({ [key]: { active, got, created } });
+  const keyed = await tried(() => window.key("login.example.com", ["usb"]));
+  await chrome.storage.local.set({ [key]: { active, got, created, keyed } });
 };
 if (location.hash === "#shown") { both("loaded"); addEventListener("click", () => both("clicked")); }
 if (location.hash === "#hidden") chrome.storage.onChanged.addListener((c) => { if (c.go && c.go.newValue) both("unlocked"); });
@@ -314,6 +315,7 @@ def main():
         sv.cmd({"do": "ext-press", "id": ext["id"]})
         popup = stored("popup")
         t.ok("its popup may ask as its button opens it", bool(popup) and popup["got"].get("signed") is True and "id" in popup["created"], popup)
+        t.ok("and for a security key", bool(popup) and popup["keyed"] == plugged, popup)
         rest()
 
         # A window of the extension's own, as NordPass opens from its icon in a
@@ -341,6 +343,7 @@ def main():
         t.ok("clicked in the frame, its passkey signs", bool(framed) and framed["got"].get("signed") is True, framed)
         t.ok("and says it was framed", bool(framed) and framed["got"].get("cross") is True, framed)
         t.ok("but it makes none there, click or not", bool(framed) and refused(framed["created"]) and kept(ext) == before, framed)
+        t.ok("nor asks for a security key there", bool(framed) and refused(framed["keyed"]), framed)
         sv.cmd({"do": "tap", "id": web, "selector": "#unlock", "touch": True})
         framed = stored("unlocked")
         t.ok("a click elsewhere on the page is none in the frame: refused",
