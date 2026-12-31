@@ -42,6 +42,8 @@ enum ExtensionAuthenticator {
         let token: String
         let context: LAContext
         let words: String
+        /// The Mac's own window for a security key, not Search's question.
+        var onKey = false
     }
     private static var asking: Question?
 
@@ -73,6 +75,7 @@ enum ExtensionAuthenticator {
                 asking.context.invalidate()
                 // Refused already, on the page's side.
                 self.asking = nil
+                if asking.onKey { Passkeys.shared.cancel(token: asking.token) }
             }
             return nil
         case "webauthn.create", "webauthn.get":
@@ -147,7 +150,7 @@ enum ExtensionAuthenticator {
         // The newest of several, where the page names none of them.
         guard available, let credential = credentials(of: context.uniqueIdentifier, in: owner.defaults)
             .last(where: { $0.rp == rp && (named.isEmpty || named.contains($0.id)) })
-        else { throw Refusal.notAllowed }
+        else { return try await onKey(body, asker, rp: rp, context: context, owner: owner) }
         let proof = try await ask(asker, words(context, for: rp), context: context, owner: owner)
         let data = authenticatorData(rp: rp, new: nil)
         guard let key = try? SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: credential.key, authenticationContext: proof),
@@ -155,6 +158,25 @@ enum ExtensionAuthenticator {
         else { throw Refusal.notAllowed }
         return Passkeys.assertionReply(id: credential.id, clientData: client, authenticatorData: data,
                                        signature: signature.derRepresentation, user: credential.user, attachment: "platform")
+    }
+
+    /// A sign-in that names keys Search doesn't hold: a security key's, as
+    /// Keeper's second step is (#2924). The Mac's own window asks for it, for
+    /// a site the extension has access to (checked in `request`), and what
+    /// is signed names the extension as the origin, as in Chrome. Only for a
+    /// page of its own: a website's frame has the site's own request.
+    private static func onKey(_ body: [String: Any], _ asker: Asker, rp: String, context: WKWebExtensionContext, owner: Extensions) async throws -> [String: Any] {
+        guard !asker.framed, body["crossOrigin"] as? Bool != true, !rp.contains("://"), Passkeys.namesSecurityKey(body["keys"]),
+              let challenge = Passkeys.data(body["challenge"]), let scheme = context.baseURL.scheme, let host = context.baseURL.host
+        else { throw Refusal.notAllowed }
+        let window = asker.web?.window
+        return try await asked(asker, words(context, for: rp), onKey: true, context: context, owner: owner) { _ in
+            // A popup's own window goes with it; the one it hangs on stays.
+            let reply = await Passkeys.shared.useSecurityKey(rp: rp, origin: scheme + "://" + host, challenge: challenge, keys: body["keys"],
+                                                             verification: body["verification"], token: asker.token, in: window?.parent ?? window)
+            if let error = reply["error"] as? String { throw Refusal(name: error, message: reply["message"] as? String ?? "") }
+            return reply
+        }
     }
 
     /// What both begin with: whose passkey it is, and the client data that
@@ -200,13 +222,23 @@ enum ExtensionAuthenticator {
     }
 
     private static func ask(_ asker: Asker, _ words: String, context: WKWebExtensionContext, owner: Extensions) async throws -> LAContext {
+        try await asked(asker, words, context: context, owner: owner) { question in
+            guard await answered(question, words) else { throw Refusal.notAllowed }
+            return question
+        }
+    }
+
+    /// `answer`, with one question up at a time and only for who may ask,
+    /// and what it gave only if who asked still waits for it.
+    private static func asked<Answer>(_ asker: Asker, _ words: String, onKey: Bool = false, context: WKWebExtensionContext, owner: Extensions,
+                                      _ answer: @MainActor (LAContext) async throws -> Answer) async throws -> Answer {
         guard asking == nil else { throw Refusal.pending }
         guard let load = owner.load(of: context) else { throw Refusal.notAllowed }
         // Only for someone who is in Search: not out of the blue, over
         // another app, from an extension's page behind.
         guard Store.testing || NSApp.isActive else { throw Refusal.notAllowed }
         let question = LAContext()
-        asking = Question(token: asker.token, context: question, words: words)
+        asking = Question(token: asker.token, context: question, words: words, onKey: onKey)
         // The question takes the focus, which would close the popup that
         // asked, and its request with it.
         let release = ExtensionPopup.shared.hold(context.uniqueIdentifier)
@@ -214,16 +246,17 @@ enum ExtensionAuthenticator {
             if asking?.context === question { asking = nil }
             release()
         }
-        guard await answered(question, words) else {
+        let given: Answer
+        do { given = try await answer(question) } catch {
             // Not where its page took the question back.
             if asking?.context === question { refused[owner.scoped(context.uniqueIdentifier)] = Date() }
-            throw Refusal.notAllowed
+            throw error
         }
         // Much can happen while it is up. The page that asked must still be
         // there and waiting, and the extension must be the one that was
         // loaded then: not removed, turned off or loaded again.
         guard await asker.waits(), asking?.context === question, owner.load(of: context) == load else { throw Refusal.notAllowed }
-        return question
+        return given
     }
 
     private static func answered(_ question: LAContext, _ words: String) async -> Bool {

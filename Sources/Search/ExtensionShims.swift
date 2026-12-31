@@ -1360,9 +1360,9 @@ enum ExtensionShims {
                 publicKey: r.publicKey, publicKeyAlgorithm: -7, transports: ["internal"] }
             : { clientDataJSON: r.clientDataJSON, authenticatorData: r.authenticatorData, signature: r.signature, userHandle: r.userHandle };
           return made(PublicKeyCredential.prototype, {
-            id: r.id, rawId: decode(r.id), type: "public-key", authenticatorAttachment: "platform", response: answer,
+            id: r.id, rawId: decode(r.id), type: "public-key", authenticatorAttachment: r.attachment || "platform", response: answer,
             getClientExtensionResults: () => ({}),
-            toJSON: () => ({ id: r.id, rawId: r.id, type: "public-key", authenticatorAttachment: "platform", clientExtensionResults: {}, response }),
+            toJSON: () => ({ id: r.id, rawId: r.id, type: "public-key", authenticatorAttachment: r.attachment || "platform", clientExtensionResults: {}, response }),
           });
         };
         // The requests this page still waits for, each with how it is given
@@ -1400,6 +1400,9 @@ enum ExtensionShims {
             if (body.crossOrigin) throw refused();
           } else {
             body.rp = named(options.rpId);
+            // For a security key, where Search holds none of these itself.
+            body.keys = listed.map((c, i) => ({ id: body.credentials[i], transports: [...(c.transports || [])].map(String) }));
+            body.verification = options.userVerification;
             // Used from there only on a click or a key in this very frame. An
             // invisible one, as NordPass keeps in websites for MFA, is always
             // refused: nobody can click there, so nobody could have asked.

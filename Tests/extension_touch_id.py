@@ -112,6 +112,15 @@ window.use = async (rp, made, more = {}) => {
     type: client.type, challenge: client.challenge === b64(challenge), flags: data[32], user: [...new Uint8Array(c.response.userHandle)],
     classes: c instanceof PublicKeyCredential && c.response instanceof AuthenticatorAssertionResponse };
 };
+// Kept where the passkey was made, never on a security key.
+window.inside = { allowCredentials: [{ type: "public-key", id: new Uint8Array(32), transports: ["internal"] }] };
+// A security key's, as a test run makes one up: nothing is signed.
+window.key = async (rp, transports, more = {}) => {
+  const c = await navigator.credentials.get({ publicKey: { challenge: new Uint8Array(32).fill(7), ...(rp ? { rpId: rp } : {}),
+    allowCredentials: [{ type: "public-key", id: new Uint8Array(16).fill(9), ...(transports ? { transports } : {}) }], ...more } });
+  const client = JSON.parse(new TextDecoder().decode(c.response.clientDataJSON));
+  return { type: client.type, origin: client.origin === location.origin, attachment: c.authenticatorAttachment, json: c.toJSON().authenticatorAttachment };
+};
 window.tried = (f) => f().catch(failed);
 window.who = (...id) => ({ user: { id: new Uint8Array(id), name: "b", displayName: "b" } });
 // What a page nobody runs a script in tried, kept for the test to read.
@@ -252,7 +261,7 @@ def main():
         for what, js, error in (
             ("a site it has no access to", "make('login.example.org')", "SecurityError"),
             ("a suffix anyone registers under", "make('com')", "SecurityError"),
-            ("one passkey used for another site", f"use('login.example.com', {json.dumps(own)})", "NotAllowedError"),
+            ("one passkey used for another site", f"use('login.example.com', {json.dumps(own)}, inside)", "NotAllowedError"),
             ("one it already has", f"make(undefined, {{ excludeCredentials: [{{ type: 'public-key', id: un('{own['id']}') }}] }})", "InvalidStateError"),
             ("only an algorithm it hasn't", "make(undefined, { pubKeyCredParams: [{ type: 'public-key', alg: -257 }] })", "NotSupportedError"),
             ("a security key", "make(undefined, { authenticatorSelection: { authenticatorAttachment: 'cross-platform' } })", "NotAllowedError"),
@@ -267,6 +276,21 @@ def main():
         ):
             got = run(tab, js)
             t.ok(f"refused: {what}", isinstance(got, dict) and got.get("error") == error, got)
+
+        # A key Search doesn't hold is a security key's (#2924): the Mac asks.
+        plugged = {"type": "webauthn.get", "origin": True, "attachment": "cross-platform", "json": "cross-platform"}
+        for what, js in (("over USB", "key('login.example.com', ['usb', 'nfc'])"), ("that doesn't say where it is", "key('login.example.com')")):
+            got = run(tab, js)
+            t.ok(f"a security key {what} for a site it has access to", got == plugged, got)
+        for what, js, error in (
+            ("one for a site it has no access to", "key('example.org', ['usb'])", "SecurityError"),
+            ("one for the extension's own id", "key(undefined, ['usb'])", "NotAllowedError"),
+            ("one that is no security key's", "key('login.example.com', ['internal', 'hybrid'])", "NotAllowedError"),
+        ):
+            got = run(tab, js)
+            t.ok(f"refused: {what}", isinstance(got, dict) and got.get("error") == error, got)
+        rest()
+        t.ok("refused: a security key with nothing pressed for a while", refused(run(tab, "key('login.example.com', ['usb'])", press=False)))
 
         # One passkey per user.
         first = run(tab, "make(undefined, who(6))")
