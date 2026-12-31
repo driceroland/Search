@@ -148,12 +148,17 @@ enum AddressCommand: Equatable {
 
     /// The tab in front into a group, by the words of the group's name, as
     /// listed finds the menus' commands: "move work", "group rea", "new
-    /// group". From three letters, never for an address, and only where the
-    /// tab menu offers the same move.
+    /// group". One of the words says so (move, group or remove): a group's
+    /// name alone, as "work" or "news", is a search like any other. From
+    /// three letters, never for an address, and only where the tab menu
+    /// offers the same move.
     static func groupMoves(_ typed: String, in browser: Browser, limit: Int = 4) -> [AddressCommand] {
         let needle = typed.trimmingCharacters(in: .whitespaces).lowercased()
         guard needle.count >= 3, Address.url(from: needle) == nil else { return [] }
         let asked = needle.split(separator: " ")
+        guard asked.contains(where: { word in
+            word.count >= 3 && ["move", "group", "remove"].contains { $0.hasPrefix(word) }
+        }) else { return [] }
         let candidates = browser.tabGroups.map { AddressCommand.moveToGroup(id: $0.id, name: $0.name) }
             + [.moveToNewGroup, .removeFromGroup]
         var first: [AddressCommand] = [], rest: [AddressCommand] = []

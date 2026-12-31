@@ -205,6 +205,8 @@ final class AddressCommandTests: XCTestCase {
         XCTAssertEqual(AddressCommand.groupMoves("new group", in: browser), [.moveToNewGroup])
         XCTAssertFalse(AddressCommand.groupMoves("remove gro", in: browser).contains(.removeFromGroup), "in no group")
         XCTAssertTrue(AddressCommand.groupMoves("sh", in: browser).isEmpty, "two letters are any search")
+        XCTAssertTrue(AddressCommand.groupMoves("shelf", in: browser).isEmpty, "a group's name alone is a search")
+        XCTAssertTrue(AddressCommand.groupMoves("new", in: browser).isEmpty, "so is new")
         XCTAssertTrue(AddressCommand.groupMoves("shelf.com", in: browser).isEmpty, "never an address")
         let offers = browser.placeOffers(for: "move shelf").offers
         XCTAssertFalse(offers.first?.kind.isCommand ?? true, "Return still searches")
