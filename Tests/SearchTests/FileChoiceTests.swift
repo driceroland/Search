@@ -47,6 +47,23 @@ final class FileChoiceTests: XCTestCase {
         XCTAssertEqual(FileChoice.types(mimes: [], extensions: []), [])
         XCTAssertEqual(FileChoice.types(mimes: ["*/*"], extensions: ["pdf"]), [])
         XCTAssertEqual(FileChoice.types(mimes: ["application/x-unknown"], extensions: ["pdf"]), [])
+        XCTAssertEqual(FileChoice.types(mimes: ["application/octet-stream"], extensions: ["bin"]), [], "any file at all")
+    }
+
+    /// Any file can still be chosen, a tick away.
+    @MainActor
+    func testShowAllFilesLiftsTheFilter() throws {
+        _ = NSApplication.shared
+        let panel = NSOpenPanel()
+        FileChoice.offer([], in: panel)
+        XCTAssertNil(panel.accessoryView, "nothing filtered, nothing to lift")
+        FileChoice.offer([.pdf], in: panel)
+        XCTAssertEqual(panel.allowedContentTypes, [.pdf])
+        let box = try XCTUnwrap(panel.accessoryView?.subviews.compactMap { $0 as? NSButton }.first)
+        box.performClick(nil)
+        XCTAssertEqual(panel.allowedContentTypes, [])
+        box.performClick(nil)
+        XCTAssertEqual(panel.allowedContentTypes, [.pdf])
     }
 
     /// The names WebKit keeps the field's accept under, still there.

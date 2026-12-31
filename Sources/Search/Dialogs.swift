@@ -50,13 +50,45 @@ final class FileChoice {
         return types(mimes: mimes, extensions: extensions)
     }
 
+    /// The panel offers those types, with a box to tick that shows every
+    /// file: a page's list can be wrong or short, and what it takes is for
+    /// the page to say, never a dead end here.
+    static func offer(_ types: [UTType], in panel: NSOpenPanel) {
+        guard !types.isEmpty else { return }
+        panel.allowedContentTypes = types
+        let box = NSButton(checkboxWithTitle: "Show all files", target: nil, action: nil)
+        let every = EveryFile(types: types, panel: panel)
+        box.target = every
+        box.action = #selector(EveryFile.switched(_:))
+        // A button doesn't keep its target; the panel keeps the box.
+        objc_setAssociatedObject(box, &EveryFile.key, every, .OBJC_ASSOCIATION_RETAIN)
+        let row = NSStackView(views: [box])
+        row.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
+        panel.accessoryView = row
+        panel.isAccessoryViewDisclosed = true
+    }
+
+    @MainActor
+    private final class EveryFile: NSObject {
+        nonisolated(unsafe) static var key = 0
+        let types: [UTType]
+        weak var panel: NSOpenPanel?
+
+        init(types: [UTType], panel: NSOpenPanel) {
+            self.types = types
+            self.panel = panel
+        }
+
+        @objc func switched(_ box: NSButton) { panel?.allowedContentTypes = box.state == .on ? [] : types }
+    }
+
     static func types(mimes: [String], extensions: [String]) -> [UTType] {
         // WebKit leaves a MIME type it can't place out of the extensions.
         let known = mimes.allSatisfy { mime in
             if mime.hasSuffix("/*") { return ["image/*", "video/*", "audio/*"].contains(mime) }
             return UTType(mimeType: mime).map { !$0.isDynamic } ?? false
         }
-        guard known else { return [] }
+        guard known, !mimes.contains("application/octet-stream") else { return [] }
         // A file's type goes by its last extension: .tar.gz is a .gz.
         let types = extensions.map { UTType(filenameExtension: ($0 as NSString).pathExtension.isEmpty
             ? $0 : ($0 as NSString).pathExtension) }
@@ -383,7 +415,7 @@ extension Browser {
             panel.resolvesAliases = true
             // A folder is taken whole, whatever is in it.
             if !parameters.allowsDirectories {
-                panel.allowedContentTypes = FileChoice.types(for: parameters)
+                FileChoice.offer(FileChoice.types(for: parameters), in: panel)
             }
             // The site the file goes to, named.
             let host = frame.securityOrigin.host
