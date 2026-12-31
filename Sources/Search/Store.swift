@@ -266,6 +266,26 @@ enum Store {
         try? FileManager.default.moveItem(at: file, to: aside)
     }
 
+    /// What `file` holds; nil when there is no such file. One that is there
+    /// and won't be read (the disk or macOS refusing for a moment) is asked
+    /// for again, then given as nothing at all, which no list decodes from:
+    /// the caller goes to its kept copy (recover), as for one that doesn't
+    /// read. Taken for no file, it came back as an empty row or a single
+    /// space, and the next save put that in its place.
+    static func bytes(of file: URL) -> Data? {
+        for attempt in 0..<4 {
+            if attempt > 0 { usleep(40_000) }
+            do {
+                return try Data(contentsOf: file)
+            } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+                return nil
+            } catch {
+                continue
+            }
+        }
+        return Data()
+    }
+
     /// What a file that holds the shape of somebody's browser — spaces,
     /// pins, pin folders, tabs and groups, windows, profiles — held, when it
     /// didn't read (idea 1458): set aside (quarantine), then the newest copy

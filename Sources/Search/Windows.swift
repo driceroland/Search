@@ -38,6 +38,9 @@ struct WindowRecord: Codable {
     /// Its pins left out of its column and its strip (see Pinless.swift).
     /// Nil, as in any line written before it was kept: shown.
     var pinless: Bool?
+    /// The regular window last in front, the one in front again at the next
+    /// launch. Nil for every other, and in any line written before it was kept.
+    var front: Bool?
     /// Last space holding this window’s shared pin pages while a separate sign-in space is open.
     var sharedPinOwner: UUID?
 
@@ -54,6 +57,7 @@ struct WindowRecord: Codable {
         sharedPinOwner = try? values.decode(UUID.self, forKey: .sharedPinOwner)
         folded = try? values.decode(Bool.self, forKey: .folded)
         pinless = try? values.decode(Bool.self, forKey: .pinless)
+        front = try? values.decode(Bool.self, forKey: .front)
     }
 
     var rect: NSRect? { frame.map(NSRectFromString).flatMap { $0.width > 100 && $0.height > 100 ? $0 : nil } }
@@ -1118,6 +1122,7 @@ enum Browsers {
         record.tucked = browser.tucked ? true : nil
         record.folded = browser.folded ? true : nil
         record.pinless = browser.pinless ? true : nil
+        record.front = Front.shared.regular === browser ? true : nil
         return record
     }
 
@@ -1164,7 +1169,7 @@ enum Browsers {
     private static var saving = false
 
     static func read() -> [WindowRecord] {
-        guard let data = try? Data(contentsOf: file) else { return [] }
+        guard let data = Store.bytes(of: file) else { return [] }
         if let records = try? JSONDecoder().decode([WindowRecord].self, from: data) { return records }
         // Every other window's tabs are in this file: set aside and the
         // newest copy that reads brought back (idea 1458), never written
@@ -1234,6 +1239,11 @@ enum Browsers {
     }
     private static var restored = false
 
+    /// Which of windows.json's lines was in front: the oldest when none says.
+    static func inFront(_ records: [WindowRecord]) -> Int {
+        records.firstIndex { $0.front == true } ?? 0
+    }
+
     /// At launch: the other windows there were, each as it was left.
     static func restore() {
         let records = read()
@@ -1242,8 +1252,11 @@ enum Browsers {
         // you were in on screen, the others tucked behind it.
         let merging = OneWindow.on
         if merging, let primary { primary.mergeID = records[0].merge }
-        for record in records.dropFirst() {
-            let browser = Browser(record: record)
+        let front = Links.launchedByLink ? 0 : inFront(records)
+        var last: Browser?
+        for (index, record) in records.enumerated().dropFirst() {
+            let browser = Browser(record: record, relaunched: true)
+            if index == front { last = browser }
             if merging, let merge = record.merge {
                 browser.mergeID = merge
                 browser.tucked = record.tucked == true
@@ -1259,11 +1272,16 @@ enum Browsers {
             bring(head, over: primary)
         }
         if merging { OneWindow.tidy() }
-        // The first window in front, as the app opens; not while they are
-        // kept away. Of a merged window, the one on screen.
+        // The window you were last in in front, as Safari and Chrome bring
+        // theirs back; not while they are kept away. The oldest came up over
+        // it, at the same frame often: with that one another profile's, every
+        // space, folder and tab of yours looked gone. The oldest still for a
+        // launch a link made, which opens there. Of a merged window, the one
+        // on screen.
         DispatchQueue.main.async {
             guard !keptAway, let primary else { return }
-            (OneWindow.head(of: primary) ?? primary).window?.makeKeyAndOrderFront(nil)
+            let next = last.flatMap { last in all.contains { $0 === last } ? last : nil } ?? primary
+            (OneWindow.head(of: next) ?? next).window?.makeKeyAndOrderFront(nil)
         }
     }
 

@@ -181,7 +181,7 @@ enum Spaces {
     /// good, and sync carried it to every device. It is set aside and the
     /// newest copy kept that reads (Backups) put back in its place.
     private static func saved() -> [Space] {
-        guard let data = try? Data(contentsOf: file) else { return [] }
+        guard let data = Store.bytes(of: file) else { return [] }
         if let list = try? JSONDecoder().decode([Space].self, from: data) { return list }
         let kept = Store.recover(file) { (try? JSONDecoder().decode([Space].self, from: $0)) != nil }
         return kept.flatMap { try? JSONDecoder().decode([Space].self, from: $0) } ?? []
