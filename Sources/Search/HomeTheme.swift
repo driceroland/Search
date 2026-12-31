@@ -440,7 +440,6 @@ struct HomeBackground: View {
     fileprivate static func paint(_ theme: HomeTheme, _ t: HomeTuning, in context: inout GraphicsContext,
                                   size: CGSize, dark: Bool, ground: Color) {
         guard size.width > 1, size.height > 1 else { return }
-        let m = min(size.width, size.height)
         let whole = CGRect(origin: .zero, size: size)
         let pen = Pen(dark: dark)
         switch theme {
