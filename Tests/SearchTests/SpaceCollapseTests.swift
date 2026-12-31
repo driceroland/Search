@@ -45,6 +45,31 @@ final class SpaceCollapseTests: XCTestCase {
         XCTAssertFalse(json.contains("collapsed"), "a fold is not exported")
     }
 
+    func testCollapseSettingIsOffByDefaultFindableAndOnlyWithSpaces() throws {
+        let keys = [Preferences.collapseSpacePinsKey, "spaces", Preferences.spaceHeadingKey]
+        let saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
+        defer { for (key, value) in saved { Store.settings.set(value, forKey: key) } }
+        keys.forEach(Store.settings.removeObject(forKey:))
+        let prefs = Preferences()
+        XCTAssertFalse(prefs.collapseSpacePins, "off unless asked for")
+        XCTAssertFalse(prefs.showsSpaceCollapse)
+        let row = try XCTUnwrap(SettingsIndex.item("spaces.collapse"))
+        XCTAssertEqual(row.title, "Enable Collapse & Expand of Space's Bookmarks & Pins")
+        XCTAssertEqual(row.page, .spaces)
+        XCTAssertTrue(SettingsIndex.find("collapse bookmarks pins").contains { $0.id == "spaces.collapse" })
+        XCTAssertFalse(SettingsIndex.applies(row, prefs), "needs Spaces on")
+        prefs.usesSpaces = true
+        XCTAssertFalse(SettingsIndex.applies(row, prefs), "needs the space heading")
+        XCTAssertEqual(SettingsIndex.needs(row, prefs), "Only with Space name above the tabs on")
+        prefs.spaceHeading = true
+        XCTAssertTrue(SettingsIndex.applies(row, prefs))
+        prefs.collapseSpacePins = true
+        XCTAssertTrue(Preferences().collapseSpacePins, "kept once turned on")
+        XCTAssertTrue(prefs.showsSpaceCollapse)
+        prefs.usesSpaces = false
+        XCTAssertFalse(prefs.showsSpaceCollapse, "not without spaces")
+    }
+
     func testEachSpaceFoldsAndUnfoldsAndTheWindowFollows() throws {
         _ = NSApplication.shared
         let activation = NSApp.activationPolicy()
@@ -118,10 +143,10 @@ final class SpaceCollapseTests: XCTestCase {
         let activation = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
         let prefs = Shared.prefs
-        let previous = (prefs.usesSpaces, prefs.spaceHeading, prefs.sidebar, prefs.listsPins, prefs.pinFolders,
-                        prefs.bookmarksBar, prefs.bookmarksInSidebar, prefs.bookmarksIconsOnly, prefs.usesTabGroups,
-                        prefs.splitView, prefs.sharesPins, prefs.sideIcons, prefs.iconsOpened, prefs.narrowsToIcons,
-                        prefs.narrowed, prefs.hidesNewTabRow)
+        let previous = (prefs.usesSpaces, prefs.spaceHeading, prefs.collapseSpacePins, prefs.sidebar, prefs.listsPins,
+                        prefs.pinFolders, prefs.bookmarksBar, prefs.bookmarksInSidebar, prefs.bookmarksIconsOnly,
+                        prefs.usesTabGroups, prefs.splitView, prefs.sharesPins, prefs.sideIcons, prefs.iconsOpened,
+                        prefs.narrowsToIcons, prefs.narrowed, prefs.hidesNewTabRow)
         let original = Spaces.read()
         var windows: [NSWindow] = []
         var markIDs: [Bookmark.ID] = []
@@ -139,10 +164,10 @@ final class SpaceCollapseTests: XCTestCase {
                 browser.closeAll()
                 Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: 0))
             }
-            (prefs.usesSpaces, prefs.spaceHeading, prefs.sidebar, prefs.listsPins, prefs.pinFolders,
-             prefs.bookmarksBar, prefs.bookmarksInSidebar, prefs.bookmarksIconsOnly, prefs.usesTabGroups,
-             prefs.splitView, prefs.sharesPins, prefs.sideIcons, prefs.iconsOpened, prefs.narrowsToIcons,
-             prefs.narrowed, prefs.hidesNewTabRow) = previous
+            (prefs.usesSpaces, prefs.spaceHeading, prefs.collapseSpacePins, prefs.sidebar, prefs.listsPins,
+             prefs.pinFolders, prefs.bookmarksBar, prefs.bookmarksInSidebar, prefs.bookmarksIconsOnly,
+             prefs.usesTabGroups, prefs.splitView, prefs.sharesPins, prefs.sideIcons, prefs.iconsOpened,
+             prefs.narrowsToIcons, prefs.narrowed, prefs.hidesNewTabRow) = previous
             Spaces.write(original)
             NSApp.setActivationPolicy(activation)
             FolderPeek.hide()
@@ -156,6 +181,7 @@ final class SpaceCollapseTests: XCTestCase {
 
         prefs.usesSpaces = true
         prefs.spaceHeading = true
+        prefs.collapseSpacePins = false
         prefs.sidebar = true
         prefs.listsPins = true
         prefs.pinFolders = true
@@ -170,7 +196,8 @@ final class SpaceCollapseTests: XCTestCase {
         prefs.narrowsToIcons = false
         prefs.narrowed = false
         prefs.hidesNewTabRow = false
-        let space = Space(id: UUID(), name: "Folded Space", colour: 1)
+        var space = Space(id: UUID(), name: "Folded Space", colour: 1)
+        space.collapsed = true
         Spaces.write(original + [space])
 
         let browser = Browser(record: WindowRecord(space: space.id))
@@ -196,21 +223,24 @@ final class SpaceCollapseTests: XCTestCase {
 
         let width = browser.prefs.columnWidth
         let height: CGFloat = 240
-        let expandedWindow = try await render(browser, width: width, height: height)
-        windows.append(expandedWindow)
+        // With the switch off the stored fold is not applied: the column is
+        // as it always was, chevron and all of the pins and bookmarks gone
+        // from sight only when the switch is turned on.
+        let offWindow = try await render(browser, width: width, height: height)
+        windows.append(offWindow)
         let expandedNeeded = try XCTUnwrap(SideBar.measured["needed"])
         XCTAssertTrue(SideBar.drawnPinLines.contains { $0.count >= 3 && "\($0[2])" == "Work" },
-                      "the folder is drawn open: \(SideBar.drawnPinLines)")
-        XCTAssertNotNil(SideBar.drawnPinFrames[made[2].id], "the pinned row is drawn open")
+                      "the folder is drawn open while the switch is off: \(SideBar.drawnPinLines)")
+        XCTAssertNotNil(SideBar.drawnPinFrames[made[2].id], "the pinned row is drawn open while the switch is off")
         XCTAssertNotNil(SideBar.drawnPinTop)
         let expandedPreview = try XCTUnwrap(browser.mapScrolled[browser.spaceID])
         XCTAssertGreaterThan(expandedPreview, 0, "the map has rows above the tab in front to scroll")
-        close(expandedWindow)
-        windows.removeAll { $0 === expandedWindow }
+        close(offWindow)
+        windows.removeAll { $0 === offWindow }
         try await Task.sleep(for: .milliseconds(100))
 
-        browser.toggleSpaceCollapsed(browser.spaceID)
-        XCTAssertTrue(browser.isSpaceCollapsed(browser.spaceID))
+        prefs.collapseSpacePins = true
+        XCTAssertTrue(prefs.showsSpaceCollapse)
         try await Task.sleep(for: .milliseconds(100))
         let foldedWindow = try await render(browser, width: width, height: height)
         windows.append(foldedWindow)
@@ -238,6 +268,7 @@ final class SpaceCollapseTests: XCTestCase {
         windows.append(reopenedWindow)
         XCTAssertTrue(SideBar.drawnPinLines.contains { $0.count >= 3 && "\($0[2])" == "Work" },
                       "the folder comes back")
+        XCTAssertNotNil(SideBar.drawnPinFrames[made[2].id], "the pinned row comes back")
         let reopenedNeeded = try XCTUnwrap(SideBar.measured["needed"])
         XCTAssertEqual(reopenedNeeded, expandedNeeded, accuracy: 0.5, "the column's height comes back as it was")
         close(reopenedWindow)

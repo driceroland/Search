@@ -981,9 +981,11 @@ struct SideBar: View {
                     // while they scroll. Not in the column of icons.
                     if browser.showsSpaceHeading || bare, !icons {
                         let space = browser.spaces[index]
+                        let collapsible = prefs.showsSpaceCollapse
                         SpaceHeading(space: space, size: prefs.sideTitle, arc: arc,
                                      convert: browser.regularWindow ? { browser.askFolderFromSpace($0) } : nil,
-                                     toggle: { browser.toggleSpaceCollapsed(space.id) })
+                                     showsChevron: collapsible,
+                                     toggle: collapsible ? { browser.toggleSpaceCollapsed(space.id) } : nil)
                     }
                     // Rows too long for the window scroll between the pins
                     // and the foot, rather than running under the lights at one
@@ -1230,7 +1232,8 @@ struct SideBar: View {
             }
             if browser.showsSpaceHeading || bare, !icons, let named = browser.spaces.first(where: { $0.id == space }) {
                 SpaceHeading(space: named, size: prefs.sideTitle, arc: arc,
-                             convert: browser.regularWindow ? { browser.askFolderFromSpace($0) } : nil)
+                             convert: browser.regularWindow ? { browser.askFolderFromSpace($0) } : nil,
+                             showsChevron: prefs.showsSpaceCollapse)
             }
             // Scrolled as the column will be once the space lands, its tab
             // in the middle (see the rows' onChange), and only the lines in
@@ -1428,7 +1431,7 @@ struct SideBar: View {
     /// space folded before the heading was turned off never hides them
     /// without a chevron to bring them back.
     private var spaceCollapsed: Bool {
-        guard browser.showsSpaceHeading || bare, !icons else { return false }
+        guard prefs.showsSpaceCollapse, browser.showsSpaceHeading || bare, !icons else { return false }
         return browser.space.collapsed == true
     }
 
@@ -1436,7 +1439,7 @@ struct SideBar: View {
     /// or one of another profile's on its way in (PeekBeyond): looked up
     /// beyond this window's own list when it isn't in it.
     private func spaceCollapsed(_ id: UUID) -> Bool {
-        guard browser.showsSpaceHeading || bare, !icons else { return false }
+        guard prefs.showsSpaceCollapse, browser.showsSpaceHeading || bare, !icons else { return false }
         if let mine = browser.spaces.first(where: { $0.id == id }) { return mine.collapsed == true }
         return Spaces.known[id]?.collapsed == true
     }
@@ -4278,6 +4281,9 @@ struct SpaceHeading: View {
     var arc = false
     /// A right-click's Convert to Folder… (SpaceFolders.swift).
     var convert: ((UUID) -> Void)? = nil
+    /// Whether the chevron is shown at all: only when Collapse & Expand is
+    /// turned on. Off, the heading is the quiet line it always was.
+    var showsChevron = false
     /// Folds the bookmarks and pins under the name, or opens them again.
     /// Nil while another space is drawn as a preview: the chevron keeps
     /// its place there, drawn as what it would say, with nothing to press.
@@ -4304,27 +4310,29 @@ struct SpaceHeading: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(space.name)
-            if let toggle {
-                Button(action: toggle) {
+            if showsChevron {
+                if let toggle {
+                    Button(action: toggle) {
+                        Image(systemName: chevron)
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(Palette.muted)
+                            .frame(width: 18, height: 18)
+                            .background(Palette.ink.opacity(hovering ? 0.07 : 0), in: Circle())
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { hovering = $0 }
+                    .help(help)
+                    .accessibilityLabel(help)
+                    .accessibilityValue(collapsed ? "Collapsed" : "Expanded")
+                    .animation(Motion.quick, value: hovering)
+                } else {
                     Image(systemName: chevron)
                         .font(.system(size: 8.5, weight: .semibold))
                         .foregroundStyle(Palette.muted)
                         .frame(width: 18, height: 18)
-                        .background(Palette.ink.opacity(hovering ? 0.07 : 0), in: Circle())
-                        .contentShape(Circle())
+                        .accessibilityHidden(true)
                 }
-                .buttonStyle(.plain)
-                .onHover { hovering = $0 }
-                .help(help)
-                .accessibilityLabel(help)
-                .accessibilityValue(collapsed ? "Collapsed" : "Expanded")
-                .animation(Motion.quick, value: hovering)
-            } else {
-                Image(systemName: chevron)
-                    .font(.system(size: 8.5, weight: .semibold))
-                    .foregroundStyle(Palette.muted)
-                    .frame(width: 18, height: 18)
-                    .accessibilityHidden(true)
             }
             Spacer(minLength: 0)
         }

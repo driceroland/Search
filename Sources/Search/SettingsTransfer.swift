@@ -108,6 +108,7 @@ struct SettingsTransfer: Codable, Equatable {
             "spaceDots": \.spaceDots,
             "spacePlus": \.spacePlus,
             "spaceHeading": \.spaceHeading,
+            "collapseSpacePins": \.collapseSpacePins,
             "spreadDoor": \.spreadDoor,
             "bookmarksInSidebar": \.bookmarksInSidebar,
             "bookmarksNewTabOnly": \.bookmarksNewTabOnly,
