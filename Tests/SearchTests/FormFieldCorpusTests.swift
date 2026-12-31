@@ -605,6 +605,34 @@ final class FormFieldCorpusTests: XCTestCase {
         try await open("", upAfter: nil, on: web)
         try await Task.sleep(for: .milliseconds(2600))
         XCTAssertNil(said()?["rect"] as? [String: Any], "a see-through box gets nothing")
+
+        // Nor one kept hidden another way, and a page that keeps saying the
+        // caret came, or keeps changing the box, buys no more than five looks.
+        for hiding in ["opacity:0", "visibility:hidden", "clip-path:inset(50%)", "width:0;overflow:hidden", "left:-9000px"] {
+            let web = try await load(page)
+            _ = try await call(web, """
+            const later = window.setTimeout;
+            window.looks = [];
+            window.setTimeout = (f, ms) => later([80, 160, 300, 600, 1200].includes(ms) ? () => { window.looks.push(ms); f(); } : f, ms);
+            const box = document.createElement('div');
+            box.style.cssText = 'position:fixed;left:200px;top:200px;width:300px;opacity:0';
+            box.innerHTML = '<input id="p" type="password">';
+            document.body.append(box);
+            document.getElementById('p').focus();
+            box.style.cssText += ';opacity:1;\(hiding)';
+            return true;
+            """)
+            // The page's own timers are slowed in a window nobody sees, so
+            // the asking is done from here, for longer than the looks take.
+            for turn in 0..<70 {
+                _ = try await call(web, "document.dispatchEvent(new Event('focusin')); document.getElementById('p').name = 'n\(turn)'; return true;")
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            XCTAssertFalse(listening?.heard.contains { $0["rect"] is [String: Any] && $0["passwords"] as? Bool == true } ?? true, hiding)
+            let looks = try await call(web, "return window.looks;") as? [Int]
+            // WebKit takes the caret out of a box with visibility:hidden.
+            XCTAssertEqual(looks, hiding == "visibility:hidden" ? [] : [80, 160, 300, 600, 1200], "\(hiding): five more looks, then never")
+        }
     }
 
     private func load(_ file: String) async throws -> WKWebView {

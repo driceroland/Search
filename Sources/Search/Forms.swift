@@ -1796,11 +1796,19 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // A dialog that fades in, with the caret put in its password box as it
       // starts: the box is see-through then, which rules it out (shown), and
       // nothing asked again once it was there. Its name box is taken for a
-      // first step's meanwhile, with no password to go with it. Looked at again for as long as
-      // a fade takes, while the caret stays in it: five times, then never.
-      var fading = 0;
+      // first step's meanwhile, with no password to go with it. Looked at
+      // again for as long as a fade takes, while the caret stays in it: five
+      // times in all until the caret comes to another box, one at a time,
+      // whatever the page says or changes meanwhile. A box still see-through
+      // after that is never offered anything.
+      var fading = 0, waiting = 0;
       function comeUp(el) {
-        setTimeout(function () { if (active() === el && judged.el === el && (!judged.verdict || judged.verdict.name)) caret('faded'); }, [80, 160, 300, 600, 1200][fading++]);
+        if (waiting) return;
+        waiting = setTimeout(function () {
+          waiting = 0;
+          fading++;
+          if (active() === el && judged.el === el && (!judged.verdict || judged.verdict.name)) caret('faded');
+        }, [80, 160, 300, 600, 1200][fading]);
       }
       function caret(scrolled) {
         var el = active();
@@ -1828,10 +1836,10 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           // changes it (the input listener below), not a click or the
           // page's own writing as the box is judged again.
           var named = nameOf(el, seen);
+          if (el !== judged.el) { clearTimeout(waiting); waiting = fading = 0; }
           var had = named ? (el === judged.el && judged.named ? judged.typed : String(el.value || '')) : '';
           judged = { el: el, verdict: seen, named: named, typed: had, code: coded, sure: coded && sureCode(el), card: card,
                      contact: !sameSiteFrame && !seen && !coded && !card && window.__officeContacts === true ? contactBox(el) : null };
-          if (scrolled !== 'faded') fading = 0;
           if (fading < 5 && (seen ? seen.name : passwordBox(el)) && !shown(el)) comeUp(el);
           if (!coded) { codeFieldID = null; codeCells = null; }
           if (coded && !sameSiteFrame && (lastCode?.deref() !== el || !codeFieldID)) {
@@ -1869,7 +1877,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         // and would be talked over.
         if (framed && !rect && !document.hasFocus()) return;
         var now = typing + (rect ? ' ' + passwords + ' ' + name + ' ' + wide + ' ' + code + ' ' + contact + ' ' + card + ' ' + rect.x + ' ' + rect.y + ' ' + rect.w + ' ' + rect.h + ' ' + typed : '');
-        if (scrolled === true && now === said) return;
+        if ((scrolled === true || scrolled === 'faded') && now === said) return;
         said = now;
         if (rect && hungFrom && hungFrom !== el && contactScope(hungFrom) !== contactScope(el)) {
           var clearMsg = { kind: 'focus', typing: typing, rect: null };
