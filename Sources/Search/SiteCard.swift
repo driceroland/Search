@@ -531,8 +531,7 @@ struct SiteCard: View {
     /// from any site since idea 1248), with one of Settings › General's
     /// Float the video switches on. Private tabs keep the choice in memory.
     @ViewBuilder private var grounded: some View {
-        if !(tab.shy && browser.prefs.noFloatInPrivate),
-           browser.prefs.floatsOnLeave || browser.prefs.floatsAway || browser.prefs.floatsScrolled,
+        if browser.prefs.floatsOnLeave || browser.prefs.floatsAway || browser.prefs.floatsScrolled,
            let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased()),
            Players.knows(url) || tab.playingVideo || tab.noisy, let host = url.host() {
             Ground(browser: browser, tab: tab, host: host)

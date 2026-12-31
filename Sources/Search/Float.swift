@@ -1415,7 +1415,6 @@ enum Grounded {
     /// Respects a private tab's in-memory override before falling back to
     /// the persisted host choice.
     @MainActor static func holds(_ tab: Tab, host: String? = nil) -> Bool {
-        if tab.shy, Shared.prefs.noFloatInPrivate { return true }
         guard let h = host ?? tab.pageAddress?.host() else { return false }
         if tab.shy, let override = tab.shyGround[h.lowercased()] { return override }
         return holds(h)
@@ -1436,8 +1435,7 @@ extension Browser {
     /// floats on its own, playing or not, so the line is there to switch back.
     /// Private tabs keep their choice in memory on the tab itself.
     private func groundHost(_ tab: Tab) -> String? {
-        guard !(tab.shy && prefs.noFloatInPrivate),
-              let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased()),
+        guard let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased()),
               prefs.floatsOnLeave || prefs.floatsAway || prefs.floatsScrolled || MeetPiP.applies(url) else { return nil }
         return url.host()
     }
