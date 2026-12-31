@@ -1878,6 +1878,14 @@ final class Preferences: ObservableObject {
     }
     nonisolated static let spaceHeadingKey = "spaces.heading"
     var showsSpaceHeading: Bool { spaceHeading && usesSpaces }
+    /// Whether the heading beside a space's name folds its sidebar
+    /// bookmarks and pins away (SpaceHeading). Off unless asked for: the
+    /// chevron is kept out of the way until someone wants it.
+    @Published var collapseSpacePins: Bool {
+        didSet { store.set(collapseSpacePins, forKey: Preferences.collapseSpacePinsKey) }
+    }
+    nonisolated static let collapseSpacePinsKey = "spaces.collapse"
+    var showsSpaceCollapse: Bool { collapseSpacePins && usesSpaces }
     /// Past the last space, go to the first instead of the New Space card
     /// (and before the first, to the last). Off unless asked for: today a
     /// swipe past the end still opens that card (idea 449, #2271).
@@ -2866,6 +2874,7 @@ final class Preferences: ObservableObject {
         spacePlus = store.object(forKey: Preferences.spacePlusKey) as? Bool ?? true
         spaceButtonsEveryProfile = store.bool(forKey: Preferences.spaceButtonsEveryProfileKey)
         spaceHeading = store.bool(forKey: Preferences.spaceHeadingKey)
+        collapseSpacePins = store.bool(forKey: Preferences.collapseSpacePinsKey)
         wrapSpaces = store.bool(forKey: Preferences.wrapSpacesKey)
         spreadDoor = store.bool(forKey: Preferences.spreadDoorKey)
         spreadPages = store.bool(forKey: Preferences.spreadPagesKey)

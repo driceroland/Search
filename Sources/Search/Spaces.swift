@@ -43,6 +43,10 @@ struct Space: Codable, Identifiable, Equatable {
     /// How strongly its colour or gradient washes the chrome (see
     /// SpaceStrength); nil, as every space from before has, for Subtle.
     var strength: SpaceStrength? = nil
+    /// Whether its bookmarks and pins are folded away under its heading
+    /// (SpaceHeading); nil, as every space from before has, for open. Kept
+    /// on this Mac, never synced: each Mac folds its own column.
+    var collapsed: Bool? = nil
 
     var profileID: UUID { profile ?? Profile.personalID }
 
@@ -1241,6 +1245,21 @@ extension Browser {
         let kept: SpaceStrength? = strength == .subtle ? nil : strength
         guard spaces[at].strength != kept else { return }
         spaces[at].strength = kept
+        Spaces.write(spaces, profile: profileID)
+    }
+
+    /// Whether the space has its bookmarks and pins folded under its
+    /// heading: none asked for, as every space from before has, is open.
+    func isSpaceCollapsed(_ id: UUID) -> Bool {
+        spaces.first { $0.id == id }?.collapsed == true
+    }
+
+    /// Folds the space's bookmarks and pins under its heading, or opens
+    /// them again. Opening puts the field back to nil, so an open space
+    /// writes as it always did.
+    func toggleSpaceCollapsed(_ id: UUID) {
+        guard let at = spaces.firstIndex(where: { $0.id == id }) else { return }
+        spaces[at].collapsed = spaces[at].collapsed == true ? nil : true
         Spaces.write(spaces, profile: profileID)
     }
 

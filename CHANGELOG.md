@@ -12,6 +12,7 @@ in [ROADMAP.md](ROADMAP.md).
 ## Unreleased
 
 ### Added
+- Settings › Spaces & Pins › Advanced › More for spaces › **Fold pins under the space's name**, off unless turned on, and only with **Space name above the tabs**: a small chevron beside the name folds that space's sidebar bookmarks, pins and pin folders away, and opens them again. Each space keeps its own fold, on this Mac only; the tabs stay. `swift test --filter 'SpaceCollapseTests|RowCarryTests|SettingsIndexTests'` Thanks [@petty](https://github.com/petty) ([#2946](https://github.com/driceroland/Search/pull/2946))
 - View › **Extensions** goes down its list like Arc's: hold ⌘ (or whatever its key has) and press the key again and again, and the extension you stop on opens as you let go. One press still opens the list and leaves it up. `swift test --filter ExtensionsCommandTests`
 - ⌘K and the address field know **send feedback** and **give feedback**: the draft with the version already in it, as Help › Send Feedback…. `swift test --filter AddressCommandTests`
 - A space can be deleted from Settings › Spaces & Pins, with the bin at the end of its row; it asks first. The space's own menu does the same as before.

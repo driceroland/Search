@@ -87,6 +87,36 @@ final class RowCarryTests: XCTestCase {
         XCTAssertNotNil(browser.split(for: t[1]), "the pair stays a pair")
     }
 
+    /// With no pin yet, a tab carried up over the window's buttons is the
+    /// first one. Not while the space's pins are folded under its name:
+    /// there is nowhere to see it land, and it stays a tab.
+    func testTheFirstPinIsMadeAboveTheColumnButNotInAFoldedSpace() async throws {
+        let prefs = Shared.prefs
+        let previous = (prefs.usesSpaces, prefs.spaceHeading, prefs.collapseSpacePins)
+        defer { (prefs.usesSpaces, prefs.spaceHeading, prefs.collapseSpacePins) = previous }
+        for folded in [true, false] {
+            let browser = makeBrowser()
+            (prefs.usesSpaces, prefs.spaceHeading, prefs.collapseSpacePins) = (folded, folded, folded)
+            if folded { browser.toggleSpaceCollapsed(browser.spaceID) }
+            defer { if folded { browser.toggleSpaceCollapsed(browser.spaceID) } }
+            let tab = browser.tabs[1]
+            browser.select(tab)
+            let window = makeWindow(browser)
+            try await settle()
+            let grab: CGFloat = 30 + 14 + (folded ? SpaceHeading.height : 0)
+            try await send(.leftMouseDown, at: point(y: grab, in: window), in: window)
+            for y in stride(from: grab - 4, through: -14, by: -4) {
+                try await send(.leftMouseDragged, at: point(y: y, in: window), in: window)
+            }
+            try await send(.leftMouseUp, at: point(y: -14, in: window), in: window)
+            try await settle()
+            XCTAssertEqual(browser.squarePins.map(\.id), folded ? [] : [tab.id])
+            if folded { XCTAssertEqual(browser.tabs.first?.id, tab.id, "carried, and still a tab") }
+            if tab.pin != nil { browser.unpin(tab) }
+            window.contentView = nil
+        }
+    }
+
     // MARK: - scrolled by the edges (EdgeScroll)
 
     func testTheEdgesScrollFasterTheCloserTheHand() {

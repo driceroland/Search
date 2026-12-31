@@ -947,9 +947,16 @@ enum SettingsIndex {
               words: ["arc", "profiles", "every profile", "all spaces", "spaces", "buttons", "footer", "one window"], parent: "spaces.buttons", advanced: true, within: "spaces.extras"),
         .init(id: "spaces.heading", group: "spaces", icon: "text.alignleft",
               title: "Space name above the tabs", detail: "The space's icon and name, as Arc shows it",
-              more: "A quiet line under the pinned squares, in the space's colour for its icon, so you see which space you are in without looking at the foot of the column. Not shown in the column of icons.",
+              more: "A quiet line under the pinned squares, in the space's colour for its icon, so you see which space you are in without looking at the foot of the column. With Fold pins under the space's name on, a chevron beside the name folds this space's bookmarks and pins away, and opens them again. Not shown in the column of icons.",
               keys: [Preferences.spaceHeadingKey],
-              words: ["arc", "spaces", "name", "title", "heading", "header", "label"], advanced: true, within: "spaces.extras"),
+              words: ["arc", "spaces", "name", "title", "heading", "header", "label", "chevron", "collapse", "expand", "fold", "hide pins", "bookmarks"], advanced: true, within: "spaces.extras"),
+        .init(id: "spaces.collapse", group: "spaces", icon: "chevron.down.circle",
+              title: "Fold pins under the space's name",
+              detail: "A chevron beside the space's name folds its bookmarks and pins away",
+              more: "With Space name above the tabs on, the chevron folds that space's sidebar bookmarks and all of its pinned squares, rows and folders away, and opens them again. Each space keeps its own folded state on this Mac; the rest of the column stays. Off unless turned on.",
+              keys: [Preferences.collapseSpacePinsKey],
+              words: ["enable", "collapse", "expand", "fold", "spaces", "side bar", "sidebar", "bookmarks", "pins", "chevron", "hide pins"],
+              parent: "spaces.heading", advanced: true, within: "spaces.extras"),
         .init(id: "spaces.wrap", group: "spaces", icon: "arrow.triangle.2.circlepath",
               title: "Wrap spaces at the ends", detail: "Past the last space comes the first, and before the first the last",
               more: "A swipe, the mouse wheel over the tabs, Next Space and Previous Space, and the mouse's back and forward buttons go round rather than stopping for the New Space card. New Space… in the menu still makes one. With only one space, past it still opens that card. Off unless turned on.",
@@ -1564,6 +1571,7 @@ enum SettingsIndex {
             if #available(macOS 15.4, *) { return Profiles.shared.several }
             return false
         case "profiles.oneWindow": return Profiles.shared.several
+        case "spaces.collapse": return prefs.usesSpaces && prefs.spaceHeading
         case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading", "pins.sameTab", "signins.manage": return prefs.usesSpaces
         case "spaces.dots", "spaces.plus": return prefs.showsSpaceButtons
         case "spaces.buttons.everyProfile": return prefs.showsSpaceButtons && prefs.profilesInOneWindow && Profiles.shared.several
@@ -1608,6 +1616,8 @@ enum SettingsIndex {
         if item.id == "extensions.atTop", !(prefs.addressLine && prefs.sidebar && !prefs.toolbar) {
             return "Only with Always show the address bar on and Address bar position set to Sidebar"
         }
+        if item.id == "spaces.collapse", !prefs.usesSpaces { return "Only with Spaces on" }
+        if item.id == "spaces.collapse", !prefs.spaceHeading { return "Only with Space name above the tabs on" }
         if item.id == SpotifyRowStyle.key, prefs.sidebar, !prefs.sideIcons, !prefs.showsSpotifyPlayer {
             return "Turn on Spotify in the sidebar"
         }
@@ -1650,6 +1660,7 @@ enum SettingsIndex {
         case "profiles.extensions": return "Needs macOS 15.4 or later and more than one profile"
         case "profiles.oneWindow": return "Only with more than one profile"
         case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading", "pins.sameTab", "signins.manage": return "Only with Spaces on"
+        case "spaces.collapse": return "Only with Space name above the tabs on"
         case "spaces.dots", "spaces.plus": return "Only with One button per space on"
         case "spaces.buttons.everyProfile": return "Only with One button per space and Profiles in one window on"
         case "spaces.spreadPages": return "Only with Every space side by side on"
