@@ -12409,7 +12409,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             // Where the tab's own frame is going, and how: a site that
             // can't be found is tried again only for a plain GET (DNSRetry).
             if policy == .allow, action.targetFrame?.isMainFrame == true, let url = action.request.url,
-               let tab = self?.tab(for: webView) ?? self?.littleTab(for: webView) {
+               let tab = self?.anyTab(for: webView) ?? self?.littleTab(for: webView) {
                 tab.dnsRetry.going(to: url, method: action.request.httpMethod,
                                    form: [.formSubmitted, .formResubmitted].contains(action.navigationType))
                 // The typed guess is only for its own load: a link, a form
@@ -14080,7 +14080,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     private func fail(_ webView: WKWebView, _ error: Error, provisional: Bool = false) {
         // A peek and a small window keep no row in this browser; their
         // pages still say what happened in place of the page (Peek.swift).
-        let tab = tab(for: webView) ?? littleTab(for: webView) ?? peekPage(of: webView)
+        let tab = anyTab(for: webView) ?? littleTab(for: webView) ?? peekPage(of: webView)
         tab?.uncover()
         let nsError = error as NSError
         let code = nsError.code

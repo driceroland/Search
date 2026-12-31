@@ -51,7 +51,7 @@ def front_tab(url):
 if __name__ == "__main__":
     t = sv.T()
     try:
-        sv.setup()
+        sv.setup(spaces=True)
         sv.launch()
         time.sleep(1.0)
 
@@ -138,6 +138,29 @@ if __name__ == "__main__":
         left = sv.cmd({"do": "dnsfail"})["left"].get("dnstypo.example")
         t.ok("typo: says it couldn't find it, with the hint", typo["failure"] == GAVE_UP and not typo["dnsPending"], typo)
         t.ok("typo: asked for once only", left == 2, left)
+
+        LOST_TRYING = "The connection was lost. Trying again…"
+        sv.cmd({"do": "space", "action": "new", "name": "Other"})
+        time.sleep(0.6)
+        parked_id = sv.cmd({"do": "open", "url": "about:blank"})["id"]
+        sv.cmd({"do": "space", "action": "go", "index": 1})
+        time.sleep(0.6)
+        sv.cmd({"do": "dnsfail", "host": HOST, "times": 1, "code": -1005})
+        sv.cmd({"do": "go", "id": parked_id, "url": f"{sv.BASE}/parked-cut"})
+        parked_cut = until(parked_id, lambda x: x["failure"] != "", 5)
+        t.ok("parked space: cut connection tries again on its own",
+             parked_cut["failure"] == LOST_TRYING and parked_cut["dnsPending"], parked_cut)
+        time.sleep(2.5)
+        waiting = tab(parked_id)
+        t.ok("parked space: waits while another space is on screen",
+             waiting["failure"] == LOST_TRYING and waiting["dnsTries"] == 0 and waiting["dnsPending"], waiting)
+        sv.cmd({"do": "space", "action": "go", "index": 2})
+        time.sleep(0.8)
+        sv.cmd({"do": "select", "id": parked_id})
+        parked_loaded = until(parked_id, lambda x: x["title"] == "parked-cut", 8)
+        t.ok("parked space: loads once its space is looked at",
+             parked_loaded["failure"] == "" and parked_loaded["title"] == "parked-cut"
+             and parked_loaded["dnsTries"] >= 1, parked_loaded)
     finally:
         sv.finish()
         t.done()

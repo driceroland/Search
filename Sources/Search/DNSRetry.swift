@@ -155,7 +155,7 @@ final class DNSRetry {
             stop()
             self.url = url
             done = 0
-            let ask = asked.flatMap { Self.same($0.url, url) ? $0 : nil }
+            let ask = Self.plainAsk(asked: asked, failing: url, reason: reason)
             // A guess can be a typo only where the name wasn't found.
             let guess = reason == .lookup && guessed.map { $0.host()?.lowercased() == url.host()?.lowercased() } ?? false
             eligible = DNSRetryPolicy.mayRetry(url, method: ask?.method, form: ask?.form ?? false,
@@ -265,6 +265,23 @@ final class DNSRetry {
 
     private static func same(_ a: URL, _ b: URL) -> Bool {
         a.absoluteString == b.absoluteString
+    }
+
+    private static func sameSite(_ a: URL, _ b: URL) -> Bool {
+        a.scheme?.lowercased() == b.scheme?.lowercased()
+            && a.host()?.lowercased() == b.host()?.lowercased()
+            && a.port == b.port
+    }
+
+    private static func plainAsk(
+        asked: (url: URL, method: String?, form: Bool)?,
+        failing: URL,
+        reason: DNSRetryPolicy.Reason
+    ) -> (url: URL, method: String?, form: Bool)? {
+        guard let asked else { return nil }
+        if same(asked.url, failing) { return asked }
+        if reason == .lost, sameSite(asked.url, failing) { return asked }
+        return nil
     }
 
     // MARK: the network
