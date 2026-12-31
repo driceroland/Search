@@ -76,7 +76,11 @@ final class SpaceRoutesTests: XCTestCase {
                       "https://statics.teams.cdn.office.net/other.html", "https://example.com/"] {
             XCTAssertNil(SpaceRoutes.match(url(other + query), in: routes), other)
         }
-        for broken in ["", "?url=", "?data=1", "?url=mailto%3Ame%40figma.com", "?url=figma.com"] {
+        for broken in ["", "?url=", "?data=1", "?url=mailto%3Ame%40figma.com", "?url=figma.com",
+                       // Two ways to read them: no rule is picked by either.
+                       "?url=https%3A%2F%2Ffigma.com%2F&url=https%3A%2F%2Fevil.example%2F",
+                       "?url=https%3A%2F%2Ffigma.com%2F&URL=https%3A%2F%2Fevil.example%2F",
+                       "?url=https%3A%2F%2Fevil.example%5C%40figma.com%2F", "?url=https%3A%2F%2Fme%40figma.com%2F"] {
             XCTAssertNil(SpaceRoutes.match(url("https://safelinks.protection.outlook.com/" + broken), in: routes), broken)
         }
     }

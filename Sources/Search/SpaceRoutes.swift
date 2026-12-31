@@ -110,8 +110,12 @@ enum SpaceRoutes {
             || (host == "statics.teams.cdn.office.net" && url.path.hasSuffix("/atp-safelinks.html"))
         guard wraps,
               let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-              let text = items.first(where: { $0.name == "url" })?.value,
-              let inner = URL(string: text), site(of: inner) != nil
+              // Only where there is one way to read it: with two addresses in
+              // it, a name before an @ or a backslash, the wrapper may go
+              // somewhere else than the site its rule was picked by.
+              case let given = items.filter({ $0.name.lowercased() == "url" }), given.count == 1,
+              let text = given[0].value, !text.contains("\\"),
+              let inner = URL(string: text), site(of: inner) != nil, inner.user == nil, inner.password == nil
         else { return nil }
         return inner
     }
