@@ -118,7 +118,7 @@ window.who = (...id) => ({ user: { id: new Uint8Array(id), name: "b", displayNam
 window.both = async (key) => {
   const { made } = await chrome.storage.local.get("made");
   const active = navigator.userActivation.isActive;
-  const got = await tried(() => use("login.example.com", made)), created = await tried(() => make("login.example.com", who(9)));
+  const got = await tried(() => use(undefined, made)), created = await tried(() => make(undefined, who(9)));
   await chrome.storage.local.set({ [key]: { active, got, created } });
 };
 if (location.hash === "#shown") { both("loaded"); addEventListener("click", () => both("clicked")); }
@@ -229,13 +229,13 @@ def main():
         sv.cmd({"do": "ui", "confirm": False})
         t.ok("a no from the Mac's owner is a refusal", run(tab, "make()").get("error") == "NotAllowedError")
         sv.cmd({"do": "ui", "confirm": True})
+        t.ok("after a no, not asked again until it is used again", refused(run(tab, "make()", press=False)) and kept(ext) == 0)
 
         own = run(tab, "make()")
         good = {"type": "webauthn.create", "origin": True, "cross": False, "challenge": True, "rp": True, "flags": 0x45, "inside": True,
                 "named": True, "classes": True, "json": True, "format": "none", "statement": ""}
         t.ok("a passkey for the extension itself", {k: own.get(k) for k in good} == good, own)
-        site = run(tab, "make('login.example.com')")
-        t.ok("a passkey for a site it has access to", {k: site.get(k) for k in good} == good, site)
+        t.ok("none in the name of a site, even one it has access to", refused(run(tab, "make('login.example.com')")) and kept(ext) == 1)
 
         named = run(tab, "make(location.host, who(4))")
         t.ok("the same when it names its own id", {k: named.get(k) for k in good} == good, named)
@@ -244,9 +244,8 @@ def main():
              and direct.get("attests") is True, direct)
 
         used = {"signed": True, "rp": True, "type": "webauthn.get", "challenge": True, "flags": 0x05, "user": [1, 2, 3], "classes": True}
-        for what, rp, made in (("its own", "undefined", own), ("the site's", "'login.example.com'", site)):
-            got = run(tab, f"use({rp}, {json.dumps(made)})")
-            t.ok(f"{what} passkey signs, and the signature holds", {k: got.get(k) for k in used} == used, got)
+        got = run(tab, f"use(undefined, {json.dumps(own)})")
+        t.ok("its own passkey signs, and the signature holds", {k: got.get(k) for k in used} == used, got)
         found = run(tab, f"navigator.credentials.get({{ publicKey: {{ challenge: new Uint8Array(32) }} }}).then((c) => c.id)")
         t.ok("the newest found without being named", found == direct["id"], found)
 
@@ -269,13 +268,14 @@ def main():
             got = run(tab, js)
             t.ok(f"refused: {what}", isinstance(got, dict) and got.get("error") == error, got)
 
-        # One passkey per site and user.
+        # One passkey per user.
+        first = run(tab, "make(undefined, who(6))")
         before = kept(ext)
-        again = run(tab, "make('login.example.com')")
-        t.ok("the same user twice: the new one takes the old one's place", again.get("id") not in (None, site["id"]) and kept(ext) == before, again)
-        t.ok("and the old one is gone", refused(run(tab, f"use('login.example.com', {json.dumps(site)})")))
-        t.ok("while the new one signs", run(tab, f"use('login.example.com', {json.dumps(again)})").get("signed") is True)
-        run(tab, "make('login.example.com', who(7))")
+        again = run(tab, "make(undefined, who(6))")
+        t.ok("the same user twice: the new one takes the old one's place", again.get("id") not in (None, first["id"]) and kept(ext) == before, again)
+        t.ok("and the old one is gone", refused(run(tab, f"use(undefined, {json.dumps(first)})")))
+        t.ok("while the new one signs", run(tab, f"use(undefined, {json.dumps(again)})").get("signed") is True)
+        run(tab, "make(undefined, who(7))")
         t.ok("another user has one beside it", kept(ext) == before + 1)
 
         # Only for an extension just used, from a page in sight.
@@ -301,8 +301,8 @@ def main():
         own_window = until(lambda: next((x["id"] for x in sv.cmd({"do": "tabs", **at})["tabs"] if "?window" in x["url"]), None))
         until(lambda: sv.cmd({"do": "eval", "id": own_window, "js": "typeof window.both", **at}).get("value") == "function")
         rest()
-        t.ok("a window of its own, nothing pressed: refused", refused(run(own_window, f"use('login.example.com', {json.dumps(again)})", press=False, at=at)))
-        got = run(own_window, f"use('login.example.com', {json.dumps(again)})", at=at)
+        t.ok("a window of its own, nothing pressed: refused", refused(run(own_window, f"use(undefined, {json.dumps(again)})", press=False, at=at)))
+        got = run(own_window, f"use(undefined, {json.dumps(again)})", at=at)
         t.ok("its button there pressed, its passkey signs", got.get("signed") is True and got.get("cross") is False, got)
         run(own_window, "setTimeout(() => close(), 50)", press=False, at=at)
         rest()
@@ -323,9 +323,9 @@ def main():
              bool(framed) and framed["active"] is False and refused(framed["got"]) and refused(framed["created"]), framed)
         # The question up, and what may happen meanwhile.
         hold(True)
-        start(tab, "make('login.example.com', who(8))")
+        start(tab, "make(undefined, who(8))")
         words = until(question)
-        t.ok("the question names who asks and the site", words == f"let \u201c{NAME}\u201d know it\u2019s you on login.example.com", words)
+        t.ok("the question names who asks", words == f"let \u201c{NAME}\u201d know it\u2019s you", words)
         t.ok("a second one meanwhile is refused", run(page_of(ext), "make()").get("message") == "A request is already pending.")
         hold(False)
         t.ok("answered, it is made", "id" in result(tab) and kept(ext) == before + 1)

@@ -45,6 +45,18 @@ enum ExtensionAuthenticator {
     }
     private static var asking: Question?
 
+    /// When the Mac's owner last said no to an extension, by its scope. It
+    /// may ask again only once it has been used since: the click or key that
+    /// brought the first question up lasts a few seconds, enough for a page
+    /// to put it up over and over.
+    private static var refused: [String: Date] = [:]
+
+    /// Whether what you did then still speaks for the extension.
+    static func stands(_ used: Date?, since refused: Date?, now: Date = Date()) -> Bool {
+        guard let used, now.timeIntervalSince(used) < 5 else { return false }
+        return refused.map { used > $0 } ?? true
+    }
+
     /// In a test run: the question stays up until `ui confirm` answers it or
     /// its page takes it back, as it does for a person.
     static var waits = false
@@ -89,6 +101,9 @@ enum ExtensionAuthenticator {
         // kept on disk, and nothing made there is.
         guard !asker.framed, !asker.shy, body["crossOrigin"] as? Bool != true else { throw Refusal.notAllowed }
         let (rp, client) = try request("create", body, context: context, framed: false)
+        // Its own alone: a site's passkeys belong to that site's pages, so
+        // none is made here in a site's name, whatever it has access to.
+        guard rp.contains("://") else { throw Refusal.notAllowed }
         guard let user = Passkeys.data(body["user"]), (1...64).contains(user.count) else {
             throw Refusal(name: "TypeError", message: "user.id must be between 1 and 64 bytes.")
         }
@@ -199,7 +214,11 @@ enum ExtensionAuthenticator {
             if asking?.context === question { asking = nil }
             release()
         }
-        guard await answered(question, words) else { throw Refusal.notAllowed }
+        guard await answered(question, words) else {
+            // Not where its page took the question back.
+            if asking?.context === question { refused[owner.scoped(context.uniqueIdentifier)] = Date() }
+            throw Refusal.notAllowed
+        }
         // Much can happen while it is up. The page that asked must still be
         // there and waiting, and the extension must be the one that was
         // loaded then: not removed, turned off or loaded again.
@@ -258,14 +277,14 @@ enum ExtensionAuthenticator {
     }
 
     /// Only for an extension you have just used: its button, or a click or a
-    /// key in one of its pages (Extensions.justUsed), for a page of its own
-    /// that is in sight; a click or a key in the website, for its frame
-    /// there. Never a background or an offscreen page, which nobody sees.
+    /// key in one of its pages, in the last few seconds and since you last
+    /// said no to it (stands), for a page of its own that is in sight; a
+    /// click or a key in the website, for its frame there. Never a background or an offscreen page, which nobody sees.
     private static func asker(_ body: [String: Any], context: WKWebExtensionContext, owner: Extensions) async throws -> Asker {
         guard let token = body["token"] as? String, (1...128).contains(token.count) else { throw Refusal.notAllowed }
         let id = context.uniqueIdentifier, scope = owner.scoped(id)
         let tabs = owner.browsers.flatMap(\.tabs)
-        if Extensions.justUsed(scope) {
+        if stands([Extensions.clicked[scope], Extensions.touched[scope]].compactMap({ $0 }).max(), since: refused[scope]) {
             // The one you touched first: most often it is that one. The popup
             // from the moment its button opens it: it loads, and may ask,
             // before it is measured and shown.
@@ -297,7 +316,7 @@ enum ExtensionAuthenticator {
                 return Asker(token: token, framed: false, shy: shy, web: web, frame: frame)
             }
         }
-        if let when = owner.pageTouched, Date().timeIntervalSince(when) < 5, let web = owner.pageTouchedView, Store.testing || web.window != nil {
+        if stands(owner.pageTouched, since: refused[scope]), let web = owner.pageTouchedView, Store.testing || web.window != nil {
             for frame in await ExtensionShims.childFrames(of: web, matchingExtension: id) where await waiting(token, in: frame, of: web) {
                 let shy = tabs.first { $0.built === web }?.shy ?? !web.configuration.websiteDataStore.isPersistent
                 try admit(shy, context)

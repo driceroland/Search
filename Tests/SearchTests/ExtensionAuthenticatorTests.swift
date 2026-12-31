@@ -56,6 +56,19 @@ final class ExtensionAuthenticatorTests: XCTestCase {
         XCTAssertEqual(ExtensionAuthenticator.adding(made(4, "example.com", 3), to: list).count, 4)
     }
 
+    /// A no holds until the extension is used again.
+    func testANoHoldsUntilUsedAgain() {
+        let now = Date()
+        func stands(_ used: TimeInterval?, _ refused: TimeInterval?) -> Bool {
+            ExtensionAuthenticator.stands(used.map { now - $0 }, since: refused.map { now - $0 }, now: now)
+        }
+        XCTAssertTrue(stands(1, nil))
+        XCTAssertFalse(stands(nil, nil), "never used")
+        XCTAssertFalse(stands(5, nil), "too long ago")
+        XCTAssertFalse(stands(2, 1), "refused since")
+        XCTAssertTrue(stands(1, 2), "used again since")
+    }
+
     /// The Mac's question, after "Search is trying to".
     func testTheWords() {
         XCTAssertEqual(ExtensionAuthenticator.words(name: "NordPass", for: nil), "let “NordPass” know it’s you")
