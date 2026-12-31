@@ -1,6 +1,7 @@
 import AppKit
 import CryptoKit
 import os
+import UniformTypeIdentifiers
 import WebKit
 
 // The questions a page is allowed to ask, and the answers it gets.
@@ -32,6 +33,35 @@ final class FileChoice {
     }
 
     deinit { reply?(nil) }
+
+    /// The types a file field takes (its accept), for the panel to grey out
+    /// the rest, as in Safari. Empty shows every file: a field that names
+    /// none, or names one this Mac doesn't know, where a file the page takes
+    /// must never be the one that can't be picked.
+    static func types(for parameters: WKOpenPanelParameters) -> [UTType] {
+        func list(_ key: String) -> [String]? {
+            guard parameters.responds(to: NSSelectorFromString(key)) else { return nil }
+            return parameters.value(forKey: key) as? [String]
+        }
+        // WebKit's own, not public: MIME types as written, and the file
+        // extensions they and the listed ones come to.
+        guard let mimes = list("_acceptedMIMETypes"),
+              let extensions = list("_allowedFileExtensions") else { return [] }
+        return types(mimes: mimes, extensions: extensions)
+    }
+
+    static func types(mimes: [String], extensions: [String]) -> [UTType] {
+        // WebKit leaves a MIME type it can't place out of the extensions.
+        let known = mimes.allSatisfy { mime in
+            if mime.hasSuffix("/*") { return ["image/*", "video/*", "audio/*"].contains(mime) }
+            return UTType(mimeType: mime).map { !$0.isDynamic } ?? false
+        }
+        guard known else { return [] }
+        // A file's type goes by its last extension: .tar.gz is a .gz.
+        let types = extensions.map { UTType(filenameExtension: ($0 as NSString).pathExtension.isEmpty
+            ? $0 : ($0 as NSString).pathExtension) }
+        return types.contains(nil) ? [] : types.compactMap { $0 }
+    }
 }
 
 final class HeldQuestion {
@@ -351,6 +381,10 @@ extension Browser {
             panel.canChooseDirectories = parameters.allowsDirectories
             panel.allowsMultipleSelection = parameters.allowsMultipleSelection
             panel.resolvesAliases = true
+            // A folder is taken whole, whatever is in it.
+            if !parameters.allowsDirectories {
+                panel.allowedContentTypes = FileChoice.types(for: parameters)
+            }
             // The site the file goes to, named.
             let host = frame.securityOrigin.host
             panel.message = host.isEmpty ? "Choose a file for this page" : "Choose a file for \(host)"
