@@ -118,8 +118,9 @@ final class Favicons {
         let names = Set(keep.flatMap { [$0 + ".png", $0 + ".svg"] })
         let folder = Favicons.folder
         // On the queue that writes them, so an icon still being written
-        // goes too, or stays, with the rest.
-        Favicons.disk.async {
+        // goes too, or stays, with the rest; and waited for: quitting right
+        // after Clear History must not leave them all on disk.
+        Favicons.disk.sync {
             let all = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
             for name in all where !names.contains(name) {
                 try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
@@ -136,29 +137,35 @@ final class Favicons {
         unreachable.removeAll()
         absent.removeAll()
         if #available(macOS 15.4, *) { ExtensionShims.forgetIcons() }
-        // Written now, behind the files going, with only these in it.
+        // Written now, with only these in it.
         saving = true
-        write(now: false)
+        write(now: true)
     }
 
     /// Every address open now and each pin's own page, private tabs left
-    /// out: the tabs of every window and the spaces it isn't showing, and
-    /// each space's session and pins, for the spaces no window has open.
-    private static var open: [URL] {
-        var found: [URL?] = []
+    /// out. A window says its own rows, in every space, and only a profile
+    /// with no window is read from its session files: the file is written a
+    /// moment late, and would still name a tab just closed.
+    static var open: [URL] {
+        var rows: [Session.Shape] = [], texts: [String] = [], windowed: Set<UUID> = []
         for browser in Browsers.all {
-            for tab in browser.tabs + browser.parked.values.flatMap(\.tabs) where !tab.shy {
-                found += [tab.address, tab.home]
+            if browser.regularWindow, !browser.retired {
+                rows += browser.allRows().values
+                if browser.usesFiles { windowed.insert(browser.profileID) }
+            } else {
+                // A site's pop-up, whose tabs no session holds.
+                texts += browser.tabs.filter(browser.kept).compactMap { ($0.pending ?? $0.address)?.absoluteString }
             }
         }
-        var texts: [String] = []
         let spaces = Spaces.read()
         for space in spaces {
-            texts += Session.read(space: space.id).tabs.flatMap { [$0.url] + [$0.home].compactMap { $0 } }
+            if !windowed.contains(space.profileID) { rows.append(Session.read(space: space.id)) }
+            // Not in every row: a window can leave its pins out.
             texts += Pins.defs(space.id).map(\.home)
         }
         for profile in Set(spaces.map(\.profileID)) { texts += Pins.shared(profile).map(\.home) }
-        return found.compactMap { $0 } + texts.compactMap(URL.init(string:))
+        texts += rows.flatMap(\.tabs).flatMap { [$0.url] + [$0.home].compactMap { $0 } }
+        return texts.compactMap(URL.init(string:))
     }
 
     /// The icon `lookup` would find for a page in one look, by its name on
