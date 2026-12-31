@@ -562,6 +562,51 @@ final class FormFieldCorpusTests: XCTestCase {
         override var isKeyWindow: Bool { testKey }
     }
 
+    /// A vault asking for its password again, as a Material dialog does: one
+    /// password box alone, no form, no user name, made after the page and
+    /// focused while the dialog is still see-through. Whatever its hints say
+    /// short of new-password, with the eye turned on and off, and again each
+    /// time the dialog comes back (by email, 30 Dec).
+    func testALonePasswordBoxInADialogThatFadesIn() async throws {
+        func said() -> [String: Any]? { listening?.heard.last { $0["kind"] as? String == "focus" } }
+        func open(_ attributes: String, upAfter wait: Int?, on web: WKWebView) async throws {
+            _ = try await call(web, """
+            document.querySelector('.dialog')?.remove();
+            const dialog = document.createElement('div');
+            dialog.className = 'dialog';
+            dialog.setAttribute('role', 'dialog');
+            dialog.style.cssText = 'position:fixed;left:200px;top:200px;width:430px;opacity:\(wait == 0 ? 1 : 0)';
+            dialog.innerHTML = '<h2>Sichere Informationen entsperren</h2><div><label for=":r1:">Dein pers\u{f6}nliches Tresor-Passwort</label>'
+              + '<div><input id=":r1:" type="password" \(attributes)><button type="button" aria-label="toggle password visibility">o</button></div></div>'
+              + '<button type="button">Abbrechen</button><button type="button">Entsperren</button>';
+            document.body.append(dialog);
+            dialog.querySelector('input').focus();
+            document.dispatchEvent(new Event('focusin'));
+            \(wait.map { "setTimeout(() => { dialog.style.opacity = 1; }, \($0));" } ?? "")
+            return true;
+            """)
+        }
+        let page = Fixture(file: "vault", url: URL(string: "https://intranet.example.com/vault")!, expect: "wide", name: nil, code: false,
+                           html: "<!doctype html><body><button>Tresor</button><p>Vault</p></body>")
+        for attributes in ["", "autocomplete=\"off\"", "autocomplete=\"current-password\"", "name=\"vaultPassword\""] {
+            let web = try await load(page)
+            for wait in [0, 225, 225] {
+                try await open(attributes, upAfter: wait, on: web)
+                try await Task.sleep(for: .milliseconds(1400))
+                let what = "[\(attributes)] up after \(wait) ms"
+                XCTAssertNotNil(said()?["rect"] as? [String: Any], "\(what): the box is said")
+                XCTAssertEqual(said()?["passwords"] as? Bool, true, what)
+                XCTAssertEqual(said()?["name"] as? Bool, false, what)
+                XCTAssertEqual(said()?["wide"] as? Bool, true, what)
+            }
+        }
+        // One that never comes up is never said, and isn't asked about for ever.
+        let web = try await load(page)
+        try await open("", upAfter: nil, on: web)
+        try await Task.sleep(for: .milliseconds(2600))
+        XCTAssertNil(said()?["rect"] as? [String: Any], "a see-through box gets nothing")
+    }
+
     private func load(_ file: String) async throws -> WKWebView {
         let fixture = try XCTUnwrap(try Self.corpus().first { $0.file == file })
         return try await load(fixture)
