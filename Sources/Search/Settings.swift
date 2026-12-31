@@ -1432,6 +1432,7 @@ struct SettingsPanel: View {
             }
             .sheet(isPresented: $choosingCalendars) { MeetingCalendarsSheet(prefs: prefs) }
         case "pins.listedTiles": Switch(on: $prefs.listedPinsTiles)
+        case "tabs.horizontalPinFolders": Switch(on: $prefs.horizontalPinFolders)
         case "pins.folderPeek": Switch(on: $prefs.pinFolderPeek)
         case "tabs.preview": Switch(on: $prefs.tabPreviews)
         case "pins.folderKeepsOpen": Switch(on: $prefs.folderKeepsOpen)

@@ -291,7 +291,7 @@ final class PinFoldersTests: XCTestCase {
         XCTAssertTrue(Preferences().folderKeepsOpen, "turned on, it stays on")
         let line = try XCTUnwrap(SettingsIndex.item(key))
         XCTAssertEqual(line.keys, [key])
-        XCTAssertEqual(line.within, "pins.folderPeek")
+        XCTAssertEqual(line.within, "pins.folders")
         XCTAssertTrue(SettingsIndex.find("open pins folded folder").contains { $0.id == key })
     }
 

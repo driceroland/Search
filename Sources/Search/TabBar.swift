@@ -27,6 +27,7 @@ struct TabBar: View {
     /// Which tab is under the hand, where it started, and how far it has come.
     @State private var landing = false
     @State private var groupFrames: [UUID: GroupDropFrame] = [:]
+    @State private var topPinFrames = LooseFrames()
     @State private var looseFrames = LooseFrames()
     @State private var insertion: RowPlacement?
     /// A tab of the run is being carried along it (see Carried).
@@ -131,14 +132,19 @@ struct TabBar: View {
                                     // took over a second.
                                     let each = row.each
                                     HStack(spacing: runGap) {
-                                        if browser.prefs.usesTabGroups {
+                                        if let lines = row.pinLines {
+                                            folderRun(lines, strip: geo.size.width, each: each)
+                                            if row.line { PinLine() }
+                                        } else if browser.prefs.usesTabGroups {
                                             let pins = browser.drawnTabs.filter { $0.pin != nil }
                                             let pinSteps = steps(pins, each: each)
                                             ForEach(Array(pins.enumerated()), id: \.element.id) { index, tab in
                                                 topTab(tab, index: index, steps: pinSteps,
                                                        group: nil, strip: geo.size.width, each: each)
                                             }
-                                            if pinLine { PinLine() }
+                                            if row.line { PinLine() }
+                                        }
+                                        if browser.prefs.usesTabGroups {
                                             let ungrouped = browser.drawnTabs.filter { $0.pin == nil && browser.group(of: $0) == nil }
                                             let spaced = GroupBand.spaced(browser.tabGroups, looseAfter: !ungrouped.isEmpty)
                                             ForEach(browser.tabGroups) { group in
@@ -158,27 +164,30 @@ struct TabBar: View {
                                                 ForEach(Array(members.enumerated()), id: \.element.id) { index, tab in
                                                     topTab(tab, index: index, steps: memberSteps,
                                                            group: group.id, strip: geo.size.width, each: each,
-                                                           band: banded ? group : nil, last: index == members.count - 1)
+                                                           band: banded ? group : nil, last: index == members.count - 1,
+                                                           hasPinFolders: row.pinLines != nil)
                                                 }
                                                 if spaced.contains(group.id) { GroupBand.Air() }
                                             }
                                             let ungroupedSteps = steps(ungrouped, each: each)
                                             ForEach(Array(ungrouped.enumerated()), id: \.element.id) { index, tab in
                                                 topTab(tab, index: index, steps: ungroupedSteps,
-                                                       group: nil, strip: geo.size.width, each: each)
+                                                       group: nil, strip: geo.size.width, each: each,
+                                                       hasPinFolders: row.pinLines != nil)
                                             }
                                         } else {
                                             // Drawn before the first tab that isn't a pin,
                                             // rather than by splitting the run in two: the
                                             // index and the places each tab is given are what
                                             // carrying one along the row works from.
-                                            let shown = browser.drawnTabs
+                                            let shown = row.pinLines == nil ? browser.drawnTabs : browser.drawnTabs.filter { $0.pin == nil }
                                             let firstLoose = shown.firstIndex { $0.pin == nil }
                                             let shownSteps = steps(shown, each: each)
                                             ForEach(Array(shown.enumerated()), id: \.element.id) { index, tab in
-                                                if pinLine, index == firstLoose { PinLine() }
+                                                if row.pinLines == nil, row.line, index == firstLoose { PinLine() }
                                                 topTab(tab, index: index, steps: shownSteps,
-                                                       group: nil, strip: geo.size.width, each: each)
+                                                       group: nil, strip: geo.size.width, each: each,
+                                                       hasPinFolders: row.pinLines != nil)
                                             }
                                         }
                                     }
@@ -207,7 +216,7 @@ struct TabBar: View {
                                     // What the run's tabs really take, against
                                     // what they were worked out to (see measures).
                                     .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { laid in
-                                        let missed = max(0, (laid - content(in: geo.size.width, each: each)).rounded(.up))
+                                        let missed = max(0, (laid - (row.content - unaccounted)).rounded(.up))
                                         if missed != unaccounted { unaccounted = missed }
                                         TabBar.laidOut = laid
                                     }
@@ -515,6 +524,37 @@ struct TabBar: View {
         }
     }
 
+    @ViewBuilder
+    private func folderRun(_ lines: [PinRowLine], strip: CGFloat, each: CGFloat) -> some View {
+        let steps = lines.map { $0.stripWidth + runGap }
+        let bands = PinFolderBand.pieces(lines, horizontal: true)
+        ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
+            let band = bands[line.id]
+            Group {
+                switch line {
+                case .pin(let tab, _):
+                    topTab(tab, index: index, steps: steps, group: nil, strip: strip, each: each, folderPin: true, hasPinFolders: true)
+                        .environment(\.insidePinFolder, band != nil)
+                case .folder(let folder, let depth):
+                    PinFolderHeading(browser: browser, prefs: browser.prefs, folder: folder,
+                                     depth: depth, compact: true, horizontal: true)
+                        .frame(width: line.stripWidth)
+                        .transition(Motion.reduced ? .identity : .opacity)
+                case .item(let item, _, let depth):
+                    FeedItemRow(browser: browser, prefs: browser.prefs, item: item, depth: depth, compact: true)
+                        .frame(width: Metrics.pinWidth)
+                        .transition(Motion.reduced ? .identity : .opacity)
+                }
+            }
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("strip")) }) { [topPinFrames] rect in
+                topPinFrames.rects[line.id] = rect
+            }
+            .background {
+                if let band { StripFolderBand(piece: band, gap: runGap) }
+            }
+        }
+    }
+
     /// `each`: every loose tab's width (see `width(in:)`), worked out once
     /// for the run.
     /// `steps`: every place in the run the tab is carried along (see
@@ -522,7 +562,7 @@ struct TabBar: View {
     /// `band`: the open group it is drawn in, whose band it carries a piece
     /// of (GroupBand); `last`, the piece that ends it.
     private func topTab(_ tab: Tab, index: Int, steps: [CGFloat], group: UUID?, strip: CGFloat, each: CGFloat,
-                        band: TabGroup? = nil, last: Bool = false) -> some View {
+                        band: TabGroup? = nil, last: Bool = false, folderPin: Bool = false, hasPinFolders: Bool = false) -> some View {
         let pair = browser.prefs.splitView ? browser.split(for: tab) : nil
         let isPairRepresentative = pair?.left == tab.id
         let room = strip - lights - leading - 12
@@ -542,14 +582,19 @@ struct TabBar: View {
                                   loose: group == nil && tab.pin == nil ? looseFrames : nil,
                                   outside: { lifted in browser.dragOut(tab, at: TabDrag.shared.pointer(in: browser), tearing: lifted) },
                                   browser: browser, tab: tab,
+                                  land: hasPinFolders ? { browser.landTopPin(tab, at: $0, frames: topPinFrames.rects) } : nil,
+                                  showPlace: folderPin ? { _ in } : nil,
                                   holding: { carrying = $0 },
-                                  placement: tab.pin == nil ? rowPlacement(tab: tab) : nil) {
+                                  placement: tab.pin == nil ? rowPlacement(tab: tab) : nil, cancelsOnEscape: folderPin) {
                     if browser.prefs.usesTabGroups && tab.pin == nil {
                         browser.move(tab, within: group, to: $0)
                     } else {
                         // Its place in the run, past any pins the run leaves
                         // out: the row still has them at its head.
-                        browser.moveDisplayedTab(tab, to: $0 + browser.displayedTabs.count - browser.drawnTabs.count)
+                        let offset = browser.topPinLines == nil
+                            ? browser.displayedTabs.count - browser.drawnTabs.count
+                            : browser.displayedTabs.filter { $0.pin != nil }.count
+                        browser.moveDisplayedTab(tab, to: $0 + offset)
                     }
                 })
                 // After Carried: its piece stays where the tab's place is while
@@ -666,6 +711,8 @@ struct TabBar: View {
     }
 
     private struct Measures {
+        let pinLines: [PinRowLine]?
+        let line: Bool
         let each: CGFloat
         let room: CGFloat
         let content: CGFloat
@@ -682,8 +729,14 @@ struct TabBar: View {
     /// added, so the run either holds them all or scrolls.
     private func measures(in strip: CGFloat) -> Measures {
         // Never wider than they were held at, nor than the room allows now.
-        let each = min(width(in: strip), held ?? .infinity)
-        return Measures(each: each, room: room(in: strip), content: content(in: strip, each: each) + unaccounted)
+        let lines = browser.topPinLines
+        let pins = lines?.count ?? browser.drawnTabs.filter { $0.pin != nil }.count
+        let line = pins > 0 && (browser.drawnTabs.contains { $0.pin == nil } ||
+            (browser.prefs.usesTabGroups && !browser.tabGroups.isEmpty))
+        let extra = lines?.reduce(CGFloat.zero) { $0 + ($1.stripWidth - Metrics.pinWidth) } ?? 0
+        let each = min(width(in: strip - extra, pins: pins, pinLine: line), held ?? .infinity)
+        let total = content(in: strip, each: each, pins: pins, pinLine: line) + extra
+        return Measures(pinLines: lines, line: line, each: each, room: room(in: strip), content: total + unaccounted)
     }
 
     /// The run's tabs as last laid out, and the run they are shown in, for
@@ -725,21 +778,15 @@ struct TabBar: View {
         return CGFloat(GroupBand.spaced(browser.tabGroups, looseAfter: loose).count) * (GroupBand.Air.space + runGap - Metrics.tabGap)
     }
 
-    /// Whether this window's own run carries the line.
-    private var pinLine: Bool {
-        TabBar.showsPinLine(browser.drawnTabs,
-                            groups: browser.prefs.usesTabGroups ? browser.tabGroups.count : 0)
-    }
-
     private func overflowing(in strip: CGFloat) -> Bool {
         measures(in: strip).overflowing
     }
 
     /// Everything in the run at the width the tabs get — and the address
     /// field's width for a tab being edited, which grows to take it.
-    private func content(in strip: CGFloat, each: CGFloat) -> CGFloat {
+    private func content(in strip: CGFloat, each: CGFloat, pins: Int, pinLine: Bool) -> CGFloat {
         let displayed = browser.drawnTabs
-        let pinned = CGFloat(displayed.filter { $0.pin != nil }.count)
+        let pinned = CGFloat(pins)
         let ungrouped = displayed.filter { $0.pin == nil && browser.group(of: $0) == nil }
         let grouped = browser.tabGroups.flatMap { browser.visibleTabs(in: $0) }
         let looseTabs = browser.prefs.usesTabGroups ? ungrouped + grouped : displayed.filter { $0.pin == nil }
@@ -782,12 +829,11 @@ struct TabBar: View {
     /// title they show their mark alone (Metrics.tabTitled), down to the
     /// mark and its air. Past that, the run scrolls. The pinned squares take
     /// their room off the top.
-    private func width(in strip: CGFloat) -> CGFloat {
+    private func width(in strip: CGFloat, pins: Int, pinLine: Bool) -> CGFloat {
         let displayed = browser.drawnTabs
         let ungrouped = displayed.filter { $0.pin == nil && browser.group(of: $0) == nil }
         let grouped = browser.prefs.usesTabGroups ? browser.tabGroups.flatMap { browser.visibleTabs(in: $0) } : []
         let items = browser.prefs.usesTabGroups ? ungrouped + grouped : displayed
-        let pins = displayed.filter { $0.pin != nil }.count
         if browser.prefs.usesTabGroups {
             let count = items.count
             guard count > 0 else { return Metrics.tabWidth }
@@ -798,18 +844,18 @@ struct TabBar: View {
                 + (pinLine ? PinLine.width + runGap : 0) + bandAir
             return max(Metrics.tabMinWidth, min(Metrics.tabWidth, (room(in: strip) - spent) / CGFloat(count)))
         }
-        return width(in: strip, tabs: displayed, splits: browser.splits, gap: runGap)
+        return width(in: strip, tabs: displayed, splits: browser.splits, gap: runGap, pinCount: pins)
     }
 
-    private func width(in strip: CGFloat, tabs: [Tab], splits: [TabSplit], gap: CGFloat = Metrics.tabGap) -> CGFloat {
-        let pinned = CGFloat(tabs.filter { $0.pin != nil }.count)
+    private func width(in strip: CGFloat, tabs: [Tab], splits: [TabSplit], gap: CGFloat = Metrics.tabGap, pinCount: Int? = nil) -> CGFloat {
+        let pinned = CGFloat(pinCount ?? tabs.filter { $0.pin != nil }.count)
         let looseTabs = tabs.filter { $0.pin == nil }
         let loose = CGFloat(looseTabs.count)
         guard loose > 0 else { return Metrics.tabWidth }
         let extra = pairWidthExtra(in: looseTabs, base: Metrics.tabMinWidth, splits: splits)
         let spent = pinned * Metrics.pinWidth
-            + extra + CGFloat(max(0, tabs.count - 1)) * gap
-            + (TabBar.showsPinLine(tabs) ? PinLine.width + gap : 0)
+            + extra + max(0, pinned + loose - 1) * gap
+            + (pinned > 0 ? PinLine.width + gap : 0)
         return max(Metrics.tabMinWidth, min(Metrics.tabWidth, (room(in: strip) - spent) / loose))
     }
 
@@ -1168,6 +1214,7 @@ struct StripKey: Equatable {
 
 /// It doesn't watch the Browser, as a row in the column doesn't (SideRow).
 private struct TabPill: View, Equatable {
+    @Environment(\.insidePinFolder) private var insidePinFolder
     @Environment(\.tabShortcutNumbers) private var shortcutNumbers
     /// Black or white with alpha, so on a space's colour the pills take its
     /// tint rather than sit on it as grey patches (see Greys).
@@ -1325,6 +1372,7 @@ private struct TabPill: View, Equatable {
                 .padding(.horizontal, 7)
                 .padding(.vertical, 6)
                 .frame(width: span)
+                .overlay(alignment: .topTrailing) { pinCloseButton }
             } else {
                 loose
             }
@@ -1411,6 +1459,27 @@ private struct TabPill: View, Equatable {
         }
         // Arriving and leaving from the strip rather than from nowhere.
         .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
+    }
+
+    @ViewBuilder
+    private var pinCloseButton: some View {
+        if insidePinFolder && !lettering && shortcutNumbers[tab.id] == nil {
+            ZStack {
+                if hovering {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 7, weight: .bold))
+                        .foregroundStyle(Palette.muted)
+                        .frame(width: 12, height: 12)
+                        .background(live ? greys.pinLive : greys.tileHover, in: Circle())
+                        .overlay(Circle().strokeBorder(Palette.hairline, lineWidth: 0.5))
+                        .help("Delete Pin")
+                        .transition(.opacity)
+                }
+                CloseClick(armed: hovering, tab: tab.id, act: { browser.deletePin(tab) })
+                    .frame(width: 14, height: 14)
+            }
+            .offset(x: 1, y: -1)
+        }
     }
 
     @ViewBuilder
@@ -1616,7 +1685,7 @@ private struct TabPill: View, Equatable {
             // darker than: it takes the step above it (Greys.tileHover).
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(pinned ? greys.tileHover : greys.hover)
-        } else if pinned || compact || rowCarrying {
+        } else if (pinned && !insidePinFolder) || compact || rowCarrying {
             // A letter with nothing behind it reads as debris. A pinned tab
             // keeps a faint ground of its own so the block of them reads as
             // one thing, and a tab down to its mark stands in the same place:
@@ -2513,16 +2582,20 @@ struct TabMenu: View {
     /// their order (#1395, #1402, idea 930 & 1092).
     @ViewBuilder
     private func pickedFolderMenu(_ picked: [Tab]) -> some View {
-        if browser.prefs.showsPinFolders && picked.allSatisfy({ browser.canEnterFolder($0) }), !picked.isEmpty {
+        if browser.offersPinFolders && picked.allSatisfy({ browser.canFilePin($0) }), !picked.isEmpty {
             let allPinned = picked.allSatisfy { $0.pin != nil }
             Button(allPinned ? "New Folder with \(picked.count) Pins" : "New Folder with \(picked.count) Tabs") {
-                _ = browser.newPinFolder(holding: picked)
+                browser.filePins(picked) { _ = browser.newPinFolder(holding: picked) }
             }
             let folders = browser.pinFolders
             if !folders.isEmpty {
                 Menu("Move to Folder") {
                     ForEach(PinFolderMenu.entries(folders), id: \.folder.id) { entry in
-                        Button(entry.title) { browser.putInFolder(picked, into: entry.folder.id) }
+                        Button(entry.title) {
+                            browser.filePins(picked, into: entry.folder.id) {
+                                browser.putInFolder(picked, into: entry.folder.id)
+                            }
+                        }
                             .disabled(picked.allSatisfy { $0.pinFolder == entry.folder.id })
                     }
                     if picked.contains(where: { $0.pinFolder != nil }) {
@@ -2560,17 +2633,25 @@ struct TabMenu: View {
             // space's own into a folder, a new one or one there is.
             // New Live Folder… on a square too, where it lands at the top
             // of the rows: it holds a feed, not this pin.
-            if browser.prefs.showsPinFolders && !browser.takesFolder(tab) {
+            if browser.offersPinFolders && !browser.canFilePin(tab) {
                 Button("New Live Folder…") { LiveFolders.ask(for: browser, in: nil) }
             }
-            if browser.prefs.showsPinFolders && browser.takesFolder(tab) {
-                Button("New Folder") { browser.undoableMove { browser.newPinFolder(holding: tab) } }
+            if browser.offersPinFolders && browser.canFilePin(tab) {
+                Button("New Folder") {
+                    browser.filePins([tab]) {
+                        browser.newPinFolder(holding: tab)
+                    }
+                }
                 Button("New Live Folder…") { LiveFolders.ask(for: browser, in: tab.pinFolder) }
                 let folders = browser.pinFolders
                 if !folders.isEmpty {
                     Menu("Move to Folder") {
                         ForEach(PinFolderMenu.entries(folders), id: \.folder.id) { entry in
-                            Button(entry.title) { browser.movePin(tab, into: entry.folder.id) }
+                            Button(entry.title) {
+                                browser.filePins([tab], into: entry.folder.id) {
+                                    browser.movePin(tab, into: entry.folder.id)
+                                }
+                            }
                                 .disabled(tab.pinFolder == entry.folder.id)
                         }
                         if tab.pinFolder != nil {
@@ -3281,4 +3362,8 @@ struct PinField: NSViewRepresentable {
             DispatchQueue.main.async { browser.endPinEdit() }
         }
     }
+}
+
+private extension EnvironmentValues {
+    @Entry var insidePinFolder = false
 }

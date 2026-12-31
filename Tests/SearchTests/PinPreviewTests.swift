@@ -41,7 +41,7 @@ final class PinPreviewTests: XCTestCase {
         store.removeObject(forKey: "tabs.preview")
         XCTAssertFalse(Preferences().tabPreviews)
         let item = SettingsIndex.items.first { $0.id == "tabs.preview" }
-        XCTAssertEqual(item?.within, "pins.folderPeek")
+        XCTAssertEqual(item?.within, "pins.folders")
         XCTAssertEqual(item?.findOnly, false)
         // Screenshots in Downloads stays off.
         XCTAssertFalse(Preferences().screenshotsInDownloads)
