@@ -452,6 +452,31 @@ final class PinFolderColumnTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(30))
     }
 
+    /// #2911: a pin put right above a folder, wherever the folder stands.
+    func testAPinGoesAboveAFolder() throws {
+        let browser = makeBrowser()
+        let (one, two, three, four) = try pinned(browser)
+        let work = try XCTUnwrap(browser.newPinFolder(named: "Work", holding: two, rename: false))
+        let home = try XCTUnwrap(browser.newPinFolder(named: "Home", rename: false))
+        XCTAssertEqual(described(browser), ["folder 0 Work", "pin 1 two", "folder 0 Home", "pin 0 one", "pin 0 three", "pin 0 four"])
+        // Above the first, both folders before every pin.
+        browser.movePin(three, to: PinTree.Place(folder: nil, before: work))
+        XCTAssertEqual(described(browser), ["pin 0 three", "folder 0 Work", "pin 1 two", "folder 0 Home", "pin 0 one", "pin 0 four"])
+        // Between the two, which share a gap.
+        browser.movePin(four, to: PinTree.Place(folder: nil, before: home))
+        XCTAssertEqual(described(browser), ["pin 0 three", "folder 0 Work", "pin 1 two", "pin 0 four", "folder 0 Home", "pin 0 one"])
+        // Where it already is: nothing moves.
+        browser.movePin(four, to: PinTree.Place(folder: nil, before: home))
+        XCTAssertEqual(described(browser), ["pin 0 three", "folder 0 Work", "pin 1 two", "pin 0 four", "folder 0 Home", "pin 0 one"])
+        // Out of a folder, above that folder.
+        browser.movePin(two, to: PinTree.Place(folder: nil, before: work))
+        XCTAssertEqual(described(browser), ["pin 0 three", "pin 0 two", "folder 0 Work", "pin 0 four", "folder 0 Home", "pin 0 one"])
+        XCTAssertEqual(Pins.defs(browser.spaceID).filter { $0.listed == true }.count, 4)
+        browser.undoMove()
+        XCTAssertEqual(described(browser), ["pin 0 three", "folder 0 Work", "pin 1 two", "pin 0 four", "folder 0 Home", "pin 0 one"])
+        _ = one
+    }
+
     func testWithTheSwitchOffTheRowsAreFlat() throws {
         let browser = makeBrowser()
         let (_, two, _, _) = try pinned(browser)

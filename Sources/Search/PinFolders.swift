@@ -331,16 +331,19 @@ enum PinTree {
 
     /// Where a pinned row carried among the folders goes: into `folder`
     /// (nil: the top), beside `anchor` — before it, or after it — or, with
-    /// no anchor, at the end of that folder's pins.
+    /// no anchor, at the end of that folder's pins. `before`: right above
+    /// that folder, in the one it is in (#2911).
     struct Place: Equatable {
         var folder: UUID?
         var anchor: UUID? = nil
         var after = false
+        var before: UUID? = nil
     }
 
     /// The place for a pin let go at `y`, given each line drawn and where
     /// (in the same space), and the folder each pin is in. Over a folder's
-    /// heading: into it. Over another pin: beside it, in its folder, before
+    /// heading: above it in the heading's upper third, as a folder carried
+    /// there goes, into it below. Over another pin: beside it, in its folder, before
     /// it in its upper half, after it in its lower. Over a live folder or
     /// one of its posts, between lines, or where the carried pin stood: nil,
     /// nothing moves. Above every line: first at the top; below them all:
@@ -351,8 +354,13 @@ enum PinTree {
                       carrying: UUID) -> Place? {
         guard let first = lines.first, let last = lines.last else { return nil }
         if y < first.frame.minY {
-            let top = lines.first { if case .pin(let id, 0) = $0.line { return id != carrying }; return false }
-            if case .pin(let id, _)? = top?.line { return Place(folder: nil, anchor: id) }
+            for line in lines {
+                switch line.line {
+                case .folder(let folder, 0): return Place(folder: nil, before: folder.id)
+                case .pin(let id, 0) where id != carrying: return Place(folder: nil, anchor: id)
+                default: continue
+                }
+            }
             return Place(folder: nil)
         }
         if y > last.frame.maxY { return Place(folder: nil) }
@@ -362,6 +370,7 @@ enum PinTree {
         }) else { return nil }
         switch hit.line {
         case .folder(let folder, _):
+            if y < hit.frame.minY + hit.frame.height / 3 { return Place(folder: folder.parent, before: folder.id) }
             return folder.isLive ? nil : Place(folder: folder.id)
         case .pin(let id, _):
             return Place(folder: pinFolder[id] ?? nil, anchor: id, after: y > hit.frame.midY)
@@ -427,6 +436,22 @@ enum PinTree {
         case .item:
             return nil
         }
+    }
+
+    /// The folders once `pin` stands right above `target`: the ones of its
+    /// gap (after `key`, or before every pin) from it on follow the pin,
+    /// those over it stay. `siblings`: the level's pins.
+    static func putting(_ pin: UUID, above target: UUID, after key: UUID?, siblings: Set<UUID>,
+                        in folders: [PinFolder]) -> [PinFolder] {
+        guard let at = folders.firstIndex(where: { $0.id == target }) else { return folders }
+        let parent = folders[at].parent
+        var folders = folders
+        for i in folders.indices where folders[i].parent == parent {
+            let anchor = folders[i].afterPin.flatMap { siblings.contains($0) || $0 == pin ? $0 : nil }
+            guard anchor == key || anchor == pin else { continue }
+            folders[i].afterPin = i < at ? key : pin
+        }
+        return folders
     }
 
     /// Folders sharing a gap keep file order. Dropping immediately after

@@ -531,7 +531,17 @@ final class PinFoldersTests: XCTestCase {
         let folders: [UUID: UUID?] = [b.id: work.id, a.id: nil]
         XCTAssertEqual(PinTree.place(y: 400, lines: lines, folders: folders, carrying: b.id), PinTree.Place(folder: nil))
         XCTAssertEqual(PinTree.place(y: -10, lines: lines, folders: folders, carrying: b.id),
-                       PinTree.Place(folder: nil, anchor: a.id))
+                       PinTree.Place(folder: nil, before: work.id), "above the folder that comes first")
+    }
+
+    /// #2911: a pin let go on the top of a folder's heading goes above it.
+    func testLetGoOnTheTopOfAHeadingGoesAboveTheFolder() {
+        let work = folder("Work"), b = def("B", folder: work.id), a = def("A")
+        let lines = measured(work, b, a)
+        let folders: [UUID: UUID?] = [b.id: work.id, a.id: nil]
+        XCTAssertEqual(PinTree.place(y: 5, lines: lines, folders: folders, carrying: a.id),
+                       PinTree.Place(folder: nil, before: work.id))
+        XCTAssertEqual(PinTree.place(y: 9, lines: lines, folders: folders, carrying: a.id), PinTree.Place(folder: work.id))
     }
 
     // MARK: - a folder carried by its heading

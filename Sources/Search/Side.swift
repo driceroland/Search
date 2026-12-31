@@ -1952,7 +1952,7 @@ struct SideBar: View {
     /// sits under its heading, indented, even when no child is visible.
     static func folderMark(pin: PinTree.Place?, folder: PinTree.FolderPlace?, lines: [PinRowLine]) -> DropLine? {
         guard pin != nil || folder != nil else { return nil }
-        if let anchor = folder?.before ?? folder?.pin ?? pin?.anchor, let line = lines.first(where: { $0.id == anchor }) {
+        if let anchor = folder?.before ?? folder?.pin ?? pin?.before ?? pin?.anchor, let line = lines.first(where: { $0.id == anchor }) {
             return DropLine(id: anchor, after: folder?.after ?? pin?.after ?? false, depth: line.depth)
         }
         let parent = (folder?.parent ?? pin?.folder).flatMap { id in lines.firstIndex { $0.id == id } }
