@@ -14,6 +14,9 @@ in [ROADMAP.md](ROADMAP.md).
 ### Added
 - Settings › Spaces & Pins › **Next meeting on calendar pins**, off unless turned on: a pinned Google Calendar, Notion Calendar or Outlook calendar shows the next meeting from the Mac's Calendar on its square, "5m" in the last 15 minutes before it and "now" while it runs; the pin's hover card (or its tooltip with previews off) and VoiceOver give its title. macOS asks once for access to Calendars; nothing is read from the page, and nothing is stored or sent. Search looks at Calendar only while such a square is there, and never says a meeting in a private window. All-day, declined and free events are left out. All the Mac's calendars count unless you choose some off with **Choose…**, for a pinned work calendar (the choice is this Mac's, not synced). Find a setting finds it with "calendar" or "meeting". `swift test --filter 'MeetingsTests|SettingsIndexTests|UnreadTests'` ([#2711](https://github.com/driceroland/Search/issues/2711)) Thanks [@rabinthapa18](https://github.com/rabinthapa18) ([#2719](https://github.com/driceroland/Search/pull/2719))
 
+### Fixed
+- App Store Connect's sign-in offers your saved accounts, and once you pick a name its password box offers them too. `swift test --filter SameSiteFrameSignInTests`, `python3 Tests/identifier_first.py` ([#2920](https://github.com/driceroland/Search/issues/2920))
+
 ### Held back
 
 Not in this version, kept on main for a later one:

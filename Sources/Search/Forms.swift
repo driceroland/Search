@@ -100,7 +100,6 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
                 // contacts, cards or Messages code hints; its box is offset
                 // by the main frame's frameBox() (#2320).
                 if !isSameOriginFrame {
-                    guard body["card"] == nil, body["contact"] == nil else { return }
                     tab?.signInFrameFocus(message.frameInfo, body: body)
                     break
                 }

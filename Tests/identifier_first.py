@@ -36,6 +36,10 @@ PAGES = {
                '<button type="submit">Continuer</button></form>',
     "/step2": '<form action="/done" method="post"><input id="p" name="password" type="password">'
               '<button>Sign in</button></form>',
+    # App Store Connect's: the password box comes in the same page.
+    "/same-page": '<form action="/done" method="post" onsubmit="if (window.p) return true; var p = document.createElement(\'input\');'
+                  ' p.id = \'p\'; p.name = \'password\'; p.type = \'password\'; this.insertBefore(p, this.lastChild); p.focus(); return false">'
+                  '<input id="u" name="identifier" type="email" autocomplete="username"><button>Continue</button></form>',
     "/both": '<form action="/done" method="post"><input id="u" name="user" type="text">'
              '<input id="p" name="password" type="password"><button>Sign in</button></form>',
     "/search": '<form role="search" action="/s"><input id="q" name="q" type="search"></form>'
@@ -126,6 +130,21 @@ def main():
         r = acc()
         t.ok("the save question keeps the name given on the step before",
              r.get("offer", {}).get("user") == TWO and r["offer"].get("changed") is True, r)
+
+        g = open_page(base, "/same-page")
+        r = focus(g, "u")
+        rows = [x.get("login") for x in r.get("rows", [])]
+        acc(pick=rows.index(TWO) if TWO in rows else 0); time.sleep(0.6)
+        r = acc()
+        t.ok("same page: picked, the list doesn't come back for the name box", r.get("shown") is False, r)
+        go(g, "document.forms[0].requestSubmit(); true")
+        r = acc()
+        t.ok("…and the password box that comes after it has the accounts, that one first",
+             r.get("shown") and r.get("nameOnly") is False and r["rows"][0].get("login") == TWO, r)
+        acc(pick=0); time.sleep(0.6)
+        v = sv.ev(g, "[document.getElementById('u').value, (document.getElementById('p') || {}).value]")
+        t.ok("…and a pick fills its password", v == [TWO, "idf-pass-two"], v)
+        t.ok("…once: the list doesn't come back for the box just filled", acc().get("shown") is False)
 
         # The impots.gouv.fr shape: one plain text box and a button.
         f = open_page(base, "/fiscal")
