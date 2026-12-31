@@ -141,6 +141,67 @@ final class SpentWordsTests: XCTestCase {
         XCTAssertEqual(browser.active?.draft, "")
     }
 
+    /// Words put away in an empty tab, taken up again and then used: ⇧⌘Return
+    /// opens the page in front without picking its tab, and the older draft
+    /// was still there on the way back.
+    func testAnOlderDraftGoesWithTheWordsUsed() {
+        let empty = emptyInFront()
+        browser.typed = "half typed"
+        browser.select(home)
+        browser.select(empty)
+        XCTAssertEqual(browser.typed, "half typed")
+        browser.submit(aside: true, front: true)
+        XCTAssertNotEqual(browser.activeID, empty.id)
+        browser.select(empty)
+        XCTAssertEqual(browser.typed, "")
+    }
+
+    /// Paste and Go with one of Search's own addresses, over words in ⌘T.
+    func testPasteAndGoToAPageOfSearchsOwnLeavesNoWords() throws {
+        browser.launch()
+        browser.typed = "half typed"
+        browser.submit(address: try XCTUnwrap(URL(string: "search://history")))
+        XCTAssertEqual(browser.active?.page?.kind, .history)
+        browser.select(home)
+        browser.launch()
+        XCTAssertEqual(browser.typed, "")
+    }
+
+    /// From a private window, Search's own page opens in a regular one: the
+    /// private field goes, and its words are in neither window's next one.
+    func testAPageOpenedFromThePrivateWindowLeavesNoWords() throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
+                              backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        browser.window = window
+        Browsers.register(browser)
+        let secret = Browser(record: WindowRecord(), privateWindow: true)
+        defer {
+            secret.closeAll()
+            browser.window = nil
+            window.close()
+        }
+        let page = Search.Tab(shy: true)
+        page.restore(url: URL(string: "http://127.0.0.1:9/secret")!, title: "Secret")
+        for aside in [false, true] {
+            secret.showRow([page], active: page.id)
+            secret.launch()
+            XCTAssertTrue(secret.launching)
+            secret.typed = "search://history"
+            secret.submit(aside: aside)
+            XCTAssertEqual(browser.active?.page?.kind, .history)
+            XCTAssertFalse(secret.launching, "aside \(aside)")
+            XCTAssertEqual(secret.typed, "")
+            secret.launch()
+            XCTAssertEqual(secret.typed, "", "aside \(aside)")
+            secret.dismiss()
+            browser.select(home)
+            browser.launch()
+            XCTAssertEqual(browser.typed, "")
+            browser.dismiss()
+        }
+    }
+
     // MARK: - still kept
 
     func testWordsPutAwayComeBack() {

@@ -6785,8 +6785,13 @@ final class Browser: NSObject, ObservableObject {
     /// its next field, and what found a tab in ⌘K in the empty tab it was
     /// typed over (#2771). The tab has to be left inside `act`: one switched
     /// to a moment later would find the words kept again.
+    ///
+    /// Nor an older draft of the empty tab in front, which the words in its
+    /// field took over from: a page opened in front leaves without a word
+    /// to it, and the draft was back there after ⇧⌘Return.
     private func spendingWords(_ act: () -> Void) {
         wordsSpent = true
+        if let here = active, here.isBlank { here.draft = "" }
         defer { wordsSpent = false }
         act()
     }
@@ -12012,6 +12017,10 @@ final class Browser: NSObject, ObservableObject {
             picked = nil
             if let page = InternalPage(url: url) {
                 spendingWords { show(page) }
+                // From a private window the page opens in another one, and
+                // the field stayed up here with its words.
+                editing = false
+                typed = ""
                 return
             }
             let address = Address.url(from: text) != nil
@@ -12094,6 +12103,8 @@ final class Browser: NSObject, ObservableObject {
         // search://settings and the rest: the page's own tab, one of each.
         if let page = InternalPage(url: url) {
             spendingWords { show(page) }
+            editing = false
+            typed = ""
             picked = nil
             return
         }
@@ -12118,6 +12129,12 @@ final class Browser: NSObject, ObservableObject {
     }
 
     private func goFromField(to url: URL, fromSwitcher: Bool, aside: Bool, front: Bool, typedAddress: Bool, guessed: Bool = false) {
+        spendingWords {
+            go(to: url, fromSwitcher: fromSwitcher, aside: aside, front: front, typedAddress: typedAddress, guessed: guessed)
+        }
+    }
+
+    private func go(to url: URL, fromSwitcher: Bool, aside: Bool, front: Bool, typedAddress: Bool, guessed: Bool) {
         var going: Tab?
         if launching || fromSwitcher, !aside {
             // The floating new tab: what was typed gets a tab of its own, and
