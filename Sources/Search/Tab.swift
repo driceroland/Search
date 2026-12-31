@@ -5129,12 +5129,8 @@ final class PageView: WKWebView, NSTextContent {
 
     /// Keys pressed here and not yet answered for by TextReplacer: a page's
     /// process gets one word looked up per key press, never a list tried out.
-    private var keysToSpend = 0
-    func spendKey() -> Bool {
-        guard keysToSpend > 0 else { return false }
-        keysToSpend -= 1
-        return true
-    }
+    private var allowance = KeyAllowance()
+    func spendKey() -> Bool { allowance.spend(at: ProcessInfo.processInfo.systemUptime) }
 
     override func keyDown(with event: NSEvent) {
         if let index = handed.firstIndex(where: { PageView.same($0, event) }) {
@@ -5143,7 +5139,7 @@ final class PageView: WKWebView, NSTextContent {
             return
         }
         handed.append(event)
-        keysToSpend = min(keysToSpend + 1, 32)
+        allowance.press(at: ProcessInfo.processInfo.systemUptime)
         // A key the page did use never comes back: only the latest few are
         // kept, and none older than a couple of seconds.
         let now = event.timestamp

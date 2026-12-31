@@ -1,6 +1,27 @@
 import AppKit
 import WebKit
 
+/// The words a view may still have looked up: one for each key pressed in it
+/// in the last two seconds, eight at most. Keys pressed elsewhere on the page
+/// or long ago don't add up to a list to try out.
+struct KeyAllowance {
+    static let most = 8
+    static let lasts: TimeInterval = 2
+    private var presses: [TimeInterval] = []
+
+    mutating func press(at now: TimeInterval) {
+        presses.append(now)
+        if presses.count > Self.most { presses.removeFirst(presses.count - Self.most) }
+    }
+
+    mutating func spend(at now: TimeInterval) -> Bool {
+        presses.removeAll { now - $0 > Self.lasts }
+        guard !presses.isEmpty else { return false }
+        presses.removeFirst()
+        return true
+    }
+}
+
 /// The Mac's text replacements ("omw" → "On my way!") in the boxes WebKit's
 /// own text checker skips: the ones whose page set spellcheck="false", as
 /// Instagram's comments and messages and Outlook on the web do. Everywhere
@@ -14,7 +35,10 @@ import WebKit
 /// The page never reaches the list. It can't post here (Search's world), it
 /// can't make a key press the script believes, and what it put in the box
 /// itself is never looked up. The app answers one exact word at a time, no
-/// more often than keys were pressed in that view.
+/// more often than keys were pressed in that view, and keeps none of them.
+///
+/// It asks at each letter, not at Space or Return: the answer comes back a
+/// moment later, and by then a Return has already sent the message.
 @MainActor
 final class TextReplacer: NSObject, WKScriptMessageHandlerWithReply {
     static let name = "searchTextReplacement"

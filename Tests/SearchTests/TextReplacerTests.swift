@@ -23,6 +23,18 @@ import XCTest
         XCTAssertFalse(PageView(frame: .zero, configuration: WKWebViewConfiguration()).spendKey())
     }
 
+    func testAnAllowanceNeitherAddsUpNorLasts() {
+        var keys = KeyAllowance()
+        XCTAssertFalse(keys.spend(at: 0))
+        for _ in 0..<100 { keys.press(at: 10) }
+        XCTAssertEqual((0..<100).filter { _ in keys.spend(at: 10.5) }.count, KeyAllowance.most)
+        keys.press(at: 20)
+        XCTAssertFalse(keys.spend(at: 20 + KeyAllowance.lasts + 0.1), "too long ago")
+        keys.press(at: 30)
+        XCTAssertTrue(keys.spend(at: 30.1))
+        XCTAssertFalse(keys.spend(at: 30.1), "spent once")
+    }
+
     func testTheScriptReadsAndAgreesOnTheLongest() {
         let context = JSContext()!
         context.evaluateScript("var window = { addEventListener() { throw 'listens' } }; " + TextReplacer.script)

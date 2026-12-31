@@ -201,6 +201,35 @@ def unchecked(t, tab, phrase):
     ev(tab, "$('n').value = ''; $('n').focus(); for (const key of 'omw') { $('n').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })); document.execCommand('insertText', false, key) }")
     value = pressed(tab, "n", " ", clear=False)
     t.ok(f"keys made up by the page, then a real space → {value!r}", value == "omw ")
+    # A password box shown as text, and one that becomes secret between the
+    # word and the space.
+    ev(tab, "$('x').type = 'password'")
+    pressed(tab, "x", "om")
+    ev(tab, "$('x').type = 'text'")
+    value = pressed(tab, "x", "w ", clear=False)
+    t.ok(f"password box turned to text → {value!r}", value == "omw ")
+    pressed(tab, "n", "omw")
+    ev(tab, "$('n').style.webkitTextSecurity = 'disc'")
+    value = pressed(tab, "n", " ", clear=False)
+    ev(tab, "$('n').style.webkitTextSecurity = ''")
+    t.ok(f"box masked after the word → {value!r}", value == "omw ")
+    # The page writes over the word before the space: nothing of it comes out.
+    pressed(tab, "n", "omw")
+    ev(tab, "$('n').value = 'other'; $('n').setSelectionRange(5, 5)")
+    value = pressed(tab, "n", " ", clear=False)
+    t.ok(f"box rewritten by the page → {value!r}", value == "other ")
+    # A selected stretch is typed over, never replaced.
+    pressed(tab, "n", "omw")
+    ev(tab, "$('n').setSelectionRange(0, 3)")
+    value = pressed(tab, "n", " ", clear=False)
+    t.ok(f"space over a selection → {value!r}", value == " ")
+    # Spell checking back on for a part of the box: replaced once, by one or the other.
+    ev(tab, "$('c').innerHTML = '<span spellcheck=true>a </span>'; $('c').focus(); getSelection().collapse($('c').firstChild.firstChild, 2)")
+    value = pressed(tab, "c", "omw x", clear=False)
+    t.ok(f"spell checked part of the box → {value!r}", value in (f"a {phrase} x", "a omw x"))
+    # A burst longer than the allowance: later words are still looked up.
+    value = pressed(tab, "n", "abcdefghijkl mnopqrstuvwx omw y")
+    t.ok(f"a long burst → {value!r}", value == f"abcdefghijkl mnopqrstuvwx {phrase} y")
     t.ok("the page has no way to ask", ev(tab, "typeof window.webkit?.messageHandlers?.searchTextReplacement") == "undefined")
 
 def launch():
