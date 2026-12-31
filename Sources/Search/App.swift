@@ -56,6 +56,22 @@ struct SearchApp: App {
         }
     }
 
+    /// What AppKit does by itself when a field takes the keyboard. `codes`:
+    /// Settings › Passwords › Offer codes from Messages is on.
+    ///
+    /// AppKit's look for a field to offer a code from Mail in went off with
+    /// its guess at password fields. The look has a key of its own on macOS
+    /// 26 and later; the walk over the window asks the guess's alone, so it
+    /// stays off (#2891; found by petterblaasmo for lun#1461). AppKit's own
+    /// and undocumented: should a macOS drop it, codes from Mail just aren't
+    /// offered. Read as Search starts, so a change of the switch counts from
+    /// the next launch.
+    nonisolated static func fieldDefaults(codes: Bool) -> [String: Bool] {
+        var defaults = ["NSAutoFillHeuristicsEnabled": false]
+        if codes, #available(macOS 26, *) { defaults["_NSEnableTextInputContextBasedAutoFill"] = true }
+        return defaults
+    }
+
     init() {
         // AppKit's guess at password fields (#1458): every time a native
         // field takes the keyboard (the address field, ⌘L, ⌘T…), it walks
@@ -65,7 +81,7 @@ struct SearchApp: App {
         // 100% for tens of seconds. Search fills its own passwords in
         // pages; its own fields aren't sign-in forms. Registered, so kept
         // in memory only: a `defaults write` still wins.
-        UserDefaults.standard.register(defaults: ["NSAutoFillHeuristicsEnabled": false])
+        UserDefaults.standard.register(defaults: Self.fieldDefaults(codes: Store.settings.bool(forKey: "passwords.messages")))
         // Settings › General › Start with a fresh window: the files are cut
         // down before any window reads its row from them.
         if Store.settings.bool(forKey: Preferences.freshKey) {
