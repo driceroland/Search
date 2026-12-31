@@ -38,7 +38,9 @@ import split_view as sv  # noqa: E402
 
 sv.use("extension-start-cut-off")
 BUNDLE = "com.officecommun.search.startcutoff"
-IMPORTS = int(os.environ.get("IMPORTS", "12000"))
+IMPORTS = int(os.environ.get("IMPORTS", "20000"))
+# How long the first start is let run: less than its imports take.
+CUT = float(os.environ.get("CUT", "0.2"))
 SLOW = int(os.environ.get("SLOW", "40"))
 work = Path(tempfile.mkdtemp(prefix="search-startcutoff-"))
 
@@ -63,8 +65,10 @@ def extension(name, worker):
     }))
     (folder / "sw.js").write_text(worker)
     (folder / "page.html").write_text("<!doctype html><p>page</p>")
+    # Asked again while nothing says anything: the extension's own open page
+    # answers for a worker that isn't up yet, with nothing.
     (folder / "ask.js").write_text(
-        f"chrome.runtime.sendMessage('ask').then(v => document.documentElement.dataset.{name} = JSON.stringify(v), () => {{}});\n")
+        f"const ask = () => chrome.runtime.sendMessage('ask').then(v => {{ if (v) document.documentElement.dataset.{name} = JSON.stringify(v); else setTimeout(ask, 500); }}, () => setTimeout(ask, 500));\nask();\n")
     return folder
 
 
@@ -94,6 +98,7 @@ def answer(tid, name, within):
     while time.time() < end:
         value = sv.ev(tid, f"document.documentElement.dataset.{name} || null")
         if value:
+            print(f"       {name}: {value} {within - (end - time.time()):.1f}s after the page")
             return json.loads(value)
         time.sleep(0.5)
     return None
@@ -114,7 +119,7 @@ def main():
         if not id:
             return t
         sv.cmd({"do": "ext-page", "id": id, "path": "page.html"})
-        time.sleep(1)
+        time.sleep(CUT)
         sv.cmd({"do": "ext-reload", "id": id})
         time.sleep(5)
         r = answer(sv.page("one"), "chain", 25)
