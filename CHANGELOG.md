@@ -12,6 +12,7 @@ in [ROADMAP.md](ROADMAP.md).
 ## Unreleased
 
 ### Added
+- View › **Extensions** goes down its list like Arc's: hold ⌘ (or whatever its key has) and press the key again and again, and the extension you stop on opens as you let go. One press still opens the list and leaves it up. `swift test --filter ExtensionsCommandTests`
 - ⌘K and the address field know **send feedback** and **give feedback**: the draft with the version already in it, as Help › Send Feedback…. `swift test --filter AddressCommandTests`
 - A space can be deleted from Settings › Spaces & Pins, with the bin at the end of its row; it asks first. The space's own menu does the same as before.
 - Settings › Appearance › Tabs › Show the bookmarks bar in the sidebar › **Bookmarks in the column of icons**, on as before: off, the bookmarks show only beside the titles, and the narrow column starts with your tabs. `swift test --filter 'SettingsIndexTests|FollowFileTests'` ([#2926](https://github.com/driceroland/Search/issues/2926))

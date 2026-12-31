@@ -2589,7 +2589,12 @@ final class Extensions: NSObject, ObservableObject {
     /// click in the list closed the others' as a click outside them, and
     /// that, through the flag, the list clicked in, before its row or pin
     /// had done anything. With a window per profile, every click.
-    @Published var menuOwner: ObjectIdentifier?
+    @Published var menuOwner: ObjectIdentifier? {
+        // Closed any other way (a click outside, Escape): the walk ends with it.
+        didSet { if menuOwner == nil { walk.end() } }
+    }
+    /// Its key pressed again with ⌘ held, down the list (ExtensionWalk).
+    let walk = ExtensionWalk()
     /// Whether a list is open, in any window; set on, the window in front's.
     var menuOpen: Bool {
         get { menuOwner != nil }
@@ -3403,6 +3408,58 @@ enum PuzzleList {
     }
 }
 
+/// The Extensions key pressed again and again with its ⌘ (or whichever it
+/// has) held down, as Arc's ⌘E: each press after the one that opened the list
+/// goes one extension down it, round from the last, and letting go presses
+/// the one it stopped on. Let go straight after the first press, the list
+/// stays up, and the key closes it as before.
+@MainActor
+final class ExtensionWalk: ObservableObject {
+    /// The extension the walk is on; nil until the second press.
+    @Published private(set) var on: String?
+    /// The key's modifiers, while they are held since the list opened.
+    private(set) var held: NSEvent.ModifierFlags = []
+    private var monitor: Any?
+    private var land: ((String) -> Void)?
+
+    func begin(_ flags: NSEvent.ModifierFlags, land: @escaping (String) -> Void) {
+        end()
+        let keys = flags.intersection([.command, .control, .option])
+        guard !keys.isEmpty else { return }
+        held = keys
+        self.land = land
+        // Any window's: the list, a popover, may have the keys.
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            MainActor.assumeIsolated { self?.changed(event.modifierFlags) }
+            return event
+        }
+    }
+
+    /// The next of `ids`. False when no walk is under way: the keys were let
+    /// go since the list opened.
+    func step(_ ids: [String]) -> Bool {
+        guard !held.isEmpty else { return false }
+        guard !ids.isEmpty else { return true }
+        on = ids[((on.flatMap(ids.firstIndex(of:)) ?? -1) + 1) % ids.count]
+        return true
+    }
+
+    func changed(_ flags: NSEvent.ModifierFlags) {
+        guard !held.isEmpty, !flags.isSuperset(of: held) else { return }
+        let picked = on, land = land
+        end()
+        if let picked { land?(picked) }
+    }
+
+    func end() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        land = nil
+        held = []
+        if on != nil { on = nil }
+    }
+}
+
 extension Browser {
     /// View › Extensions: the puzzle button's list in this window, open or
     /// shut, with the button hidden too. A column or strip folded away comes
@@ -3413,6 +3470,17 @@ extension Browser {
         let extensions = Extensions.of(profileID)
         guard !extensions.installed.isEmpty else { return extensions.openManager(in: self) }
         let key = Extensions.menuKey(self)
+        // Its key again with ⌘ still down since it opened: on to the next one.
+        if extensions.menuOwner == key, extensions.walk.step(extensions.buttons.filter(\.enabled).map(\.id)) { return }
+        extensions.walk.end()
+        if extensions.menuOwner != key, let event = NSApp.currentEvent, event.type == .keyDown {
+            extensions.walk.begin(event.modifierFlags) { [weak self, weak extensions] id in
+                guard let self, let extensions, extensions.menuOwner == key else { return }
+                extensions.menuOwner = nil
+                // The list goes first, as for a click on its row.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { extensions.press(id, in: self) }
+            }
+        }
         if extensions.menuOwner == key {
             extensions.menuOwner = nil
             if folded, peeking, !floatingSidebarHeld { peek(false) }
@@ -3683,7 +3751,7 @@ private struct ExtensionMenu: View {
                 ScrollView {
                     VStack(spacing: 1) {
                         ForEach(buttons) { button in
-                            Row(button: button, browser: browser, extensions: extensions)
+                            Row(button: button, browser: browser, extensions: extensions, walk: extensions.walk)
                         }
                     }
                     .padding(6)
@@ -3715,6 +3783,7 @@ private struct ExtensionMenu: View {
         let button: Extensions.Button
         var browser: Browser? = nil
         @ObservedObject var extensions: Extensions
+        @ObservedObject var walk: ExtensionWalk
         @State private var hovering = false
 
         var body: some View {
@@ -3737,7 +3806,8 @@ private struct ExtensionMenu: View {
             .padding(.leading, 8)
             .padding(.trailing, 4)
             .frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hovering ? Palette.wash : .clear))
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hovering || walk.on == button.id ? Palette.wash : .clear))
+            .accessibilityAddTraits(walk.on == button.id ? .isSelected : [])
             .contentShape(Rectangle())
             .onTapGesture {
                 // The list goes first; the popup, if there is one, then

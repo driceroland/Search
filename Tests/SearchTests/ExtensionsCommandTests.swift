@@ -75,4 +75,37 @@ final class ExtensionsCommandTests: XCTestCase {
             }
         }
     }
+
+    /// As Arc's ⌘E: the key again and again with ⌘ held goes down the list,
+    /// and letting go presses the one it stopped on.
+    func testTheKeyAgainWithItsModifierHeldWalksTheList() {
+        let walk = ExtensionWalk()
+        var pressed: [String] = []
+        // From the menu, no key held: no walk.
+        walk.begin([]) { pressed.append($0) }
+        XCTAssertFalse(walk.step(["a", "b"]))
+        // Let go right after the first press: the list stays, nothing pressed.
+        walk.begin(.command) { pressed.append($0) }
+        walk.changed([])
+        XCTAssertFalse(walk.step(["a", "b"]))
+        XCTAssertEqual(pressed, [])
+        walk.begin([.command, .shift]) { pressed.append($0) }
+        XCTAssertEqual(walk.held, .command, "⇧ let go alone ends nothing")
+        for expected in ["a", "b", "a", "b"] {
+            XCTAssertTrue(walk.step(["a", "b"]))
+            XCTAssertEqual(walk.on, expected)
+            walk.changed(.command)
+        }
+        walk.changed([])
+        XCTAssertEqual(pressed, ["b"])
+        XCTAssertNil(walk.on)
+        walk.changed([])
+        XCTAssertEqual(pressed, ["b"], "once")
+        // The list closed meanwhile: nothing.
+        walk.begin(.command) { pressed.append($0) }
+        _ = walk.step(["a"])
+        walk.end()
+        walk.changed([])
+        XCTAssertEqual(pressed, ["b"])
+    }
 }
