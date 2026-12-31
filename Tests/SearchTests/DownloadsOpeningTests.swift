@@ -155,6 +155,21 @@ final class DownloadsOpeningTests: XCTestCase {
         }
     }
 
+    /// ⇧⌘J with the column put away: its button is past the window's edge,
+    /// and the card stays whole, inside the window, where it used to follow
+    /// the button and lose its left half off the screen.
+    func testTheFloatingCardStaysInsideWithItsButtonPutAway() {
+        let frame = NSRect(x: 0, y: 0, width: 1180, height: 780)
+        let room = frame.insetBy(dx: 8, dy: 8)
+        for (edge, x) in [(Edge.trailing, CGFloat(-94)), (.leading, frame.maxX + 68)] {
+            let button = NSRect(x: x, y: 40, width: 26, height: 26)
+            let card = DownloadsFloat.layout(edge: edge, button: button, room: room, width: 380,
+                                             windowHeight: 780, content: 200).card
+            XCTAssertTrue(room.contains(card), "\(edge): \(card)")
+            XCTAssertEqual(card.width, 380, "\(edge): as wide as ever")
+        }
+    }
+
     /// As tall as what it lists, up to half the window (idea 739): an empty
     /// list is a short card, not a quarter of the window of nothing.
     func testTheFloatingCardFollowsWhatItLists() {

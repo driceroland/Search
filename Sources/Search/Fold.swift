@@ -955,16 +955,20 @@ struct Fold: View {
         .onChange(of: browser.bookmarksOpen) { _, open in
             if !open, !inside, browser.peeking { peek(false) }
         }
+        // And the downloads list by its button.
+        .onChange(of: browser.downloadsHanging) { _, open in
+            if !open, !inside, browser.peeking { peek(false) }
+        }
     }
 
-    /// Something opened from the column, still open: the bookmarks list, an
-    /// extension's menu, the site card, or any menu in the app — a tab's
+    /// Something opened from the column, still open: the bookmarks list, the
+    /// downloads list, an extension's menu, the site card, or any menu in the app — a tab's
     /// right-click menu, the column's own, or a menu opened from either.
     /// Folding the column would take it along, or leave a card hanging from
     /// a column that had gone, so it holds the column out wherever the
     /// pointer goes, on the way to a menu beside it included (#88).
     private var holding: Bool {
-        if browser.bookmarksOpen { return true }
+        if browser.bookmarksOpen || browser.downloadsHanging { return true }
         if #available(macOS 15.4, *), Extensions.of(browser.profileID).menuOpen { return true }
         if SiteCardPanel.isShown(in: browser.window) { return true }
         return OpenMenus.isOpen
