@@ -15,7 +15,7 @@ final class TabLift {
     /// The pointer's place on the tab, from the panel's top left corner.
     private static let hold = CGPoint(x: Panel.margin + 30, y: Panel.margin + 15)
 
-    /// The loose Arc row's face and where the hand picked it up, captured
+    /// The Arc row's face and where the hand picked it up, captured
     /// once. The same card follows both axes, including across the column's
     /// edge; its presentation is independent of whether the drop can tear.
     struct RowFace: Equatable {

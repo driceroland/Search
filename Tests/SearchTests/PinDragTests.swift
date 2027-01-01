@@ -108,6 +108,9 @@ final class PinDragTests: XCTestCase {
                                expected[source][slot], "source \(source), slot \(slot)")
             }
         }
+        // Out of a group it has no row here, so every place is a new one.
+        XCTAssertEqual((0...4).map { PinDrop.looseLine(insertion: $0, carrying: nil, steps: steps, gap: gap) },
+                       [-1, 29, 89, 119, 160])
         XCTAssertNil(PinDrop.looseLine(insertion: -1, carrying: 0, steps: steps, gap: gap))
         XCTAssertNil(PinDrop.looseLine(insertion: 5, carrying: 0, steps: steps, gap: gap))
         XCTAssertNil(PinDrop.looseLine(insertion: 0, carrying: 4, steps: steps, gap: gap))
