@@ -31,6 +31,9 @@ checked:
 - credentials "omit" still sends no cookie;
 - a site the extension hasn't been granted gets none, and neither does a
   web page's fetch from another site;
+- nor does a site only its content scripts run on, and no Origin either: to
+  Chrome that is no access to the host, and WebKit's own fetch goes (Google
+  Dictionary's service refused the Origin ExtensionFetch adds, #2958);
 - `extensions.credentialedFetch` off stops it.
 """
 import json
@@ -50,9 +53,9 @@ import split_view as sv  # noqa: E402
 sv.use("ext-worker-cookies")
 BUNDLE = "com.officecommun.search.extworkercookies"
 work = Path(tempfile.mkdtemp(prefix="search-extworkercookies-"))
-NAMES = ("shop.test", "other.test")  # known to the proxy alone
+NAMES = ("shop.test", "other.test", "script.test")  # known to the proxy alone
 
-seen = []  # what the site was asked: host, method, path, cookie, authorization, body
+seen = []  # what the site was asked: host, method, path, cookie, authorization, origin, body
 seen_lock = threading.Lock()
 
 
@@ -81,7 +84,8 @@ class Site(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         with seen_lock:
             seen.append({"host": (self.headers.get("Host") or "").split(":")[0], "method": self.command, "path": self.path,
-                         "cookie": cookie, "authorization": self.headers.get("Authorization") or "", "body": body})
+                         "cookie": cookie, "authorization": self.headers.get("Authorization") or "",
+                         "origin": self.headers.get("Origin") or "", "body": body})
         signed = "session=1" in cookie
         if path == "/login":
             self.send(200, "text/html", "<!doctype html><title>signed in</title>",
@@ -156,7 +160,9 @@ FILES = {
         "manifest_version": 3, "name": "Worker Cookies", "version": "1.0",
         "background": {"service_worker": "sw.js"},
         "host_permissions": ["http://shop.test/*"],
+        "content_scripts": [{"matches": ["http://script.test/*"], "js": ["content.js"]}],
     }),
+    "content.js": "document.documentElement.dataset.ran = 'yes';",
     # As Brandsearch's worker fetches for its panel.
     "sw.js": """
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
@@ -285,6 +291,14 @@ def main():
         r = worker(tid, f"{other}/api/user?other", {"headers": bearer})
         got = asked("/api/user?other", host="other.test")
         t.ok("a site the extension hasn't been granted gets no cookie", not account(r) and all(not g["cookie"] for g in got), (r, got))
+
+        script = f"http://script.test:{port}"
+        tab = opened(f"{script}/login", "signed in")
+        t.ok("its content script runs on a site only that names", sv.ev(tab, "document.documentElement.dataset.ran") == "yes")
+        r = worker(tid, f"{script}/whoami?script")
+        got = asked("/whoami?script", host="script.test")
+        t.ok("a worker's fetch there is answered, with no cookie and no Origin",
+             isinstance(r, dict) and r.get("status") == 200 and len(got) == 1 and not got[0]["cookie"] and not got[0]["origin"], (r, got))
 
         page = sv.page("site")
         run(page, f"fetch('{shop}/api/user?page', {{mode: 'no-cors'}}).then(() => 1, () => 0)")

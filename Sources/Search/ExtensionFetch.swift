@@ -62,12 +62,27 @@ enum ExtensionFetch {
     }
 
     /// The extension's own grant for this address, as Chrome's same-site
-    /// rule reads it: explicit, or by its manifest.
+    /// rule reads it: explicit, or by its manifest. Held now, and a host it
+    /// asks to reach (see `asksToReach`).
     static func granted(_ url: URL, to context: WKWebExtensionContext, allowDeclaredLoopback: Bool = true) -> Bool {
         guard let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else { return false }
         let status = context.permissionStatus(for: url)
-        if status == .grantedExplicitly || status == .grantedImplicitly { return true }
+        if status == .grantedExplicitly || status == .grantedImplicitly, asksToReach(url, context.webExtension) { return true }
         return allowDeclaredLoopback && loopback(url) && declares(url, in: context.webExtension.manifest)
+    }
+
+    /// Whether the manifest names this address as a host to reach, and not
+    /// only as a page its content scripts run on or that may message it.
+    /// WebKit needs all of those granted alike, and its status doesn't say
+    /// which one it was; to Chrome only the first is access to the host, and
+    /// a fetch anywhere else is any cross-origin one. Google Dictionary asks
+    /// for no host and runs its script on <all_urls>: its lookup went from
+    /// here with an Origin that its service refuses beside the x-referer it
+    /// sets, and found no definition (#2958). Optional hosts count: whether
+    /// one was given is the status's to say. Paths don't, as in Chrome.
+    static func asksToReach(_ url: URL, _ found: WKWebExtension) -> Bool {
+        found.requestedPermissionMatchPatterns.union(found.optionalPermissionMatchPatterns)
+            .contains { $0.matches(url, options: .ignorePaths) }
     }
 
     /// An app on this Mac its manifest names with a port, as Chrome takes
