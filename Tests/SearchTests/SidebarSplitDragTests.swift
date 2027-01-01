@@ -215,6 +215,56 @@ final class SidebarSplitDragTests: XCTestCase {
         XCTAssertTrue(browser.splits.isEmpty)
     }
 
+    /// A group in the space changes how the place is found (RowPlacement),
+    /// not what is seen: the same card off the same row, and the same line,
+    /// for a loose tab and for one of the group's own.
+    func testArcCarryIsTheSameCardAndLineWithAGroup() async throws {
+        let (browser, t, window) = try await setUp(arc: true)
+        let previous = browser.prefs.splitsOnDrop
+        defer { browser.prefs.splitsOnDrop = previous }
+        browser.prefs.splitsOnDrop = false
+        browser.prefs.usesTabGroups = true
+        let group = browser.addTabGroup(containing: t[1])
+        browser.move(t[2], toGroup: group)
+        browser.editingGroupID = nil
+        // The rows spring to make room for the group.
+        try await Task.sleep(for: .seconds(1))
+        for held in [t[0], t[1]] {
+            // A row is told of only while it is in front.
+            browser.select(held)
+            try await settle()
+            let row = try XCTUnwrap(SideBar.liveRows[held.id])
+            browser.select(t[3])
+            try await settle()
+            let start = NSPoint(x: 90, y: window.frame.height - row.midY)
+            try await send(.leftMouseDown, at: start, in: window)
+            try await send(.leftMouseDragged, at: NSPoint(x: start.x + 12, y: start.y), in: window)
+            let panel = try XCTUnwrap(TabLift.shared.content?.window)
+            XCTAssertTrue(panel.isVisible, "a card while still inside the column")
+            XCTAssertEqual(TabLift.shared.shown, held.id)
+            let card = panel.frame.insetBy(dx: 24, dy: 24)
+            XCTAssertEqual(card.width, row.width, accuracy: 1, "its row's size")
+            XCTAssertEqual(card.height, row.height, accuracy: 1)
+            XCTAssertEqual(card.minX - window.frame.minX, row.minX + 12, accuracy: 1, "lifted off its row")
+            XCTAssertEqual(window.frame.maxY - card.maxY, row.minY, accuracy: 1)
+            XCTAssertEqual(SideBar.window["looseLine"], -1, "nothing to show where it already is")
+            let foot = NSPoint(x: start.x, y: 60)
+            try await send(.leftMouseDragged, at: foot, in: window)
+            try await settle()
+            XCTAssertEqual(try XCTUnwrap(SideBar.window["looseLine"]), try XCTUnwrap(SideBar.window["total"]), accuracy: 1,
+                           "under the last row")
+            XCTAssertEqual(panel.frame.size, card.insetBy(dx: -24, dy: -24).size)
+            XCTAssertEqual(browser.activeID, t[3].id, "the page under the drag never changes")
+            try await send(.leftMouseUp, at: foot, in: window)
+            try await settle()
+            XCTAssertFalse(panel.isVisible)
+            XCTAssertEqual(browser.tabs.last?.id, held.id, "lands where the line was")
+            XCTAssertNil(browser.group(of: held))
+            XCTAssertEqual(browser.activeID, t[3].id)
+            XCTAssertEqual(SideBar.window["looseLine"], -1)
+        }
+    }
+
     /// Draw both actual floating cards away from the screen. The loose row
     /// keeps its label (including a manual rename), sizing and selected
     /// ground; the ordinary tear-out pill keeps its page title and shape.

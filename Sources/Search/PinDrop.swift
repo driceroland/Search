@@ -77,9 +77,13 @@ enum PinDrop {
 
     /// The insertion hint among fixed rows: the original row keeps its
     /// height. The slot is still the one the drop uses, not another target.
-    static func looseLine(insertion: Int, carrying index: Int, steps: [CGFloat], gap: CGFloat) -> CGFloat? {
-        guard steps.indices.contains(index), (0...steps.count).contains(insertion),
-              looseSlot(insertion: insertion, carrying: index) != index else { return nil }
+    /// `carrying` is nil for a tab out of a group, with no place here yet.
+    static func looseLine(insertion: Int, carrying index: Int?, steps: [CGFloat], gap: CGFloat) -> CGFloat? {
+        guard (0...steps.count).contains(insertion) else { return nil }
+        if let index {
+            guard steps.indices.contains(index),
+                  looseSlot(insertion: insertion, carrying: index) != index else { return nil }
+        }
         let before = steps.prefix(insertion).reduce(0, +)
         return before - (insertion == steps.count ? gap : gap / 2)
     }

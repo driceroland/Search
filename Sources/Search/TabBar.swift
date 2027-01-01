@@ -1782,8 +1782,10 @@ struct Carried: ViewModifier {
     /// (GroupDropFrames). Not in the column, which works that out.
     var reportsGroup = true
     var placement: RowPlacementGesture?
-    /// A loose Arc row leaves its source marked while the label travels.
-    var originPreview = false
+    /// An Arc row leaves its source marked while a card its size travels.
+    /// This is the first row of its run, in `space`: the one picked up is
+    /// `steps` further down.
+    var card: CGRect?
     var cancelsOnEscape = false
     var heading: String?
     var editingHeading = false
@@ -1812,6 +1814,7 @@ struct Carried: ViewModifier {
     @State private var merging = false
 
     private var guided: Bool { placement != nil }
+    private var originPreview: Bool { card != nil }
     @Environment(\.greys) private var greys
     @Environment(\.colorScheme) private var scheme
     @State private var rowFace: TabLift.RowFace?
@@ -1841,15 +1844,13 @@ struct Carried: ViewModifier {
                             start = Carried.leading(of: index, in: steps)
                             origin = place
                             overPage = false
-                            if originPreview, let browser, let place {
+                            if let card, let browser {
                                 let prefs = browser.prefs
-                                let width = prefs.columnWidth - 20
-                                let height = prefs.sideRow
-                                let within = max(0, value.startLocation.y - place)
-                                rowFace = TabLift.RowFace(width: width, height: height, titleSize: prefs.sideTitle,
+                                let within = max(0, value.startLocation.y - card.minY - start)
+                                rowFace = TabLift.RowFace(width: card.width, height: card.height, titleSize: prefs.sideTitle,
                                                          markSize: prefs.roomyTabs ? 18 : 16, dark: scheme == .dark,
-                                                         grab: CGPoint(x: min(width, max(0, value.startLocation.x)),
-                                                                       y: within.truncatingRemainder(dividingBy: height)))
+                                                         grab: CGPoint(x: min(card.width, max(0, value.startLocation.x - card.minX)),
+                                                                       y: within.truncatingRemainder(dividingBy: card.height)))
                             } else { rowFace = nil }
                             CarryGuard.open(ticket, escape: guided || cancelsOnEscape ? {
                                 callOff()
@@ -2107,10 +2108,12 @@ struct Carried: ViewModifier {
     /// label follows the hand.
     private func labeled(_ content: Content) -> some View {
         content.opacity(held && drawsPreview ? 0.45 : 1)
-            .background {
-                if held, originPreview {
+            .background(alignment: .leading) {
+                if held, let card {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(greys.hover)
+                        .frame(width: card.width)
+                        .padding(.leading, card.minX)
                         .allowsHitTesting(false)
                 }
             }

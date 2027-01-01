@@ -151,18 +151,132 @@ final class RowCarryTests: XCTestCase {
         let first = browser.tabs[0].id
         let window = makeWindow(browser)
         try await settle()
+        let end = try await holdAtTheFoot(from: point(y: 14, in: window), in: window)
+        try await send(.leftMouseUp, at: end, in: window)
+        try await settle()
+        XCTAssertEqual(browser.tabs.last?.id, first, "landed last")
+    }
+
+    /// In the Arc column the press leaves the page alone, so the tab carried
+    /// is not the one in front, whose row is always drawn. Its own row has to
+    /// be too: gone from a long list as it scrolled by, it took the drag
+    /// with it, and the tab stayed first.
+    func testAnArcTabThatIsNotInFrontIsCarriedDownALongList() async throws {
+        let (browser, window) = try await longArcColumn()
+        let first = browser.tabs[0].id, front = browser.activeID
+        let end = try await holdAtTheFoot(from: point(y: 14, in: window), in: window)
+        XCTAssertEqual(CarryGuard.count, 1, "still in the hand")
+        XCTAssertEqual(browser.activeID, front, "the page never changes")
+        try await send(.leftMouseUp, at: end, in: window)
+        try await settle()
+        XCTAssertEqual(browser.tabs.last?.id, first, "landed last")
+        XCTAssertEqual(browser.activeID, front)
+    }
+
+    /// Out over the page nothing is shown among the rows. The row is still
+    /// in the hand, however far the list has gone by since.
+    func testAnArcTabCarriedDownALongListGoesOverThePageAndBack() async throws {
+        let (browser, window) = try await longArcColumn()
+        let first = browser.tabs[0].id
+        let end = try await holdAtTheFoot(from: point(y: 14, in: window), in: window)
+        for x in [browser.prefs.columnWidth + 30, end.x] {
+            handAt(NSPoint(x: x, y: end.y), in: window)
+            try await send(.leftMouseDragged, at: NSPoint(x: x, y: end.y), in: window)
+            // A row let go of takes its drag with it once it has faded.
+            try await Task.sleep(for: .seconds(1))
+            XCTAssertEqual(CarryGuard.count, 1, "still in the hand")
+        }
+        try await send(.leftMouseUp, at: end, in: window)
+        try await settle()
+        XCTAssertEqual(browser.tabs.last?.id, first, "landed last")
+    }
+
+    /// The same with a group in the space, where the hand's place is found
+    /// another way (RowPlacement).
+    func testAnArcTabIsCarriedDownALongListWithAGroup() async throws {
+        try await carryDownALongListWithAGroup(member: false)
+    }
+
+    func testAnArcTabIsCarriedOutOfItsGroupDownALongList() async throws {
+        try await carryDownALongListWithAGroup(member: true)
+    }
+
+    /// The first loose tab, or the group's first.
+    private func carryDownALongListWithAGroup(member: Bool) async throws {
+        let (browser, window) = try await longArcColumn(group: true)
+        let held = try XCTUnwrap(browser.tabs(in: member ? browser.tabGroups[0].id : nil).first)
+        let front = try XCTUnwrap(browser.tabs.last)
+        // Its row is told of only while it is in front.
+        browser.select(held)
+        try await settle()
+        let row = try XCTUnwrap(SideBar.liveRows[held.id])
+        browser.select(front)
+        try await settle()
+        try await scrollToTheTop(window)
+        let end = try await holdAtTheFoot(from: NSPoint(x: 70, y: window.frame.height - row.midY), in: window)
+        XCTAssertEqual(CarryGuard.count, 1, "still in the hand")
+        XCTAssertEqual(browser.activeID, front.id, "the page never changes")
+        try await send(.leftMouseUp, at: end, in: window)
+        try await settle()
+        XCTAssertEqual(browser.tabs.last?.id, held.id, "landed last")
+        XCTAssertNil(browser.group(of: held))
+        XCTAssertEqual(browser.activeID, front.id)
+    }
+
+    /// A hundred and twenty tabs in the Arc column, the last in front; the
+    /// first three in a group if asked for.
+    private func longArcColumn(group: Bool = false) async throws -> (Browser, NSWindow) {
+        let browser = makeBrowser()
+        let prefs = browser.prefs
+        let hadArc = prefs.arcSidebar
+        addTeardownBlock { @MainActor in
+            prefs.arcSidebar = hadArc
+        }
+        prefs.arcSidebar = true
+        for index in 6...120 {
+            browser.newTab()
+            browser.tabs.last?.restore(url: URL(string: "about:blank#\(index)")!, title: "\(index)")
+        }
+        if group {
+            prefs.usesTabGroups = true
+            let tabs = browser.tabs
+            let id = browser.addTabGroup(containing: tabs[0])
+            for tab in tabs[1...2] { browser.move(tab, toGroup: id) }
+            browser.editingGroupID = nil
+        }
+        browser.select(try XCTUnwrap(browser.tabs.last))
+        let window = makeWindow(browser)
+        browser.window = window
+        try await settle()
+        try await scrollToTheTop(window)
+        return (browser, window)
+    }
+
+    /// A long list opens at the tab in front. To where the first ones are.
+    private func scrollToTheTop(_ window: NSWindow) async throws {
+        let scroll = try XCTUnwrap(window.contentView.flatMap(scrollView), "a long list scrolls")
+        scroll.contentView.scroll(to: .zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
+        try await settle()
+    }
+
+    /// Picked up at `start`, carried to the foot of the column and held there
+    /// until it has scrolled all the way down. Where the hand is then.
+    private func holdAtTheFoot(from start: NSPoint, in window: NSWindow) async throws -> NSPoint {
         let content = try XCTUnwrap(window.contentView)
-        let scroll = try XCTUnwrap(scrollView(in: content), "thirty rows scroll")
+        let scroll = try XCTUnwrap(scrollView(in: content), "the rows scroll")
         let frame = scroll.convert(scroll.bounds, to: nil)
-        let start = point(y: 14, in: window)
-        defer { EdgeScroll.testHand = nil }
-        EdgeScroll.testHand = (window, start)
+        addTeardownBlock { @MainActor in
+            EdgeScroll.testHand = nil
+            TabDrag.testPointer = nil
+        }
+        handAt(start, in: window)
         try await send(.leftMouseDown, at: start, in: window)
-        var y = start.y
-        while y > frame.minY + 6 {
-            y = max(frame.minY + 6, y - 8)
-            EdgeScroll.testHand = (window, NSPoint(x: start.x, y: y))
-            try await send(.leftMouseDragged, at: NSPoint(x: start.x, y: y), in: window)
+        var hand = start
+        while hand.y > frame.minY + 6 {
+            hand.y = max(frame.minY + 6, hand.y - 8)
+            handAt(hand, in: window)
+            try await send(.leftMouseDragged, at: hand, in: window)
         }
         // Held until the column has gone all the way down.
         // The end asked for each time: a lazy column's height is a guess
@@ -178,9 +292,13 @@ final class RowCarryTests: XCTestCase {
         // The place it would land follows the last step of the scroll: on a
         // busy Mac, let go at once it was still the one before.
         try await settle()
-        try await send(.leftMouseUp, at: NSPoint(x: start.x, y: y), in: window)
-        try await settle()
-        XCTAssertEqual(browser.tabs.last?.id, first, "landed last")
+        return hand
+    }
+
+    /// Where the hand is, for what asks the pointer and not the event.
+    private func handAt(_ point: NSPoint, in window: NSWindow) {
+        EdgeScroll.testHand = (window, point)
+        TabDrag.testPointer = window.convertToScreen(NSRect(origin: point, size: .zero)).origin
     }
 
     private func scrollView(in view: NSView) -> NSScrollView? {
