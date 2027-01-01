@@ -1445,6 +1445,7 @@ final class Browser: NSObject, ObservableObject {
                     } else {
                         offerAppleSave(login, origin: origin, tabID: tab, updateOnly: true)
                     }
+                case .sent: self?.announce("Sent to Apple Passwords")
                 case .unconfirmed: self?.announce("Couldn't confirm the save. Check Apple Passwords.")
                 }
             } catch is CancellationError {

@@ -601,11 +601,10 @@ enum AppleMessages {
         }
         let answer = try readSealed(reply, client, key: key)
         if reply["cmd"] as? Int == AppleCommand.loginNames.rawValue {
+            let listed = answer["Entries"] != nil || answer.keys.contains { $0.hasPrefix("Entry_") }
+            if !listed, (try? saveStatus(answer)) == 0 { return .silent }
             // An unchanged list proves nothing about an existing password.
             guard !updating else { return .unclear }
-            if try saveStatus(answer) == 0, answer["Entries"] == nil, !answer.keys.contains(where: { $0.hasPrefix("Entry_") }) {
-                return .silent
-            }
             return try readSaveLogins(answer).contains {
                 $0.user == user && ApplePasswords.belongs($0.sites, to: host, wide: false)
             } ? .saved : .unclear

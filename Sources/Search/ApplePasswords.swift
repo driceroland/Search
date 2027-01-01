@@ -645,6 +645,10 @@ final class ApplePasswords: ObservableObject {
 
     enum SaveResult: Equatable {
         case saved, alreadyExists, accountChanged, unconfirmed
+        /// A change the helper took and answered as it answers every one: done,
+        /// whether its own question got a yes or a no. Only the password could
+        /// tell, and reading it back would ask for Touch ID.
+        case sent
     }
 
     /// Where a save is, for the log and for the line that says it failed:
@@ -700,6 +704,7 @@ final class ApplePasswords: ObservableObject {
                 switch try AppleMessages.confirmsSave(reply, user: user, host: host, updating: updating, client: client, key: key) {
                 case .saved: return .saved
                 case .unclear: return .unconfirmed
+                case .silent where updating: return .sent
                 case .silent: break
                 }
                 // Written, or turned down in the helper's own question: the
@@ -714,7 +719,7 @@ final class ApplePasswords: ObservableObject {
                 let found = try AppleMessages.readSaveLogins(AppleMessages.readSealed(after, client, key: key))
                 return found.contains { $0.user == user && Self.belongs($0.sites, to: host) } ? .saved : .unconfirmed
             }
-        } catch ApplePasswordsError.status(7) {
+        } catch ApplePasswordsError.status(7) where saveStep != .recheck {
             return .alreadyExists
         } catch {
             if pairing == dropped, let error = error as? ApplePasswordsError { dropIfSessionLost(error, during: saveStep.rawValue) }
