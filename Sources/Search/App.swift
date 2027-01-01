@@ -1630,6 +1630,7 @@ struct ContentView: View {
                 browser.tabSwitcher.cancel()
                 if browser.commandHeld { browser.commandHeld = false }
                 if browser.spaceKeysHeld { browser.spaceKeysHeld = false }
+                browser.hideRowNumbers()
                 measureLights()
                 // Not in full screen, a split's half included: there macOS
                 // brings its own buttons down with the title bar, and ours,
@@ -1665,6 +1666,7 @@ struct ContentView: View {
                     browser.tabSwitcher.cancel()
                     if browser.commandHeld { browser.commandHeld = false }
                     if browser.spaceKeysHeld { browser.spaceKeysHeld = false }
+                    browser.hideRowNumbers()
                     SecureInput.scheduleRelease()
                 }
             }
@@ -2090,6 +2092,7 @@ struct ContentView: View {
                 let held = browser.prefs.showsTabShortcuts && KeyCombo.holdsTabNumbers(event.modifierFlags)
                     && !(KeyCombo.spacesOnCommand && browser.tabSwitcher.active)
                 if browser.commandHeld != held { browser.commandHeld = held }
+                browser.rowKeysFlags(event.modifierFlags)
                 // The spaces' key, for their buttons' numbers (idea 1451):
                 // not while ⌃Tab's cards are up.
                 let spacesHeld = browser.prefs.showsTabShortcuts && browser.showsSpaces
@@ -2105,6 +2108,7 @@ struct ContentView: View {
                 return event
             }
             ContentView.keyed(event)
+            browser.rowKeysKeyDown(event)
             // Escape while a page holds the pointer (a game, see PointerLock)
             // is the page's, which lets the pointer go on it, ahead of the
             // find bar, the field, or a full screen's Esc twice.
@@ -2720,6 +2724,15 @@ struct ContentView: View {
                 return true
             }
             return false
+        }
+
+        // ⌘1–⌘9 with Search Tabs or the new tab field up take their rows (RowKeys.swift),
+        // ahead of the tabs and spaces the keys switch to otherwise.
+        if flags.intersection([.command, .shift, .option, .control]) == .command,
+           let number = ContentView.digits[event.keyCode], number != 0,
+           browser.rowKeysLive, let window, event.window === window, ContentView.inAddressField(window) {
+            browser.takeRow(number)
+            return true
         }
 
         // Shift-Return in the address field, with an engine chosen for it in

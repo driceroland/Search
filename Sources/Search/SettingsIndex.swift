@@ -1106,6 +1106,11 @@ enum SettingsIndex {
               title: "Bookmarks after places you've been", detail: "In the address field's list, History comes first and your bookmarks follow",
               more: "Typing in ⌘T's or ⌘L's field lists your bookmarks first, then where you have been. With this on, the place you most likely mean from History comes first, and a bookmark that matches comes right after it. A page that is both still shows once, as the bookmark.",
               keys: ["field.bookmarksAfter"], words: ["bookmarks", "history", "order", "suggestions", "cmd t", "cmd l", "first", "top", "list", "address"], advanced: true, within: "field.extras"),
+        .init(id: "field.rowKeys", group: "opening", icon: "command",
+              title: "Row numbers while ⌘ is held", detail: "In Search Tabs and the new tab field, ⌘1, ⌘2… take the rows",
+              more: "Hold ⌘ alone for a moment and the rows show their numbers, also while ⌘K walks through Search Tabs. With neither list up, ⌘1–9 switch tabs as before.",
+              keys: ["field.rowKeys"], words: ["numbers", "shortcut", "cmd 1", "raycast", "switcher", "search tabs", "cmd k", "cmd t", "list", "rows"],
+              advanced: true, within: "field.extras"),
         .init(id: "commandbar", group: "opening", icon: "chevron.right.square",
               title: "Address bar commands", detail: "\"settings\" or \"new tab\" alone in the address field goes there",
               more: "Part of a name, like \"down\" or \"dwn\", shows the command lower in the list, with every menu command and Settings page whose name has the words typed, as Arc's Command Bar.",
@@ -2060,6 +2065,9 @@ extension SettingsIndex {
         case "field.bookmarksAfter":
             guard let on = value as? Bool else { return false }
             prefs.bookmarksAfterHistory = on
+        case "field.rowKeys":
+            guard let on = value as? Bool else { return false }
+            prefs.rowKeys = on
         case "sidebar.floating":
             guard let on = value as? Bool else { return false }
             prefs.floatingColumn = on

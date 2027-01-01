@@ -13,6 +13,9 @@ final class FieldState: ObservableObject {
     /// the arrow keys: Return takes it, and the field keeps what was typed.
     @Published var pickedByTyping = false
     @Published var siteOffer: SearchSite?
+    /// ⌘1–⌘9 shown on the rows, with ⌘ held (RowKeys.swift).
+    @Published var rowNumbers = false
+    var rowNumbersSoon: DispatchWorkItem?
 }
 
 /// One field, in the middle, and the few places it thinks you mean. It takes
@@ -283,7 +286,8 @@ struct Omnibox: View {
             ForEach(Array(browser.offers.enumerated()), id: \.element.id) { index, offer in
                 // Not in ⌘K, where every row but the last is an open tab.
                 Row(offer: offer, picked: browser.picked == index,
-                    switches: !browser.summoning && browser.picked == index && browser.switchesToTab(offer))
+                    switches: !browser.summoning && browser.picked == index && browser.switchesToTab(offer),
+                    number: browser.rowNumber(index))
                     .contentShape(Rectangle())
                     .onTapGesture { browser.take(offer) }
             }
@@ -314,6 +318,8 @@ struct Omnibox: View {
         let picked: Bool
         /// Return on it goes to a tab already open, and it says so.
         var switches = false
+        /// ⌘ and this takes the row, shown while ⌘ is held (RowKeys.swift).
+        var number: Int?
 
         @State private var hovering = false
 
@@ -372,7 +378,13 @@ struct Omnibox: View {
                 }
                 Spacer(minLength: 0)
                 // A command's key, as Arc's Command Bar shows it.
-                if case .command(let command) = offer.kind, let key = command.key {
+                if let number {
+                    Text("⌘\(number)")
+                        .font(.system(size: 12))
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.muted)
+                        .accessibilityLabel("Command \(number)")
+                } else if case .command(let command) = offer.kind, let key = command.key {
                     Text(key)
                         .font(.system(size: 12))
                         .foregroundStyle(Palette.muted)
