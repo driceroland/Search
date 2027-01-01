@@ -173,6 +173,7 @@ enum Store {
     /// Called before anything is loaded into a website store: from then on
     /// stores are told at once, and those that waited are told now.
     @MainActor static func network() {
+        guard !ExitCleanup.shouldDeferNetwork() else { return }
         guard !networking else { return }
         networking = true
         if let monitor = firstInput { NSEvent.removeMonitor(monitor) }

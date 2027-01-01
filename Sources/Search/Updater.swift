@@ -355,6 +355,7 @@ final class Updater: ObservableObject {
     }
 
     private var relaunchRequested = false
+    var isRelaunchRequested: Bool { relaunchRequested }
 
     func cancelRelaunch() { relaunchRequested = false }
 

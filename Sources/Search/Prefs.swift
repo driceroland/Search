@@ -1388,6 +1388,31 @@ final class Preferences: ObservableObject {
             ClickIDs.on = removesClickIDs
         }
     }
+    /// Settings › Privacy › Clear browsing data on exit. Off unless turned on.
+    @Published var clearOnExit: Bool {
+        didSet { store.set(clearOnExit, forKey: "privacy.clearOnExit") }
+    }
+    /// Clears cookies and sign-ins on exit, except sites in clearOnExitKeepSites.
+    @Published var clearOnExitCookies: Bool {
+        didSet { store.set(clearOnExitCookies, forKey: "privacy.clearOnExit.cookies") }
+    }
+    /// Clears caches for all sites and site storage (localStorage, IndexedDB,
+    /// service workers) for non-kept sites on exit.
+    @Published var clearOnExitStorageAndCache: Bool {
+        didSet { store.set(clearOnExitStorageAndCache, forKey: "privacy.clearOnExit.storageAndCache") }
+    }
+    /// Clears browsing history on exit, including kept sites.
+    @Published var clearOnExitHistory: Bool {
+        didSet { store.set(clearOnExitHistory, forKey: "privacy.clearOnExit.history") }
+    }
+    /// Clears saved site permissions on exit, except sites in clearOnExitKeepSites.
+    @Published var clearOnExitPermissions: Bool {
+        didSet { store.set(clearOnExitPermissions, forKey: "privacy.clearOnExit.permissions") }
+    }
+    /// Multiline list of sites to keep when clearing browsing data on exit.
+    @Published var clearOnExitKeepSites: String {
+        didSet { store.set(clearOnExitKeepSites, forKey: "privacy.clearOnExit.keepSites") }
+    }
     /// Whether sites may ask for a passkey here. Off sends them to the
     /// password instead — the only thing that works in a build without
     /// Apple's browser entitlement.
@@ -2711,6 +2736,12 @@ final class Preferences: ObservableObject {
         let removes = store.object(forKey: "privacy.clickIDs") as? Bool ?? true
         removesClickIDs = removes
         ClickIDs.on = removes
+        clearOnExit = store.bool(forKey: "privacy.clearOnExit")
+        clearOnExitCookies = store.object(forKey: "privacy.clearOnExit.cookies") as? Bool ?? true
+        clearOnExitStorageAndCache = store.object(forKey: "privacy.clearOnExit.storageAndCache") as? Bool ?? true
+        clearOnExitHistory = store.object(forKey: "privacy.clearOnExit.history") as? Bool ?? true
+        clearOnExitPermissions = store.bool(forKey: "privacy.clearOnExit.permissions")
+        clearOnExitKeepSites = store.string(forKey: "privacy.clearOnExit.keepSites") ?? ""
         // Offered by default only in a build that can actually do them —
         // one with Apple's browser entitlement and its profile embedded. A
         // choice made under the other kind of build is not a choice about

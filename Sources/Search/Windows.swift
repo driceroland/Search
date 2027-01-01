@@ -1245,6 +1245,7 @@ enum Browsers {
 
     /// At launch, once the first window is up.
     static func restoreOnce() {
+        guard !ExitCleanup.shouldDeferRestore() else { return }
         guard !restored else { return }
         restored = true
         restore()

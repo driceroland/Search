@@ -126,6 +126,13 @@ final class Profiles: ObservableObject {
     /// The profile stores made so far, Personal's aside.
     static var madeStores: [WKWebsiteDataStore] { Array(stores.values) }
 
+    /// Returns an already-instantiated store without creating one or starting
+    /// session-cookie restoration.
+    static func existingStore(_ id: UUID) -> WKWebsiteDataStore? {
+        if id == Profile.personalID { return Store.websites }
+        return stores[id]
+    }
+
     /// The profile whose own store this is, if it is one: Personal's is the
     /// store there always was, any other's is held by identifier. A test
     /// run's Personal store is made by identifier each time it is asked for,
