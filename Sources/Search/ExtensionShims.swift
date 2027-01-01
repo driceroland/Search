@@ -5937,7 +5937,36 @@ enum ExtensionShims {
           }
         };
         const create = menus.create.bind(menus), update = menus.update.bind(menus);
-        put(menus, "create", (props, callback) => readable(create, mend(props), callback));
+        // A manifest can load with invalid size keys that would make WebKit reject the entire menu action.
+        const menuIcons = () => {
+          const manifest = runtime.getManifest();
+          for (const source of [manifest.icons, manifest.action?.default_icon, manifest.browser_action?.default_icon]) {
+            if (typeof source === "string" && source.trim()) {
+              return source;
+            }
+            if (source && typeof source === "object" && !Array.isArray(source)) {
+              const entries = Object.entries(source).filter(([size, path]) =>
+                /^[1-9]\d*$/.test(size) && Number.isSafeInteger(Number(size)) && typeof path === "string" && path.trim());
+              if (entries.length) {
+                return Object.fromEntries(entries);
+              }
+            }
+          }
+        };
+        const createWithIcon = (props, callback) => {
+          if (props && typeof props === "object" && props.parentId == null && props.type !== "separator" && !("icons" in props || "iconVariants" in props || "icon_variants" in props)) {
+            try {
+              const icons = menuIcons();
+              if (icons) {
+                return create({ ...props, icons }, callback);
+              }
+            } catch (e) {
+              // If WebKit rejects the suggested icon before registration, keep the original command.
+            }
+          }
+          return create(props, callback);
+        };
+        put(menus, "create", (props, callback) => readable(createWithIcon, mend(props), callback));
         put(menus, "update", (id, props, callback) => readable((p, cb) => update(id, p, cb), mend(props), callback));
       }
 

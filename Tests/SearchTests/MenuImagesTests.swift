@@ -85,4 +85,58 @@ final class MenuImagesTests: XCTestCase {
         item.showImageAlways()
         XCTAssertTrue(item.drawsImage)
     }
+
+    private func icon(_ color: NSColor) -> NSImage {
+        NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
+            color.setFill()
+            rect.fill()
+            return true
+        }
+    }
+
+    func testGroupUsesTheSharedActionImageAndLeavesOtherMenusAlone() {
+        let menu = NSMenu()
+        let group = menu.addItem(withTitle: "Example", action: nil, keyEquivalent: "")
+        group.target = group
+        let submenu = NSMenu()
+        group.submenu = submenu
+        for title in ["First", "Second"] {
+            let item = submenu.addItem(withTitle: title, action: nil, keyEquivalent: "")
+            item.target = item
+            item.image = icon(.blue)
+        }
+        let unrelated = menu.addItem(withTitle: group.title, action: nil, keyEquivalent: "")
+        unrelated.submenu = NSMenu()
+        let original = submenu.items[0].image
+        menu.showExtensionIcons()
+        XCTAssertTrue(group.drawsImage)
+        XCTAssertTrue(group.image === original)
+        XCTAssertTrue(group.submenu === submenu)
+        XCTAssertTrue(submenu.items.allSatisfy(\.drawsImage))
+        XCTAssertNil(unrelated.image)
+    }
+
+    func testDifferentOrMissingIconsDoNotIdentifyTheGroup() {
+        let menu = NSMenu()
+        let group = menu.addItem(withTitle: "Example", action: nil, keyEquivalent: "")
+        group.target = group
+        let submenu = NSMenu()
+        group.submenu = submenu
+        let first = submenu.addItem(withTitle: "First", action: nil, keyEquivalent: "")
+        first.target = first
+        first.image = icon(.blue)
+        let second = submenu.addItem(withTitle: "Second", action: nil, keyEquivalent: "")
+        second.target = second
+        menu.showExtensionIcons()
+        XCTAssertNil(group.image)
+        second.image = icon(.red)
+        menu.showExtensionIcons()
+        XCTAssertNil(group.image)
+        let custom = icon(.green)
+        group.image = custom
+        second.image = first.image
+        menu.showExtensionIcons()
+        XCTAssertTrue(group.image === custom)
+        XCTAssertTrue(group.drawsImage)
+    }
 }
