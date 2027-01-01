@@ -2485,6 +2485,11 @@ final class Preferences: ObservableObject {
     @Published var bookmarksAfterHistory: Bool {
         didSet { store.set(bookmarksAfterHistory, forKey: "field.bookmarksAfter") }
     }
+    /// ⌘ held alone over Search Tabs or the new tab field numbers its rows,
+    /// and ⌘1–⌘9 take them in place of switching tabs. Off unless asked for.
+    @Published var rowKeys: Bool {
+        didSet { store.set(rowKeys, forKey: "field.rowKeys") }
+    }
     /// The floating field finds your open tabs and pins as you type, above
     /// the places a new tab would go, and Return goes to the open one, as
     /// Arc's ⌘T does (Browser.tabOffers). Off unless asked for.
@@ -2902,6 +2907,7 @@ final class Preferences: ObservableObject {
         showsDownloadSpeed = store.bool(forKey: "downloads.speed")
         tabNumberStays = store.bool(forKey: "tabs.numberStays")
         bookmarksAfterHistory = store.bool(forKey: "field.bookmarksAfter")
+        rowKeys = store.bool(forKey: "field.rowKeys")
         downloadsOpening = store.string(forKey: "downloads.open").flatMap(DownloadsOpening.init(rawValue:)) ?? .tab
         let links = store.object(forKey: "links.show") as? Bool ?? true
         showsLinks = links

@@ -1449,6 +1449,7 @@ struct SettingsPanel: View {
         case "newtab.high": Switch(on: $prefs.newTabFieldHigh)
         case "newtab.arc": Switch(on: $prefs.arcTabPopup)
         case "field.bookmarksAfter": Switch(on: $prefs.bookmarksAfterHistory)
+        case "field.rowKeys": Switch(on: $prefs.rowKeys)
         case "news.note": Switch(on: $prefs.updateNote)
         case "start.fresh":
             Picker("", selection: $prefs.startupMode) {
