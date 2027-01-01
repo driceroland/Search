@@ -34,6 +34,8 @@ checked:
 - nor does a site only its content scripts run on, and no Origin either: to
   Chrome that is no access to the host, and WebKit's own fetch goes (Google
   Dictionary's service refused the Origin ExtensionFetch adds, #2958);
+- a fetch to the granted site that is redirected to such a site still gets
+  there, without that site's cookies, and nothing it sets is kept;
 - `extensions.credentialedFetch` off stops it.
 """
 import json
@@ -94,6 +96,10 @@ class Site(BaseHTTPRequestHandler):
             self.send(200, "text/html", "<!doctype html><title>Welcome back</title><p>Sign in")
         elif path == "/whoami":
             self.send(200, "text/html", f"<!doctype html><title>{cookie or 'none'}</title>")
+        elif path == "/onward":
+            self.send(302, "text/plain", "", [("Location", "http://script.test:%d/landed" % self.server.server_port)])
+        elif path == "/landed":
+            self.send(200, "text/plain", "landed", [("Set-Cookie", "planted=1; Path=/; Max-Age=3600; SameSite=Lax")])
         elif path.startswith("/api/") and not signed:
             # The gate: no session, no API, whatever token came.
             self.send(307, "text/plain", "Redirecting...", [("Location", "/welcome")])
@@ -299,6 +305,14 @@ def main():
         got = asked("/whoami?script", host="script.test")
         t.ok("a worker's fetch there is answered, with no cookie and no Origin",
              isinstance(r, dict) and r.get("status") == 200 and len(got) == 1 and not got[0]["cookie"] and not got[0]["origin"], (r, got))
+
+        r = worker(tid, f"{shop}/onward")
+        sent, got = asked("/onward"), asked("/landed", host="script.test")
+        t.ok("a redirect from the granted site to that one still arrives, with the first's cookie and not the second's",
+             isinstance(r, dict) and r.get("text") == "landed" and len(sent) == 1 and "session=1" in sent[0]["cookie"]
+             and len(got) == 1 and not got[0]["cookie"], (r, sent, got))
+        title = sv.ev(opened(f"{script}/whoami?planted", "session"), "document.title") or ""
+        t.ok("and what it sets there isn't kept", "session=1" in title and "planted" not in title, title)
 
         page = sv.page("site")
         run(page, f"fetch('{shop}/api/user?page', {{mode: 'no-cors'}}).then(() => 1, () => 0)")
