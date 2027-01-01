@@ -1200,6 +1200,7 @@ struct SettingsPanel: View {
         case "sidebar.icons.bookmarks": Switch(on: $prefs.iconBookmarks)
         case "bookmarks.side.reuse": Switch(on: $prefs.sideBookmarksReuse)
         case "bookmarks.open": BookmarksOpeningPicker(prefs: prefs)
+        case "history.open": HistoryOpeningPicker(prefs: prefs)
         case "motion.instant": Switch(on: $prefs.instantMotion)
         case "motion.downloads": Switch(on: $prefs.animatesDownloads)
         case "motion.snappySpaces": Switch(on: $prefs.snappySpaces)
@@ -2805,6 +2806,20 @@ private struct FolderKeepsPicker: View {
     var body: some View {
         Picker("Open pins stay under a folded folder", selection: $prefs.folderKeeps) {
             ForEach(FolderKeeps.allCases) { Text($0.title).tag($0) }
+        }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .fixedSize()
+    }
+}
+
+/// Settings › Appearance › Tabs › Open History, as Open Bookmarks' menu is.
+private struct HistoryOpeningPicker: View {
+    @ObservedObject var prefs: Preferences
+
+    var body: some View {
+        Picker("Open History", selection: $prefs.historyOpening) {
+            ForEach(HistoryOpening.allCases) { Text($0.title).tag($0) }
         }
         .labelsHidden()
         .pickerStyle(.menu)

@@ -3,7 +3,7 @@ import SwiftUI
 import XCTest
 @testable import Search
 
-/// Bookmarks and Downloads over the column's rows (ColumnPage): each off
+/// Bookmarks, Downloads and History over the column's rows (ColumnPage): each off
 /// unless asked for, each button bringing and taking away its own sheet, and
 /// a step past the first space going Bookmarks, then Downloads, and back
 /// the same way. On the model only: no window is ever shown.
@@ -14,7 +14,7 @@ final class ColumnPagesTests: XCTestCase {
         super.setUp()
     }
 
-    private let keys = ["sidebar", "downloads.open", "bookmarks.open"]
+    private let keys = ["sidebar", "downloads.open", "bookmarks.open", "history.open"]
     private var saved: [(String, Any?)] = []
 
     override func setUp() async throws {
@@ -28,11 +28,12 @@ final class ColumnPagesTests: XCTestCase {
         XCTAssertTrue(NSApp.windows.allSatisfy { !$0.isVisible }, "a window was shown")
     }
 
-    private func browser(downloads: Bool, bookmarks: Bool) -> Browser {
+    private func browser(downloads: Bool, bookmarks: Bool, history: Bool = false) -> Browser {
         let browser = Browser(record: WindowRecord())
         browser.prefs.sidebar = true
         browser.prefs.downloadsOpening = downloads ? .column : .tab
         browser.prefs.bookmarksOpening = bookmarks ? .column : .button
+        browser.prefs.historyOpening = history ? .column : .tab
         return browser
     }
 
@@ -136,6 +137,72 @@ final class ColumnPagesTests: XCTestCase {
         XCTAssertEqual(bookmarks.columnPage, .bookmarks)
     }
 
+    func testHistoryInATabUnlessAskedFor() {
+        Store.settings.removeObject(forKey: "history.open")
+        XCTAssertEqual(Preferences().historyOpening, .tab)
+        let browser = browser(downloads: true, bookmarks: true)
+        XCTAssertFalse(browser.hasColumnPage(.history))
+        browser.showHistory(toggles: true)
+        XCTAssertNil(browser.columnPage)
+        XCTAssertTrue(browser.recalling)
+        // ⌘Y again leaves the tab where it is, as it always has.
+        browser.showHistory(toggles: true)
+        XCTAssertTrue(browser.recalling)
+    }
+
+    func testHistoryKeyBringsAndTakesItsPage() {
+        let browser = browser(downloads: false, bookmarks: false, history: true)
+        browser.showHistory(toggles: true)
+        XCTAssertEqual(browser.columnPage, .history)
+        XCTAssertFalse(browser.recalling, "never a tab as well")
+        browser.showHistory()
+        XCTAssertEqual(browser.columnPage, .history, "the command's palette only ever shows")
+        browser.showHistory(toggles: true)
+        XCTAssertNil(browser.columnPage)
+        // No column to have it in: its tab.
+        browser.prefs.sidebar = false
+        browser.showHistory(toggles: true)
+        XCTAssertNil(browser.columnPage)
+        XCTAssertTrue(browser.recalling)
+    }
+
+    /// The column hidden until the pointer is at its edge: ⌘Y opens the
+    /// tab, as ⇧⌘J opens Downloads' there.
+    func testHistoryInItsTabWithTheColumnAway() {
+        let browser = browser(downloads: true, bookmarks: false, history: true)
+        browser.folded = true
+        browser.showHistory(toggles: true)
+        XCTAssertNil(browser.columnPage)
+        XCTAssertTrue(browser.recalling)
+        browser.showDownloads()
+        XCTAssertTrue(browser.hoarding, "as Downloads do")
+    }
+
+    func testHistoryNearestTheSpaces() {
+        let browser = browser(downloads: true, bookmarks: true, history: true)
+        XCTAssertEqual(browser.columnPageOrder, [.downloads, .bookmarks, .history])
+        XCTAssertTrue(browser.columnPageStep(-1, atFirstSpace: true))
+        XCTAssertEqual(browser.columnPage, .history)
+        XCTAssertTrue(browser.columnPageStep(-1, atFirstSpace: true))
+        XCTAssertEqual(browser.columnPage, .bookmarks)
+        XCTAssertTrue(browser.columnPageStep(1, atFirstSpace: true))
+        XCTAssertEqual(browser.columnPage, .history)
+        XCTAssertTrue(browser.columnPageStep(1, atFirstSpace: true))
+        XCTAssertNil(browser.columnPage)
+    }
+
+    func testHistoryGoesWithItsSetting() {
+        let browser = browser(downloads: false, bookmarks: false, history: true)
+        browser.showHistory()
+        browser.prefs.historyOpening = .tab
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertNil(browser.columnPage)
+    }
+
+    func testOpenHistoryIsFindable() {
+        XCTAssertTrue(SettingsIndex.find("history column").contains { $0.id == "history.open" })
+    }
+
     func testGoesWhenNoLongerInTheColumn() {
         let more = ["sidebar.icons"]
         let kept = more.map { ($0, Store.settings.object(forKey: $0)) }
@@ -205,7 +272,7 @@ final class ColumnPagesTests: XCTestCase {
         let kept = more.map { ($0, Store.settings.object(forKey: $0)) }
         defer { for (key, value) in kept { Store.settings.set(value, forKey: key) } }
 
-        let browser = browser(downloads: true, bookmarks: true)
+        let browser = browser(downloads: true, bookmarks: true, history: true)
         browser.prefs.sidePosition = .left
         browser.prefs.sideHides = false
         browser.prefs.usesSpaces = true
@@ -245,7 +312,7 @@ final class ColumnPagesTests: XCTestCase {
 
         let width = Double(browser.prefs.columnWidth), height = 420.0
         for (look, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            for (name, page) in [("space", nil), ("bookmarks", ColumnPage.bookmarks), ("downloads", .downloads)] {
+            for (name, page) in [("space", nil), ("history", ColumnPage.history), ("bookmarks", .bookmarks), ("downloads", .downloads)] {
                 browser.columnPage = page
                 let host = NSHostingView(rootView: SideBar(browser: browser, prefs: browser.prefs).frame(width: width, height: height))
                 host.frame = NSRect(x: 0, y: 0, width: width, height: height)

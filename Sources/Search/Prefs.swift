@@ -225,6 +225,21 @@ enum BookmarksOpening: String, CaseIterable, Identifiable {
     }
 }
 
+/// Where ⌘Y and Show History… open History: its tab, as it always has, or
+/// a page of the column (ColumnPage).
+enum HistoryOpening: String, CaseIterable, Identifiable {
+    case tab, column
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .tab: return "In a tab"
+        case .column: return "In the column"
+        }
+    }
+}
+
 /// Which edge the tab column sits on when tabs are arranged in a sidebar.
 enum SidebarPosition: String, CaseIterable, Identifiable {
     case left, right
@@ -2012,6 +2027,10 @@ final class Preferences: ObservableObject {
     @Published var bookmarksOpening: BookmarksOpening {
         didSet { store.set(bookmarksOpening.rawValue, forKey: "bookmarks.open") }
     }
+    /// Where History opens (see Browser.showHistory). A tab unless asked for.
+    @Published var historyOpening: HistoryOpening {
+        didSet { store.set(historyOpening.rawValue, forKey: "history.open") }
+    }
     /// The bookmarks bar above the page only while the tab on screen is a
     /// new one, as Chrome's and Edge's "Only on new tab" (idea 1082). Off
     /// unless asked for.
@@ -2952,6 +2971,7 @@ final class Preferences: ObservableObject {
         bookmarksInSidebar = store.bool(forKey: "bookmarks.side")
         sideBookmarksReuse = store.bool(forKey: "bookmarks.side.reuse")
         bookmarksOpening = store.string(forKey: "bookmarks.open").flatMap(BookmarksOpening.init(rawValue:)) ?? .button
+        historyOpening = store.string(forKey: "history.open").flatMap(HistoryOpening.init(rawValue:)) ?? .tab
         bookmarksIconsOnly = store.bool(forKey: "bookmarks.iconsOnly")
         bookmarksNewTabOnly = store.bool(forKey: "bookmarks.newTabOnly")
         bookmarksFromMenu = store.bool(forKey: "bookmarks.fromMenu")

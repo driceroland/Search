@@ -123,7 +123,7 @@ enum AddressCommand: Equatable {
         case .newPrivateTab: browser.newShyTab()
         case .newSpace: browser.askForSpace()
         case .bookmarks: browser.bookmarking = true
-        case .history: browser.recalling = true
+        case .history: browser.showHistory()
         case .downloads: browser.showDownloads()
         case .passwords: browser.managing = true
         case .toggleSidebar: browser.toggleSidebar()
