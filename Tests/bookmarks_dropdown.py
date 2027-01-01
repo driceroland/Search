@@ -10,7 +10,7 @@ takes its height once, as it opens, and doesn't grow with a folder opened
 in it: sized by the rows it showed then, one closed folder, the list was a
 row high and the folder opened into a sliver (reported on 1.0.4). Then it
 was as tall as the tree with every folder open, up to 360 points, which
-left a tall gap above Add This Page with the folders closed (#1309). Now it
+left a tall gap above Save to Bookmarks with the folders closed (#1309). Now it
 is as tall as the rows it shows, up to 360 points, and the popover follows
 it as a folder opens or closes: checked by the size the list asks its
 popover for, in the controller a popover is given, off every screen (bench

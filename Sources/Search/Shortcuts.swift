@@ -196,7 +196,7 @@ struct Command: Identifiable {
 
     /// Settings › Shortcuts' search: by name, by key as the menus write it
     /// ("tab" and "⌘T" both find New Tab), or by the menu it sits in, so
-    /// "bookmark" finds Add This Page too (#2134).
+    /// "bookmark" finds Save to Bookmarks too (#2134).
     func found(by hunt: String, key: KeyCombo?) -> Bool {
         let words = hunt.trimmingCharacters(in: .whitespaces)
         guard !words.isEmpty else { return true }
@@ -407,7 +407,7 @@ struct Command: Identifiable {
         Command("tabs.sleep", "Put Tab to Sleep", .tabs, nil) { $0.sleepFront() },
         Command("tabs.mute", "Stop Sound in Tab", .tabs, KeyCombo("m", shift: true)) { $0.pauseMedia() },
 
-        Command("bookmarks.add", "Add This Page", .bookmarks, KeyCombo("b", shift: true)) { $0.bookmarkCurrent() },
+        Command("bookmarks.add", "Save to Bookmarks", .bookmarks, KeyCombo("b", shift: true)) { $0.bookmarkCurrent() },
         Command("bookmarks.show", "Show Bookmarks…", .bookmarks, nil) { $0.bookmarking = true },
         Command("bookmarks.bar", "Show Bookmarks Bar", .bookmarks, nil) { browser in
             withAnimation(Motion.glide) { browser.prefs.bookmarksBar.toggle() }

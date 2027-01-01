@@ -8,7 +8,7 @@ final class ShortcutHuntTests: XCTestCase {
         try XCTUnwrap(Command.all.first { $0.id == id })
     }
 
-    func testBookmarkFindsAddThisPage() throws {
+    func testBookmarkFindsSaveToBookmarks() throws {
         let add = try command("bookmarks.add")
         XCTAssertTrue(add.found(by: "bookm", key: add.defaultKey))
         XCTAssertTrue(add.found(by: "Bookmark", key: add.defaultKey))
@@ -16,7 +16,7 @@ final class ShortcutHuntTests: XCTestCase {
 
     func testNameAndKeyStillFind() throws {
         let add = try command("bookmarks.add")
-        XCTAssertTrue(add.found(by: "add this", key: add.defaultKey))
+        XCTAssertTrue(add.found(by: "save to", key: add.defaultKey))
         XCTAssertTrue(add.found(by: "⇧⌘B", key: add.defaultKey))
         XCTAssertTrue(add.found(by: "", key: nil))
         XCTAssertFalse(add.found(by: "reload", key: add.defaultKey))

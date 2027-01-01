@@ -4,7 +4,7 @@
 Build first (`./build.sh`), then `python3 Tests/bookmark_menu_title.py`. A
 hidden probe opens one page, then Bench "keeppage" keeps it and lets it go
 on the bookmarks alone, as the Bookmarks panel does, with nothing else of
-the browser changing. The menu's first item reads "Add This Page" for a page
+the browser changing. The menu's first item reads "Save to Bookmarks" for a page
 not kept and "Edit Bookmark…" for one that is, each time, as it would open.
 The bookmarks bar is on and the world starts with no bookmarks, so the bar
 comes up only when the window hears that the first one was kept.
@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import split_view as sv  # noqa: E402
 
 sv.use("bookmark-menu-title")
-ADD, EDIT = "Add This Page", "Edit Bookmark…"
+ADD, EDIT = "Save to Bookmarks", "Edit Bookmark…"
 
 
 def keep(on): return sv.cmd({"do": "keeppage", "keep": on})
