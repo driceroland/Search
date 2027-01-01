@@ -1402,6 +1402,7 @@ struct SettingsPanel: View {
         case "profiles.extensions": Switch(on: $prefs.profileExtensions)
         case "profiles.oneWindow": Switch(on: $prefs.profilesInOneWindow)
         case "spaces.links": Switch(on: $prefs.sendsLinksToSpaces)
+        case "spaces.links.bookmarks": Switch(on: $prefs.sendsBookmarksToSpaces)
         case "spaces.buttons": Switch(on: $prefs.spaceButtons)
         case "spaces.dots": Switch(on: $prefs.spaceDots)
         case "spaces.plus": Switch(on: $prefs.spacePlus)

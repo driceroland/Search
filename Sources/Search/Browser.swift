@@ -9661,6 +9661,7 @@ final class Browser: NSObject, ObservableObject {
     /// a plain click selects the tab of this space already on it, the one in
     /// front first. Nothing ties that tab to the bookmark. ⌘ opens another.
     func openSideBookmark(_ url: URL, behind: Bool? = nil) {
+        if sendBookmark(url) { return }
         let behind = behind ?? NSApp.currentEvent?.modifierFlags.contains(.command) ?? false
         if prefs.sideBookmarksReuse, !behind, let tab = openTab(for: url) {
             editing = false
@@ -9680,6 +9681,7 @@ final class Browser: NSObject, ObservableObject {
     }
 
     func openBookmark(_ url: URL) {
+        if sendBookmark(url) { return }
         let behind = NSApp.currentEvent?.modifierFlags.contains(.command) ?? false
         if !behind, let active, active.isBlank || active.page?.kind == .bookmarks, active.pin == nil, !active.floating {
             active.go(to: url)
@@ -9705,6 +9707,7 @@ final class Browser: NSObject, ObservableObject {
     /// new tab behind this one and leaves the list open for the next; with
     /// ⇧ it goes to the new tab, and the list closes.
     func pickBookmark(_ url: URL, inNewTab: Bool = false) {
+        if inNewTab, sendBookmark(url) { return }
         let foreground = !inNewTab || NSApp.currentEvent?.modifierFlags.contains(.shift) == true
         if foreground {
             // From the Bookmarks tab, the bookmark opens in it, as Chrome's
