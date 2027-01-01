@@ -106,6 +106,7 @@ enum SettingsIndex {
         .init(id: "blocking", page: .privacy, title: "Blocking", icon: "shield"),
         .init(id: "permissions", page: .privacy, title: "Site permissions", icon: "checkmark.shield"),
         .init(id: "clear", page: .privacy, title: "Clear", icon: "trash"),
+        .init(id: "clearOnExit", page: .privacy, title: "Clear Browsing Data on Exit", icon: "trash.slash"),
 
         .init(id: "shortcuts", page: .keyboard, title: "Shortcuts", icon: "command"),
         .init(id: "mouse", page: .keyboard, title: "Mouse and trackpad", icon: "computermouse"),
@@ -1218,6 +1219,22 @@ enum SettingsIndex {
               title: "Cookies and sign-ins", detail: "Signs you out of every site", words: ["cookies", "sign out"]),
         .init(id: "clear.cache", group: "clear", icon: "internaldrive",
               title: "Cache", detail: "Only the saved copies of pages' pictures and files", words: ["clear cache", "empty caches", "cache storage"]),
+        .init(id: "privacy.clearOnExit", group: "clearOnExit", icon: "trash.slash",
+              title: "Clear browsing data on exit",
+              detail: "Automatically clear selected browsing data when Search quits or restarts",
+              keys: [
+                  "privacy.clearOnExit",
+                  "privacy.clearOnExit.cookies",
+                  "privacy.clearOnExit.storageAndCache",
+                  "privacy.clearOnExit.history",
+                  "privacy.clearOnExit.permissions",
+                  "privacy.clearOnExit.keepSites",
+              ],
+              words: [
+                  "clear on exit", "quit", "restart", "cookies", "sign-ins", "storage",
+                  "indexeddb", "cache", "history", "permissions", "whitelist",
+                  "sites to keep", "keep sites",
+              ]),
 
         // Keyboard & Mouse
         // Drawn with the shortcut list; also reachable from Find a setting.

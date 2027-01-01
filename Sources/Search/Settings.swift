@@ -1522,6 +1522,10 @@ struct SettingsPanel: View {
             }
         case "clear.cookies": Pill("Sign out of everything") { browser.clearSites() }
         case "clear.cache": Pill("Clear") { browser.clearCache() }
+        case "privacy.clearOnExit":
+            ClearOnExitSwitch(label: "Clear browsing data on exit",
+                              hint: "Automatically clear selected browsing data when Search quits or restarts.",
+                              on: $prefs.clearOnExit)
         default: EmptyView()
         }
     }
@@ -1615,6 +1619,10 @@ struct SettingsPanel: View {
                     AppSiteList(prefs: prefs)
                 }
                 .under()
+            }
+        case "privacy.clearOnExit":
+            if !searched, prefs.clearOnExit {
+                AnyView(ClearOnExitSettings(prefs: prefs).under())
             }
         case "passkeys":
             // Until macOS has been asked, the field offers none and never
