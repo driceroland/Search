@@ -198,4 +198,87 @@ final class ExtensionsCommandTests: XCTestCase {
         XCTAssertEqual(pressed, ["a"])
         XCTAssertFalse(walk.watching)
     }
+
+    /// Pinless windows with extensions at the address and the button hidden
+    /// have no footer row, and Split View with per-pane toolbars replaces the
+    /// shared toolbar; both must still keep a live anchor for View › Extensions.
+    func testOpensWithHiddenButtonInPinlessAndPaneToolbarLayouts() async throws {
+        _ = NSApplication.shared
+        let prefs = Shared.prefs
+        let saved = (prefs.sidebar, prefs.sidePosition, prefs.sideIcons, prefs.hidesExtensionsDoor,
+                     prefs.addressLine, prefs.addressPlace, prefs.extensionsAtAddress,
+                     prefs.paneToolbars, prefs.splitView)
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent("ext-cmd-edge-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        try Data(#"{"manifest_version": 3, "name": "Listed", "version": "1.0", "action": {}}"#.utf8)
+            .write(to: source.appendingPathComponent("manifest.json"))
+        let id = Crx.unpackedID(for: URL(fileURLWithPath: Crx.realPath(of: source), isDirectory: true))
+
+        let browser = Browser(record: WindowRecord())
+        let extensions = Extensions.of(browser.profileID)
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer {
+            extensions.menuOwner = nil
+            extensions.remove(id)
+            try? FileManager.default.removeItem(at: source)
+            ContentView.forget(browser)
+            window.contentView = nil
+            window.close()
+            browser.closeAll()
+            (prefs.sidebar, prefs.sidePosition, prefs.sideIcons, prefs.hidesExtensionsDoor,
+             prefs.addressLine, prefs.addressPlace, prefs.extensionsAtAddress,
+             prefs.paneToolbars, prefs.splitView) = saved
+        }
+        let command = try XCTUnwrap(Command.named(Command.extensions))
+
+        extensions.installFolder(at: source, confirm: false)
+        for _ in 0..<500 where extensions.contexts[id] == nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNotNil(extensions.contexts[id])
+        let first = try XCTUnwrap(browser.active)
+        first.show(InternalPage(.history))
+        window.contentView = NSHostingView(rootView: ContentView(browser: browser))
+        window.orderBack(nil)
+
+        let key = Extensions.menuKey(browser)
+
+        // Pinless window, extensions at the address, button hidden (bareFoot == false).
+        prefs.tabsLayout = .left
+        prefs.hidesExtensionsDoor = true
+        prefs.addressLine = true
+        prefs.addressPlace = .side
+        prefs.extensionsAtAddress = true
+        browser.pinless = true
+        try await Task.sleep(for: .milliseconds(500))
+
+        command.run(browser)
+        try await Task.sleep(for: .milliseconds(700))
+        XCTAssertEqual(extensions.menuOwner, key, "pinless with extensions at address and button hidden")
+        XCTAssertEqual(window.childWindows?.count ?? 0, 1, "the list is up in pinless window")
+        command.run(browser)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertNil(extensions.menuOwner)
+
+        // Split View with per-pane toolbars (toolbarShown == false while prefs.toolbar == true).
+        browser.pinless = false
+        prefs.addressPlace = .page
+        prefs.paneToolbars = true
+        prefs.splitView = true
+        browser.newTab()
+        let second = try XCTUnwrap(browser.tabs.last)
+        second.show(InternalPage(.history))
+        browser.pair(second, with: first, onLeft: false)
+        browser.focusPane(first)
+        XCTAssertTrue(browser.paneToolbarsShown)
+        try await Task.sleep(for: .milliseconds(500))
+
+        command.run(browser)
+        try await Task.sleep(for: .milliseconds(700))
+        XCTAssertEqual(extensions.menuOwner, key, "split view with per-pane toolbars and button hidden")
+        XCTAssertEqual(window.childWindows?.count ?? 0, 1, "the list is up with per-pane toolbars")
+        command.run(browser)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertNil(extensions.menuOwner)
+    }
 }

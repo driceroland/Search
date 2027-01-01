@@ -608,6 +608,14 @@ struct SideBar: View {
         .overlay(alignment: onRight ? .bottomTrailing : .bottomLeading) {
             if doorsTop, !icons {
                 SpreadDoor(browser: browser).padding([.horizontal, .bottom], 10)
+            } else if bare, !bareFoot, !prefs.toolbar {
+                // Extensions at the address with the button hidden leave a
+                // pinless window no foot, and View › Extensions would fall
+                // back to Settings without an anchor in the window.
+                ExtensionSlot(browser: browser, edge: onRight ? .leading : .trailing,
+                              room: 0, puzzle: false, live: true)
+                    .frame(width: 0, height: 0)
+                    .padding([.horizontal, .bottom], 10)
             }
         }
         .onChange(of: width) { _, _ in settleDoors() }
