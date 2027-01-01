@@ -67,6 +67,15 @@ final class ColumnPagesTests: XCTestCase {
         XCTAssertTrue(browser.hoarding)
     }
 
+    /// A site's pop-up draws no column: Downloads go where they did.
+    func testNeverInAPopup() {
+        let browser = browser(downloads: true, bookmarks: true)
+        let popup = Browser(record: WindowRecord(), websitePopup: true)
+        XCTAssertTrue(browser.hasColumnPage(.downloads))
+        XCTAssertFalse(popup.hasColumnPage(.downloads))
+        XCTAssertFalse(popup.hasColumnPage(.bookmarks))
+    }
+
     func testEachButtonItsOwnSheet() {
         let browser = browser(downloads: true, bookmarks: true)
         browser.toggleBookmarks()

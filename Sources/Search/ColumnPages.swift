@@ -40,8 +40,9 @@ extension Browser {
     /// tabs down a side with their titles, and the column in sight, in its
     /// place or slid out over the page while folded (Fold.swift), as it
     /// always is with the column hidden until the pointer is at its edge.
+    /// Never in a site's pop-up, which has no column: ⇧⌘J there did nothing.
     func hasColumnPage(_ page: ColumnPage) -> Bool {
-        (!folded || peeking) && prefs.inColumn(page)
+        !isPopup && (!folded || peeking) && prefs.inColumn(page)
     }
 
     func showColumnPage(_ page: ColumnPage?) {
