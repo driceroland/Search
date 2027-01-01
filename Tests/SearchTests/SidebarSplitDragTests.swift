@@ -160,6 +160,116 @@ final class SidebarSplitDragTests: XCTestCase {
         XCTAssertTrue(made().isEmpty, "no unintended tear-out")
     }
 
+    func testArcLooseCarryKeepsCurrentPageAndSplitsOnlyOnDrop() async throws {
+        let (browser, t, window) = try await setUp(arc: true)
+        let start = rowPoint(2, in: window)
+        let end = pagePoint(0.95, in: window)
+        try await send(.leftMouseDown, at: start, in: window)
+        XCTAssertEqual(browser.activeID, t[0].id, "pressing a loose tab does not open its page")
+        var x = start.x
+        while x < end.x {
+            x = min(end.x, x + 24)
+            try await send(.leftMouseDragged, at: NSPoint(x: x, y: start.y), in: window)
+            XCTAssertEqual(browser.activeID, t[0].id, "the page under the drag never changes")
+        }
+        try await rest()
+        XCTAssertEqual(TabDrag.shared.preview?.targetID, t[0].id)
+        XCTAssertTrue(browser.splits.isEmpty, "not split until release")
+        try await send(.leftMouseUp, at: end, in: window)
+        try await settle()
+        XCTAssertEqual(browser.split(for: t[2])?.tabs, [t[0].id, t[2].id])
+    }
+
+    func testArcLooseCarryUsesOneCardAcrossTheSidebarEdge() async throws {
+        let (browser, t, window) = try await setUp(arc: true)
+        let previous = browser.prefs.splitsOnDrop
+        defer { browser.prefs.splitsOnDrop = previous }
+        browser.prefs.splitsOnDrop = false
+        let start = rowPoint(2, in: window)
+        try await send(.leftMouseDown, at: start, in: window)
+        let first = NSPoint(x: start.x + 12, y: start.y)
+        try await send(.leftMouseDragged, at: first, in: window)
+        guard let panel = TabLift.shared.content?.window, panel.isVisible else {
+            try await send(.leftMouseUp, at: start, in: window)
+            XCTFail("a continuous card is visible while still inside the column")
+            return
+        }
+        let initial = panel.frame
+        XCTAssertEqual(TabLift.shared.shown, t[2].id)
+        XCTAssertEqual(initial.width - 48, browser.prefs.columnWidth - 20, accuracy: 1)
+        XCTAssertEqual(initial.height - 48, browser.prefs.sideRow, accuracy: 1)
+        for point in [NSPoint(x: start.x + 54, y: start.y - 8),
+                      NSPoint(x: browser.prefs.columnWidth + 34, y: start.y - 8),
+                      NSPoint(x: start.x + 15, y: start.y)] {
+            try await send(.leftMouseDragged, at: point, in: window)
+            XCTAssertTrue(TabLift.shared.content?.window === panel, "the same card throughout")
+            XCTAssertTrue(panel.isVisible)
+            XCTAssertEqual(panel.frame.size, initial.size, "no size jump at the edge")
+            XCTAssertEqual(panel.frame.minX - initial.minX, point.x - first.x, accuracy: 1)
+            XCTAssertEqual(panel.frame.minY - initial.minY, point.y - first.y, accuracy: 1)
+        }
+        try await send(.leftMouseUp, at: start, in: window)
+        try await settle()
+        XCTAssertFalse(panel.isVisible)
+        XCTAssertTrue(made().isEmpty)
+        XCTAssertTrue(browser.splits.isEmpty)
+    }
+
+    /// Draw both actual floating cards away from the screen. The loose row
+    /// keeps its label (including a manual rename), sizing and selected
+    /// ground; the ordinary tear-out pill keeps its page title and shape.
+    func testLiftedFacesKeepTheirOwnLabelAndAppearance() async throws {
+        let (browser, t, window) = try await setUp(arc: true)
+        let tab = t[2]
+        let pointer = window.convertToScreen(NSRect(x: 70, y: 200, width: 0, height: 0)).origin
+        defer { TabLift.shared.put(); tab.name = nil }
+
+        func bitmap() async throws -> NSBitmapImageRep {
+            try await settle()
+            let host = try XCTUnwrap(TabLift.shared.content)
+            let picture = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: picture)
+            return picture
+        }
+        func luma(_ picture: NSBitmapImageRep, _ x: CGFloat, _ y: CGFloat) throws -> CGFloat {
+            let px = Int(x * CGFloat(picture.pixelsWide) / picture.size.width)
+            let py = Int(y * CGFloat(picture.pixelsHigh) / picture.size.height)
+            let c = try XCTUnwrap(picture.colorAt(x: px, y: py)?.usingColorSpace(.sRGB))
+            return c.redComponent * 0.2126 + c.greenComponent * 0.7152 + c.blueComponent * 0.0722
+        }
+        func labelPixels(_ picture: NSBitmapImageRep) throws -> [CGFloat] {
+            try (60..<150).flatMap { x in
+                try (-8...8).map { y in try luma(picture, CGFloat(x), picture.size.height / 2 + CGFloat(y)) }
+            }
+        }
+        for dark in [false, true] {
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            let width = browser.prefs.columnWidth - 20
+            let height = browser.prefs.sideRow
+            let row = TabLift.RowFace(width: width, height: height, titleSize: browser.prefs.sideTitle,
+                                      markSize: 16, dark: dark, grab: CGPoint(x: 60, y: 12))
+            for style in [nil, row] as [TabLift.RowFace?] {
+                tab.name = "I"
+                TabLift.shared.carry(tab, browser: browser, at: pointer, row: style)
+                let panel = try XCTUnwrap(TabLift.shared.content?.window)
+                XCTAssertFalse(NSScreen.screens.contains { $0.frame.intersects(panel.frame) })
+                XCTAssertEqual(panel.frame.width, (style?.width ?? 180) + 48, accuracy: 1)
+                XCTAssertEqual(panel.frame.height, (style?.height ?? 30) + 48, accuracy: 1)
+                let before = try await bitmap()
+                let ground = try luma(before, before.size.width - 36, before.size.height / 2)
+                if dark { XCTAssertLessThan(ground, 0.5) }
+                else { XCTAssertGreaterThan(ground, 0.9) }
+                tab.name = "MMMMMMMM"
+                let after = try await bitmap()
+                let changes = zip(try labelPixels(before), try labelPixels(after))
+                    .filter { abs($0 - $1) > 0.15 }.count
+                if style != nil { XCTAssertGreaterThan(changes, 30, "renamed Arc label") }
+                else { XCTAssertLessThan(changes, 5, "ordinary pill retains the page title") }
+                TabLift.shared.put()
+            }
+        }
+    }
+
     func testTheTabAlreadyOnScreenCarriedOntoItsPageSplitsNothing() async throws {
         let (browser, t, window) = try await setUp()
         try await carry(row: 0, toPage: 0.95, in: window)
@@ -196,19 +306,20 @@ final class SidebarSplitDragTests: XCTestCase {
 
     // MARK: - helpers
 
-    private func setUp() async throws -> (Browser, [Search.Tab], NSWindow) {
+    private func setUp(arc: Bool = false) async throws -> (Browser, [Search.Tab], NSWindow) {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
         let prefs = Shared.prefs
-        let previous = (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs)
+        let previous = (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs, prefs.arcSidebar)
         restorePreferences = {
-            (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs) = previous
+            (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs, prefs.arcSidebar) = previous
         }
         let browser = Browser(record: WindowRecord())
         browsers.append(browser)
         before = Set(Browsers.all.map(ObjectIdentifier.init))
         browser.prefs.sidebar = true
+        browser.prefs.arcSidebar = arc
         browser.prefs.usesTabGroups = false
         browser.prefs.splitView = true
         browser.prefs.listsPins = false

@@ -2150,6 +2150,8 @@ struct SideBar: View {
         var steps: [CGFloat] = []
         /// Where the loose rows start.
         var looseTop: CGFloat = 0
+        /// A loose Arc row is marked in place; only this hint moves.
+        var looseLine: CGFloat?
     }
 
     private func columnPlan() -> ColumnPlan {
@@ -2187,9 +2189,14 @@ struct SideBar: View {
         // Above the loose tabs, where a new one goes with New tab position
         // on Top (Browser.placeForNew): under the groups and the line.
         if newTabOnTop { add("new-tab", .newTab, rowHeight) }
-        let ghost = ghostPlace
+        let source = arc ? crossing.flatMap { held in loose.firstIndex(where: { $0.id == held.tab }) } : nil
+        let ghost = source == nil ? ghostPlace : nil
         plan.steps = steps(loose, gap: rowGap)
         plan.looseTop = plan.units.isEmpty ? 0 : y + rowGap
+        if let source, let insertion = ghostPlace,
+           let line = PinDrop.looseLine(insertion: insertion, carrying: source, steps: plan.steps, gap: rowGap) {
+            plan.looseLine = max(1, plan.looseTop + line)
+        }
         for (index, tab) in loose.enumerated() {
             if ghost == index, let carried = crossingTab { add("ghost", .ghost(carried), ghostHeight(carried)) }
             // Under each tab's row key, not its id: another space's tabs
@@ -2317,6 +2324,16 @@ struct SideBar: View {
                     .id(SideBar.namingMark)
             }
         }
+        .overlay(alignment: .top) {
+            if let line = plan.looseLine {
+                Capsule().fill(Color.accentColor)
+                    .frame(height: 2)
+                    .padding(.horizontal, 4)
+                    .offset(y: line - 1)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         .coordinateSpace(name: "rows")
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("column")) }) { [frames] in frames.rows = $0 }
     }
@@ -2423,7 +2440,7 @@ struct SideBar: View {
             let drawn = shown()
             if Store.testing {
                 SideBar.window = ["band": CGFloat(band?.at.lowerBound ?? -1), "shown": CGFloat(drawn.count), "units": CGFloat(plan.units.count),
-                                  "total": plan.total, "active": active?.minY ?? -1]
+                                  "total": plan.total, "active": active?.minY ?? -1, "looseLine": plan.looseLine ?? -1]
             }
             return ZStack(alignment: .top) {
                 Color.clear.frame(height: plan.total)
@@ -2535,6 +2552,7 @@ struct SideBar: View {
         // Over its own rows, this row's place is shown by a ghost (see
         // columnPlan): it is not faded as a tab crossing the pins is.
         let ghosted = ghostPlace != nil && crossing?.tab == tab.id
+        let placement = rowPlacement(tab: tab)
         return rowItem(tab, tabs: browser.tabs, splits: browser.splits,
                        activeID: browser.activeID, interactive: true, pill: pill,
                        close: { browser.close(tab) })
@@ -2550,7 +2568,7 @@ struct SideBar: View {
                               cross: { cross(tab, $0, from: .rows) },
                               land: { land(tab, $0) }, faded: !ghosted && crossing?.tab == tab.id,
                                showPlace: { showPlace(tab, $0, among: index) }, holding: holdRows, place: place,
-                               placement: rowPlacement(tab: tab)) {
+                               placement: placement, originPreview: arc && placement == nil) {
                 if prefs.usesTabGroups {
                     browser.move(tab, within: nil, to: $0)
                 } else {
@@ -4081,8 +4099,12 @@ private struct SideRow: View, Equatable {
 
             if interactive {
                 title.contentShape(Rectangle())
-                    .modifier(TabPress(enabled: !editing && !pickedAmongOthers, active: live, selected: $selectedOnPress,
-                                       pressing: $pressed, standsAside: { CornerSpeaker.hovered.contains(tab.id) }) {
+                    // In the Arc column a loose tab is picked up without
+                    // opening its page. The ordinary click still chooses it
+                    // on release (OneClick), and the press's give is unchanged.
+                    .modifier(TabPress(enabled: !editing && !pickedAmongOthers && (!isArc || tab.pin != nil),
+                                       active: live, selected: $selectedOnPress, pressing: $pressed,
+                                       standsAside: { CornerSpeaker.hovered.contains(tab.id) }) {
                         browser.clearTabSelection()
                         browser.select(tab, taking: true)
                     })
