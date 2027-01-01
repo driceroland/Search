@@ -1451,7 +1451,7 @@ final class Browser: NSObject, ObservableObject {
                 return
             } catch {
                 let detail = apple.state == .paired
-                    ? ApplePasswords.words(for: error) : "Connect again in Settings › Passwords"
+                    ? apple.saveWords(for: error) : "Connect again in Settings › Passwords"
                 self?.announce("Couldn't save to Apple Passwords. \(detail)")
             }
         }

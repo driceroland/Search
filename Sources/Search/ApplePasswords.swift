@@ -34,8 +34,9 @@ import Security
 //   helper is kept running for as long as the pairing lasts: told every few
 //   minutes, and on wake, that a tab came to the front, as Apple's extension
 //   tells it on every tab switch. Not while unpaired. Why a helper ended is
-//   logged (#1122): `log show --predicate 'subsystem == "com.officecommun.search"
-//   AND category == "ApplePasswords"' --info --last 1d`.
+//   logged (#1122): `/usr/bin/log show --predicate 'subsystem == "com.officecommun.search"
+//   AND category == "ApplePasswords"' --info --last 1d` (the whole path: `log` alone
+//   is a command of zsh's own, which shows none of it).
 // - Only names are asked for, when the caret is in a sign-in box on an https
 //   page of an ordinary tab. A password is asked for once you pick its
 //   account, and macOS may ask for Touch ID then. It goes into the page's
@@ -646,6 +647,15 @@ final class ApplePasswords: ObservableObject {
         case saved, alreadyExists, accountChanged, unconfirmed
     }
 
+    /// Where a save is, for the log and for the line that says it failed:
+    /// two different answers of the helper's are read on the way.
+    enum SaveStep: String {
+        case lookup = "looking up the site's accounts"
+        case write = "saving"
+        case recheck = "checking the save"
+    }
+    private(set) var saveStep = SaveStep.lookup
+
     /// Recheck the site's accounts immediately before writing, under the
     /// same queue and pairing. A new-account offer never authorizes a
     /// replacement, and a change offer never authorizes a new account.
@@ -662,6 +672,7 @@ final class ApplePasswords: ObservableObject {
                 }
                 guard wanted() else { throw CancellationError() }
                 let number = number(of: tab)
+                saveStep = .lookup
                 let lookup = try await request(
                     AppleMessages.loginNames(host: host, tab: number, client: client, key: key), timeout: 8)
                 let names = try AppleMessages.readSealed(lookup, client, key: key)
@@ -673,6 +684,7 @@ final class ApplePasswords: ObservableObject {
 
                 let message = try AppleMessages.savePassword((user, password), origin: origin,
                                                              tab: number, updating: updating, client: client, key: key)
+                saveStep = .write
                 savingTab = number
                 defer { savingTab = nil }
                 let reply: [String: Any]
@@ -685,13 +697,29 @@ final class ApplePasswords: ObservableObject {
                     return .unconfirmed
                 }
                 guard pairing == dropped else { return .unconfirmed }
-                let confirmed = try AppleMessages.confirmsSave(reply, user: user, host: host, updating: updating, client: client, key: key)
-                return confirmed ? .saved : .unconfirmed
+                switch try AppleMessages.confirmsSave(reply, user: user, host: host, updating: updating, client: client, key: key) {
+                case .saved: return .saved
+                case .unclear: return .unconfirmed
+                case .silent: break
+                }
+                // Written, or turned down in the helper's own question: the
+                // name wasn't among the site's accounts just before, so
+                // finding it there now is the save. Apple may file it under
+                // the site's domain rather than this very host.
+                saveStep = .recheck
+                savingTab = nil
+                let after = try await request(
+                    AppleMessages.loginNames(host: host, tab: number, client: client, key: key), timeout: 8)
+                guard pairing == dropped else { return .unconfirmed }
+                let found = try AppleMessages.readSaveLogins(AppleMessages.readSealed(after, client, key: key))
+                return found.contains { $0.user == user && Self.belongs($0.sites, to: host) } ? .saved : .unconfirmed
             }
         } catch ApplePasswordsError.status(7) {
             return .alreadyExists
         } catch {
-            if pairing == dropped, let error = error as? ApplePasswordsError { dropIfSessionLost(error) }
+            if pairing == dropped, let error = error as? ApplePasswordsError { dropIfSessionLost(error, during: saveStep.rawValue) }
+            // Sent, and only the look afterwards failed: not a failed save.
+            if saveStep == .recheck, error is ApplePasswordsError { return .unconfirmed }
             throw error
         }
     }
@@ -895,13 +923,14 @@ final class ApplePasswords: ObservableObject {
         if stop { disconnect() } else { state = .idle }
     }
 
-    private func dropIfSessionLost(_ error: Error) {
+    private func dropIfSessionLost(_ error: Error, during step: String? = nil) {
+        let step = step.map { " while \($0)" } ?? ""
         switch error {
         case ApplePasswordsError.status(9), ApplePasswordsError.gone, ApplePasswordsError.notTheHelper:
-            disconnect(because: "a request failed (\(String(describing: error)))")
+            disconnect(because: "a request failed\(step) (\(String(describing: error)))")
             trouble = "Apple Passwords was disconnected. Connect again to use it."
         default:
-            Self.log.notice("A request failed, pairing kept: \(String(describing: error), privacy: .public), \(self.context, privacy: .public)")
+            Self.log.notice("A request failed\(step, privacy: .public), pairing kept: \(String(describing: error), privacy: .public), \(self.context, privacy: .public)")
         }
     }
 
@@ -910,6 +939,16 @@ final class ApplePasswords: ObservableObject {
         tabNumbers[tab] = number
         lastTab = number
         return number
+    }
+
+    /// As `words(for:)`, with where the save was when the helper's answer
+    /// couldn't be used: what a report needs to say.
+    func saveWords(for error: Error) -> String {
+        switch error {
+        case ApplePasswordsError.malformed, ApplePasswordsError.status, ApplePasswordsError.timedOut:
+            return Self.words(for: error) + " (\(saveStep.rawValue))"
+        default: return Self.words(for: error)
+        }
     }
 
     nonisolated static func words(for error: Error) -> String {
@@ -922,6 +961,7 @@ final class ApplePasswords: ObservableObject {
         case ApplePasswordsError.status(5): return "Apple Passwords declined the save"
         case ApplePasswordsError.badHello, ApplePasswordsError.malformed:
             return "Apple's Passwords helper answered in a way Search doesn't know"
+        case ApplePasswordsError.status(let status): return "Apple's Passwords helper answered with status \(status)"
         default: return "Apple Passwords isn't available on this Mac"
         }
     }

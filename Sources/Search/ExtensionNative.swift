@@ -19,7 +19,7 @@ import WebKit
 enum ExtensionNative {
     /// Why an app's connection ended (#1122: iCloud Passwords' helper went
     /// after a couple of minutes): the host's name and how, never a message.
-    /// `log show --predicate 'subsystem == "com.officecommun.search" AND
+    /// `/usr/bin/log show --predicate 'subsystem == "com.officecommun.search" AND
     /// category == "ExtensionNative"' --info --last 1h`
     static let log = Logger(subsystem: "com.officecommun.search", category: "ExtensionNative")
 

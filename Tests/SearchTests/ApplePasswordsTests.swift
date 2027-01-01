@@ -660,6 +660,76 @@ final class ApplePasswordsTests: XCTestCase {
         XCTAssertTrue(fake.stopped)
     }
 
+    /// Apple's helper ends a save with status 0 and no list, saved or turned
+    /// down: read as a list, that was an error after every one of them
+    /// (#2898). The names are asked for again, and say which it was.
+    func testASaveAnsweredWithNoListIsLookedUpAgain() async throws {
+        let fake = FakeHelper(code: "246810")
+        let apple = await paired(fake)
+        func save(_ user: String, updating: Bool = false) async throws -> ApplePasswords.SaveResult {
+            try await apple.saveLogin(user: user, password: "synthetic", origin: "https://login.example.test",
+                                      tab: UUID(), updating: updating)
+        }
+        fake.saveReply = .silent(kept: true)
+        let kept = try await save("new")
+        XCTAssertEqual(kept, .saved, "filed under the site's domain, as Apple does")
+        XCTAssertEqual(fake.commands, [4, 6, 4])
+
+        fake.saveReply = .silent(kept: false)
+        let refused = try await save("other")
+        XCTAssertEqual(refused, .unconfirmed, "Not Now in the helper's own question")
+        XCTAssertEqual(apple.state, .paired)
+
+        // The look afterwards unreadable: sent all the same, so not "couldn't save".
+        fake.namesAfterSave = ["STATUS": 0]
+        fake.saveReply = .silent(kept: true)
+        // The lookup before the write reads the same answer here, and stops.
+        do {
+            _ = try await save("third")
+            XCTFail("An unreadable lookup must stop the save")
+        } catch {
+            XCTAssertEqual(apple.saveStep, .lookup)
+            XCTAssertEqual(apple.saveWords(for: error),
+                           "Apple's Passwords helper answered in a way Search doesn't know (looking up the site's accounts)")
+        }
+        let second = FakeHelper(code: "246810")
+        second.saveReply = .silent(kept: true)
+        second.namesAfterSave = ["STATUS": 0]
+        let other = await paired(second)
+        let unread = try await other.saveLogin(user: "new", password: "synthetic", origin: "https://example.test", tab: UUID())
+        XCTAssertEqual(unread, .unconfirmed)
+        XCTAssertEqual(second.commands, [4, 6, 4])
+        XCTAssertEqual(other.state, .paired)
+    }
+
+    /// A change answered the same way proves nothing: the name was there before.
+    func testAChangeAnsweredWithNoListStaysUnconfirmed() async throws {
+        let fake = FakeHelper(code: "246810")
+        fake.saveReply = .silent(kept: false)
+        let apple = await paired(fake)
+        let result = try await apple.saveLogin(user: "ada@example.test", password: "synthetic",
+                                               origin: "https://example.test", tab: UUID(), updating: true)
+        XCTAssertEqual(result, .unconfirmed)
+        XCTAssertEqual(fake.commands, [4, 6])
+    }
+
+    /// An entry as Apple's helper writes one: null for a name, a title or a
+    /// site it hasn't, the domain always there, the list and its copies.
+    func testReadsTheHelpersOwnShapeOfAnEntry() throws {
+        func entry(_ user: Any, _ sites: [Any]) -> [String: Any] {
+            ["USR": user, "customTitle": NSNull(), "sites": sites, "PWD": "Not Included", "highLevelDomain": "example.test"]
+        }
+        let named = entry("ada@example.test", ["example.test"])
+        for odd in [entry(NSNull(), ["example.test"]), entry(NSNull(), [NSNull()]), entry(NSNull(), [])] {
+            let answer: [String: Any] = ["STATUS": 0, "Entries": [odd, named], "Entry_0": odd, "Entry_1": named,
+                                         "RequiresUserAuthenticationToFill": false]
+            XCTAssertEqual(try AppleMessages.readSaveLogins(answer, explicitSites: true).map(\.user), ["ada@example.test"])
+            XCTAssertEqual(try AppleMessages.readSaveLogins(answer).map(\.user), ["ada@example.test"])
+            XCTAssertEqual(try AppleMessages.readLoginNames(answer).map(\.user), ["ada@example.test"])
+        }
+        XCTAssertEqual(try AppleMessages.readSaveLogins(["STATUS": 3, "RequiresUserAuthenticationToFill": true]), [])
+    }
+
     func testSaveDoesNotStartPairingOrWriteAfterCancellation() async throws {
         let fake = FakeHelper(code: "246810")
         let apple = ApplePasswords(makeLink: { fake })
@@ -2450,7 +2520,11 @@ private final class FakeHelper: AppleLink {
     private(set) var handshakes = 0
     private(set) var verifications = 0
     private(set) var asked: [[String: Any]] = []
-    enum SaveReply { case sealed(Int), accounts, bare, malformed }
+    /// `silent` as Apple's helper answers every add or change: status 0,
+    /// under the command for names, with no list; the account there or not.
+    enum SaveReply { case sealed(Int), accounts, bare, malformed, silent(kept: Bool) }
+    /// What the question about names is answered with after a silent save.
+    var namesAfterSave: [String: Any]?
     var loginUsers = ["ada@example.test"]
     var saveReply: SaveReply = .sealed(0)
     private(set) var saveMessage: [String: Any]?
@@ -2564,6 +2638,7 @@ private final class FakeHelper: AppleLink {
                 reply = ["STATUS": 0, "Entries": [account.merging(["code": "135790"]) { $1 }]]
             } else if command == 4 {
                 reply = ["STATUS": 0, "Entries": loginUsers.map { ["USR": $0, "sites": ["example.test"]] as [String: Any] }]
+                if saveMessage != nil, let namesAfterSave { reply = namesAfterSave }
             } else if command == 6 {
                 saveMessage = message
                 switch saveReply {
@@ -2572,6 +2647,10 @@ private final class FakeHelper: AppleLink {
                     replyCommand = 4
                     let user = question["NUSR"] as? String ?? "", url = question["NURL"] as? String ?? ""
                     reply = ["STATUS": 0, "Entries": [["USR": user, "sites": [url]]]]
+                case .silent(let kept):
+                    replyCommand = 4
+                    if kept { loginUsers.append(question["NUSR"] as? String ?? "") }
+                    reply = ["STATUS": 0, "RequiresUserAuthenticationToFill": true]
                 case .bare:
                     answer(["cmd": 6])
                     return
