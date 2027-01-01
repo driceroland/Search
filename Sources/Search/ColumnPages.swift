@@ -27,6 +27,10 @@ extension Preferences {
         case .history: return historyOpening == .column
         }
     }
+
+    /// The History button: always with its page in the column, as Downloads'
+    /// is, so the swipe never brings a page with no button. Ticked, in a tab.
+    var historyDoorShown: Bool { showsHistoryDoor || inColumn(.history) }
 }
 
 extension Motion {
@@ -520,6 +524,18 @@ private struct TraceRow: View {
             }
             Divider()
             Button("Remove from History", action: forget)
+        }
+    }
+}
+
+/// The History button, beside the bookmarks one when asked for: what ⌘Y
+/// does, lit while its page is up in the column.
+struct HistoryDoor: View {
+    @ObservedObject var browser: Browser
+
+    var body: some View {
+        Door(icon: "clock", on: browser.columnPage == .history, help: "History", shortcut: "history.show") {
+            browser.showHistory(toggles: true)
         }
     }
 }

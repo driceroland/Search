@@ -1070,6 +1070,9 @@ final class Preferences: ObservableObject {
     @Published var hidesExtensionsDoor: Bool { didSet { store.set(hidesExtensionsDoor, forKey: "foot.extensions.hidden") } }
     @Published var hidesBookmarksDoor: Bool { didSet { store.set(hidesBookmarksDoor, forKey: "foot.bookmarks.hidden") } }
     @Published var hidesProfileDoor: Bool { didSet { store.set(hidesProfileDoor, forKey: "foot.profile.hidden") } }
+    /// A History button beside the bookmarks one (HistoryDoor). Off unless
+    /// asked for: ⌘Y already brings it.
+    @Published var showsHistoryDoor: Bool { didSet { store.set(showsHistoryDoor, forKey: "foot.history.shown") } }
     /// The New tab row under the column's tabs, for whoever opens them with
     /// ⌘T or a double-click below the tabs (#1846). Shown unless hidden.
     @Published var hidesNewTabRow: Bool { didSet { store.set(hidesNewTabRow, forKey: "column.newTab.hidden") } }
@@ -2713,6 +2716,7 @@ final class Preferences: ObservableObject {
         hidesNewTabRow = store.bool(forKey: "column.newTab.hidden")
         newTabRowOnTop = store.bool(forKey: "column.newTab.top")
         hidesProfileDoor = store.bool(forKey: "foot.profile.hidden")
+        showsHistoryDoor = store.bool(forKey: "foot.history.shown")
         tabLife = TabLife(rawValue: store.integer(forKey: "tabs.close.after")) ?? .never
         sleepPace = SleepPace.chosen
         showsLoadingLine = store.bool(forKey: "fold.loadingLine")

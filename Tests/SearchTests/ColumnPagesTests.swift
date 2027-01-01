@@ -14,7 +14,7 @@ final class ColumnPagesTests: XCTestCase {
         super.setUp()
     }
 
-    private let keys = ["sidebar", "downloads.open", "bookmarks.open", "history.open"]
+    private let keys = ["sidebar", "downloads.open", "bookmarks.open", "history.open", "foot.history.shown"]
     private var saved: [(String, Any?)] = []
 
     override func setUp() async throws {
@@ -197,6 +197,26 @@ final class ColumnPagesTests: XCTestCase {
         browser.prefs.historyOpening = .tab
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         XCTAssertNil(browser.columnPage)
+    }
+
+    func testHistoryButtonOffUnlessTicked() {
+        Store.settings.removeObject(forKey: "foot.history.shown")
+        let prefs = Preferences()
+        XCTAssertFalse(prefs.showsHistoryDoor)
+        prefs.showsHistoryDoor = true
+        XCTAssertTrue(Preferences().showsHistoryDoor, "kept")
+        prefs.showsHistoryDoor = false
+        XCTAssertFalse(prefs.historyDoorShown)
+    }
+
+    func testHistoryButtonWithItsPageInTheColumn() {
+        Store.settings.removeObject(forKey: "foot.history.shown")
+        let prefs = browser(downloads: false, bookmarks: false, history: true).prefs
+        XCTAssertFalse(prefs.showsHistoryDoor)
+        XCTAssertTrue(prefs.historyDoorShown, "the swipe never brings a page with no button")
+        prefs.historyOpening = .tab
+        XCTAssertFalse(prefs.historyDoorShown)
+        XCTAssertTrue(SettingsIndex.find("history button").contains { $0.id == "foot.shown" })
     }
 
     func testOpenHistoryIsFindable() {

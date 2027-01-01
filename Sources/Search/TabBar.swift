@@ -333,6 +333,7 @@ struct TabBar: View {
                         if !browser.prefs.hidesBookmarksDoor {
                             BookmarkDoor(browser: browser, arrowEdge: .bottom)
                         }
+                        if browser.prefs.historyDoorShown { HistoryDoor(browser: browser) }
                         SpaceButtons(browser: browser)
                     }
                     .background {
