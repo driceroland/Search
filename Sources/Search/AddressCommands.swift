@@ -239,7 +239,7 @@ enum AddressCommand: Equatable {
     /// More words for a few, the ones other browsers use.
     private static let alsoCalled: [String: String] = [
         "view.reader": "reader view", "tabs.mute": "mute", "view.float": "picture in picture pip",
-        "view.inspector": "devtools developer tools", "bookmarks.add": "bookmark", "view.hide": "zapper",
+        "view.inspector": "devtools developer tools", "bookmarks.add": "add this tab", "view.hide": "zapper",
         "view.style": "boost css", "view.developerMode": "dev localhost cache inspector",
         "tabs.sleep": "discard suspend hibernate", "view.look": "light theme appearance",
     ]
