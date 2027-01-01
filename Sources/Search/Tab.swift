@@ -3523,7 +3523,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         return shown
     }
 
-    func clearSiteAndReload() {
+    /// `present` is the question's sheet; a test answers it itself.
+    func clearSiteAndReload(present: @MainActor (NSAlert, WKWebView, @escaping (NSApplication.ModalResponse) -> Void) -> Void = {
+        Dialogs.show($0, over: $1, then: $2)
+    }) {
         guard let address = siteDataReloadAddress, let site = SiteDataReload.site(at: address), let web = built else { return }
         let token = loadGeneration
         let store = web.configuration.websiteDataStore
@@ -3532,7 +3535,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             return self.built === web && self.loadGeneration == token && self.siteDataReloadAddress == address
         }, reload: { [weak self] in
             self?.reload(fromOrigin: true)
-        })
+        }, present: present)
     }
 
     func stop() {

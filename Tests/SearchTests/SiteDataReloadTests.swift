@@ -114,6 +114,143 @@ final class SiteDataReloadTests: XCTestCase {
         try? await WKWebsiteDataStore.remove(forIdentifier: id)
     }
 
+    /// Neighbours under a public suffix are other sites, and so is the
+    /// suffix itself when it has a page.
+    func testNeighboursUnderAPublicSuffixAreOtherSites() {
+        func site(_ text: String) -> String? { SiteDataReload.site(at: URL(string: text)) }
+        XCTAssertEqual(site("https://one.github.io/page"), "one.github.io")
+        XCTAssertEqual(site("https://a.one.github.io"), "one.github.io")
+        XCTAssertFalse(SiteDataReload.includes("two.github.io", in: "one.github.io"))
+        XCTAssertFalse(SiteDataReload.includes("github.io", in: "one.github.io"))
+        XCTAssertFalse(SiteDataReload.includes("one.github.io", in: site("https://github.io") ?? ""))
+        XCTAssertFalse(SiteDataReload.includes("other.co.uk", in: site("https://www.example.co.uk") ?? ""))
+        XCTAssertEqual(site("https://WWW.Example.com./"), "example.com")
+        XCTAssertFalse(SiteDataReload.includes("192.168.1.2", in: site("http://192.168.1.20") ?? ""))
+    }
+
+    // MARK: - the card's line, on a real tab
+
+    func testTheCardHasItOnAWebPageOnly() async throws {
+        try await withTab { tab, _, browser in
+            XCTAssertTrue(SiteCard.clears(tab))
+
+            let asleep = browser.newTab()
+            asleep.restore(url: try XCTUnwrap(URL(string: "https://example.com")), title: "Asleep")
+            XCTAssertTrue(asleep.asleep)
+            XCTAssertFalse(SiteCard.clears(asleep))
+
+            let blank = Tab(shy: true)
+            defer { blank.close() }
+            XCTAssertFalse(SiteCard.clears(blank))
+
+            // On its way: the address is not yet the page that is there.
+            tab.setAddressOptimistically(try XCTUnwrap(URL(string: "https://example.com")))
+            XCTAssertFalse(SiteCard.clears(tab))
+            tab.show(InternalPage(.settings))
+            XCTAssertFalse(SiteCard.clears(tab))
+        }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("clear-\(UUID().uuidString).html")
+        try Data("<title>File</title>".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        let tab = browser.open(file, foreground: false)
+        try await until { tab.title == "File" }
+        XCTAssertFalse(SiteCard.clears(tab))
+    }
+
+    /// The card's tab is cleared in its own store, whichever tab is in
+    /// front, and only once the question naming its site is answered.
+    func testClearsTheTabsOwnStoreAfterAsking() async throws {
+        try await withTab { tab, address, browser in
+            let front = browser.open(address, foreground: true)
+            try await until { front.title == "Page" }
+            XCTAssertTrue(browser.active === front)
+            let web = try XCTUnwrap(tab.built), other = try XCTUnwrap(front.built)
+            XCTAssertFalse(web.configuration.websiteDataStore === other.configuration.websiteDataStore)
+            try await mark(web)
+            try await mark(other)
+
+            // The real question, which a test run answers with Cancel.
+            let asked = Dialogs.askedInTest.count
+            tab.clearSiteAndReload()
+            XCTAssertEqual(Dialogs.askedInTest.dropFirst(asked), ["Clear data for 127.0.0.1 and reload?"])
+            var kept = try await data(in: web)
+            XCTAssertEqual(kept, "yes|yes|searchTest=kept")
+
+            tab.clearSiteAndReload { _, over, reply in
+                XCTAssertTrue(over === web)
+                reply(.alertFirstButtonReturn)
+            }
+            try await until { await self.cookies(web).isEmpty }
+            kept = try await data(in: other)
+            XCTAssertEqual(kept, "yes|yes|searchTest=kept")
+        }
+    }
+
+    func testNothingIsClearedOnceThePageMovedOnOrTheTabClosed() async throws {
+        try await withTab { tab, _, _ in
+            let web = try XCTUnwrap(tab.built)
+            let store = web.configuration.websiteDataStore
+            try await mark(web)
+            var answer: ((NSApplication.ModalResponse) -> Void)?
+
+            // The page goes elsewhere on its own while the question is up.
+            tab.clearSiteAndReload { _, _, reply in answer = reply }
+            _ = try await web.evaluateJavaScript("location.href = '/next'; null")
+            try await until { tab.title == "Next" }
+            try XCTUnwrap(answer)(.alertFirstButtonReturn)
+            try await Task.sleep(for: .milliseconds(500))
+            var left = await store.httpCookieStore.allCookies().map(\.name)
+            XCTAssertEqual(left, ["searchTest"])
+
+            // The tab is closed while it is up.
+            answer = nil
+            tab.clearSiteAndReload { _, _, reply in answer = reply }
+            tab.close()
+            try XCTUnwrap(answer)(.alertFirstButtonReturn)
+            try await Task.sleep(for: .milliseconds(500))
+            left = await store.httpCookieStore.allCookies().map(\.name)
+            XCTAssertEqual(left, ["searchTest"])
+        }
+    }
+
+    /// A private tab on a page of this Mac's own, behind the one in front.
+    private func withTab(_ body: (Search.Tab, URL, Browser) async throws -> Void) async throws {
+        _ = NSApplication.shared
+        let server = try LocalPageServer(["/page": .init(type: "text/html", body: "<title>Page</title>"),
+                                          "/next": .init(type: "text/html", body: "<title>Next</title>")])
+        defer { server.stop() }
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        let tab = browser.benchOpen(server.url("/page"), shy: true)
+        defer { tab.close() }
+        try await until { tab.title == "Page" && tab.siteDataReloadAddress != nil }
+        try await body(tab, server.url("/page"), browser)
+    }
+
+    private func until(_ done: () async -> Bool) async throws {
+        for _ in 0..<200 {
+            if await done() { return }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTFail("Timed out")
+    }
+
+    private func mark(_ web: WKWebView) async throws {
+        _ = try await web.evaluateJavaScript("""
+            localStorage.setItem('kept', 'yes');
+            sessionStorage.setItem('kept', 'yes');
+            document.cookie = 'searchTest=kept; path=/';
+            """)
+        let marked = try await data(in: web)
+        XCTAssertEqual(marked, "yes|yes|searchTest=kept")
+    }
+
+    private func cookies(_ web: WKWebView) async -> [HTTPCookie] {
+        await web.configuration.websiteDataStore.httpCookieStore.allCookies()
+    }
+
     private func view(in store: WKWebsiteDataStore) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = store
