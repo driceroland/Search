@@ -1,4 +1,5 @@
 import Foundation
+import WebKit
 import XCTest
 @testable import Search
 
@@ -245,6 +246,59 @@ final class ExtensionFetchTests: XCTestCase {
         XCTAssertTrue(ExtensionFetch.only([a, a]) === a)
         XCTAssertNil(ExtensionFetch.only([a, b]), "windows of different profiles or spaces: no telling whose sign-in")
         XCTAssertNil(ExtensionFetch.only([NSObject]()))
+    }
+
+    // MARK: - which hosts
+
+    /// What an extension with this manifest may reach, loaded as Search
+    /// loads it: every site it names granted, its content scripts' too.
+    @MainActor
+    private func reach(_ manifest: [String: Any], given: [String] = []) async throws -> (String) -> Bool {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("fetch-hosts-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let whole = manifest.merging(["manifest_version": 3, "name": "Fetch hosts", "version": "1"]) { named, _ in named }
+        try JSONSerialization.data(withJSONObject: whole).write(to: folder.appendingPathComponent("manifest.json"))
+        try Data("1;".utf8).write(to: folder.appendingPathComponent("content.js"))
+        let context = WKWebExtensionContext(for: try await WKWebExtension(resourceBaseURL: folder))
+        Extensions.grantSites(context)
+        for pattern in given { Extensions.grant(try WKWebExtension.MatchPattern(string: pattern), in: context) }
+        Extensions.fence(context)
+        return { ExtensionFetch.granted(URL(string: $0)!, to: context) }
+    }
+
+    /// Google Dictionary's manifest (#2958): a page its script runs on is
+    /// not a host it may reach.
+    @MainActor
+    func testContentScriptSitesAreNotHosts() async throws {
+        let everywhere = [["matches": ["<all_urls>"], "js": ["content.js"]]]
+        let dictionary = try await reach(["permissions": ["storage"], "content_scripts": everywhere])
+        XCTAssertFalse(dictionary("https://dictionaryextension-pa.googleapis.com/v2/dictionaryExtensionData?term=a"))
+        XCTAssertFalse(dictionary("http://localhost:8080/"), "nor an app on this Mac")
+
+        let named = try await reach(["host_permissions": ["https://api.example.com/v1/*"], "content_scripts": everywhere])
+        XCTAssertTrue(named("https://api.example.com/v1/me"))
+        XCTAssertTrue(named("https://api.example.com/v2/me"), "a host's path is no limit in Chrome")
+        XCTAssertFalse(named("https://www.example.com/"))
+
+        let messaged = try await reach(["externally_connectable": ["matches": ["https://app.example.com/*"]]])
+        XCTAssertFalse(messaged("https://app.example.com/"), "a page that may message it")
+    }
+
+    @MainActor
+    func testHostsAskedForAreHosts() async throws {
+        let all = try await reach(["host_permissions": ["<all_urls>"]])
+        XCTAssertTrue(all("https://claude.ai/api/bootstrap"))
+        XCTAssertFalse(all("file:///etc/hosts"))
+
+        let second = try await reach(["manifest_version": 2, "permissions": ["storage", "https://*.example.com/*"]])
+        XCTAssertTrue(second("https://api.example.com/"), "an MV2 extension's hosts are among its permissions")
+
+        let optional: [String: Any] = ["optional_host_permissions": ["https://*/*"]]
+        let before = try await reach(optional), after = try await reach(optional, given: ["https://api.example.com/*"])
+        XCTAssertFalse(before("https://api.example.com/"), "optional, not given")
+        XCTAssertTrue(after("https://api.example.com/"))
+        XCTAssertFalse(after("https://other.example.com/"))
     }
 
     /// An app on this Mac named with a port (WebKit drops such a pattern):
