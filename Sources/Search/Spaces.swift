@@ -1830,7 +1830,7 @@ struct SpaceButtons: View {
             layout {
                 ForEach(Array(listed.enumerated()), id: \.element.id) { index, space in
                     let shift = self.shift(index, from: from, sizes: sizes)
-                    SpaceButton(browser: browser, space: space, index: index, current: space.id == here && browser.library == nil,
+                    SpaceButton(browser: browser, space: space, index: index, current: space.id == here && browser.columnPage == nil,
                                 squeezes: squeezes, number: numbers[space.id], dots: dots, vertical: vertical,
                                 carried: space.id == held)
                         // The foot can squeeze each button independently. Measure
@@ -2081,7 +2081,7 @@ private struct SpaceButton: View {
             // The click that lets go of a drag doesn't switch or open the menu.
             guard Date().timeIntervalSince(SpaceButtons.dropped) > 0.3 else { return }
             // Bookmarks or Downloads on screen: back to the space they lie over.
-            if browser.library != nil, space.id == browser.spaceID { return browser.showLibrary(nil) }
+            if browser.columnPage != nil, space.id == browser.spaceID { return browser.showColumnPage(nil) }
             if current { SpaceMenu.show(for: browser) } else { browser.goToSpace(space.id) }
         } label: {
             ZStack {

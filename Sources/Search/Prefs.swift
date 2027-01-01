@@ -176,7 +176,7 @@ enum PinCorner: String, CaseIterable, Identifiable {
 
 /// Where Downloads opens: a tab of its own, as it always has; the side
 /// panel's card floating by the downloads button; the side panel, beside
-/// the page; or a page of the column (ColumnLibrary).
+/// the page; or a page of the column (ColumnPage).
 enum DownloadsOpening: String, CaseIterable, Identifiable {
     case tab, popover, panel, column
 
@@ -187,14 +187,14 @@ enum DownloadsOpening: String, CaseIterable, Identifiable {
         case .tab: return "In a tab"
         case .popover: return "Floating by the button"
         case .panel: return "In the side panel"
-        case .column: return "In the sidebar"
+        case .column: return "In the column"
         }
     }
 }
 
 /// Where Bookmarks opens from its button: the list hanging under it, as it
 /// always has; the Bookmarks tab; or a page of the column
-/// (ColumnLibrary). The menu's Manage Bookmarks… is always the tab.
+/// (ColumnPage). The menu's Manage Bookmarks… is always the tab.
 enum BookmarksOpening: String, CaseIterable, Identifiable {
     case button, tab, column
 
@@ -204,7 +204,7 @@ enum BookmarksOpening: String, CaseIterable, Identifiable {
         switch self {
         case .button: return "Under the button"
         case .tab: return "In a tab"
-        case .column: return "In the sidebar"
+        case .column: return "In the column"
         }
     }
 }

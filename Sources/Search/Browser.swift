@@ -92,8 +92,8 @@ final class Browser: NSObject, ObservableObject {
             }
             guard oldValue != activeID else { return }
             // Another tab in front, by a key, a link or a pick: the space
-            // comes back for it to be in sight (ColumnLibrary).
-            if library != nil { showLibrary(nil) }
+            // comes back for it to be in sight (ColumnPage).
+            if columnPage != nil { showColumnPage(nil) }
             if prefs.usesTabGroups {
                 let folded = Set(tabGroups.filter(\.collapsed).map(\.id))
                 if !folded.isEmpty, tabs.contains(where: { tab in
@@ -429,7 +429,7 @@ final class Browser: NSObject, ObservableObject {
     /// Wherever Settings › Appearance › Tabs › Bookmarks › Open Bookmarks
     /// says; under the button where that place isn't there to have it.
     func toggleBookmarks() {
-        if libraryHas(.bookmarks) { return toggleLibrary(.bookmarks) }
+        if hasColumnPage(.bookmarks) { return toggleColumnPage(.bookmarks) }
         if prefs.bookmarksOpening == .tab { return bookmarking.toggle() }
         if !bookmarksOpen { bookmarkCard = nil }
         bookmarksOpen.toggle()
@@ -549,10 +549,10 @@ final class Browser: NSObject, ObservableObject {
         }
     }
     /// The page of the column before its spaces on screen, if one is
-    /// (ColumnLibrary.swift).
-    @Published var library: ColumnLibrary?
+    /// (ColumnPages.swift).
+    @Published var columnPage: ColumnPage?
     /// One on its way in or out: the spaces' rows are drawn while it moves.
-    @Published var libraryMoving = false
+    @Published var columnPageMoving = false
     /// The window's pins left out of its column and its strip: a window of
     /// open tabs alone, as one a tab was dragged out to is in Arc (see
     /// Pinless.swift). Written down with the window, as the fold is.
@@ -2712,9 +2712,9 @@ final class Browser: NSObject, ObservableObject {
     func showDownloads(toggles: Bool = false) {
         // With the spaces out, beside the tray, whatever the setting says.
         if takenBySpread(.downloads) { return }
-        if libraryHas(.downloads) { return toggles ? toggleLibrary(.downloads) : showLibrary(.downloads) }
+        if hasColumnPage(.downloads) { return toggles ? toggleColumnPage(.downloads) : showColumnPage(.downloads) }
         switch prefs.downloadsOpening {
-        // In the sidebar, but no column to have it in: their tab.
+        // In the column, but no column of titles to have it in: their tab.
         case .tab, .column:
             hoarding = true
         case .popover:
@@ -5103,7 +5103,7 @@ final class Browser: NSObject, ObservableObject {
         // for it: the page goes, heard once the setting has changed.
         prefs.objectWillChange
             .receive(on: RunLoop.main)
-            .sink { [weak self] in self?.dropLibraryGone() }
+            .sink { [weak self] in self?.dropColumnPageGone() }
             .store(in: &bag)
 
         // Settings › Auto-play: every tab's next page view follows.

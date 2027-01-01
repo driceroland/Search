@@ -238,8 +238,8 @@ enum SettingsIndex {
               advanced: true, within: "downloads.extras"),
         .init(id: "downloads.open", group: "downloads", icon: "tray.and.arrow.down",
               title: "Open Downloads", detail: "From its button, ⇧⌘J and History › Downloads",
-              more: "In a tab, as the side panel's card floating by the downloads button, in the side panel beside the page, or in the sidebar: a page of the column before the first space, a swipe past it away, that comes over whichever space you are in and goes back to it.",
-              keys: ["downloads.open"], words: ["downloads window", "popover", "side panel", "library", "sidebar", "swipe"], advanced: true),
+              more: "In a tab, as the side panel's card floating by the downloads button, in the side panel beside the page, or in the column: a page of it before the first space, a swipe past it away, that comes over whichever space you are in and goes back to it.",
+              keys: ["downloads.open"], words: ["downloads window", "popover", "side panel", "column", "sidebar", "swipe"], advanced: true),
 
         // Themes
         .init(id: "home.theme", group: "themes", icon: "photo.artframe",
@@ -540,8 +540,8 @@ enum SettingsIndex {
               kind: .wide, advanced: true),
         .init(id: "bookmarks.open", group: "tablook", icon: "book",
               title: "Open Bookmarks", detail: "From the bookmark button",
-              more: "Under the button, in a tab, or in the sidebar: a page of the column before the first space, a swipe past it away, that comes over whichever space you are in and goes back to it. With Open Downloads in the sidebar too, Downloads come one swipe further. Manage Bookmarks… always opens the tab.",
-              keys: ["bookmarks.open"], words: ["bookmarks window", "popover", "dropdown", "library", "sidebar", "swipe", "manage bookmarks"],
+              more: "Under the button, in a tab, or in the column: a page of it before the first space, a swipe past it away, that comes over whichever space you are in and goes back to it. With Open Downloads in the column too, Downloads come one swipe further. Manage Bookmarks… always opens the tab.",
+              keys: ["bookmarks.open"], words: ["bookmarks window", "popover", "dropdown", "column", "sidebar", "swipe", "manage bookmarks"],
               advanced: true, within: "bookmarks.extras"),
         .init(id: "bookmarks.iconsOnly", group: "tablook", icon: "square.grid.2x2",
               title: "Show icons only on the bookmarks bar", detail: "Each bookmark as its site's icon, its name on hover",

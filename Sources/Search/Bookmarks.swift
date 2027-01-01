@@ -1391,9 +1391,9 @@ struct BookmarkDoor: View {
     var body: some View {
         Group {
             if let tab = browser.active {
-                Kept(browser: browser, bookmarks: browser.bookmarks, tab: tab, on: browser.library == .bookmarks)
+                Kept(browser: browser, bookmarks: browser.bookmarks, tab: tab, on: browser.columnPage == .bookmarks)
             } else {
-                BookmarkDoor.door(browser, kept: false, on: browser.library == .bookmarks)
+                BookmarkDoor.door(browser, kept: false, on: browser.columnPage == .bookmarks)
             }
         }
         .popover(isPresented: $browser.bookmarksOpen, hangingFrom: arrowEdge) {
@@ -1405,7 +1405,7 @@ struct BookmarkDoor: View {
         }
     }
 
-    /// `on`: its page on screen in the column (ColumnLibrary).
+    /// `on`: its page on screen in the column (ColumnPage).
     fileprivate static func door(_ browser: Browser, kept: Bool, on: Bool) -> some View {
         Door(icon: kept ? "bookmark.fill" : "bookmark",
              on: on,

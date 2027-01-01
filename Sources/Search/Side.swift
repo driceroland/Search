@@ -489,7 +489,7 @@ struct SideBar: View {
                 // coming in as this one goes, with nothing between them.
                 pages
                     .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { [browser] in browser.columnRows = $0 }
-                    .modifier(LibraryPush(browser: browser, width: width))
+                    .modifier(ColumnPagePush(browser: browser, width: width))
 
                 Spacer(minLength: 0)
             }
@@ -3108,7 +3108,7 @@ private struct SideFoot: View {
                 if browser.showsSpaces && !buttonsShown { SpaceDot(browser: browser) }
                 if !prefs.toolbar { ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, room: prefs.extensionsAtAddressShown ? 0 : room, puzzle: prefs.footPuzzle, live: live && !prefs.extensionsAtTopShown, rows: 2) }
                 // With its page in the column, in the pages' order:
-                // Downloads, Bookmarks, then the spaces (ColumnLibrary).
+                // Downloads, Bookmarks, then the spaces (ColumnPage).
                 if prefs.downloadsOpening == .column { FetchDoor(browser: browser, gauge: gauge, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing, live: live) }
                 if !prefs.hidesBookmarksDoor { BookmarkDoor(browser: browser, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing) }
                 if buttonsShown { SpaceButtons(browser: browser, squeezes: true, plus: false, width: width) }

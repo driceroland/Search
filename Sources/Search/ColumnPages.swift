@@ -1,24 +1,24 @@
 import SwiftUI
 
 // Bookmarks and Downloads in the column (Open Bookmarks and Open Downloads ›
-// In the sidebar, in Settings), each on its own: pages of the column before
+// In the column, in Settings), each on its own: pages of the column before
 // the first space, Downloads furthest out, in the order of their buttons in
 // the foot. They belong to no space, so whichever space is on screen moves
 // aside for them and comes back after. The buttons bring them, and so do
-// two fingers past the first space (SpaceSwipe.libraryStep).
+// two fingers past the first space (SpaceSwipe.columnPageStep).
 //
 // A page is made the first time it comes and kept out of sight after, so
 // coming again is a move and nothing more. Never shown, never made.
 
 /// The pages, in their order along the column.
-enum ColumnLibrary: CaseIterable {
+enum ColumnPage: CaseIterable {
     case downloads, bookmarks
 }
 
 extension Preferences {
-    /// Whether `page` is to open in the sidebar, and there is a column of
+    /// Whether `page` is to open in the column, and there is a column of
     /// titles for it to be a page of.
-    func inColumn(_ page: ColumnLibrary) -> Bool {
+    func inColumn(_ page: ColumnPage) -> Bool {
         guard sidebar, !iconColumn else { return false }
         switch page {
         case .downloads: return downloadsOpening == .column
@@ -30,7 +30,7 @@ extension Preferences {
 extension Motion {
     /// The pages' push: short and with no overshoot, which would show the
     /// edge of what is beyond, the list there before the eye looks for it.
-    static var libraryPush: Animation? {
+    static var columnPageSlide: Animation? {
         reduced ? nil : light ? .easeOut(duration: 0.14) : .spring(response: 0.26, dampingFraction: 1)
     }
 }
@@ -40,52 +40,52 @@ extension Browser {
     /// tabs down a side with their titles, and the column in sight, in its
     /// place or slid out over the page while folded (Fold.swift), as it
     /// always is with the column hidden until the pointer is at its edge.
-    func libraryHas(_ page: ColumnLibrary) -> Bool {
+    func hasColumnPage(_ page: ColumnPage) -> Bool {
         (!folded || peeking) && prefs.inColumn(page)
     }
 
-    func showLibrary(_ page: ColumnLibrary?) {
-        guard library != page else { return }
-        libraryMoving = true
-        withAnimation(Motion.libraryPush, completionCriteria: .logicallyComplete) {
-            library = page
+    func showColumnPage(_ page: ColumnPage?) {
+        guard columnPage != page else { return }
+        columnPageMoving = true
+        withAnimation(Motion.columnPageSlide, completionCriteria: .logicallyComplete) {
+            columnPage = page
         } completion: { [weak self] in
             // Only the last of several quick ones: an earlier one ending
             // under a later one is still on its way.
-            guard let self, library == page else { return }
-            libraryMoving = false
+            guard let self, columnPage == page else { return }
+            columnPageMoving = false
         }
     }
 
     /// The page on screen gone from the column: its setting off, the column
     /// to icons or the tabs to the top. Nothing moves, as the column it was
     /// in may be gone, and it isn't back when the column is.
-    func dropLibraryGone() {
-        guard let library, !prefs.inColumn(library) else { return }
-        self.library = nil
-        libraryMoving = false
+    func dropColumnPageGone() {
+        guard let columnPage, !prefs.inColumn(columnPage) else { return }
+        self.columnPage = nil
+        columnPageMoving = false
     }
 
     /// The pages in their order, those turned on.
-    var libraryOrder: [ColumnLibrary] { ColumnLibrary.allCases.filter(libraryHas) }
+    var columnPageOrder: [ColumnPage] { ColumnPage.allCases.filter(hasColumnPage) }
 
     /// A button: its page, or back to the space if it is the one on screen.
-    func toggleLibrary(_ page: ColumnLibrary) {
-        showLibrary(library == page ? nil : page)
+    func toggleColumnPage(_ page: ColumnPage) {
+        showColumnPage(columnPage == page ? nil : page)
     }
 
     /// One step along Downloads, Bookmarks and the spaces, from a page or
     /// from the first space; `step` 1 toward the spaces, -1 away. False
     /// when the step is not the pages' to take.
-    func libraryStep(_ step: Int, atFirstSpace: Bool) -> Bool {
-        let order = libraryOrder
-        if let at = library.flatMap(order.firstIndex(of:)) {
+    func columnPageStep(_ step: Int, atFirstSpace: Bool) -> Bool {
+        let order = columnPageOrder
+        if let at = columnPage.flatMap(order.firstIndex(of:)) {
             let next = at + step
-            if next >= order.count { showLibrary(nil) } else if next >= 0 { showLibrary(order[next]) }
+            if next >= order.count { showColumnPage(nil) } else if next >= 0 { showColumnPage(order[next]) }
             return true
         }
         guard step == -1, atFirstSpace, let nearest = order.last else { return false }
-        showLibrary(nearest)
+        showColumnPage(nearest)
         return true
     }
 }
@@ -93,13 +93,13 @@ extension Browser {
 /// The pages, laid over the column's rows where they stand and pushed
 /// along with them. Handed what it shows rather than watching the window,
 /// whose every change (a title, a load) would draw them again unseen.
-private struct LibrarySheets: View {
+private struct ColumnPageSheets: View {
     let browser: Browser
-    let library: ColumnLibrary?
-    let order: [ColumnLibrary]
+    let columnPage: ColumnPage?
+    let order: [ColumnPage]
     let at: Int
     let width: CGFloat
-    @State private var made: Set<ColumnLibrary> = []
+    @State private var made: Set<ColumnPage> = []
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -110,12 +110,12 @@ private struct LibrarySheets: View {
                         .frame(width: width, alignment: .topLeading)
                         .frame(maxHeight: .infinity, alignment: .top)
                         .offset(x: CGFloat(index - at) * width)
-                        .allowsHitTesting(library == which)
-                        .accessibilityHidden(library != which)
+                        .allowsHitTesting(columnPage == which)
+                        .accessibilityHidden(columnPage != which)
                 }
             }
         }
-        .onChange(of: library, initial: true) { _, page in
+        .onChange(of: columnPage, initial: true) { _, page in
             guard let page, let to = order.firstIndex(of: page) else { return }
             // The pages passed on the way too: they go by in sight.
             made.formUnion(order[to...])
@@ -123,7 +123,7 @@ private struct LibrarySheets: View {
     }
 
     @ViewBuilder
-    private func page(_ which: ColumnLibrary) -> some View {
+    private func page(_ which: ColumnPage) -> some View {
         switch which {
         case .downloads: DownloadsPage(browser: browser, prefs: browser.prefs, fetches: browser.fetches, loot: browser.loot)
         case .bookmarks: BookmarksPage(browser: browser, prefs: browser.prefs)
@@ -136,21 +136,21 @@ private struct LibrarySheets: View {
 /// page is in sight or on its way, so nothing else in the column (a pin
 /// carried out, a menu) is ever cut off. With neither page turned on, the
 /// rows as they are and nothing more.
-struct LibraryPush: ViewModifier {
+struct ColumnPagePush: ViewModifier {
     let browser: Browser
-    let library: ColumnLibrary?
+    let columnPage: ColumnPage?
     let moving: Bool
-    let order: [ColumnLibrary]
+    let order: [ColumnPage]
     let space: UUID
     let width: CGFloat
 
     @MainActor init(browser: Browser, width: CGFloat) {
         self.browser = browser
-        library = browser.library
-        moving = browser.libraryMoving
+        columnPage = browser.columnPage
+        moving = browser.columnPageMoving
         // By the settings alone, not whether the column is in sight: a
         // folded column slid out and back must not lay its rows out anew.
-        order = ColumnLibrary.allCases.filter(browser.prefs.inColumn)
+        order = ColumnPage.allCases.filter(browser.prefs.inColumn)
         space = browser.spaceID
         self.width = width
     }
@@ -159,18 +159,18 @@ struct LibraryPush: ViewModifier {
         if order.isEmpty {
             content
         } else {
-            let at = library.flatMap(order.firstIndex(of:)) ?? order.count
-            let inSight = library != nil || moving
+            let at = columnPage.flatMap(order.firstIndex(of:)) ?? order.count
+            let inSight = columnPage != nil || moving
             content
                 .offset(x: CGFloat(order.count - at) * width)
                 // Undrawn while a page is up and still: they lie aside then,
                 // and the column slid away as a whole (Fold) showed them.
-                .opacity(library != nil && !moving ? 0 : 1)
-                .allowsHitTesting(library == nil)
+                .opacity(columnPage != nil && !moving ? 0 : 1)
+                .allowsHitTesting(columnPage == nil)
                 .overlay(alignment: .topLeading) {
                     // The rows' room stands 10 in from each edge of the column;
                     // the pages, as a space's, take its whole width.
-                    LibrarySheets(browser: browser, library: library, order: order, at: at, width: width)
+                    ColumnPageSheets(browser: browser, columnPage: columnPage, order: order, at: at, width: width)
                         .padding(.horizontal, -10)
                         // Out of sight once the spaces are back: the column
                         // isn't clipped then, and they would lie over the page.
@@ -178,7 +178,7 @@ struct LibraryPush: ViewModifier {
                 }
                 .clipShape(ColumnClip(open: !inSight))
                 // A space picked by its button or a key: the pages give way.
-                .onChange(of: space) { _, _ in browser.showLibrary(nil) }
+                .onChange(of: space) { _, _ in browser.showColumnPage(nil) }
         }
     }
 }
@@ -384,7 +384,7 @@ extension BookmarksPage {
     /// sight. One opened behind (⌘-click) leaves it up, for the next.
     func open(_ url: URL, inNewTab: Bool) {
         browser.pickBookmark(url, inNewTab: inNewTab)
-        if !Browser.opensBehind(inNewTab: inNewTab) { browser.showLibrary(nil) }
+        if !Browser.opensBehind(inNewTab: inNewTab) { browser.showColumnPage(nil) }
     }
 }
 

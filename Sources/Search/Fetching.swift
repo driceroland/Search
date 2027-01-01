@@ -938,7 +938,7 @@ struct FetchDoor: View {
                     // A door's hover (Door), on any ground: an opaque grey
                     // stood darker than its neighbours' on glass (idea 1034).
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(browser.library == .downloads ? greys.wash : hovering ? greys.hover : .clear)
+                        .fill(browser.columnPage == .downloads ? greys.wash : hovering ? greys.hover : .clear)
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
