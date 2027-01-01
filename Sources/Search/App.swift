@@ -932,6 +932,14 @@ struct ContentView: View {
                     // suggestions hang across the bar, and its folders drew
                     // over the first one and took its click (idea 1509).
                     .zIndex(1)
+            } else if browser.paneToolbarsShown, fullscreenTab == nil {
+                // Per-pane toolbars replace the single row above the pages,
+                // and the sidebar skips its slot while Toolbar is on. Keep a
+                // hidden anchor so View › Extensions doesn't fall back to Settings.
+                ExtensionSlot(browser: browser, edge: .bottom, room: 0, puzzle: false, live: true)
+                    .frame(width: 0, height: 0)
+                    .padding(sideOnRight ? .trailing : .leading, side - hiddenEdge + 12)
+                    .padding(.top, 12)
             }
 
             // The bookmarks bar, under the strip, the row above, or beside
