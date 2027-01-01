@@ -114,15 +114,19 @@ final class SavedCardsTests: XCTestCase {
     private final class FakeKeychain {
         var items: [[String: Any]] = []
         var addAnswers = errSecSuccess, listAnswers = errSecSuccess
-        var loses = false
+        var loses = false, garbles = false
+        var listings: [[String: Any]] = []
 
         var calls: KeychainCalls {
             KeychainCalls(add: { [self] item in
                 guard addAnswers == errSecSuccess else { return addAnswers }
-                if !loses { items.append(item as! [String: Any]) }
+                var item = item as! [String: Any]
+                if garbles { item[kSecAttrGeneric as String] = Data("?".utf8) }
+                if !loses { items.append(item) }
                 return errSecSuccess
             }, copy: { [self] query, out in
                 let query = query as! [String: Any]
+                listings.append(query)
                 let found = items.filter { matches($0, query) }
                 guard listAnswers == errSecSuccess else { return listAnswers }
                 guard !found.isEmpty else { return errSecItemNotFound }
@@ -158,6 +162,10 @@ final class SavedCardsTests: XCTestCase {
         XCTAssertEqual(shelf.cards(), [card])
         XCTAssertNotNil(keychain.items[0][kSecAttrAccessControl as String])
         XCTAssertEqual(keychain.items[0][kSecAttrSynchronizable as String] as? Bool, false)
+        // Read back without its number, and without a question to anyone.
+        let back = try XCTUnwrap(keychain.listings.first)
+        XCTAssertNil(back[kSecReturnData as String])
+        XCTAssertEqual((back[kSecUseAuthenticationContext as String] as? LAContext)?.interactionNotAllowed, true)
         let edited = try shelf.keep(made, nickname: "Home", replacing: card.id)
         XCTAssertEqual(shelf.cards(), [edited])
     }
@@ -179,11 +187,19 @@ final class SavedCardsTests: XCTestCase {
             XCTAssertTrue(why?.words.contains("\(status)") == true, why?.words ?? "")
             XCTAssertFalse(why?.words.contains("4444") == true)
         }
-        // Taken, but the list can't be read: taken out again, so no number
-        // stays behind with nothing to show for it.
+        // Taken, but the keychain can't be read just then: the card stays,
+        // and nobody is told that nothing was saved.
         let (unread, left) = trouble { $0.listAnswers = errSecInteractionNotAllowed }
-        XCTAssertEqual(unread, .unlisted(errSecInteractionNotAllowed))
-        XCTAssertTrue(left.items.isEmpty)
+        XCTAssertEqual(unread, .unread(errSecInteractionNotAllowed))
+        XCTAssertFalse(unread?.words.contains("Nothing was saved") == true)
+        XCTAssertEqual(left.items.count, 1)
+        left.listAnswers = errSecSuccess
+        XCTAssertEqual(KeychainShelf(keychain: left.calls).cards().map(\.last4), ["4444"])
+        // Taken, and read, but not there as a card: taken out again, so no
+        // number stays behind with nothing to show for it.
+        let (unlisted, none) = trouble { $0.garbles = true }
+        XCTAssertEqual(unlisted, .unlisted(errSecSuccess))
+        XCTAssertTrue(none.items.isEmpty)
         XCTAssertEqual(trouble { $0.loses = true }.0, .unlisted(errSecItemNotFound))
 
         let refusing = FakeKeychain()
@@ -203,6 +219,12 @@ final class SavedCardsTests: XCTestCase {
         keychain.addAnswers = errSecAuthFailed
         XCTAssertThrowsError(try shelf.keep(made, nickname: "New", replacing: card.id))
         XCTAssertEqual(shelf.cards(), [card])
+        // Nor does one that can't be read back just then.
+        keychain.addAnswers = errSecSuccess
+        keychain.listAnswers = errSecInteractionNotAllowed
+        XCTAssertThrowsError(try shelf.keep(made, nickname: "New", replacing: card.id))
+        keychain.listAnswers = errSecSuccess
+        XCTAssertTrue(shelf.cards().contains(card))
     }
 
     func testNumbersAndExpiriesAsTyped() {

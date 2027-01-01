@@ -126,7 +126,10 @@ struct SavedCardsSettings: View {
     /// again with everything still typed: a line at the window's foot for a
     /// second or two was missed, and the card seemed to vanish (#2948).
     private func kept(_ keep: () throws -> Void) -> String? {
-        do { try keep() } catch { return CardKeeper.words(for: error) }
+        do { try keep() } catch CardTrouble.unread(let status) {
+            // Probably kept: asked again, it would be added twice.
+            browser.announce(CardTrouble.unread(status).words, seconds: 10)
+        } catch { return CardKeeper.words(for: error) }
         browser.cardsChanged &+= 1
         return nil
     }

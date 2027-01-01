@@ -285,8 +285,12 @@ enum CardTrouble: Error, Equatable {
     case notValid
     /// What the keychain answered.
     case keychain(OSStatus)
-    /// Taken by the keychain, but not in the list read right after.
+    /// Taken by the keychain, but not in the list read right after, and
+    /// taken out again.
     case unlisted(OSStatus)
+    /// Taken by the keychain, which couldn't be read right after. The card
+    /// is left there: the keychain said yes, and may only be locked.
+    case unread(OSStatus)
 
     static let log = Logger(subsystem: "com.officecommun.search", category: "Cards")
 
@@ -296,6 +300,8 @@ enum CardTrouble: Error, Equatable {
         case .keychain(let status): return "Your Mac's keychain refused it: \(Self.meaning(status)). Nothing was saved."
         case .unlisted(let status):
             return "Your Mac's keychain took it but doesn't give it back (error \(status)). Nothing was saved."
+        case .unread(let status):
+            return "Your Mac's keychain took it, but can't be read right now (error \(status)). Look for it in Settings › Passwords before adding it again."
         }
     }
 
@@ -470,11 +476,20 @@ final class KeychainShelf: CardShelf {
         guard status == errSecSuccess else { throw refused(status) }
         // Read back as the list reads it: a card the list can't show would
         // look as if nothing had been saved, with its number kept all the
-        // same (#2948). It is taken out again, and said.
+        // same (#2948). It is taken out again, and said. Not when it is the
+        // reading that failed: the card is there, and an edited one's old
+        // copy stays too.
         let (now, listing) = listed()
+        guard listing == errSecSuccess || listing == errSecItemNotFound else {
+            CardTrouble.log.error("A card was added but the list couldn't be read: \(listing, privacy: .public)")
+            throw CardTrouble.unread(listing)
+        }
         guard now.contains(where: { $0.id == card.id }) else {
             CardTrouble.log.error("A card was added but isn't in the list: \(listing, privacy: .public), \(now.count, privacy: .public) listed")
-            _ = remove(card: card.id)
+            var mine = base(cardService)
+            mine[kSecAttrAccount as String] = card.id
+            let gone = keychain.delete(mine as CFDictionary)
+            guard gone == errSecSuccess || gone == errSecItemNotFound else { throw CardTrouble.unread(gone) }
             throw CardTrouble.unlisted(listing)
         }
         // Kept under a new id, then the old one taken away: a refusal
