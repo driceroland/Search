@@ -94,18 +94,126 @@ final class SavedCardsTests: XCTestCase {
     func testTheShelfHandsASecretOnlyWithAProvenContext() {
         let shelf = MemoryShelf()
         let secret = CardSecret(number: "5555555555554444", holder: "A", expiry: CardExpiry(month: 1, year: 2030)!)
-        XCTAssertNil(shelf.keep(CardSecret(number: "5555555555554440", holder: "", expiry: secret.expiry), nickname: "", replacing: nil),
+        XCTAssertNil(try? shelf.keep(CardSecret(number: "5555555555554440", holder: "", expiry: secret.expiry), nickname: "", replacing: nil),
                      "a number failing Luhn isn't kept")
-        let card = try? XCTUnwrap(shelf.keep(secret, nickname: "Work", replacing: nil))
+        let card = try? XCTUnwrap(try? shelf.keep(secret, nickname: "Work", replacing: nil))
         XCTAssertEqual(card?.title, "Mastercard •••• 4444")
         XCTAssertEqual(card?.detail, "Work · Expires 01/30")
         XCTAssertNil(shelf.secret(of: card?.id ?? "", context: nil), "no context, no number")
         XCTAssertEqual(shelf.secret(of: card?.id ?? "", context: LAContext()), secret)
         // Edited: kept under a new id, the old one gone.
-        let edited = shelf.keep(CardSecret(number: secret.number, holder: "B", expiry: secret.expiry), nickname: "", replacing: card?.id)
+        let edited = try? shelf.keep(CardSecret(number: secret.number, holder: "B", expiry: secret.expiry), nickname: "", replacing: card?.id)
         XCTAssertEqual(shelf.cards().map(\.id), [edited?.id].compactMap { $0 })
         XCTAssertTrue(shelf.remove(card: edited?.id ?? ""))
         XCTAssertTrue(shelf.cards().isEmpty)
+    }
+
+    // MARK: - the keychain's shelf, over a stand-in for the keychain
+
+    /// A keychain in memory, answering as told: never the real one.
+    private final class FakeKeychain {
+        var items: [[String: Any]] = []
+        var addAnswers = errSecSuccess, listAnswers = errSecSuccess
+        var loses = false
+
+        var calls: KeychainCalls {
+            KeychainCalls(add: { [self] item in
+                guard addAnswers == errSecSuccess else { return addAnswers }
+                if !loses { items.append(item as! [String: Any]) }
+                return errSecSuccess
+            }, copy: { [self] query, out in
+                let query = query as! [String: Any]
+                let found = items.filter { matches($0, query) }
+                guard listAnswers == errSecSuccess else { return listAnswers }
+                guard !found.isEmpty else { return errSecItemNotFound }
+                if query[kSecReturnAttributes as String] as? Bool == true {
+                    out.pointee = found.map { $0.filter { $0.key != kSecValueData as String } } as CFArray
+                } else {
+                    let data = found.compactMap { $0[kSecValueData as String] as? Data }
+                    out.pointee = query[kSecMatchLimit as String] as! CFString == kSecMatchLimitOne ? data[0] as CFData : data as CFArray
+                }
+                return errSecSuccess
+            }, update: { [self] query, _ in
+                items.contains { matches($0, query as! [String: Any]) } ? errSecSuccess : errSecItemNotFound
+            }, delete: { [self] query in
+                let before = items.count
+                items.removeAll { matches($0, query as! [String: Any]) }
+                return items.count < before ? errSecSuccess : errSecItemNotFound
+            })
+        }
+
+        private func matches(_ item: [String: Any], _ query: [String: Any]) -> Bool {
+            [kSecAttrService, kSecAttrAccount].allSatisfy { key in
+                guard let asked = query[key as String] as? String else { return true }
+                return item[key as String] as? String == asked
+            }
+        }
+    }
+
+    private let made = CardSecret(number: "5555555555554444", holder: "A", expiry: CardExpiry(month: 1, year: 2030)!)
+
+    func testACardKeptIsListedAndOnlyBehindTheOwnerCheck() throws {
+        let keychain = FakeKeychain(), shelf = KeychainShelf(keychain: keychain.calls)
+        let card = try shelf.keep(made, nickname: "Work", replacing: nil)
+        XCTAssertEqual(shelf.cards(), [card])
+        XCTAssertNotNil(keychain.items[0][kSecAttrAccessControl as String])
+        XCTAssertEqual(keychain.items[0][kSecAttrSynchronizable as String] as? Bool, false)
+        let edited = try shelf.keep(made, nickname: "Home", replacing: card.id)
+        XCTAssertEqual(shelf.cards(), [edited])
+    }
+
+    /// Nothing fails in silence (#2948): each way a card isn't kept is an
+    /// error with its words and the keychain's own number.
+    func testEveryRefusalIsSaid() {
+        func trouble(_ change: (FakeKeychain) -> Void) -> (CardTrouble?, FakeKeychain) {
+            let keychain = FakeKeychain()
+            change(keychain)
+            do {
+                try KeychainShelf(keychain: keychain.calls).keep(made, nickname: "", replacing: nil)
+                return (nil, keychain)
+            } catch { return (error as? CardTrouble, keychain) }
+        }
+        for status in [errSecMissingEntitlement, errSecInteractionNotAllowed, errSecAuthFailed, errSecNotAvailable, errSecParam] {
+            let (why, _) = trouble { $0.addAnswers = status }
+            XCTAssertEqual(why, .keychain(status))
+            XCTAssertTrue(why?.words.contains("\(status)") == true, why?.words ?? "")
+            XCTAssertFalse(why?.words.contains("4444") == true)
+        }
+        // Taken, but the list can't be read: taken out again, so no number
+        // stays behind with nothing to show for it.
+        let (unread, left) = trouble { $0.listAnswers = errSecInteractionNotAllowed }
+        XCTAssertEqual(unread, .unlisted(errSecInteractionNotAllowed))
+        XCTAssertTrue(left.items.isEmpty)
+        XCTAssertEqual(trouble { $0.loses = true }.0, .unlisted(errSecItemNotFound))
+
+        let refusing = FakeKeychain()
+        refusing.addAnswers = errSecMissingEntitlement
+        XCTAssertThrowsError(try KeychainShelf(keychain: refusing.calls).keep(SavedAddress(city: "Paris")))
+        XCTAssertThrowsError(try KeychainShelf(keychain: refusing.calls).keep(SavedAddress()))
+        let bad = CardSecret(number: "5555555555554440", holder: "", expiry: made.expiry)
+        XCTAssertThrowsError(try KeychainShelf(keychain: FakeKeychain().calls).keep(bad, nickname: "", replacing: nil)) {
+            XCTAssertEqual($0 as? CardTrouble, .notValid)
+        }
+    }
+
+    /// An edit the keychain refuses leaves the card that was there.
+    func testARefusedEditKeepsTheOldCard() throws {
+        let keychain = FakeKeychain(), shelf = KeychainShelf(keychain: keychain.calls)
+        let card = try shelf.keep(made, nickname: "", replacing: nil)
+        keychain.addAnswers = errSecAuthFailed
+        XCTAssertThrowsError(try shelf.keep(made, nickname: "New", replacing: card.id))
+        XCTAssertEqual(shelf.cards(), [card])
+    }
+
+    func testNumbersAndExpiriesAsTyped() {
+        XCTAssertEqual(CardNumber.clean("5555\u{a0}5555\u{202f}5555 4444"), "5555555555554444")
+        XCTAssertNil(CardNumber.clean("5555 5555\n5555 4444"))
+        XCTAssertNil(CardNumber.clean("5555.5555.5555.4444"))
+        let newYear = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 12))!
+        XCTAssertEqual(CardExpiry.parse("01/27"), CardExpiry(month: 1, year: 2027))
+        XCTAssertFalse(CardExpiry.parse("01/27")!.expired(at: newYear))
+        XCTAssertTrue(CardExpiry.parse("12/26")!.expired(at: newYear))
+        XCTAssertEqual(CardExpiry.parse("1/31"), CardExpiry(month: 1, year: 2031))
     }
 
     func testSavedAddressesMakeRowsLikeTheContactsCard() {

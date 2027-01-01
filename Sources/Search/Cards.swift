@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 @preconcurrency import LocalAuthentication
+import OSLog
 import Security
 import WebKit
 
@@ -70,8 +71,12 @@ enum CardNumber {
     static func clean(_ text: String) -> String? {
         let allowed = Set("0123456789 -")
         let trimmed = text.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty, trimmed.allSatisfy(allowed.contains) else { return nil }
-        let digits = trimmed.filter { $0 != " " && $0 != "-" }
+        guard !trimmed.isEmpty else { return nil }
+        // A number pasted from a statement or a web page can have its groups
+        // apart by a no-break or a thin space.
+        let plain = trimmed.map { $0.isWhitespace && !$0.isNewline ? " " : $0 }
+        guard plain.allSatisfy(allowed.contains) else { return nil }
+        let digits = String(plain.filter { $0 != " " && $0 != "-" })
         return (12...19).contains(digits.count) ? digits : nil
     }
 
@@ -273,6 +278,42 @@ struct SavedAddress: Identifiable, Equatable, Hashable, Codable, Sendable {
 
 // MARK: - where they are kept
 
+/// Why a card or an address wasn't kept, to be said to the person, and to
+/// the log with the keychain's own number. Never anything of the card's.
+enum CardTrouble: Error, Equatable {
+    /// Not a number, or an address with nothing in it.
+    case notValid
+    /// What the keychain answered.
+    case keychain(OSStatus)
+    /// Taken by the keychain, but not in the list read right after.
+    case unlisted(OSStatus)
+
+    static let log = Logger(subsystem: "com.officecommun.search", category: "Cards")
+
+    var words: String {
+        switch self {
+        case .notValid: return "That card number doesn't look right. Check its digits."
+        case .keychain(let status): return "Your Mac's keychain refused it: \(Self.meaning(status)). Nothing was saved."
+        case .unlisted(let status):
+            return "Your Mac's keychain took it but doesn't give it back (error \(status)). Nothing was saved."
+        }
+    }
+
+    private static func meaning(_ status: OSStatus) -> String {
+        let said = (SecCopyErrorMessageString(status, nil) as String?)?.trimmingCharacters(in: CharacterSet(charactersIn: ". ")) ?? ""
+        return said.isEmpty ? "error \(status)" : "\(said) (error \(status))"
+    }
+}
+
+/// The keychain's three calls a card needs, so the tests can answer as a
+/// keychain that refuses would, without one.
+struct KeychainCalls {
+    var add: (CFDictionary) -> OSStatus = { SecItemAdd($0, nil) }
+    var copy: (CFDictionary, UnsafeMutablePointer<CFTypeRef?>) -> OSStatus = { SecItemCopyMatching($0, $1) }
+    var update: (CFDictionary, CFDictionary) -> OSStatus = { SecItemUpdate($0, $1) }
+    var delete: (CFDictionary) -> OSStatus = { SecItemDelete($0) }
+}
+
 /// Where cards and addresses are kept: the keychain, or a test run's memory.
 protocol CardShelf: AnyObject {
     /// Every card, without a secret: no question, no Touch ID.
@@ -280,12 +321,12 @@ protocol CardShelf: AnyObject {
     /// One card's secret. The keychain asks for the Mac's owner unless
     /// `context` was just proven (CardProof).
     func secret(of id: String, context: LAContext?) -> CardSecret?
-    /// Keeps a card, as new or in place of `id`. Nil if the keychain refused.
-    @discardableResult func keep(_ secret: CardSecret, nickname: String, replacing id: String?) -> SavedCard?
+    /// Keeps a card, as new or in place of `id`, or says why not (CardTrouble).
+    @discardableResult func keep(_ secret: CardSecret, nickname: String, replacing id: String?) throws -> SavedCard
     @discardableResult func remove(card id: String) -> Bool
 
     func addresses() -> [SavedAddress]
-    @discardableResult func keep(_ address: SavedAddress) -> Bool
+    func keep(_ address: SavedAddress) throws
     @discardableResult func remove(address id: String) -> Bool
 }
 
@@ -305,8 +346,8 @@ final class MemoryShelf: CardShelf {
         return found.secret
     }
 
-    func keep(_ secret: CardSecret, nickname: String, replacing id: String?) -> SavedCard? {
-        guard CardNumber.valid(secret.number) else { return nil }
+    func keep(_ secret: CardSecret, nickname: String, replacing id: String?) throws -> SavedCard {
+        guard CardNumber.valid(secret.number) else { throw CardTrouble.notValid }
         // A new id each time, as the keychain's (KeychainShelf.keep).
         let card = SavedCard(id: UUID().uuidString, brand: secret.brand, last4: secret.last4, expiry: secret.expiry,
                              nickname: nickname)
@@ -323,10 +364,9 @@ final class MemoryShelf: CardShelf {
 
     func addresses() -> [SavedAddress] { places }
 
-    func keep(_ address: SavedAddress) -> Bool {
-        guard !address.isEmpty else { return false }
+    func keep(_ address: SavedAddress) throws {
+        guard !address.isEmpty else { throw CardTrouble.notValid }
         if let at = places.firstIndex(where: { $0.id == address.id }) { places[at] = address } else { places.append(address) }
-        return true
     }
 
     func remove(address id: String) -> Bool {
@@ -344,6 +384,9 @@ final class MemoryShelf: CardShelf {
 final class KeychainShelf: CardShelf {
     private let cardService = "com.officecommun.search.cards"
     private let addressService = "com.officecommun.search.addresses"
+    private let keychain: KeychainCalls
+
+    init(keychain: KeychainCalls = KeychainCalls()) { self.keychain = keychain }
 
     /// A copy built without Search's profile has no access group, and
     /// nowhere to keep a card.
@@ -369,17 +412,27 @@ final class KeychainShelf: CardShelf {
     }
 
     func cards() -> [SavedCard] {
+        let (cards, status) = listed()
+        if status != errSecSuccess, status != errSecItemNotFound {
+            CardTrouble.log.error("The cards kept couldn't be listed: \(status, privacy: .public)")
+        }
+        return cards
+    }
+
+    private func listed() -> ([SavedCard], OSStatus) {
         var query = base(cardService)
         query[kSecReturnAttributes as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitAll
         query[kSecUseAuthenticationContext as String] = silent()
         var out: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let rows = out as? [[String: Any]] else { return [] }
-        return rows.compactMap { row in
+        let status = keychain.copy(query as CFDictionary, &out)
+        guard status == errSecSuccess else { return ([], status) }
+        let rows = out as? [[String: Any]] ?? []
+        return (rows.compactMap { row in
             guard let data = row[kSecAttrGeneric as String] as? Data else { return nil }
             return try? JSONDecoder().decode(SavedCard.self, from: data)
         }
-        .sorted { $0.title < $1.title }
+        .sorted { $0.title < $1.title }, status)
     }
 
     func secret(of id: String, context: LAContext?) -> CardSecret? {
@@ -389,15 +442,19 @@ final class KeychainShelf: CardShelf {
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         if let context { query[kSecUseAuthenticationContext as String] = context }
         var out: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
+        let status = keychain.copy(query as CFDictionary, &out)
+        guard status == errSecSuccess, let data = out as? Data else {
+            CardTrouble.log.error("A card kept couldn't be read: \(status, privacy: .public)")
+            return nil
+        }
         return try? JSONDecoder().decode(CardSecret.self, from: data)
     }
 
-    func keep(_ secret: CardSecret, nickname: String, replacing id: String?) -> SavedCard? {
-        guard CardNumber.valid(secret.number), let data = try? JSONEncoder().encode(secret) else { return nil }
+    func keep(_ secret: CardSecret, nickname: String, replacing id: String?) throws -> SavedCard {
+        guard CardNumber.valid(secret.number), let data = try? JSONEncoder().encode(secret) else { throw CardTrouble.notValid }
         let card = SavedCard(id: UUID().uuidString, brand: secret.brand, last4: secret.last4, expiry: secret.expiry,
                              nickname: nickname)
-        guard let summary = try? JSONEncoder().encode(card) else { return nil }
+        guard let summary = try? JSONEncoder().encode(card) else { throw CardTrouble.notValid }
         var item = base(cardService)
         item[kSecAttrAccount as String] = card.id
         item[kSecAttrLabel as String] = Store.world.map { "Search card (\($0))" } ?? "Search card"
@@ -407,19 +464,34 @@ final class KeychainShelf: CardShelf {
         // device only": no access control, no card. A Mac with no password
         // can't hold such an item, and is told to set one (CardKeeper).
         guard let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .userPresence, nil)
-        else { return nil }
+        else { throw refused(errSecParam) }
         item[kSecAttrAccessControl as String] = access
-        guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { return nil }
+        let status = keychain.add(item as CFDictionary)
+        guard status == errSecSuccess else { throw refused(status) }
+        // Read back as the list reads it: a card the list can't show would
+        // look as if nothing had been saved, with its number kept all the
+        // same (#2948). It is taken out again, and said.
+        let (now, listing) = listed()
+        guard now.contains(where: { $0.id == card.id }) else {
+            CardTrouble.log.error("A card was added but isn't in the list: \(listing, privacy: .public), \(now.count, privacy: .public) listed")
+            _ = remove(card: card.id)
+            throw CardTrouble.unlisted(listing)
+        }
         // Kept under a new id, then the old one taken away: a refusal
         // leaves the card that was there.
         if let id { _ = remove(card: id) }
         return card
     }
 
+    private func refused(_ status: OSStatus) -> CardTrouble {
+        CardTrouble.log.error("The keychain refused an item: \(status, privacy: .public)")
+        return .keychain(status)
+    }
+
     func remove(card id: String) -> Bool {
         var query = base(cardService)
         query[kSecAttrAccount as String] = id
-        return SecItemDelete(query as CFDictionary) == errSecSuccess
+        return keychain.delete(query as CFDictionary) == errSecSuccess
     }
 
     func addresses() -> [SavedAddress] {
@@ -427,28 +499,33 @@ final class KeychainShelf: CardShelf {
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitAll
         var out: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess else { return [] }
+        let status = keychain.copy(query as CFDictionary, &out)
+        guard status == errSecSuccess else {
+            if status != errSecItemNotFound { CardTrouble.log.error("The addresses kept couldn't be listed: \(status, privacy: .public)") }
+            return []
+        }
         let rows = (out as? [Data]) ?? (out as? Data).map { [$0] } ?? []
         return rows.compactMap { try? JSONDecoder().decode(SavedAddress.self, from: $0) }.sorted { $0.oneLine < $1.oneLine }
     }
 
-    func keep(_ address: SavedAddress) -> Bool {
-        guard !address.isEmpty, let data = try? JSONEncoder().encode(address) else { return false }
+    func keep(_ address: SavedAddress) throws {
+        guard !address.isEmpty, let data = try? JSONEncoder().encode(address) else { throw CardTrouble.notValid }
         var query = base(addressService)
         query[kSecAttrAccount as String] = address.id
-        let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        if status == errSecSuccess { return true }
-        guard status == errSecItemNotFound else { return false }
+        let status = keychain.update(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if status == errSecSuccess { return }
+        guard status == errSecItemNotFound else { throw refused(status) }
         query[kSecValueData as String] = data
         query[kSecAttrLabel as String] = Store.world.map { "Search address (\($0))" } ?? "Search address"
         query[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        return SecItemAdd(query as CFDictionary, nil) == errSecSuccess
+        let added = keychain.add(query as CFDictionary)
+        guard added == errSecSuccess else { throw refused(added) }
     }
 
     func remove(address id: String) -> Bool {
         var query = base(addressService)
         query[kSecAttrAccount as String] = id
-        return SecItemDelete(query as CFDictionary) == errSecSuccess
+        return keychain.delete(query as CFDictionary) == errSecSuccess
     }
 }
 
@@ -476,6 +553,11 @@ enum CardKeeper {
         return LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &trouble)
     }
     static let needsPassword = "Set a password for your Mac to save cards"
+
+    /// Why keeping something failed, as said to the person.
+    static func words(for error: Error) -> String {
+        macHasPassword ? (error as? CardTrouble)?.words ?? "Your Mac's keychain refused it. Nothing was saved." : needsPassword
+    }
 
     /// A card already kept: the same brand, last four digits and expiry.
     static func known(_ secret: CardSecret) -> Bool {

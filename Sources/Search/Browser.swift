@@ -1536,8 +1536,10 @@ final class Browser: NSObject, ObservableObject {
         guard let offer = cardOffering else { return }
         cardOffering = nil
         guard CardKeeper.macHasPassword else { announce(CardKeeper.needsPassword); return }
-        guard CardKeeper.shelf.keep(offer.secret, nickname: "", replacing: nil) != nil else {
-            announce(CardKeeper.macHasPassword ? "The keychain refused it" : CardKeeper.needsPassword)
+        do {
+            try CardKeeper.shelf.keep(offer.secret, nickname: "", replacing: nil)
+        } catch {
+            announce(CardKeeper.words(for: error), seconds: 8)
             return
         }
         cardsChanged &+= 1

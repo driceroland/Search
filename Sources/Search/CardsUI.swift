@@ -118,59 +118,67 @@ struct SavedCardsSettings: View {
     private func addCard() {
         guard CardKeeper.macHasPassword else { browser.announce(CardKeeper.needsPassword); return }
         CardEditor.card(title: "Add a Card", confirm: "Add", initial: nil) { secret, nickname in
-            guard CardKeeper.shelf.keep(secret, nickname: nickname, replacing: nil) != nil else {
-                browser.announce("The keychain refused it")
-                return
-            }
-            browser.cardsChanged &+= 1
+            kept { try CardKeeper.shelf.keep(secret, nickname: nickname, replacing: nil) }
         }
+    }
+
+    /// Keeps what a form was given, or says why not in that form, asked
+    /// again with everything still typed: a line at the window's foot for a
+    /// second or two was missed, and the card seemed to vanish (#2948).
+    private func kept(_ keep: () throws -> Void) -> String? {
+        do { try keep() } catch { return CardKeeper.words(for: error) }
+        browser.cardsChanged &+= 1
+        return nil
     }
 
     /// The number is shown only once the Mac's owner has said yes.
     private func edit(_ card: SavedCard) {
         CardProof.ask("settings", reason: "show your \(card.title)") { context in
-            guard let context, let secret = CardKeeper.shelf.secret(of: card.id, context: context) else { return }
+            guard let context else {
+                // A cancel is the person's own; nothing to ask with isn't.
+                if !CardKeeper.macHasPassword { browser.announce(CardKeeper.needsPassword) }
+                return
+            }
+            guard let secret = CardKeeper.shelf.secret(of: card.id, context: context) else {
+                browser.announce("The keychain didn't hand the card over", seconds: 6)
+                return
+            }
             CardEditor.card(title: "Edit \(card.title)", confirm: "Save", initial: (secret, card.nickname)) { changed, nickname in
-                guard CardKeeper.shelf.keep(changed, nickname: nickname, replacing: card.id) != nil else {
-                    browser.announce("The keychain refused it")
-                    return
-                }
-                browser.cardsChanged &+= 1
+                kept { try CardKeeper.shelf.keep(changed, nickname: nickname, replacing: card.id) }
             }
         }
     }
 
     private func remove(_ card: SavedCard) {
         Ask.sure("Remove \(card.title)?", detail: "It's taken out of this Mac's keychain.", confirm: "Remove") {
-            CardKeeper.shelf.remove(card: card.id)
+            if !CardKeeper.shelf.remove(card: card.id) { browser.announce("The keychain didn't remove the card", seconds: 6) }
             browser.cardsChanged &+= 1
         }
     }
 
     private func addAddress() {
         CardEditor.address(title: "Add an Address", confirm: "Add", initial: SavedAddress()) { place in
-            guard CardKeeper.shelf.keep(place) else { browser.announce("The keychain refused it"); return }
-            browser.cardsChanged &+= 1
+            kept { try CardKeeper.shelf.keep(place) }
         }
     }
 
     private func edit(_ place: SavedAddress) {
         CardEditor.address(title: "Edit Address", confirm: "Save", initial: place) { changed in
-            guard CardKeeper.shelf.keep(changed) else { browser.announce("The keychain refused it"); return }
-            browser.cardsChanged &+= 1
+            kept { try CardKeeper.shelf.keep(changed) }
         }
     }
 
     private func remove(_ place: SavedAddress) {
         Ask.sure("Remove this address?", detail: place.oneLine, confirm: "Remove") {
-            CardKeeper.shelf.remove(address: place.id)
+            if !CardKeeper.shelf.remove(address: place.id) { browser.announce("The keychain didn't remove the address", seconds: 6) }
             browser.cardsChanged &+= 1
         }
     }
 }
 
 /// The forms behind Add and Edit: an alert with a few boxes, asked again
-/// with what was wrong until it is right or cancelled. Never in a test run,
+/// with what was wrong until it is right or cancelled. `then` keeps it, and
+/// answers why it couldn't, or nil. Never in a test run,
 /// which has no screen to put it on (bench `cards` adds them there).
 @MainActor
 enum CardEditor {
@@ -194,7 +202,7 @@ enum CardEditor {
     }
 
     static func card(title: String, confirm: String, initial: (CardSecret, String)?, problem: String? = nil,
-                     typed: [String]? = nil, then: @escaping (CardSecret, String) -> Void) {
+                     typed: [String]? = nil, then: @escaping (CardSecret, String) -> String?) {
         guard !Store.testing else { return }
         let number = box("1234 5678 9012 3456", typed?[0] ?? initial?.0.number ?? "")
         let expiry = box("MM/YY", typed?[1] ?? initial?.0.expiry.short ?? "", width: 90)
@@ -221,11 +229,12 @@ enum CardEditor {
             return
         }
         let name = values[2].trimmingCharacters(in: .whitespacesAndNewlines)
-        then(CardSecret(number: digits, holder: String(name.prefix(80)), expiry: when),
-             String(values[3].trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)))
+        let secret = CardSecret(number: digits, holder: String(name.prefix(80)), expiry: when)
+        if let why = then(secret, String(values[3].trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))) { again(why) }
     }
 
-    static func address(title: String, confirm: String, initial: SavedAddress, then: @escaping (SavedAddress) -> Void) {
+    static func address(title: String, confirm: String, initial: SavedAddress, problem: String? = nil,
+                        then: @escaping (SavedAddress) -> String?) {
         guard !Store.testing else { return }
         let lines = initial.street.components(separatedBy: .newlines)
         let name = box("Full name", initial.name)
@@ -240,7 +249,7 @@ enum CardEditor {
         let phone = box("Optional", initial.phone)
         let alert = NSAlert()
         alert.messageText = title
-        alert.informativeText = "Kept in this Mac's keychain only, offered under address boxes beside your card in Contacts."
+        alert.informativeText = problem ?? "Kept in this Mac's keychain only, offered under address boxes beside your card in Contacts."
         alert.accessoryView = stack([("Name", name), ("Company", company), ("Address", line1), ("", line2), ("City", city),
                                      ("Region", region), ("Postal code", zip), ("Country", country), ("Email", email), ("Phone", phone)])
         alert.addButton(withTitle: confirm)
@@ -259,7 +268,7 @@ enum CardEditor {
         place.countryName = SavedAddress.countryName(place.country)
         place.email = clean(email)
         place.phone = clean(phone)
-        guard !place.isEmpty else { return }
-        then(place)
+        let why = place.isEmpty ? "Fill in at least one box." : then(place)
+        if let why { address(title: title, confirm: confirm, initial: place, problem: why, then: then) }
     }
 }

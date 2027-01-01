@@ -4265,15 +4265,15 @@ final class Bench {
             if let age = request["proofAge"] as? Double { age == 0 ? CardProof.forget() : CardProof.age(age) }
             if let add = request["add"] as? [String: String] {
                 guard let number = add["number"].flatMap(CardNumber.clean), let expiry = add["exp"].flatMap(CardExpiry.parse),
-                      CardKeeper.shelf.keep(CardSecret(number: number, holder: add["holder"] ?? "", expiry: expiry),
-                                            nickname: add["nickname"] ?? "", replacing: nil) != nil
+                      (try? CardKeeper.shelf.keep(CardSecret(number: number, holder: add["holder"] ?? "", expiry: expiry),
+                                            nickname: add["nickname"] ?? "", replacing: nil)) != nil
                 else { answer(["error": "not a card"]); return }
             }
             if let add = request["address"] as? [String: String] {
                 let place = SavedAddress(name: add["name"] ?? "", street: add["street"] ?? "", city: add["city"] ?? "",
                                          postalCode: add["postalCode"] ?? "", country: add["country"] ?? "",
                                          countryName: SavedAddress.countryName(add["country"] ?? ""), email: add["email"] ?? "")
-                CardKeeper.shelf.keep(place)
+                try? CardKeeper.shelf.keep(place)
             }
             if request["keep"] as? Bool == true { browser.keepCardOffer() }
             if request["drop"] as? Bool == true { browser.dropCardOffer() }
