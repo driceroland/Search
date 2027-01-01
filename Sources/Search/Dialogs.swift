@@ -1,6 +1,7 @@
 import AppKit
 import CryptoKit
 import os
+import UniformTypeIdentifiers
 import WebKit
 
 // The questions a page is allowed to ask, and the answers it gets.
@@ -32,6 +33,67 @@ final class FileChoice {
     }
 
     deinit { reply?(nil) }
+
+    /// The types a file field takes (its accept), for the panel to grey out
+    /// the rest, as in Safari. Empty shows every file: a field that names
+    /// none, or names one this Mac doesn't know, where a file the page takes
+    /// must never be the one that can't be picked.
+    static func types(for parameters: WKOpenPanelParameters) -> [UTType] {
+        func list(_ key: String) -> [String]? {
+            guard parameters.responds(to: NSSelectorFromString(key)) else { return nil }
+            return parameters.value(forKey: key) as? [String]
+        }
+        // WebKit's own, not public: MIME types as written, and the file
+        // extensions they and the listed ones come to.
+        guard let mimes = list("_acceptedMIMETypes"),
+              let extensions = list("_allowedFileExtensions") else { return [] }
+        return types(mimes: mimes, extensions: extensions)
+    }
+
+    /// The panel offers those types, with a box to tick that shows every
+    /// file: a page's list can be wrong or short, and what it takes is for
+    /// the page to say, never a dead end here.
+    static func offer(_ types: [UTType], in panel: NSOpenPanel) {
+        guard !types.isEmpty else { return }
+        panel.allowedContentTypes = types
+        let box = NSButton(checkboxWithTitle: "Show all files", target: nil, action: nil)
+        let every = EveryFile(types: types, panel: panel)
+        box.target = every
+        box.action = #selector(EveryFile.switched(_:))
+        // A button doesn't keep its target; the panel keeps the box.
+        objc_setAssociatedObject(box, &EveryFile.key, every, .OBJC_ASSOCIATION_RETAIN)
+        let row = NSStackView(views: [box])
+        row.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
+        panel.accessoryView = row
+        panel.isAccessoryViewDisclosed = true
+    }
+
+    @MainActor
+    private final class EveryFile: NSObject {
+        nonisolated(unsafe) static var key = 0
+        let types: [UTType]
+        weak var panel: NSOpenPanel?
+
+        init(types: [UTType], panel: NSOpenPanel) {
+            self.types = types
+            self.panel = panel
+        }
+
+        @objc func switched(_ box: NSButton) { panel?.allowedContentTypes = box.state == .on ? [] : types }
+    }
+
+    static func types(mimes: [String], extensions: [String]) -> [UTType] {
+        // WebKit leaves a MIME type it can't place out of the extensions.
+        let known = mimes.allSatisfy { mime in
+            if mime.hasSuffix("/*") { return ["image/*", "video/*", "audio/*"].contains(mime) }
+            return UTType(mimeType: mime).map { !$0.isDynamic } ?? false
+        }
+        guard known, !mimes.contains("application/octet-stream") else { return [] }
+        // A file's type goes by its last extension: .tar.gz is a .gz.
+        let types = extensions.map { UTType(filenameExtension: ($0 as NSString).pathExtension.isEmpty
+            ? $0 : ($0 as NSString).pathExtension) }
+        return types.contains(nil) ? [] : types.compactMap { $0 }
+    }
 }
 
 final class HeldQuestion {
@@ -80,13 +142,18 @@ final class PaneQuestion: Identifiable {
     let host: String
     let message: String
     let kind: Kind
-    let asked = Date()
+    /// When it came on screen: one that waited behind another counts from
+    /// then, or the click that answered the first would answer it too.
+    var asked = Date()
+    /// More than this is no question, and laying out millions of letters
+    /// stopped the whole app: the rest is cut.
+    static let longest = 10_000
     private var reply: ((Bool, String?) -> Void)?
 
     init(tab: Tab.ID, host: String, message: String, kind: Kind, reply: @escaping (Bool, String?) -> Void) {
         self.tab = tab
         self.host = host
-        self.message = message
+        self.message = message.utf8.count > Self.longest ? String(message.unicodeScalars.prefix(Self.longest)) + "…" : message
         self.kind = kind
         self.reply = reply
     }
@@ -111,6 +178,16 @@ extension Browser {
         return tab
     }
 
+    /// A small window's page asks over itself (LittleAsks), never in a sheet:
+    /// a sheet takes the window's close button away and ⌘W with it, so a page
+    /// that kept asking could not be closed, only answered (by email, 29 Dec).
+    private func askInLittle(_ webView: WKWebView, frame: WKFrameInfo, message: String, kind: PaneQuestion.Kind,
+                             reply: @escaping (Bool, String?) -> Void) -> Bool {
+        guard let tab = littleTab(for: webView), let little = LittleWindow.holding(tab.id) else { return false }
+        little.asks.ask(PaneQuestion(tab: tab.id, host: frame.securityOrigin.host, message: message, kind: kind, reply: reply))
+        return true
+    }
+
     private func askInPane(_ tab: Tab, frame: WKFrameInfo, message: String, kind: PaneQuestion.Kind,
                            reply: @escaping (Bool, String?) -> Void) {
         let host = frame.securityOrigin.host
@@ -126,6 +203,7 @@ extension Browser {
     /// A page closed, gone to another address, or out of Split View: what it
     /// asked is answered as dismissed.
     func dropQuestions(for tab: Tab.ID? = nil) {
+        if let tab { LittleWindow.holding(tab)?.asks.drop() }
         // Its question up over the window, too: closed with ⌘W, the tab went
         // and its alert stayed, a page that was no longer there asking.
         if let tab, let alert = askedOver.removeValue(forKey: tab), let window = alert.window.sheetParent {
@@ -202,6 +280,7 @@ extension Browser {
         if let tab = paneAsking(webView) {
             return askInPane(tab, frame: frame, message: message, kind: .alert) { _, _ in done() }
         }
+        if askInLittle(webView, frame: frame, message: message, kind: .alert, reply: { _, _ in done() }) { return }
         ask(from: webView, travels: true, show: { [weak self] in
             guard let self else { return done() }
             let alert = Dialogs.alert(from: frame, saying: message)
@@ -226,6 +305,7 @@ extension Browser {
         if let tab = paneAsking(webView) {
             return askInPane(tab, frame: frame, message: message, kind: .confirm) { ok, _ in completionHandler(ok) }
         }
+        if askInLittle(webView, frame: frame, message: message, kind: .confirm, reply: { ok, _ in completionHandler(ok) }) { return }
         ask(from: webView, travels: true, show: { [weak self] in
             guard let self else { return completionHandler(false) }
             let alert = Dialogs.alert(from: frame, saying: message)
@@ -249,6 +329,8 @@ extension Browser {
                 completionHandler(ok ? (text ?? "") : nil)
             }
         }
+        if askInLittle(webView, frame: frame, message: prompt, kind: .prompt(defaultText ?? ""),
+                       reply: { ok, text in completionHandler(ok ? (text ?? "") : nil) }) { return }
         ask(from: webView, travels: true, show: { [weak self] in
             guard let self else { return completionHandler(nil) }
             let alert = Dialogs.alert(from: frame, saying: prompt)
@@ -331,6 +413,10 @@ extension Browser {
             panel.canChooseDirectories = parameters.allowsDirectories
             panel.allowsMultipleSelection = parameters.allowsMultipleSelection
             panel.resolvesAliases = true
+            // A folder is taken whole, whatever is in it.
+            if !parameters.allowsDirectories {
+                FileChoice.offer(FileChoice.types(for: parameters), in: panel)
+            }
             // The site the file goes to, named.
             let host = frame.securityOrigin.host
             panel.message = host.isEmpty ? "Choose a file for this page" : "Choose a file for \(host)"
@@ -582,6 +668,7 @@ extension Browser {
     private static let pageLog = Logger(subsystem: "com.officecommun.search", category: "Pages")
 
     private func pageProcessEnded(_ webView: WKWebView, _ end: PageEnd) {
+        (webView as? PageView)?.pendingBack = nil
         WebMIDI.reset(webView)
         cancelDisplay(for: webView)
         if let asking = certificateTab(for: webView) { dropCertificateAsks(for: asking.id) }

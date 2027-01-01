@@ -596,6 +596,35 @@ final class ApplePasswordsTests: XCTestCase {
         XCTAssertThrowsError(try AppleMessages.readSaveLogins(never))
     }
 
+    /// A password kept with no user name for the site: it takes nobody's name
+    /// and is never the one updated, and it no longer stops every save on that
+    /// site (#2898). A name that isn't text still does, and what the answer
+    /// looked like is said without any of its values.
+    func testAnAccountKeptWithNoNameDoesNotStopASave() throws {
+        let named: [String: Any] = ["USR": "ada@example.test", "sites": ["example.test"]]
+        for nameless in [["sites": ["example.test"]], ["USR": NSNull(), "sites": ["example.test"]]] as [[String: Any]] {
+            for answer in [["STATUS": 0, "Entries": [nameless, named]],
+                           ["STATUS": 0, "Entry_0": nameless, "Entry_1": named]] as [[String: Any]] {
+                for explicit in [true, false] {
+                    let read = try AppleMessages.readSaveLogins(answer, explicitSites: explicit)
+                    XCTAssertEqual(read.map(\.user), ["ada@example.test"])
+                    XCTAssertEqual(ApplePasswords.updateAccounts(read, origin: "https://example.test"), ["ada@example.test"])
+                }
+            }
+            XCTAssertEqual(try AppleMessages.readSaveLogins(["STATUS": 0, "Entries": [nameless]]), [])
+        }
+        let secret = "secret.example.test"
+        for answer in [["STATUS": 0], ["STATUS": 0, "Entries": secret], ["STATUS": 0, "Entries": [named, [:]]],
+                       ["STATUS": 0, "Entries": [["user": secret, "PWD": secret]]], ["STATUS": 0, "Entry_0": ["user": secret, "sites": []]],
+                       ["STATUS": 0, "Entries": [["USR": [secret], "sites": [secret]]]], ["STATUS": 0, "Entries": [["USR": 7, "sites": [secret]]]]] as [[String: Any]] {
+            XCTAssertThrowsError(try AppleMessages.readSaveLogins(answer)) { error in
+                guard case ApplePasswordsError.malformed(let why) = error else { return XCTFail("\(error)") }
+                XCTAssertTrue(why.contains("STATUS"), why)
+                XCTAssertFalse(why.contains(secret), why)
+            }
+        }
+    }
+
     func testSaveRequiresConfirmationAndHandlesRefusalOrSessionLoss() async throws {
         let fake = FakeHelper(code: "246810")
         let apple = await paired(fake)

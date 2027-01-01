@@ -415,7 +415,7 @@ struct PeekLayer: View {
         let frontOwner = browser.peekFrom
         let frontIDs = Set(front.map(\.id))
         for stack in stacks where stack.owner.id != frontOwner {
-            for (index, tab) in stack.pages.enumerated() where !frontIDs.contains(tab.id) {
+            for tab in stack.pages where !frontIDs.contains(tab.id) {
                 let order = layout.slots[tab.id]?.order ?? items.count
                 items.append(PeekItem(tab: tab, depth: 0, stackOrder: -1, isTop: false,
                                       isParked: true, order: order))

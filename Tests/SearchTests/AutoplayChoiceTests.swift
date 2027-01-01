@@ -8,7 +8,7 @@ import XCTest
 /// anyone who never touched it.
 @MainActor
 final class AutoplayChoiceTests: XCTestCase {
-    private let keys = [Preferences.waitsKey, Preferences.soundKey]
+    private let keys = [Preferences.waitsKey, Preferences.soundKey, Preferences.smoothSpeedKey]
     private var saved: [String: Any] = [:]
 
     override class func setUp() {
@@ -52,5 +52,42 @@ final class AutoplayChoiceTests: XCTestCase {
             XCTAssertTrue(SettingsIndex.apply("media.click", choice.rawValue, to: prefs))
             XCTAssertEqual(prefs.autoplay, choice)
         }
+    }
+
+    func testSmoothSpeedIsOptInAndTurnsOffLowPowerBuffer() throws {
+        let get = NSSelectorFromString("_lowPowerVideoAudioBufferSizeEnabled")
+        let set = NSSelectorFromString("_setLowPowerVideoAudioBufferSizeEnabled:")
+        guard WKPreferences().responds(to: get), WKPreferences().responds(to: set) else {
+            throw XCTSkip("This WebKit has no low-power video buffer preference")
+        }
+        typealias Getter = @convention(c) (AnyObject, Selector) -> Bool
+        typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+        let lowPower = { (p: WKPreferences) in unsafeBitCast(p.method(for: get), to: Getter.self)(p, get) }
+        let withLowPower = { (on: Bool) -> WKPreferences in
+            let p = WKPreferences()
+            unsafeBitCast(p.method(for: set), to: Setter.self)(p, set, on)
+            return p
+        }
+        Store.settings.removeObject(forKey: Preferences.smoothSpeedKey)
+        let buffered = withLowPower(true)
+        let quiet = withLowPower(false)
+
+        Web.smoothSpeed(buffered)
+        Web.smoothSpeed(quiet)
+        XCTAssertFalse(Preferences().smoothSpeed)
+        XCTAssertTrue(lowPower(buffered))
+        XCTAssertFalse(lowPower(quiet))
+
+        XCTAssertTrue(SettingsIndex.apply(Preferences.smoothSpeedKey, true, to: Preferences()))
+        Web.smoothSpeed(buffered)
+        Web.smoothSpeed(quiet)
+        XCTAssertFalse(lowPower(buffered))
+        XCTAssertFalse(lowPower(quiet))
+
+        XCTAssertTrue(SettingsIndex.apply(Preferences.smoothSpeedKey, false, to: Preferences()))
+        Web.smoothSpeed(buffered)
+        Web.smoothSpeed(quiet)
+        XCTAssertTrue(lowPower(buffered))
+        XCTAssertFalse(lowPower(quiet))
     }
 }

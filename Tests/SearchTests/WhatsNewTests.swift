@@ -67,18 +67,19 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertEqual(WhatsNew.releases.first { $0.version == "1.0.22" }?.settings.first, "meet.pip")
     }
 
-    /// The popup stays simple: a short title, two short lines, no list. The
+    /// The popup stays simple: a short title, one short line, no list. The
     /// details live in Settings › What's New, which still has its highlights.
     func testCardTextStaysShort() {
         XCTAssertLessThanOrEqual(WhatsNewCard.title.count, 24)
-        XCTAssertLessThanOrEqual(WhatsNewCard.lines.count, 2)
+        // It names nothing that is new: the card is the same after every
+        // update, so that would still be there many versions later (#2919).
+        XCTAssertEqual(WhatsNewCard.lines, ["A few small improvements and fixes."])
         for line in WhatsNewCard.lines {
             XCTAssertLessThanOrEqual(line.split(separator: " ").count, 8, line)
         }
         let all = ([WhatsNewCard.title] + WhatsNewCard.lines).joined(separator: " ").lowercased()
         XCTAssertFalse(all.contains("shorten"), "not in this build")
         XCTAssertFalse(all.contains("cookie") || all.contains("signed in"), "that fix is not on main")
-        XCTAssertEqual(WhatsNewCard.lines.first, "A few small improvements and fixes.")
         // The details are in Settings › What's New.
         let release = WhatsNew.releases[0]
         XCTAssertTrue((4...6).contains(release.highlights.count))
@@ -101,7 +102,7 @@ final class WhatsNewTests: XCTestCase {
             for sub in view.subviews { out += texts(sub) }
             return out
         }
-        // Tall enough for the title, two lines and the whole email block.
+        // Tall enough for the title, the line and the whole email block.
         XCTAssertGreaterThan(host.fittingSize.height, 330)
         XCTAssertEqual(host.fittingSize.width, 420, accuracy: 1)
         let source = try String(contentsOf: URL(fileURLWithPath: #filePath)

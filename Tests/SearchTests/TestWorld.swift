@@ -61,6 +61,24 @@ enum TestWorld {
     private final class Cleanup: NSObject, XCTestObservation {
         static let shared = Cleanup()
 
+        /// A class done: the windows, pins and rows it left go, so the next
+        /// starts as it does run alone. A pin one of them left (by
+        /// ClosedWindowsHistoryTests) came first in every window made after
+        /// it, and IconColumnTests and others counted one tab too many.
+        func testSuiteDidFinish(_ testSuite: XCTestSuite) {
+            guard testSuite.tests.contains(where: { $0 is XCTestCase }) else { return }
+            MainActor.assumeIsolated {
+                for browser in Browsers.all { Browsers.discard(browser) }
+                Pins.forget(Space.firstID)
+                Pins.forgetShared(of: Profile.personalID)
+                Disk.drain()
+                for name in (try? FileManager.default.contentsOfDirectory(atPath: Store.folder.path)) ?? []
+                where name == "windows.json" || (name.hasPrefix("session") && name.hasSuffix(".json")) {
+                    try? FileManager.default.removeItem(at: Store.file(name))
+                }
+            }
+        }
+
         func testBundleDidFinish(_ testBundle: Bundle) {
             Disk.drain()
             try? FileManager.default.removeItem(at: home)

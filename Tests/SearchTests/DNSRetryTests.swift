@@ -232,6 +232,53 @@ final class DNSRetryTests: XCTestCase {
         XCTAssertEqual(counter.loads, 0)
     }
 
+    func testACutConnectionSaidWithoutItsSectionStillTriesAgain() {
+        let (tab, retry, counter) = tab()
+        retry.going(to: URL(string: "https://example.com/page?q=1#part")!, method: "GET", form: false)
+        fail(tab, URL(string: "https://example.com/page?q=1")!, .lost)
+        XCTAssertEqual(tab.failure, DNSRetryPolicy.lostTrying)
+        XCTAssertTrue(retry.pending)
+        retry.fire()
+        XCTAssertEqual(counter.loads, 1)
+    }
+
+    func testAFormSentToAnAddressWithASectionIsNeverSentAgain() {
+        for (method, form) in [("POST", true), ("POST", false), ("GET", true), ("PUT", false)] {
+            let (tab, retry, counter) = tab()
+            retry.going(to: URL(string: "https://example.com/pay#card")!, method: method, form: form)
+            fail(tab, URL(string: "https://example.com/pay")!, .lost)
+            XCTAssertEqual(tab.failure, DNSRetryPolicy.lost, method)
+            XCTAssertFalse(retry.pending, method)
+            retry.fire()
+            XCTAssertEqual(counter.loads, 0, method)
+        }
+    }
+
+    func testABadCertificateIsNeverAReasonToTryAgain() {
+        for code in [NSURLErrorSecureConnectionFailed, NSURLErrorServerCertificateUntrusted, NSURLErrorServerCertificateHasBadDate,
+                     NSURLErrorServerCertificateHasUnknownRoot, NSURLErrorServerCertificateNotYetValid, NSURLErrorClientCertificateRejected] {
+            XCTAssertNil(DNSRetryPolicy.reason(code), "\(code)")
+        }
+    }
+
+    func testACutConnectionOnAnotherPageOfTheSiteDoesNotRetry() {
+        let (tab, retry, counter) = tab()
+        retry.going(to: URL(string: "https://example.com/page")!, method: "GET", form: false)
+        fail(tab, URL(string: "https://example.com/pay")!, .lost)
+        XCTAssertEqual(tab.failure, DNSRetryPolicy.lost)
+        XCTAssertFalse(retry.pending)
+        XCTAssertEqual(counter.loads, 0)
+    }
+
+    func testACutConnectionOnAnotherSiteWithoutAskDoesNotRetry() {
+        let (tab, retry, counter) = tab()
+        retry.going(to: URL(string: "https://example.com/")!, method: "GET", form: false)
+        fail(tab, URL(string: "https://other.example/")!, .lost)
+        XCTAssertEqual(tab.failure, DNSRetryPolicy.lost)
+        XCTAssertFalse(retry.pending)
+        XCTAssertEqual(counter.loads, 0)
+    }
+
     func testAPostToTheAddressBeingTriedEndsItsTries() {
         let (tab, retry, counter) = tab()
         retry.going(to: site, method: "GET", form: false)

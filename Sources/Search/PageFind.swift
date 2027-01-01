@@ -451,16 +451,54 @@ final class PageFind {
             || style.opacity === "0") return null;
         // Screen-reader-only boxes can give their text rects without drawing it.
         if (style.position === "absolute" && style.clip === "rect(0px, 0px, 0px, 0px)") return null;
-        if (display !== "contents" && (style.overflowX !== "visible" || style.overflowY !== "visible")) {
+        let clips = false;
+        if (display !== "contents" && (style.overflowX !== "visible" || style.overflowY !== "visible")
+            && !givesOverflowToPage(element, doc)) {
             const box = element instanceof doc.defaultView.HTMLElement
                 ? { width: element.offsetWidth, height: element.offsetHeight }
                 : element.getBoundingClientRect();
-            if (box.width <= 1 || box.height <= 1) return null;
+            clips = (style.overflowX !== "visible" && box.width <= 1)
+                || (style.overflowY !== "visible" && box.height <= 1);
         }
         return {
             block: !(display.startsWith("inline") || display === "contents" || display === "ruby"),
-            shown: style.visibility === "visible"
+            shown: style.visibility === "visible", clips, style
         };
+    }
+
+    // The body's overflow is the window's, not its own box's, unless <html>
+    // has one too: a body with nothing but fixed or absolute boxes in it is
+    // 0 tall and still shows them all.
+    function givesOverflowToPage(element, doc) {
+        if (element !== doc.body) return false;
+        try { return doc.defaultView.getComputedStyle(doc.documentElement).overflowX === "visible"
+            && doc.defaultView.getComputedStyle(doc.documentElement).overflowY === "visible"; }
+        catch (_) { return false; }
+    }
+
+    // What an empty clipping box hides is what it contains: a fixed or an
+    // absolute box inside it, placed from further out, is still drawn. So
+    // the walk keeps whether text is clipped for each way of being placed:
+    // `flow`, `abs` and `fixed`. Null while nothing is, as nearly always.
+    function clipping(box, outer) {
+        if (!outer && !box.clips) return null;
+        const style = box.style;
+        if (!style || style.display === "contents") return outer;
+        const from = outer || { flow: false, abs: false, fixed: false };
+        const position = style.position;
+        const own = position === "fixed" ? from.fixed : position === "absolute" ? from.abs : from.flow;
+        const inside = own || box.clips;
+        const set = (value) => !!value && value !== "none";
+        const holdsFixed = set(style.transform) || set(style.translate) || set(style.rotate) || set(style.scale)
+            || set(style.perspective) || set(style.filter) || set(style.backdropFilter)
+            || /paint|layout|strict|content/.test(style.contain || "")
+            || /transform|translate|rotate|scale|perspective|filter/.test(style.willChange || "");
+        const next = {
+            flow: inside,
+            abs: holdsFixed || position !== "static" ? inside : from.abs,
+            fixed: holdsFixed ? inside : from.fixed
+        };
+        return next.flow || next.abs || next.fixed ? next : null;
     }
 
     function contexts() {
@@ -475,7 +513,7 @@ final class PageFind {
                     // Cross-origin frames cannot be read from this world.
                     const frame = win.frameElement;
                     const frameBox = frame && layout(frame, frame.ownerDocument);
-                    if (!frameBox || !frameBox.shown) return;
+                    if (!frameBox || !frameBox.shown || frameBox.clips) return;
                     const box = frame.getBoundingClientRect();
                     if (box.width === 0 || box.height === 0) return;
                 }
@@ -587,10 +625,16 @@ final class PageFind {
         return { node: run.nodes[run.en[k]], offset: run.eo[k] };
     }
 
+    // Curly quotes and straight ones read alike, as in WebKit's own find: a
+    // keyboard types ', and most pages print \u2019. One unit for one, so what
+    // maps a run back to the page still holds.
+    const straight = (text) => text.replace(/[\u2018\u2019\u201B]/g, "'").replace(/[\u201C\u201D]/g, '"');
+
     // Composed and decomposed accents read alike: each letter with the marks
     // after it is recomposed (NFC), and every unit of the result maps onto
     // the whole letter. Only runs that change under NFC take this path.
     function canonicalize(run) {
+        run.text = straight(run.text);
         if (run.text.normalize("NFC") !== run.text) remap(run, (letter) => letter.normalize("NFC"));
     }
 
@@ -677,13 +721,13 @@ final class PageFind {
         // (Reddit, MSN), with each slot's assigned nodes where the slot is.
         // A run never spans two trees, since a range can't.
         let shadows = null;
-        function walkChildren(parent, shown) {
-            for (let child = parent.firstChild; child; child = child.nextSibling) walk(child, shown);
+        function walkChildren(parent, shown, clip) {
+            for (let child = parent.firstChild; child; child = child.nextSibling) walk(child, shown, clip);
         }
-        function walk(node, shown = true) {
+        function walk(node, shown = true, outer = null) {
             if (node.nodeType === 3) {
                 const value = node.nodeValue || "";
-                if (!value || !shown) return;
+                if (!value || !shown || outer?.flow) return;
                 addValue(run, run.nodes.push(node) - 1, value);
                 return;
             }
@@ -695,16 +739,17 @@ final class PageFind {
             const element = node;
             const box = layout(element, context.doc);
             if (!box) return;
+            const clip = clipping(box, outer);
             const tag = element.localName;
             if (tag === "input") {
                 const type = (element.type || "text").toLowerCase();
-                if (type !== "password" && element.selectionStart !== null
+                if (type !== "password" && !clip?.flow && element.selectionStart !== null
                     && element.getAttribute("aria-hidden") !== "true"
                     && element.getClientRects().length > 0) addControl(element, element.value || "");
                 return;
             }
             if (tag === "textarea") {
-                if (element.getAttribute("aria-hidden") !== "true"
+                if (!clip?.flow && element.getAttribute("aria-hidden") !== "true"
                     && element.getClientRects().length > 0) addControl(element, element.value || "");
                 return;
             }
@@ -717,19 +762,19 @@ final class PageFind {
                     shadows.observe(root, { subtree: true, childList: true, characterData: true, attributes: true });
                 } catch (_) {}
                 flush();
-                walkChildren(root, box.shown);
+                walkChildren(root, box.shown, clip);
                 flush();
             } else if (tag === "slot") {
                 const assigned = element.assignedNodes({ flatten: true });
                 if (assigned.length) {
                     flush();
-                    for (const child of assigned) walk(child, box.shown);
+                    for (const child of assigned) walk(child, box.shown, clip);
                     flush();
                 } else {
-                    walkChildren(element, box.shown);
+                    walkChildren(element, box.shown, clip);
                 }
             } else {
-                walkChildren(element, box.shown);
+                walkChildren(element, box.shown, clip);
             }
             if (box.block) flush();
         }
@@ -787,7 +832,7 @@ final class PageFind {
     }
 
     function startMatching() {
-        const spaced = needle.replace(unseen, "").replace(/\s+/gu, " ").normalize("NFC");
+        const spaced = straight(needle.replace(unseen, "").replace(/\s+/gu, " ").normalize("NFC"));
         state.loose = !state.matchCase && bare(spaced) === spaced;
         const normalizedNeedle = spaced;
         const escaped = normalizedNeedle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

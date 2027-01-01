@@ -51,7 +51,7 @@ enum ExtensionOptionalGrants {
 
     /// Sites an optional pattern of the manifest covers and no required one
     /// does; never extension pages or files (see Extensions.withheld).
-    nonisolated static func optionalOnly(_ patterns: [WKWebExtension.MatchPattern], required: Set<WKWebExtension.MatchPattern>,
+    static func optionalOnly(_ patterns: [WKWebExtension.MatchPattern], required: Set<WKWebExtension.MatchPattern>,
                                          optional: Set<WKWebExtension.MatchPattern>) -> [WKWebExtension.MatchPattern] {
         patterns.filter { pattern in
             !Extensions.withheld(pattern)

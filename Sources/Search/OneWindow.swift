@@ -454,7 +454,7 @@ extension Browser {
 enum FrameHold {
     private static var held: [ObjectIdentifier: (frame: NSRect, until: TimeInterval, watch: NSObjectProtocol)] = [:]
     /// How long the place is held: a window's own turn of coming in.
-    static let span: TimeInterval = 0.8
+    nonisolated static let span: TimeInterval = 0.8
 
     static func hold(_ window: NSWindow, at frame: NSRect, for span: TimeInterval = FrameHold.span) {
         let key = ObjectIdentifier(window)

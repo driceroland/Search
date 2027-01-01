@@ -32,7 +32,7 @@ enum Web {
         for name in [ScrollRelay.name, VeilRelay.name, FormRelay.name, ImageRelay.name, MediaKeys.name,
                      StoreRelay.name, PasskeyRelay.name, MiddleRelay.name, IconRelay.name, PopupGestureRelay.name, DuskRelay.name,
                      TranslateRelay.name, PageDrafts.name, MeetPiPRelay.name, SelectionRelay.name, YouTubeAmbient.name,
-                     CardRelay.name] {
+                     CardRelay.name, TextReplacer.name] {
             controller.removeScriptMessageHandler(forName: name, contentWorld: world)
             controller.removeScriptMessageHandler(forName: name, contentWorld: .page)
         }
@@ -257,6 +257,26 @@ enum Web {
         guard preferences.responds(to: set), let method = preferences.method(for: set) else { return }
         typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
         unsafeBitCast(method, to: Setter.self)(preferences, set, false)
+    }
+
+    @MainActor private static let smoothed = NSHashTable<WKPreferences>.weakObjects()
+
+    @MainActor static func smoothSpeed(_ preferences: WKPreferences) {
+        let on = Store.settings.bool(forKey: Preferences.smoothSpeedKey)
+        guard on || smoothed.contains(preferences) else { return }
+        let get = NSSelectorFromString("_lowPowerVideoAudioBufferSizeEnabled")
+        let set = NSSelectorFromString("_setLowPowerVideoAudioBufferSizeEnabled:")
+        guard preferences.responds(to: get), preferences.responds(to: set) else { return }
+        typealias Getter = @convention(c) (AnyObject, Selector) -> Bool
+        typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+        let setter = unsafeBitCast(preferences.method(for: set), to: Setter.self)
+        if !on {
+            setter(preferences, set, true)
+            smoothed.remove(preferences)
+        } else if unsafeBitCast(preferences.method(for: get), to: Getter.self)(preferences, get) {
+            setter(preferences, set, false)
+            smoothed.add(preferences)
+        }
     }
 
     static func inspector(_ preferences: WKPreferences, on: Bool = true) {
@@ -1122,6 +1142,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     var onBookmark: ((Tab) -> Void)?
     var groundTitle: ((Tab) -> String?)?
     var onGround: ((Tab) -> Void)?
+    /// Private tab's in-memory per-host Picture in Picture overrides
+    /// (lowercased host -> true = disabled, false = enabled). Never written
+    /// to disk so private hostnames are not persisted.
+    var shyGround: [String: Bool] = [:]
     var isKept: ((Tab) -> Bool)?
     /// "Add to Search" was pressed on the Chrome Web Store page this tab shows.
     var onStoreAdd: ((Tab) -> Void)?
@@ -1748,6 +1772,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // extension can hand over one of its own.
         Web.systemAndWebFonts(configuration.preferences)
         FrameRate.apply(to: configuration.preferences)
+        Web.smoothSpeed(configuration.preferences)
         ClickIDs.apply(to: configuration.preferences, shy: shy)
         // Born at the size pages last had in a window, not at none: WebKit's
         // PDF viewer fits the pages to the width it has as it first lays
@@ -1859,6 +1884,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         controller.add(PageDrafts.shared, contentWorld: Web.world, name: PageDrafts.name)
         controller.add(YouTubeAmbient.shared, contentWorld: Web.world, name: YouTubeAmbient.name)
         controller.addScriptMessageHandler(passkeyRelay, contentWorld: Web.world, name: PasskeyRelay.name)
+        controller.addScriptMessageHandler(TextReplacer.shared, contentWorld: Web.world, name: TextReplacer.name)
         hovered.tab = self
         controller.add(hovered, contentWorld: .defaultClient, name: HoveredLink.name)
         controller.add(middles, contentWorld: Web.world, name: MiddleRelay.name)
@@ -1970,6 +1996,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                     let state = page.fullscreenState
                     let on = state == .inFullscreen
                     if self.immersed != on { self.immersed = on }
+                    // Let go as soon as WebKit starts to give the page back,
+                    // so it lands at the size it had.
+                    page.followsFullScreenWindow(on && !page.usesInWindowFullScreen)
                     if state == .inFullscreen {
                         if page.leavesInWindowFullScreenOnEntry {
                             page.leavesInWindowFullScreenOnEntry = false
@@ -2203,6 +2232,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             add(PasskeyRelay.page, .atDocumentStart, mainFrameOnly: false, in: .page)
         }
         add(PasskeyRelay.bridge, .atDocumentStart, mainFrameOnly: false, in: Web.world)
+        // The Mac's text replacements where a page turned spell checking off,
+        // which WebKit skips (TextReplacer.swift). Every frame: Word's and
+        // Outlook's boxes can be in one.
+        add(TextReplacer.script, .atDocumentStart, mainFrameOnly: false, in: Web.world)
         // Only with Settings › Privacy › Let sites ask to read a MIDI
         // keyboard on, and never in a private tab: otherwise pages don't
         // see Web MIDI at all (see WebMIDI.swift).
@@ -3849,6 +3882,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// `closing`: the tab is closed or put down for good, nothing of its
     /// page wanted any more, and the page is closed at once (see the end).
     private func discard(closing: Bool = false) {
+        built?.pendingBack = nil
         passingVeils = []
         clearPullRequestStatus()
         pullRequestPreference = nil
@@ -4264,6 +4298,14 @@ final class PageView: WKWebView, NSTextContent {
         didSet { if !documentIn { loadingSwipe = false } }
     }
     fileprivate var loadingSwipe = false
+
+    /// A swipe back WebKit has taken and not yet committed, and the visit it
+    /// goes to (see `swipeBack`).
+    var pendingBack: (navigation: WKNavigation, item: WKBackForwardListItem)?
+
+    func cancelBack(_ navigation: WKNavigation?) {
+        if pendingBack?.navigation === navigation { pendingBack = nil }
+    }
 
     /// In the room off every screen (PageRoom), and seen there.
     private var inRoom = false
@@ -4775,6 +4817,24 @@ final class PageView: WKWebView, NSTextContent {
     var usesInWindowFullScreen = false
     var leavesInWindowFullScreenOnEntry = false
 
+    /// WebKit's full-screen window sizes the page once, on the way in, and
+    /// grows only its own views with the window. Ours are sized by hand and
+    /// have no autoresizing, so a Space moved to a bigger screen left the
+    /// video at the old size in the bottom left corner.
+    private var maskBeforeFullScreen: NSView.AutoresizingMask?
+
+    /// Grows and shrinks with WebKit's full-screen window while `on`.
+    func followsFullScreenWindow(_ on: Bool) {
+        if on {
+            guard maskBeforeFullScreen == nil else { return }
+            maskBeforeFullScreen = autoresizingMask
+            autoresizingMask = [.width, .height]
+        } else if let mask = maskBeforeFullScreen {
+            autoresizingMask = mask
+            maskBeforeFullScreen = nil
+        }
+    }
+
     /// The keys handed to a page as a click on it would leave them: the
     /// bench's `key`, in a probe that has no mouse.
     static var handedAsClick = false
@@ -5071,6 +5131,11 @@ final class PageView: WKWebView, NSTextContent {
     /// How many came back unused and were kept quiet, for the bench.
     static var quieted = 0
 
+    /// Keys pressed here and not yet answered for by TextReplacer: a page's
+    /// process gets one word looked up per key press, never a list tried out.
+    private var allowance = KeyAllowance()
+    func spendKey() -> Bool { allowance.spend(at: ProcessInfo.processInfo.systemUptime) }
+
     override func keyDown(with event: NSEvent) {
         if let index = handed.firstIndex(where: { PageView.same($0, event) }) {
             handed.remove(at: index)
@@ -5078,6 +5143,7 @@ final class PageView: WKWebView, NSTextContent {
             return
         }
         handed.append(event)
+        allowance.press(at: ProcessInfo.processInfo.systemUptime)
         // A key the page did use never comes back: only the latest few are
         // kept, and none older than a couple of seconds.
         let now = event.timestamp
@@ -5838,7 +5904,7 @@ final class PageView: WKWebView, NSTextContent {
     func swipeTargetURL(back overrideBack: Bool? = nil) -> URL? {
         if stops != nil, items.indices.contains(picked) { return items[picked].url }
         let goingBack = overrideBack ?? back
-        return goingBack ? backForwardList.backItem?.url : backForwardList.forwardItem?.url
+        return goingBack ? nextBackItem?.url : backForwardList.forwardItem?.url
     }
 
     /// Commits a swipe step in the given direction with `modifiers`: ⌘ opens
@@ -5849,6 +5915,34 @@ final class PageView: WKWebView, NSTextContent {
         guard modifiers.contains(.command), let url = swipeTargetURL(back: overrideBack) else { return false }
         onOpenStep?(url, modifiers.contains(.shift))
         return true
+    }
+
+    /// The visit one step back. From C going back to B, WebKit gives B's
+    /// address at once but keeps its place in the history on C until B
+    /// commits, and a second `goBack()` then asks for B again. B is found by
+    /// identity in this view's own list, so the next swipe can go on to A.
+    private var nextBackItem: WKBackForwardListItem? {
+        let list = backForwardList
+        guard isLoading, let pendingBack, list.currentItem !== pendingBack.item else { return list.backItem }
+        guard url == pendingBack.item.url else { return nil }
+        let earlier = list.backList
+        guard let index = earlier.lastIndex(where: { $0 === pendingBack.item }), index > 0 else { return nil }
+        return earlier[index - 1]
+    }
+
+    private func swipeBack() {
+        let target = nextBackItem
+        let navigation: WKNavigation?
+        if isLoading, let pendingBack, backForwardList.currentItem !== pendingBack.item {
+            guard let target else { return }
+            navigation = go(to: target)
+        } else {
+            navigation = goBack()
+        }
+        guard let navigation else { return }
+        pendingBack = nil
+        guard let target, url == target.url else { return }
+        if isLoading, backForwardList.currentItem !== target { pendingBack = (navigation, target) }
     }
 
     private func go(modifiers: NSEvent.ModifierFlags) {
@@ -5865,7 +5959,7 @@ final class PageView: WKWebView, NSTextContent {
         } else if leaves {
             if !inNewTab { leaveSoon() }
         } else if back {
-            afterTheBounce { [weak self] in self?.goBack() }
+            afterTheBounce { [weak self] in self?.swipeBack() }
         } else {
             afterTheBounce { [weak self] in self?.goForward() }
         }

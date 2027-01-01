@@ -182,6 +182,19 @@ final class TabNavigationTests: XCTestCase {
         }
     }
 
+    func testAnotherSwipeBackGoesOnFromTheOneUnderWay() async throws {
+        try await withBusyPage(history: ["/start"]) { page, first in
+            try await self.swipe(page, dx: 12, interval: 10, busy: 1600)
+            XCTAssertEqual(page.url, first)
+            try await self.swipe(page, dx: 12, interval: 10)
+            try await self.waitUntil("two pages back") {
+                page.url?.path == "/start" && !page.isLoading && page.pendingBack == nil
+            }
+            XCTAssertEqual(page.backForwardList.currentItem?.url.path, "/start")
+            XCTAssertEqual(page.backForwardList.forwardItem?.url, first)
+        }
+    }
+
     func testBackAtLiftWhileWaitingForAnImage() async throws {
         try await withBusyPage { page, first in
             try await self.swipe(page, dx: 12, interval: 10)
@@ -276,9 +289,10 @@ final class TabNavigationTests: XCTestCase {
         try wheel(page, 4)
     }
 
-    private func withBusyPage(_ check: (PageView, URL) async throws -> Void) async throws {
+    private func withBusyPage(history: [String] = [], _ check: (PageView, URL) async throws -> Void) async throws {
         let gate = DispatchSemaphore(value: 0)
         let server = try LocalPageServer([
+            "/start": .init(type: "text/html", body: "<h1>Start</h1>"),
             "/first": .init(type: "text/html", body: "<p>First</p>"),
             "/next": .init(type: "text/html", body: """
                 <!doctype html><style>html{overflow-x:hidden}</style><h1>Next</h1><img src="/wait">
@@ -301,8 +315,10 @@ final class TabNavigationTests: XCTestCase {
         let page = tab.web
         page.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
         let first = server.url("/first")
-        tab.go(to: first)
-        try await waitUntil("first page") { page.url == first && !page.isLoading }
+        for url in history.map({ server.url($0) }) + [first] {
+            tab.go(to: url)
+            try await waitUntil("page ready") { page.url == url && !page.isLoading }
+        }
         tab.go(to: server.url("/next"))
         try await waitUntil("second page committed") {
             page.canGoBack && page.documentIn && page.pendingPage == nil && server.requests.contains("/wait")

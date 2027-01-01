@@ -52,7 +52,7 @@ final class IconColumnTests: XCTestCase {
         // The title and, on every tile, where the page is: a tile has no
         // room to say it (X, 26 Nov).
         let tips = browser.tabs.compactMap { IconTiles.tips[$0.id] }
-        XCTAssertEqual(tips, ["one", "two", "three", "four"].map { "\($0)\nexample.com" })
+        XCTAssertEqual(tips, ["one", "two", "three", "four"].map { "\($0)\nsite.invalid" })
         // A pulled width is kept, not used.
         XCTAssertGreaterThanOrEqual(browser.prefs.sideWidth, Metrics.sideMin)
     }
@@ -91,6 +91,7 @@ final class IconColumnTests: XCTestCase {
         try await settle()
         browser.pair(browser.tabs[2], with: browser.tabs[1], onLeft: false)
         try await Task.sleep(for: .milliseconds(800))
+        XCTAssertEqual(browser.tabs.map(\.title), ["one", "two", "three"])
         let left = browser.tabs[1].id, right = browser.tabs[2].id
         XCTAssertEqual(IconTiles.pairs[left], right)
         let top = try XCTUnwrap(IconTiles.frames[left]), bottom = try XCTUnwrap(IconTiles.frames[right])
@@ -136,7 +137,7 @@ final class IconColumnTests: XCTestCase {
         // ⌘L (Open Address…): the field over the page, with the address in it.
         browser.edit()
         XCTAssertTrue(browser.editing)
-        XCTAssertTrue(browser.typed.contains("example.com/"), browser.typed)
+        XCTAssertTrue(browser.typed.contains("site.invalid/"), browser.typed)
         browser.edit()
         // The cross, in its corner, closes.
         Bench.hoverRows[tab.id]?(false)
@@ -303,9 +304,11 @@ final class IconColumnTests: XCTestCase {
         browser.prefs.splitView = split
         browser.prefs.listsPins = false
         browser.prefs.sharesPins = false
+        // A site there never is: a page that answers brings a title of
+        // its own in place of the one looked for.
         for word in ["one", "two", "three", "four", "five", "six"].prefix(count) {
             if browser.tabs.last?.isBlank == false { browser.newTab() }
-            browser.tabs.last?.restore(url: URL(string: "https://example.com/\(word)")!, title: word)
+            browser.tabs.last?.restore(url: URL(string: "https://site.invalid/\(word)")!, title: word)
         }
         return browser
     }

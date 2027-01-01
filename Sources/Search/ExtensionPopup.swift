@@ -215,6 +215,16 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
     /// became a line 25 points tall. No popup anyone can read is either.
     static func isEmpty(_ size: NSSize) -> Bool { size.width < 50 || size.height <= 25 }
 
+    /// Keeps this extension's popup up while the Mac asks its owner
+    /// something for it (ExtensionAuthenticator): that question takes the
+    /// focus, and a popup closes when it loses it. Until what it returns is
+    /// called.
+    func hold(_ id: String) -> () -> Void {
+        guard extensionID == id, let popover else { return {} }
+        popover.behavior = .applicationDefined
+        return { [weak popover] in popover?.behavior = .transient }
+    }
+
     /// Forgotten with its extension.
     static func forget(_ id: String) { lastSize[id] = nil }
 

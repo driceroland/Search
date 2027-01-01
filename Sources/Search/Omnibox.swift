@@ -338,6 +338,8 @@ struct Omnibox: View {
                         symbol("return")
                     case .command(.extensionButton):
                         symbol("puzzlepiece.extension")
+                    case .command(.moveToGroup), .command(.moveToNewGroup), .command(.removeFromGroup):
+                        symbol("square.stack")
                     case .command:
                         symbol("command")
                     case .searched:

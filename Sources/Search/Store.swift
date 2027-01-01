@@ -266,19 +266,52 @@ enum Store {
         try? FileManager.default.moveItem(at: file, to: aside)
     }
 
+    /// What `file` holds; nil when there is no such file. One that is there
+    /// and won't be read (the disk or macOS refusing for a moment) is asked
+    /// for again, then given as nothing at all, which no list decodes from:
+    /// the caller goes to its kept copy (recover), as for one that doesn't
+    /// read. Taken for no file, it came back as an empty row or a single
+    /// space, and the next save put that in its place.
+    static func bytes(of file: URL) -> Data? {
+        for attempt in 0..<4 {
+            if attempt > 0 { usleep(40_000) }
+            do {
+                return try Data(contentsOf: file)
+            } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+                return nil
+            } catch {
+                continue
+            }
+        }
+        return Data()
+    }
+
     /// What a file that holds the shape of somebody's browser — spaces,
     /// pins, pin folders, tabs and groups, windows, profiles — held, when it
     /// didn't read (idea 1458): set aside (quarantine), then the newest copy
     /// Backups kept that does read, put back in its place. Nil when there is
     /// none: the caller starts from nothing, as it always did.
+    ///
+    /// The copy is written beside the file before that one is moved: with no
+    /// room on the disk, the file stays where it is, to be recovered again at
+    /// the next read. Moved first, the next read found no file, which is a
+    /// single space or an empty row, and the save after it made that so.
     static func recover(_ file: URL, reads: (Data) -> Bool) -> Data? {
-        quarantine(file)
         for copy in Backups.copies(of: file.lastPathComponent) {
             guard let data = try? Data(contentsOf: copy), reads(data) else { continue }
-            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            guard (try? data.write(to: file, options: .atomic)) != nil else { return data }
+            let folder = file.deletingLastPathComponent()
+            // Named as Disk's are, so Clear History takes one left by a crash.
+            let aside = folder.appendingPathComponent(".\(file.lastPathComponent).recovered.writing")
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            guard (try? data.write(to: aside)) != nil else {
+                try? FileManager.default.removeItem(at: aside)
+                return data
+            }
+            quarantine(file)
+            if rename(aside.path, file.path) != 0 { try? FileManager.default.removeItem(at: aside) }
             return data
         }
+        quarantine(file)
         return nil
     }
 }

@@ -633,6 +633,11 @@ final class Preferences: ObservableObject {
     @Published var openedIconPills: Bool {
         didSet { store.set(openedIconPills, forKey: "sidebar.icons.pills") }
     }
+    /// The sidebar's bookmarks stay in the column of icons too. Off, they
+    /// wait for the column with its titles, and the tabs come first (#2926).
+    @Published var iconBookmarks: Bool {
+        didSet { store.set(iconBookmarks, forKey: "sidebar.icons.bookmarks") }
+    }
     /// The column turned to icons only, or back to its titles, by ⌘S
     /// (foldsToIcons) rather than as chosen in Settings: sideIcons is then
     /// the other way from the layout chosen (#1882).
@@ -1873,6 +1878,14 @@ final class Preferences: ObservableObject {
     }
     nonisolated static let spaceHeadingKey = "spaces.heading"
     var showsSpaceHeading: Bool { spaceHeading && usesSpaces }
+    /// Whether the heading beside a space's name folds its sidebar
+    /// bookmarks and pins away (SpaceHeading). Off unless asked for: the
+    /// chevron is kept out of the way until someone wants it.
+    @Published var collapseSpacePins: Bool {
+        didSet { store.set(collapseSpacePins, forKey: Preferences.collapseSpacePinsKey) }
+    }
+    nonisolated static let collapseSpacePinsKey = "spaces.collapse"
+    var showsSpaceCollapse: Bool { collapseSpacePins && usesSpaces }
     /// Past the last space, go to the first instead of the New Space card
     /// (and before the first, to the last). Off unless asked for: today a
     /// swipe past the end still opens that card (idea 449, #2271).
@@ -2045,6 +2058,10 @@ final class Preferences: ObservableObject {
         didSet { store.set(playsSound, forKey: Preferences.soundKey) }
     }
     nonisolated static let soundKey = "media.sound"
+    @Published var smoothSpeed: Bool {
+        didSet { store.set(smoothSpeed, forKey: Preferences.smoothSpeedKey) }
+    }
+    nonisolated static let smoothSpeedKey = "video.smoothSpeed"
     /// Empty follows the Mac's preferred language.
     @Published var translateTarget: String {
         didSet { store.set(translateTarget, forKey: "translate.target") }
@@ -2157,7 +2174,7 @@ final class Preferences: ObservableObject {
     @Published var spacesOnCommand: Bool {
         didSet { store.set(spacesOnCommand, forKey: Preferences.spacesOnCommandKey) }
     }
-    static let spacesOnCommandKey = "spaces.commandNumbers"
+    nonisolated static let spacesOnCommandKey = "spaces.commandNumbers"
     @Published var profileExtensions: Bool {
         didSet { store.set(profileExtensions, forKey: "profiles.extensions") }
     }
@@ -2182,6 +2199,24 @@ final class Preferences: ObservableObject {
     @Published var listsPins: Bool {
         didSet { store.set(listsPins, forKey: "pins.list") }
     }
+    /// Calendars (their ids on this Mac) left out of the countdown: the ones
+    /// chosen off, so a calendar added later counts. Not in reread() and not
+    /// synced, as the ids are this Mac's.
+    @Published var skippedMeetingCalendars: [String] {
+        didSet {
+            store.set(skippedMeetingCalendars, forKey: "pins.meetings.skip")
+            MeetingClock.shared.skipped = Set(skippedMeetingCalendars)
+        }
+    }
+    /// The next meeting from the Mac's Calendar on a pinned calendar site's
+    /// square (Meetings.swift, #2711). Off unless turned on, which is when
+    /// macOS asks; not in reread(), so a settings file can't skip the ask.
+    @Published var showsMeetingCountdown: Bool {
+        didSet {
+            store.set(showsMeetingCountdown, forKey: "pins.meetings")
+            MeetingClock.shared.run(showsMeetingCountdown)
+        }
+    }
     /// With Pinned rows on, the space's own pins (outside folders) draw as
     /// a bare tile grid under the squares, as Zen's Essentials do (#2529).
     /// Off unless turned on: today's tall rows stay.
@@ -2191,8 +2226,7 @@ final class Preferences: ObservableObject {
     nonisolated static let listedPinsTilesKey = "pins.listedTiles"
     /// Folders among the pinned rows, as in Arc's pinned list (see
     /// PinFolders.swift): Arc's folders come in as folders of rows rather
-    /// than as tab groups. On unless turned off; without Pinned rows it
-    /// does nothing.
+    /// than as tab groups. Across the top their pins stay square.
     @Published var pinFolders: Bool {
         didSet { store.set(pinFolders, forKey: "pins.folders") }
     }
@@ -2272,8 +2306,11 @@ final class Preferences: ObservableObject {
     var showsPinRows: Bool { listsPins && sidebar }
     /// Whether those rows (with no pin folders) draw as a bare tile grid.
     var showsListedPinTiles: Bool { listedPinsTiles && showsPinRows }
-    /// Whether the pinned rows are drawn in their folders.
-    var showsPinFolders: Bool { pinFolders && showsPinRows }
+    @Published var horizontalPinFolders: Bool {
+        didSet { store.set(horizontalPinFolders, forKey: "tabs.horizontalPinFolders") }
+    }
+    /// The column needs pinned rows to host folders. The top strip is opt-in.
+    var showsPinFolders: Bool { pinFolders && (sidebar ? showsPinRows : horizontalPinFolders) }
     /// Pins every space shows above its own, as Arc's favourites sit above
     /// every space (see Pins.shared).
     /// Always on since the Settings rework (Drice, 24 Oct 2026): it only
@@ -2367,7 +2404,7 @@ final class Preferences: ObservableObject {
     }
     /// The note after an update (WhatsNew.swift): on unless turned off, from
     /// the card's own "Don't show this after updates" or Settings.
-    static let updateNoteKey = "whatsnew.note"
+    nonisolated static let updateNoteKey = "whatsnew.note"
     @Published var updateNote: Bool {
         didSet { store.set(updateNote, forKey: Self.updateNoteKey) }
     }
@@ -2524,6 +2561,7 @@ final class Preferences: ObservableObject {
         iconCrossInMiddle = store.bool(forKey: "sidebar.icons.crossMiddle")
         iconCrossOnEvery = store.bool(forKey: "sidebar.icons.crossEvery")
         openedIconPills = store.bool(forKey: "sidebar.icons.pills")
+        iconBookmarks = store.object(forKey: "sidebar.icons.bookmarks") as? Bool ?? true
         iconsTurnedByFold = store.bool(forKey: "sidebar.foldTurned")
         foldStaysPut = store.bool(forKey: "sidebar.foldStays")
         saysOpenedBehind = store.object(forKey: "fold.saysOpenedBehind") as? Bool ?? true
@@ -2732,10 +2770,15 @@ final class Preferences: ObservableObject {
         profileExtensions = store.bool(forKey: "profiles.extensions")
         profilesInOneWindow = store.bool(forKey: "profiles.oneWindow")
         listsPins = store.bool(forKey: "pins.list")
+        let meetings = store.bool(forKey: "pins.meetings")
+        showsMeetingCountdown = meetings
+        let skipped = store.stringArray(forKey: "pins.meetings.skip") ?? []
+        skippedMeetingCalendars = skipped
         listedPinsTiles = store.bool(forKey: Preferences.listedPinsTilesKey)
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         pinFolders = Retired.on("pins.folders", store)
         pinFolderPeek = store.bool(forKey: "pins.folderPeek")
+        horizontalPinFolders = store.bool(forKey: "tabs.horizontalPinFolders")
         folderKeepsOpen = store.bool(forKey: "pins.folderKeepsOpen")
         tabPreviews = store.bool(forKey: "tabs.preview")
         pinCommandOpensTab = store.bool(forKey: "pins.commandNewTab")
@@ -2792,6 +2835,7 @@ final class Preferences: ObservableObject {
         fullScreenInWindow = store.bool(forKey: InWindowFullScreen.key)
         waitsForPlay = store.bool(forKey: Preferences.waitsKey)
         playsSound = store.bool(forKey: Preferences.soundKey)
+        smoothSpeed = store.bool(forKey: Preferences.smoothSpeedKey)
         translateTarget = store.string(forKey: "translate.target") ?? ""
         let rules = store.stringArray(forKey: PageTranslator.alwaysKey) ?? []
         translateAlways = Set(rules)
@@ -2830,6 +2874,7 @@ final class Preferences: ObservableObject {
         spacePlus = store.object(forKey: Preferences.spacePlusKey) as? Bool ?? true
         spaceButtonsEveryProfile = store.bool(forKey: Preferences.spaceButtonsEveryProfileKey)
         spaceHeading = store.bool(forKey: Preferences.spaceHeadingKey)
+        collapseSpacePins = store.bool(forKey: Preferences.collapseSpacePinsKey)
         wrapSpaces = store.bool(forKey: Preferences.wrapSpacesKey)
         spreadDoor = store.bool(forKey: Preferences.spreadDoorKey)
         spreadPages = store.bool(forKey: Preferences.spreadPagesKey)
@@ -2931,6 +2976,8 @@ final class Preferences: ObservableObject {
             store.removeObject(forKey: key)
         }
         SpotifyPlayer.shared.setEnabled(showsSpotifyPlayer)
+        MeetingClock.shared.skipped = Set(skipped)
+        if meetings { MeetingClock.shared.run(true) }
     }
 
     /// The folder the settings file is in, watched for as long as the app
@@ -3006,6 +3053,7 @@ final class Preferences: ObservableObject {
         take(\.iconCrossInMiddle, store.bool(forKey: "sidebar.icons.crossMiddle"))
         take(\.iconCrossOnEvery, store.bool(forKey: "sidebar.icons.crossEvery"))
         take(\.openedIconPills, store.bool(forKey: "sidebar.icons.pills"))
+        take(\.iconBookmarks, "sidebar.icons.bookmarks", store.object(forKey: "sidebar.icons.bookmarks") as? Bool, or: true)
         take(\.foldStaysPut, store.bool(forKey: "sidebar.foldStays"))
         take(\.narrowsToIcons, store.object(forKey: "sidebar.narrowIcons") as? Bool ?? true)
         take(\.stripHelm, store.bool(forKey: "sidebar.narrowIcons.helm"))

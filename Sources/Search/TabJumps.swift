@@ -33,4 +33,23 @@ struct TabJumps {
         index = at
         return trail[at]
     }
+
+    /// A tab taken from ⌘K's list: the trail goes there as `step` would,
+    /// keeping the steps ahead. False for a tab not in it.
+    @discardableResult
+    mutating func go(to id: UUID) -> Bool {
+        guard let at = trail.firstIndex(of: id) else { return false }
+        index = at
+        return true
+    }
+
+    /// The tabs Previous Visited Tab goes to, the nearest first.
+    func backList(usable: (UUID) -> Bool) -> [UUID] {
+        trail.prefix(max(index, 0)).reversed().filter(usable)
+    }
+
+    /// The tabs Next Visited Tab goes to, the nearest first.
+    func forwardList(usable: (UUID) -> Bool) -> [UUID] {
+        trail.dropFirst(index + 1).filter(usable)
+    }
 }

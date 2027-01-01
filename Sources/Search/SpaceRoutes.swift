@@ -91,9 +91,38 @@ enum SpaceRoutes {
 
     // MARK: - matching
 
-    /// The rule for an address: the one whose site is its host or a domain
-    /// of it, the longest such site when more than one is.
+    /// The rule for an address. A Safe Link meets the rules as the link it
+    /// wraps, and as itself only when none names that one.
     static func match(_ url: URL, in routes: [SpaceRoute]) -> SpaceRoute? {
+        unwrapped(url).flatMap { rule(for: $0, in: routes) } ?? rule(for: url, in: routes)
+    }
+
+    /// The link inside a Microsoft Safe Link, as Teams and Outlook hand them
+    /// over (#2894); nil for any other address. Outlook's host wraps links to
+    /// every site, so a rule for it can't stand in for theirs. Only to tell
+    /// the site: what opens is the Safe Link itself, so Microsoft's check of
+    /// it still runs.
+    static func unwrapped(_ url: URL) -> URL? {
+        guard let host = site(of: url) else { return nil }
+        let outlook = "safelinks.protection.outlook.com"
+        // Outlook's has a host for each region: nam02.safelinks.…
+        let wraps = host == outlook || host.hasSuffix("." + outlook)
+            || (host == "statics.teams.cdn.office.net" && url.path.hasSuffix("/atp-safelinks.html"))
+        guard wraps,
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+              // Only where there is one way to read it: with two addresses in
+              // it, a name before an @ or a backslash, the wrapper may go
+              // somewhere else than the site its rule was picked by.
+              case let given = items.filter({ $0.name.lowercased() == "url" }), given.count == 1,
+              let text = given[0].value, !text.contains("\\"),
+              let inner = URL(string: text), site(of: inner) != nil, inner.user == nil, inner.password == nil
+        else { return nil }
+        return inner
+    }
+
+    /// The rule whose site is the address's host or a domain of it, the
+    /// longest such site when more than one is.
+    private static func rule(for url: URL, in routes: [SpaceRoute]) -> SpaceRoute? {
         guard let host = site(of: url) else { return nil }
         return routes
             .filter { host == $0.site || (!host.contains(":") && host.hasSuffix("." + $0.site)) }

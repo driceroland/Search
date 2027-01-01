@@ -1,7 +1,7 @@
 import XCTest
 @testable import Search
 
-/// Float the video on its own › I scroll down the page (ScrolledPast.swift):
+/// Float the video on its own › Float a video you scroll past (ScrolledPast.swift):
 /// off unless turned on, apart from the choice above it, and picture in
 /// picture let in for it. What the page says: Tests/float_scrolled.py.
 @MainActor

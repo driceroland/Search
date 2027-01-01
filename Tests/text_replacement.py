@@ -13,6 +13,11 @@ defaults, its WebKit folders and the copy itself are removed afterwards.
 What is typed is the shortcut macOS puts in every Mac's Text Replacements,
 "omw" → "On my way!", read here and never written: a Mac without it skips
 that check. Nothing here makes, shows or brings forward a window.
+
+Boxes with spellcheck="false", which WebKit's checker skips, are Search's own
+to do (TextReplacer.swift): a plain textarea, an editable box, one that keeps
+its own text and selection as Lexical does, one that refuses every edit but
+typing; and the boxes that must be left alone.
 """
 
 import hashlib
@@ -41,7 +46,49 @@ COPY = Path(tempfile.mkdtemp(prefix="tr-probe-")) / "Search.app"
 EXE = str(COPY / "Contents" / "MacOS" / "Search")
 
 PAGE = b"""<!doctype html><title>typing</title>
-<input id=i autocomplete=off><textarea id=t></textarea>"""
+<style>[contenteditable] { white-space: pre-wrap; border: 1px solid }</style>
+<input id=i autocomplete=off><textarea id=t></textarea>
+<textarea id=ac autocorrect=off></textarea>
+<textarea id=n spellcheck=false autocorrect=off autocomplete=off></textarea>
+<div id=c contenteditable spellcheck=false></div>
+<div id=l contenteditable spellcheck=false></div>
+<div id=r contenteditable spellcheck=false></div>
+<input id=x spellcheck=false>
+<textarea id=p spellcheck=false autocomplete="current-password"></textarea>
+<textarea id=m spellcheck=false style="font-family: Menlo, monospace"></textarea>
+<div class=cm-editor><div id=cm contenteditable spellcheck=false></div></div>
+<script>
+const $ = id => document.getElementById(id);
+window.sent = []; window.edits = [];
+for (const id of ['n', 'c']) {
+  $(id).addEventListener('input', e => edits.push([id, e.inputType, e.data]));
+  $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sent.push($(id).value ?? $(id).textContent); } });
+}
+// Its own text and selection: every edit cancelled, applied to its copy, and
+// the box drawn again a microtask later. The selection is only ever read on
+// selectionchange, never from the edit.
+window.own = { text: '', from: 0, to: 0 };
+const draw = () => queueMicrotask(() => {
+  $('l').innerHTML = '<p><span></span></p>';
+  const span = $('l').querySelector('span'); span.textContent = own.text;
+  if (span.firstChild) getSelection().collapse(span.firstChild, own.from); else getSelection().collapse(span, 0);
+});
+document.addEventListener('selectionchange', () => {
+  const s = getSelection();
+  if (!$('l').contains(s.anchorNode) || s.anchorNode.nodeType !== 3) return;
+  own.from = Math.min(s.anchorOffset, s.focusOffset); own.to = Math.max(s.anchorOffset, s.focusOffset);
+});
+$('l').addEventListener('beforeinput', e => {
+  e.preventDefault();
+  if (e.inputType !== 'insertText') return;
+  own.text = own.text.slice(0, own.from) + e.data + own.text.slice(own.to);
+  own.from = own.to = own.from + e.data.length;
+  draw();
+});
+$('l').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sent.push(own.text); } });
+// Takes one letter at a time and nothing else.
+$('r').addEventListener('beforeinput', e => { if ((e.data || '').length !== 1) e.preventDefault(); });
+</script>"""
 class H(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200); self.send_header("Content-Type", "text/html")
@@ -111,6 +158,80 @@ def typed(t, tab, field, text):
     time.sleep(1)
     return ev(tab, f"document.getElementById('{field}').value")
 
+def pressed(tab, field, text, clear=True):
+    """Typed as a hand does, a key at a time, into any of the page's boxes."""
+    if clear:
+        ev(tab, f"(() => {{ const f = $('{field}'); if ('value' in f) f.value = ''; else f.textContent = ''; own.text = ''; own.from = own.to = 0; f.blur(); f.focus() }})()")
+    else:
+        ev(tab, f"$('{field}').focus()")
+    for ch in text:
+        if ch == "\r": cmd({"do": "key", "id": tab, "text": ch, "code": 36})
+        else: cmd({"do": "key", "id": tab, "text": ch})
+    time.sleep(0.3)
+    return (ev(tab, f"$('{field}').value ?? $('{field}').textContent") or "").replace("\u00a0", " ")
+
+def unchecked(t, tab, phrase):
+    """spellcheck="false", with text replacement on."""
+    print("  autocorrect=off with spell checking on, WebKit's own:", repr(pressed(tab, "ac", "omw ")))
+    for field, what in (("n", "textarea"), ("c", "editable box"), ("l", "editor with a text of its own")):
+        value = pressed(tab, field, "hi omw x")
+        t.ok(f"no spell checking, {what} → {value!r}", value == f"hi {phrase} x", str(ev(tab, "JSON.stringify([own, edits])")))
+        value = pressed(tab, field, "omw\r")
+        t.ok(f"Return in the {what} sends the phrase", ev(tab, "sent.at(-1)") == phrase, str(ev(tab, "JSON.stringify(sent)")))
+    edits = json.loads(ev(tab, "JSON.stringify(edits)"))
+    t.ok("the page sees one ordinary edit", ["n", "insertText", phrase] in edits and ["c", "insertText", phrase] in edits, str(edits))
+    # Undo, against the box WebKit replaces in by itself ("t").
+    undone = {}
+    for field in ("t", "n", "c"):
+        pressed(tab, field, "omw ")
+        ev(tab, "document.execCommand('undo')")
+        undone[field] = ev(tab, f"$('{field}').value ?? $('{field}').textContent")
+    t.ok(f"Undo takes it back as WebKit's own: {undone}", undone["n"] == undone["c"] == undone["t"] != None and phrase not in undone["n"])
+    value = pressed(tab, "r", "omw x")
+    t.ok(f"refused by the editor, the word stays whole → {value!r}", value == "omw x")
+    for field, what in (("x", "one-line field"), ("p", "password box"), ("m", "monospaced box"), ("cm", "code editor")):
+        value = pressed(tab, field, "omw ")
+        t.ok(f"left alone, {what} → {value!r}", value == "omw ")
+    value = pressed(tab, "n", "xomw ")
+    t.ok(f"part of a longer word → {value!r}", value == "xomw ")
+    # What the page put there itself, or says was typed, is never looked up.
+    ev(tab, "$('n').value = 'omw'; $('n').focus(); $('n').setSelectionRange(3, 3)")
+    value = pressed(tab, "n", " ", clear=False)
+    t.ok(f"put there by the page, then a real space → {value!r}", value == "omw ")
+    ev(tab, "$('n').value = ''; $('n').focus(); for (const key of 'omw') { $('n').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })); document.execCommand('insertText', false, key) }")
+    value = pressed(tab, "n", " ", clear=False)
+    t.ok(f"keys made up by the page, then a real space → {value!r}", value == "omw ")
+    # A password box shown as text, and one that becomes secret between the
+    # word and the space.
+    ev(tab, "$('x').type = 'password'")
+    pressed(tab, "x", "om")
+    ev(tab, "$('x').type = 'text'")
+    value = pressed(tab, "x", "w ", clear=False)
+    t.ok(f"password box turned to text → {value!r}", value == "omw ")
+    pressed(tab, "n", "omw")
+    ev(tab, "$('n').style.webkitTextSecurity = 'disc'")
+    value = pressed(tab, "n", " ", clear=False)
+    ev(tab, "$('n').style.webkitTextSecurity = ''")
+    t.ok(f"box masked after the word → {value!r}", value == "omw ")
+    # The page writes over the word before the space: nothing of it comes out.
+    pressed(tab, "n", "omw")
+    ev(tab, "$('n').value = 'other'; $('n').setSelectionRange(5, 5)")
+    value = pressed(tab, "n", " ", clear=False)
+    t.ok(f"box rewritten by the page → {value!r}", value == "other ")
+    # A selected stretch is typed over, never replaced.
+    pressed(tab, "n", "omw")
+    ev(tab, "$('n').setSelectionRange(0, 3)")
+    value = pressed(tab, "n", " ", clear=False)
+    t.ok(f"space over a selection → {value!r}", value == " ")
+    # Spell checking back on for a part of the box: replaced once, by one or the other.
+    ev(tab, "$('c').innerHTML = '<span spellcheck=true>a </span>'; $('c').focus(); getSelection().collapse($('c').firstChild.firstChild, 2)")
+    value = pressed(tab, "c", "omw x", clear=False)
+    t.ok(f"spell checked part of the box → {value!r}", value in (f"a {phrase} x", "a omw x"))
+    # A burst longer than the allowance: later words are still looked up.
+    value = pressed(tab, "n", "abcdefghijkl mnopqrstuvwx omw y")
+    t.ok(f"a long burst → {value!r}", value == f"abcdefghijkl mnopqrstuvwx {phrase} y")
+    t.ok("the page has no way to ask", ev(tab, "typeof window.webkit?.messageHandlers?.searchTextReplacement") == "undefined")
+
 def launch():
     """The copy, hidden, never brought forward → a bench tab on the page."""
     if os.path.exists(SOCK): os.remove(SOCK)
@@ -166,6 +287,8 @@ def main():
                 t.ok(f"typing omw in the {'input' if field == 'i' else 'textarea'} → {value!r}",
                      value == (phrase + " " if expect else "omw "))
 
+            if mac.get("replacement", True): unchecked(t, tab, phrase)
+
         if "error" not in state:
             # The menu's own action: off, typed, back on, typed.
             before = state["page"]["replacement"]
@@ -176,6 +299,8 @@ def main():
             if phrase is not None:
                 value = typed(t, tab, "t", "omw ")
                 t.ok(f"typing omw with it off → {value!r}", value == ("omw " if before else phrase + " "))
+                value = pressed(tab, "n", "omw ")
+                t.ok(f"and without spell checking → {value!r}", value == ("omw " if before else phrase + " "))
             for name in ("quotes", "dashes"):
                 on = cmd({"do": "textcheck", "id": tab, "toggle": name})
                 ticks = {m["title"]: m["on"] for m in on.get("menu", [])}

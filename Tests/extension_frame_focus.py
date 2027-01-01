@@ -12,7 +12,9 @@ over the site, focusing the frame, and asking the page to focus its box.
 WebKit refused the box's focus() in a frame from another site until the
 frame had a key or click of its own, so what was typed next went nowhere.
 Checked: the letters typed after T land in the box, and Escape typed as
-the first key reaches the box's own handler.
+the first key reaches the box's own handler. F opens one whose own page
+alone asks for the focus, as Vimium's find bar does; it gets it, but never
+out of a box one is typing in.
 """
 import json
 import shutil
@@ -33,7 +35,7 @@ FILES = {
     "manifest.json": json.dumps({
         "manifest_version": 3, "name": "Box", "version": "1.0",
         "content_scripts": [{"matches": ["<all_urls>"], "js": ["content.js"], "run_at": "document_idle"}],
-        "web_accessible_resources": [{"resources": ["box.html", "box.js"], "matches": ["<all_urls>"]}],
+        "web_accessible_resources": [{"resources": ["box.html", "span.html", "box.js"], "matches": ["<all_urls>"]}],
     }),
     "content.js": """
 let frame = null;
@@ -44,21 +46,24 @@ window.addEventListener('message', (e) => {
   if (e.data && e.data.escape) say('escape', String(e.data.escape));
 });
 window.addEventListener('keydown', (e) => {
-  if (e.key !== 't' || frame) return;
+  if ((e.key !== 't' && e.key !== 'f') || frame) return;
   e.preventDefault();
+  // F leaves the focus to the frame's own page, as Vimium's find bar does.
+  const itself = e.key === 'f';
   frame = document.createElement('iframe');
-  frame.src = chrome.runtime.getURL('box.html');
+  frame.src = chrome.runtime.getURL(itself ? 'span.html' : 'box.html');
   frame.style.cssText = 'position:fixed;top:40px;left:40px;width:400px;height:80px;border:0;z-index:99999';
-  frame.addEventListener('load', () => { frame.focus(); frame.contentWindow.postMessage('focus', '*'); });
+  frame.addEventListener('load', () => { if (!itself) frame.focus(); frame.contentWindow.postMessage('focus', '*'); });
   document.documentElement.appendChild(frame);
 }, true);
 """,
     "box.html": "<!doctype html><body style='margin:0'><input id=box autocomplete=off style='width:380px;font-size:18px'><script src=box.js></script></body>",
+    "span.html": "<!doctype html><body style='margin:0'><span id=box contenteditable=plaintext-only style='display:block;width:380px;font-size:18px'></span><script src=box.js></script></body>",
     "box.js": """
 const box = document.getElementById('box');
 let escapes = 0;
 window.addEventListener('message', (e) => { if (e.data === 'focus') box.focus(); });
-box.addEventListener('input', () => parent.postMessage({ box: box.value }, '*'));
+box.addEventListener('input', () => parent.postMessage({ box: box.value ?? box.textContent }, '*'));
 box.addEventListener('keydown', (e) => { if (e.key === 'Escape') parent.postMessage({ escape: ++escapes }, '*'); });
 """,
 }
@@ -128,6 +133,36 @@ def main():
         t.ok("letters typed after T land in the extension's box", attr(page, "box") == "ab", attr(page, "box"))
         press(53, "\u001b"); time.sleep(0.5)
         t.ok("Escape reaches the box's own handler", attr(page, "escape") == "1", attr(page, "escape"))
+
+        # Vimium's find bar: only the frame's own page asks for the focus.
+        other = sv.page("find")
+        for _ in range(40):
+            if attr(other, "ready") == "1": break
+            time.sleep(0.25)
+        sv.cmd({"do": "click", "id": other, "selector": "body"})
+        time.sleep(0.4)
+        if not has_keys(other): sv.cmd({"do": "key", "id": other, "text": ""})
+        press(3, "f"); time.sleep(1.5)
+        press(0, "a"); press(11, "b"); time.sleep(0.6)
+        t.ok("letters typed after F land in a box only its own page focused", attr(other, "box") == "ab", attr(other, "box"))
+
+        # A password manager's list under a box: the box keeps the keys. In
+        # the page, and in a shadow tree nobody can look into.
+        for what, put in (("a password box", "document.body.append(b)"),
+                          ("one in a closed shadow tree", "const h = document.createElement('div'); document.body.append(h); h.attachShadow({ mode: 'closed' }).append(b)")):
+            third = sv.page("password")
+            for _ in range(40):
+                if attr(third, "ready") == "1": break
+                time.sleep(0.25)
+            sv.cmd({"do": "click", "id": third, "selector": "body"})
+            time.sleep(0.4)
+            if not has_keys(third): sv.cmd({"do": "key", "id": third, "text": ""})
+            sv.cmd({"do": "eval", "id": third, "js": "{ const b = document.createElement('input'); b.type = 'password'; window.B = b; " + put + "; b.focus(); } 1"})
+            press(3, "f"); time.sleep(1.5)
+            press(0, "a"); press(11, "b"); time.sleep(0.6)
+            typed = sv.cmd({"do": "eval", "id": third, "js": "B.value"}).get("value")
+            opened = sv.cmd({"do": "eval", "id": third, "js": "document.querySelectorAll('iframe').length"}).get("value")
+            t.ok(f"{what} keeps the keys when the extension's frame wants them", opened == 1 and typed == "ab" and attr(third, "box") == "", (opened, typed, attr(third, "box")))
     finally:
         sv.finish()
         for kind in ("WebKit", "Caches", "HTTPStorages"):

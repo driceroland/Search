@@ -237,8 +237,8 @@ final class Extensions: NSObject, ObservableObject {
     /// and sites look for an extension at it. WebKit's own
     /// webkit-extension:// is what Search used before; addresses kept from
     /// then are read as the new ones.
-    static let scheme = "chrome-extension"
-    static let formerScheme = "webkit-extension"
+    nonisolated static let scheme = "chrome-extension"
+    nonisolated static let formerScheme = "webkit-extension"
 
     static func current(_ url: URL) -> URL {
         guard url.scheme == formerScheme, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
@@ -1045,7 +1045,7 @@ final class Extensions: NSObject, ObservableObject {
     /// WebKit's to allow; said here so the extension isn't taken for broken.
     static func cantDo(_ manifest: [String: Any],
                        macOS: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion) -> String? {
-        let limits = [blocking(manifest), wasm(manifest, macOS: macOS)].compactMap { $0 }
+        let limits = [blocking(manifest), leftOut(manifest), wasm(manifest, macOS: macOS)].compactMap { $0 }
         return limits.isEmpty ? nil : limits.joined(separator: " ")
     }
 
@@ -1056,6 +1056,13 @@ final class Extensions: NSObject, ObservableObject {
         let lite = (manifest["name"] as? String)?.hasPrefix("uBlock Origin") == true
             ? " uBlock Origin Lite, from the Chrome Web Store, blocks them here." : ""
         return "Can’t block requests: Safari’s engine doesn’t let extensions block them with webRequestBlocking. What it does inside pages still works." + lite
+    }
+
+    /// See cantDo: lists of rules cut to what WebKit takes
+    /// (ExtensionShims.fitRules).
+    private static func leftOut(_ manifest: [String: Any]) -> String? {
+        guard let left = manifest[ExtensionShims.leftOutKey] as? Int, left > 0 else { return nil }
+        return "Blocks less than in Chrome: its lists are bigger than Safari’s engine allows, so \(left.formatted()) of their entries are left out."
     }
 
     /// See cantDo: an MV3 extension whose pages' policy asks for WebAssembly.
@@ -1082,6 +1089,9 @@ final class Extensions: NSObject, ObservableObject {
         notStarted[id] = nil
         guard let context = contexts[id] else { return false }
         var unloaded = false
+        // One cut off as it starts would leave its web process to hang the
+        // next, the one a reload is about to start (#2592).
+        recovery.endUnfinishedStart(of: id)
         do { try controller.unload(context); unloaded = true } catch {}
         // All paths retire the same endpoint: recovery, reload, disable and
         // remove. Complete observers before their views are closed, too.
@@ -1149,6 +1159,12 @@ final class Extensions: NSObject, ObservableObject {
         Task { await install(id: id, confirm: confirm) }
     }
 
+    /// A package just unpacked or copied in, away from the main thread: a
+    /// blocker's lists take seconds to go through.
+    private static func prepare(_ staged: URL, id: String) async throws {
+        try await Task.detached(priority: .userInitiated) { try ExtensionShims.prepare(staged, id: id, fresh: true) }.value
+    }
+
     /// Test runs only: a store package already on disk (Tests/panel_lax.py),
     /// checked against its id exactly as one fetched from the store is.
     func installForTests(crx: Data, id: String) async {
@@ -1159,7 +1175,7 @@ final class Extensions: NSObject, ObservableObject {
         do {
             let zip = try Crx.verifiedZip(crx, id: id)
             try Crx.unpack(zip, into: staged)
-            try ExtensionShims.prepare(staged, id: id, fresh: true)
+            try await Self.prepare(staged, id: id)
             try await admit(staged, as: id, fromStore: true, finalFolder: package(id), confirm: false)
         } catch {
             browser?.announce(error.localizedDescription)
@@ -1183,7 +1199,7 @@ final class Extensions: NSObject, ObservableObject {
             let zip = try Crx.verifiedZip(crx, id: id)
             let target = package(id)
             try Crx.unpack(zip, into: staged)
-            try ExtensionShims.prepare(staged, id: id, fresh: true)
+            try await Self.prepare(staged, id: id)
             try await admit(staged, as: id, fromStore: true, finalFolder: target, confirm: confirm || !Store.testing)
         } catch {
             browser?.announce(error.localizedDescription)
@@ -1222,7 +1238,7 @@ final class Extensions: NSObject, ObservableObject {
                 // The folder itself, wherever a link to it leads.
                 try FileManager.default.copyItem(at: source.resolvingSymlinksInPath(), to: staged)
                 try Extensions.unlinkOutside(staged)
-                try ExtensionShims.prepare(staged, id: id, fresh: true)
+                try await Self.prepare(staged, id: id)
                 try await admit(staged, as: id, fromStore: false, finalFolder: package(id), confirm: confirm || !Store.testing, source: source, fromApp: fromApp)
             } catch {
                 browser?.announce("Couldn't install the extension: \(error.localizedDescription)")
@@ -1263,7 +1279,7 @@ final class Extensions: NSObject, ObservableObject {
                 do {
                     try FileManager.default.copyItem(at: source.resolvingSymlinksInPath(), to: staged)
                     try Extensions.unlinkOutside(staged)
-                    try ExtensionShims.prepare(staged, id: id, fresh: true)
+                    try await Self.prepare(staged, id: id)
                 } catch {
                     browser?.announce("Couldn't copy \(original.name) again: \(error.localizedDescription)")
                     return
@@ -1331,6 +1347,13 @@ final class Extensions: NSObject, ObservableObject {
     /// Bumped by every load and unload of an id: a load lands only if its
     /// ticket is still the latest once it is done waiting.
     private var loadTickets: [String: Int] = [:]
+    /// Which load of an extension this is: another once it was removed,
+    /// turned off or reloaded, even where the reload keeps its context.
+    /// Nil while it isn't loaded.
+    func load(of context: WKWebExtensionContext) -> Int? {
+        let id = context.uniqueIdentifier
+        return contexts[id] === context ? loadTickets[id, default: 0] : nil
+    }
     private(set) var loadedBefore: Set<String> = []
     /// Installed in this run, its worker not yet told so.
     private var installing: Set<String> = []
@@ -1511,7 +1534,9 @@ final class Extensions: NSObject, ObservableObject {
 
     /// Asks WebKit to start an extension's worker, and what it answered:
     /// nil once it runs. WebKit never calls back after some failed starts;
-    /// eight seconds without an answer counts as a failure.
+    /// eight seconds without an answer counts as a failure, unless it is
+    /// only slow and still at it (see ExtensionWorkerRecovery.isStarting):
+    /// what follows a failure would cut it off.
     static func startBackground(of context: WKWebExtensionContext) async -> Error? {
         await withCheckedContinuation { done in
             var finished = false
@@ -1521,7 +1546,17 @@ final class Extensions: NSObject, ObservableObject {
                 done.resume(returning: result)
             }
             context.loadBackgroundContent { error in MainActor.assumeIsolated { finish(error) } }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { finish(ExtensionShims.Unsupported(what: "no answer from WebKit")) }
+            func giveUp(after seconds: TimeInterval) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak context] in
+                    guard !finished else { return }
+                    if let context, Extensions.owner(of: context)?.recovery.isStarting(context.uniqueIdentifier) == true {
+                        giveUp(after: 1)
+                    } else {
+                        finish(ExtensionShims.Unsupported(what: "no answer from WebKit"))
+                    }
+                }
+            }
+            giveUp(after: 8)
         }
     }
 
@@ -1777,6 +1812,7 @@ final class Extensions: NSObject, ObservableObject {
         defaults.removeObject(forKey: "extensions.kept.\(id)")
         BrowserProxy.forgetDeclined(id, in: defaults)
         ExtensionPopup.forget(id)
+        ExtensionAuthenticator.forget(id, in: defaults)
         if pinnedOrder.contains(id) { pinnedOrder.removeAll { $0 == id } }
         installed.removeAll { $0.id == id }
         save()
@@ -1959,7 +1995,7 @@ final class Extensions: NSObject, ObservableObject {
     static let checkedKey = "extensions.checked"
     static let retryKey = "extensions.retry"
     static let failuresKey = "extensions.failures"
-    static let checkEvery: TimeInterval = 60 * 60 * 20
+    nonisolated static let checkEvery: TimeInterval = 60 * 60 * 20
 
     /// After a failed check, the next one: an hour, then two, four… never
     /// more than the usual day. The clock ticks hourly, a few minutes late at
@@ -2054,7 +2090,7 @@ final class Extensions: NSObject, ObservableObject {
         do {
             let zip = try Crx.verifiedZip(try await Crx.fetch(item.id), id: item.id)
             try Crx.unpack(zip, into: staged)
-            try ExtensionShims.prepare(staged, id: item.id, fresh: true)
+            try await Self.prepare(staged, id: item.id)
             let found = try await WKWebExtension(resourceBaseURL: staged)
             guard let current = installed.first(where: { $0.id == item.id }), current.fromStore,
                   current.version == item.version else { return true }
@@ -2159,7 +2195,7 @@ final class Extensions: NSObject, ObservableObject {
     /// (chrome-extension://<its id>/*) or every one's. No extension is ever
     /// given them — not from its manifest, not asked for later — whatever
     /// the question said; its own pages are its own without asking.
-    nonisolated static func reachesExtensions(_ pattern: WKWebExtension.MatchPattern) -> Bool {
+    static func reachesExtensions(_ pattern: WKWebExtension.MatchPattern) -> Bool {
         guard let scheme = pattern.scheme?.lowercased() else { return false }
         return [Extensions.scheme, Extensions.formerScheme, "webkit-extension"].contains(scheme)
     }
@@ -2169,12 +2205,12 @@ final class Extensions: NSObject, ObservableObject {
     /// access to file URLs" is turned on for it, and Search has no such
     /// switch. WebKit's <all_urls> leaves file: out; a pattern naming it
     /// (file:///*) would be granted with the rest.
-    nonisolated static func reachesFiles(_ pattern: WKWebExtension.MatchPattern) -> Bool {
+    static func reachesFiles(_ pattern: WKWebExtension.MatchPattern) -> Bool {
         pattern.scheme?.lowercased() == "file"
     }
 
     /// What no extension is given or asked about: extension pages and files.
-    nonisolated static func withheld(_ pattern: WKWebExtension.MatchPattern) -> Bool {
+    static func withheld(_ pattern: WKWebExtension.MatchPattern) -> Bool {
         reachesExtensions(pattern) || reachesFiles(pattern)
     }
 
@@ -2330,7 +2366,7 @@ final class Extensions: NSObject, ObservableObject {
 
     /// Whether a pattern is one of WebKit's every-website grants (see
     /// `rebuildScripts`).
-    nonisolated static func reachesEveryWebsite(_ pattern: WKWebExtension.MatchPattern) -> Bool {
+    static func reachesEveryWebsite(_ pattern: WKWebExtension.MatchPattern) -> Bool {
         pattern.matchesAllURLs || pattern.matchesAllHosts
     }
 
@@ -2589,7 +2625,12 @@ final class Extensions: NSObject, ObservableObject {
     /// click in the list closed the others' as a click outside them, and
     /// that, through the flag, the list clicked in, before its row or pin
     /// had done anything. With a window per profile, every click.
-    @Published var menuOwner: ObjectIdentifier?
+    @Published var menuOwner: ObjectIdentifier? {
+        // Closed any other way (a click outside, Escape): the walk ends with it.
+        didSet { if menuOwner == nil { walk.end() } }
+    }
+    /// Its key pressed again with ⌘ held, down the list (ExtensionWalk).
+    let walk = ExtensionWalk()
     /// Whether a list is open, in any window; set on, the window in front's.
     var menuOpen: Bool {
         get { menuOwner != nil }
@@ -2671,16 +2712,22 @@ final class Extensions: NSObject, ObservableObject {
                 ? event.window?.firstResponder as? NSView
                 : event.window?.contentView?.superview?.hitTest(event.locationInWindow)
             while let found = view, !(found is WKWebView) { view = found.superview }
-            guard let web = view as? WKWebView, let owner = Extensions.owner(of: web) else { return event }
-            if let url = web.url, let scheme = url.scheme, Browser.extensionScheme(scheme), let id = url.host() {
-                let scope = owner.scoped(id)
-                Extensions.touched[scope] = Date()
-                Extensions.touchedView[scope] = WeakWebView(view: web)
-            } else {
-                owner.pageTouched = Date()
-                owner.pageTouchedView = web
-            }
+            if let web = view as? WKWebView { Extensions.touch(web) }
             return event
+        }
+    }
+
+    /// A click or a key in this page, noted. The bench's own `tap` says so
+    /// here too: it hands its click to the view, past the monitor above.
+    static func touch(_ web: WKWebView) {
+        guard let owner = Extensions.owner(of: web) else { return }
+        if let url = web.url, let scheme = url.scheme, Browser.extensionScheme(scheme), let id = url.host() {
+            let scope = owner.scoped(id)
+            Extensions.touched[scope] = Date()
+            Extensions.touchedView[scope] = WeakWebView(view: web)
+        } else {
+            owner.pageTouched = Date()
+            owner.pageTouchedView = web
         }
     }
 
@@ -2990,6 +3037,7 @@ extension Extensions: WKWebExtensionControllerDelegate {
     @objc(_webExtensionController:didCreateBackgroundWebView:forExtensionContext:)
     func createdBackground(_ controller: WKWebExtensionController, webView: WKWebView, context: WKWebExtensionContext) {
         recovery.created(webView, in: context)
+        recovery.follow(context)
     }
 
     /// `runtime.sendNativeMessage`. To "search" — the APIs WebKit doesn't
@@ -3048,9 +3096,16 @@ extension Extensions: WKWebExtensionControllerDelegate {
         }
         // The worker running as the port arrives, held while the port is open.
         let worker = recovery.worker(of: id)
-        try ExtensionNative.connect(port, from: id, scope: scoped(id)) { [weak self] in
+        let hold: @MainActor () -> Void = { [weak self] in
             if let worker { self?.recovery.hold(id, worker: worker) }
         }
+        // And held once for the asking itself, before it can fail: WebKit
+        // doesn't restart a worker's 30 idle seconds for connectNative, so
+        // one asking every ten seconds for an app that is missing or closed
+        // (Bitwarden's) could be unloaded, then started again by its alarm.
+        // A page of the extension that keeps asking holds the worker too.
+        hold()
+        try ExtensionNative.connect(port, from: id, scope: scoped(id), hold: hold)
     }
 }
 
@@ -3403,6 +3458,82 @@ enum PuzzleList {
     }
 }
 
+/// The Extensions key pressed again and again with its ⌘ (or whichever it
+/// has) held down, as Arc's ⌘E: each press after the one that opened the list
+/// goes one extension down it, round from the last, and letting go presses
+/// the one it stopped on. Let go straight after the first press, the list
+/// stays up, and the key closes it as before. Another key pressed meanwhile,
+/// another modifier added or the app left behind ends it with nothing
+/// pressed: the letting go was then for something else.
+@MainActor
+final class ExtensionWalk: ObservableObject {
+    /// The extension the walk is on; nil until the second press.
+    @Published private(set) var on: String?
+    /// The key's modifiers, while they are held since the list opened.
+    private(set) var held: NSEvent.ModifierFlags = []
+    private var key: UInt16 = 0
+    private var monitor: Any?
+    private var leaving: Any?
+    private var land: ((String) -> Void)?
+    /// Whether the events are being watched, for the tests.
+    var watching: Bool { monitor != nil || leaving != nil }
+
+    private static let modifiers: NSEvent.ModifierFlags = [.command, .control, .option]
+
+    func begin(_ flags: NSEvent.ModifierFlags, key: UInt16, land: @escaping (String) -> Void) {
+        end()
+        let keys = flags.intersection(Self.modifiers)
+        guard !keys.isEmpty else { return }
+        held = keys
+        self.key = key
+        self.land = land
+        // Any window's: the list, a popover, may have the keys.
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { [weak self] event in
+            MainActor.assumeIsolated {
+                if event.type == .keyDown { self?.pressed(event.keyCode) } else { self?.changed(event.modifierFlags) }
+            }
+            return event
+        }
+        // ⌘Tab: ⌘ is let go in another app, and nobody here is told.
+        leaving = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: nil) { [weak self] _ in
+            MainActor.assumeIsolated { self?.end() }
+        }
+    }
+
+    /// The next of `ids`. False when no walk is under way: the keys were let
+    /// go since the list opened.
+    func step(_ ids: [String]) -> Bool {
+        guard !held.isEmpty else { return false }
+        guard !ids.isEmpty else { return true }
+        on = ids[((on.flatMap(ids.firstIndex(of:)) ?? -1) + 1) % ids.count]
+        return true
+    }
+
+    func changed(_ flags: NSEvent.ModifierFlags) {
+        let now = flags.intersection(Self.modifiers)
+        guard !held.isEmpty, now != held else { return }
+        guard now.isSubset(of: held) else { return end() }
+        let picked = on, land = land
+        end()
+        if let picked { land?(picked) }
+    }
+
+    /// A key gone down: any but the list's own is something else asked for.
+    func pressed(_ code: UInt16) {
+        if code != key { end() }
+    }
+
+    func end() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        if let leaving { NotificationCenter.default.removeObserver(leaving) }
+        leaving = nil
+        land = nil
+        held = []
+        if on != nil { on = nil }
+    }
+}
+
 extension Browser {
     /// View › Extensions: the puzzle button's list in this window, open or
     /// shut, with the button hidden too. A column or strip folded away comes
@@ -3413,6 +3544,21 @@ extension Browser {
         let extensions = Extensions.of(profileID)
         guard !extensions.installed.isEmpty else { return extensions.openManager(in: self) }
         let key = Extensions.menuKey(self)
+        let event = NSApp.currentEvent.flatMap { $0.type == .keyDown ? $0 : nil }
+        // Kept down a moment too long, the key repeats: one press, not the
+        // list walked and an extension opened that nobody chose.
+        if event?.isARepeat == true { return }
+        // Its key again with ⌘ still down since it opened: on to the next one.
+        if extensions.menuOwner == key, extensions.walk.step(extensions.buttons.filter(\.enabled).map(\.id)) { return }
+        extensions.walk.end()
+        if extensions.menuOwner != key, let event {
+            extensions.walk.begin(event.modifierFlags, key: event.keyCode) { [weak self, weak extensions] id in
+                guard let self, let extensions, extensions.menuOwner == key else { return }
+                extensions.menuOwner = nil
+                // The list goes first, as for a click on its row.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { extensions.press(id, in: self) }
+            }
+        }
         if extensions.menuOwner == key {
             extensions.menuOwner = nil
             if folded, peeking, !floatingSidebarHeld { peek(false) }
@@ -3680,13 +3826,17 @@ private struct ExtensionMenu: View {
                     .foregroundStyle(Palette.muted)
                     .padding(14)
             } else {
-                ScrollView {
-                    VStack(spacing: 1) {
-                        ForEach(buttons) { button in
-                            Row(button: button, browser: browser, extensions: extensions)
+                ScrollViewReader { list in
+                    ScrollView {
+                        VStack(spacing: 1) {
+                            ForEach(buttons) { button in
+                                Row(button: button, browser: browser, extensions: extensions, walk: extensions.walk)
+                            }
                         }
+                        .padding(6)
                     }
-                    .padding(6)
+                    // The one a walk is on, always in sight in a long list.
+                    .onReceive(extensions.walk.$on) { id in if let id { list.scrollTo(id) } }
                 }
                 .frame(maxHeight: 360)
                 .fixedSize(horizontal: false, vertical: true)
@@ -3715,6 +3865,7 @@ private struct ExtensionMenu: View {
         let button: Extensions.Button
         var browser: Browser? = nil
         @ObservedObject var extensions: Extensions
+        @ObservedObject var walk: ExtensionWalk
         @State private var hovering = false
 
         var body: some View {
@@ -3737,7 +3888,8 @@ private struct ExtensionMenu: View {
             .padding(.leading, 8)
             .padding(.trailing, 4)
             .frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hovering ? Palette.wash : .clear))
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hovering || walk.on == button.id ? Palette.wash : .clear))
+            .accessibilityAddTraits(walk.on == button.id ? .isSelected : [])
             .contentShape(Rectangle())
             .onTapGesture {
                 // The list goes first; the popup, if there is one, then

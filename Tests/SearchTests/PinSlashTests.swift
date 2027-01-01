@@ -25,10 +25,10 @@ final class PinSlashTests: XCTestCase {
     func testItsRowInSettings() throws {
         let item = try XCTUnwrap(SettingsIndex.item("pins.slash"))
         XCTAssertEqual(item.keys, ["pins.slash"])
-        // A line of Clicks on pins, beside the row's cross: no row of its
-        // own on the page (SettingsIndexTests.testHalfAsLong).
-        XCTAssertEqual(item.within, "pins.clicks")
-        XCTAssertTrue(item.advanced)
+        // A line under Pinned rows, the switch it needs (#2938): no row of
+        // its own on the page (SettingsIndexTests.testHalfAsLong).
+        XCTAssertEqual(item.within, "pins.list")
+        XCTAssertFalse(item.advanced)
         for words in ["slash", "arc pinned row"] {
             XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == "pins.slash" }, words)
         }

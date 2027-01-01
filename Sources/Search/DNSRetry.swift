@@ -137,6 +137,13 @@ final class DNSRetry {
         if let tried = self.url, !Self.same(tried, url) || form || !["GET", "HEAD"].contains((method ?? "GET").uppercased()) { stop() }
     }
 
+    /// Whether the tab last went to `url` by a form or anything but a plain
+    /// GET (EmptyAnswer).
+    func askedByForm(_ url: URL) -> Bool {
+        guard let asked, Self.same(asked.url, url) else { return false }
+        return asked.form || !["GET", "HEAD"].contains((asked.method ?? "GET").uppercased())
+    }
+
     /// The field sent the tab to an address it made from what was typed.
     func typedGuess(_ url: URL) { guessed = url }
 
@@ -148,7 +155,7 @@ final class DNSRetry {
             stop()
             self.url = url
             done = 0
-            let ask = asked.flatMap { Self.same($0.url, url) ? $0 : nil }
+            let ask = Self.plainAsk(asked: asked, failing: url, reason: reason)
             // A guess can be a typo only where the name wasn't found.
             let guess = reason == .lookup && guessed.map { $0.host()?.lowercased() == url.host()?.lowercased() } ?? false
             eligible = DNSRetryPolicy.mayRetry(url, method: ask?.method, form: ask?.form ?? false,
@@ -258,6 +265,19 @@ final class DNSRetry {
 
     private static func same(_ a: URL, _ b: URL) -> Bool {
         a.absoluteString == b.absoluteString
+    }
+
+    /// The load that failed was the last one seen, or that one with its
+    /// #section left off, which WebKit does in its error. Never merely the
+    /// same site: one not seen may have sent something, and a cut connection
+    /// can have let it through.
+    private static func plainAsk(
+        asked: (url: URL, method: String?, form: Bool)?, failing: URL, reason: DNSRetryPolicy.Reason
+    ) -> (url: URL, method: String?, form: Bool)? {
+        guard let asked else { return nil }
+        if same(asked.url, failing) { return asked }
+        func bare(_ url: URL) -> Substring { url.absoluteString.prefix { $0 != "#" } }
+        return reason == .lost && bare(asked.url) == bare(failing) ? asked : nil
     }
 
     // MARK: the network

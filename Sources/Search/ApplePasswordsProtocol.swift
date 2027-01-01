@@ -690,9 +690,9 @@ enum AppleMessages {
         case 3: return []
         case 0:
             let list = entries(answer)
-            guard list.allSatisfy({ $0["USR"] is String }),
+            guard list.allSatisfy({ $0["USR"] is String || nameless($0) }),
                   answer["Entries"] is [[String: Any]] || !list.isEmpty
-            else { throw ApplePasswordsError.malformed("invalid list of saved accounts") }
+            else { throw ApplePasswordsError.malformed("invalid list of saved accounts: " + shape(of: answer, list)) }
             if list.contains(where: {
                 let user = $0["USR"] as? String
                 return user == "Passwords not saved" || user == "Passwords\u{a0}not\u{a0}saved"
@@ -710,6 +710,25 @@ enum AppleMessages {
             return try readLoginNames(answer)
         case let status: throw ApplePasswordsError.status(status)
         }
+    }
+
+    /// An entry kept with a password and no user name, as the Passwords app
+    /// lets one be: nobody's name is taken by it, and it is never updated.
+    /// It still says which site it is for: an entry without that, or with
+    /// anything else in the name's place, is an answer Search can't read, and
+    /// may be an account whose name it missed (#2898).
+    private static func nameless(_ entry: [String: Any]) -> Bool {
+        (entry["USR"] == nil || entry["USR"] is NSNull) && sites(of: entry).contains { !$0.isEmpty }
+    }
+
+    /// What an answer that couldn't be read looked like, for the log: its
+    /// keys and how many entries had a name. Never a value.
+    private static func shape(of answer: [String: Any], _ list: [[String: Any]]) -> String {
+        func known(_ keys: some Sequence<String>) -> String {
+            Set(keys.map { $0.hasPrefix("Entry_") ? "Entry_n" : String($0.prefix(24)) }).sorted().joined(separator: ",")
+        }
+        return "\(list.count) read, \(list.filter { $0["USR"] is String }.count) named, "
+            + "answer [\(known(answer.keys))], entries [\(known(list.flatMap(\.keys)))]"
     }
 
     /// The one account asked for, with its password — or nothing.

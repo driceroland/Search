@@ -69,7 +69,8 @@ opening in small windows and Send links to a space on:
   leaves it as it is, and asks nothing.
 
 With Send links to a space on, Space then 2 saves 127.0.0.1 to Family and
-opens a tab there, though links open in small windows. With it off and links
+opens a tab there, though links open in small windows; for a Microsoft Safe
+Link, the site saved is the one it wraps. With it off and links
 opening in tabs, no Always, Space changes nothing, and 2 opens a tab in Family.
 
 Then links handed over as macOS hands them, in a probe hidden as ⌘H leaves
@@ -104,7 +105,7 @@ import time
 import uuid
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse, urlsplit
+from urllib.parse import parse_qs, quote, urlparse, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import split_view as sv  # noqa: E402
@@ -674,6 +675,15 @@ def test_space_then_digit_saves_rule_and_opens_tab(t, w):
     t.ok("with Family's sign-ins", sent(w.path("always")) == "who=family", first)
 
 
+def test_always_on_a_safe_link_saves_the_wrapped_site(t, w):
+    # On a port WebKit refuses to connect to, so nothing is asked of Microsoft.
+    ask(f"https://nam02.safelinks.protection.outlook.com:1/?url={quote('http://localhost/safe', safe='')}")
+    key(SPACE_BAR); key(TWO); time.sleep(1)
+    rules = stored("spaces.links.rules") or []
+    t.ok("Always on a Safe Link saves the site it wraps, not Outlook's",
+         [r["site"] for r in rules] == ["127.0.0.1", "localhost"], rules)
+
+
 def test_always_hidden_when_send_links_off(t, w):
     st = ask(w.url("hidden"))
     t.ok("Send links to a space off: no Always", st.get("shown") and st.get("alwaysShown") is False, st)
@@ -929,7 +939,9 @@ def run_chooser(t):
 def run_always(t):
     # Its own launch: it saves a rule for 127.0.0.1, which the others need unruled.
     print("— Always, with Send links to a space on")
-    test_space_then_digit_saves_rule_and_opens_tab(t, seed(t, "always", False, small_windows=True, sends_links=True))
+    w = seed(t, "always", False, small_windows=True, sends_links=True)
+    test_space_then_digit_saves_rule_and_opens_tab(t, w)
+    test_always_on_a_safe_link_saves_the_wrapped_site(t, w)
 
 
 def run_no_always(t):

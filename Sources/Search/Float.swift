@@ -32,9 +32,11 @@ final class Float {
     /// Step over the bit you missed, or back to it.
     var onSkip: ((Double) -> Void)?
     var onSkipAd: (() -> Void)?
+    /// To a place in it, in seconds: the line along the bottom edge, dragged.
+    var onSeek: ((Double) -> Void)?
     /// Asked every half second while the window is up, for the line along the
-    /// bottom edge.
-    var onProgress: ((@escaping (Double, Bool, Bool) -> Void) -> Void)?
+    /// bottom edge. How long the video is comes last, nought if it has no end.
+    var onProgress: ((@escaping (Double, Bool, Bool, Double) -> Void) -> Void)?
     /// Asked every half second while the window is up: whether the video
     /// has gone from its page (Isolate.gone), and the window with it.
     var onGone: ((@escaping (Bool) -> Void) -> Void)?
@@ -180,6 +182,15 @@ final class Float {
         return nil
     }
 
+    /// The line along the bottom shares its edge with the resize handle, so
+    /// which way a drag from there sets off says which it is: along the line
+    /// seeks (true), up or down resizes (false). Nil until it has gone far
+    /// enough to tell.
+    nonisolated static func seeks(_ way: CGVector) -> Bool? {
+        guard max(abs(way.dx), abs(way.dy)) >= 3 else { return nil }
+        return abs(way.dx) > abs(way.dy)
+    }
+
     /// The handle the pointer shows over `point`, for the cursor: nil, the
     /// arrow. As resizeHandle, but nothing while docked (only a sliver shows,
     /// and a click brings it back) or on a window too small for its corners.
@@ -300,8 +311,8 @@ final class Float {
         // Kept once a move or a resize is over, not on each step of one: at
         // the end of a resize by its edges, as it closes (see drop), and as
         // the app quits with it open, which closes nothing.
-        let keep: (Notification.Name, AnyObject) -> NSObjectProtocol = { name, object in
-            NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
+        let keep: (Notification.Name, AnyObject) -> NSObjectProtocol = { [weak self] name, object in
+            NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { _ in
                 MainActor.assumeIsolated {
                     if let frame = self?.restingFrame { Float.remembered = frame }
                 }
@@ -360,6 +371,12 @@ final class Float {
             self?.onSkipAd?()
             self?.refreshControls()
         }
+        // Asked again straight after: an answer already on its way is from
+        // before, and would take the line back for half a second.
+        controls.onSeek = { [weak self] seconds in
+            self?.onSeek?(seconds)
+            self?.refreshControls()
+        }
         // Brought up to date as the pointer arrives, being asked for only
         // while it is there.
         controls.onEnter = { [weak self] in self?.refreshControls() }
@@ -414,8 +431,8 @@ final class Float {
 
     /// How far through the video is, and whether it plays, for the controls.
     private func refreshControls() {
-        onProgress? { [weak controls] through, playing, canSkipAd in
-            controls?.progress = through
+        onProgress? { [weak controls] through, playing, canSkipAd, duration in
+            controls?.follow(through, of: duration)
             controls?.playing = playing
             controls?.canSkipAd = canSkipAd
         }
@@ -517,16 +534,25 @@ final class Float {
         var onPlayPause: (() -> Void)?
         var onSkip: ((Double) -> Void)?
         var onSkipAd: (() -> Void)?
+        var onSeek: ((Double) -> Void)?
         var onEnter: (() -> Void)?
 
         var playing = true {
             didSet { pause.image = glyph(playing ? "pause.fill" : "play.fill", 17) }
         }
 
-        /// Nought to one. Drawn as a hairline along the bottom edge.
-        var progress: Double = 0 {
-            didSet { line.through = progress }
+        /// How far through, nought to one, drawn as a hairline along the
+        /// bottom edge. While it is dragged, what the page answers is already
+        /// out of date.
+        func follow(_ through: Double, of duration: Double) {
+            guard !seeking else { return }
+            length = duration
+            line.through = through
         }
+
+        /// How long the video is, in seconds. Nought, a live stream for one,
+        /// and there is nowhere to drag the line to.
+        private var length: Double = 0
 
         var canSkipAd = false {
             didSet { skipAd.isHidden = !canSkipAd }
@@ -541,6 +567,8 @@ final class Float {
         private let skipAd = NSButton()
         private let scrim = CAGradientLayer()
         private let line = Line()
+        /// Where the line is being dragged to, above it.
+        private let time = NSTextField(labelWithString: "")
         private var near = false
         /// Whether the pointer is over the window, where the controls show.
         var isNear: Bool { near }
@@ -578,6 +606,14 @@ final class Float {
 
             line.alphaValue = 0
             addSubview(line)
+            time.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+            time.textColor = .white
+            time.alignment = .center
+            time.wantsLayer = true
+            time.layer?.backgroundColor = NSColor(white: 0.1, alpha: 0.55).cgColor
+            time.layer?.cornerRadius = 7
+            time.isHidden = true
+            addSubview(time)
             buttons.forEach { $0.alphaValue = 0 }
         }
 
@@ -648,7 +684,7 @@ final class Float {
         /// Float.controlsTracking). Left alone mid-resize: the drag keeps
         /// the cursor it started with.
         private func pointCursor(_ event: NSEvent) {
-            guard resizing == nil || NSEvent.pressedMouseButtons == 0 else { return }
+            guard (resizing == nil && !seeking) || NSEvent.pressedMouseButtons == 0 else { return }
             let at = convert(event.locationInWindow, from: nil)
             let handle = Float.pointerHandle(at: at, in: bounds, docked: docked != nil)
             (handle.map(Self.cursor(for:)) ?? .arrow).set()
@@ -660,7 +696,10 @@ final class Float {
             fade(to: 1)
             onEnter?()
         }
-        override func mouseExited(with event: NSEvent) { fade(to: 0) }
+        override func mouseExited(with event: NSEvent) {
+            // Dragged past the window's edge, the line stays until it is let go.
+            if !seeking { fade(to: 0) }
+        }
 
         private func fade(to value: CGFloat) {
             near = value > 0
@@ -697,6 +736,10 @@ final class Float {
         private var grab = NSPoint.zero
         private var origin = NSRect.zero
         private var resizing: ResizeHandle?
+        /// Where a press on the line was, until it is known which way it goes
+        /// (see Float.seeks), and whether it turned out to go along it.
+        private var pressedLine: NSPoint?
+        private var seeking = false
 
         private static func cursor(for handle: ResizeHandle) -> NSCursor {
             if #available(macOS 15, *) {
@@ -754,6 +797,7 @@ final class Float {
             grab = NSEvent.mouseLocation
             origin = window.frame
             resizing = Float.resizeHandle(at: convert(event.locationInWindow, from: nil), in: bounds)
+            pressedLine = resizing == .bottom && length > 0 && !line.isHidden ? event.locationInWindow : nil
             keptAt = nil
             if resizing == nil {
                 // Read once a drag, not on every step of it.
@@ -770,6 +814,14 @@ final class Float {
 
         override func mouseDragged(with event: NSEvent) {
             guard let window, !ignoringDrag else { return }
+            if let from = pressedLine {
+                let to = event.locationInWindow
+                guard let along = Float.seeks(CGVector(dx: to.x - from.x, dy: to.y - from.y)) else { return }
+                pressedLine = nil
+                seeking = along
+                if along { resizing = nil }
+            }
+            if seeking { return seek(to: convert(event.locationInWindow, from: nil).x) }
             let now = NSEvent.mouseLocation
             let dx = now.x - grab.x
             let dy = now.y - grab.y
@@ -847,7 +899,28 @@ final class Float {
             if spot != window.frame.origin { glide(to: spot, bouncing: true) }
         }
 
+        /// The line and the time go with the pointer; the video, once it is
+        /// let go.
+        private func seek(to x: CGFloat) {
+            line.through = min(1, max(0, x / max(bounds.width, 1)))
+            time.stringValue = MediaTimeline.clock(line.through * length)
+            let size = time.fittingSize, wide = size.width + 10
+            // Inside the window, and clear of Skip Ad while it is up.
+            let end = (canSkipAd ? skipAd.frame.minX : bounds.width) - 6
+            time.frame = NSRect(x: max(6, min(x - wide / 2, end - wide)), y: 10, width: wide, height: size.height)
+            time.isHidden = false
+        }
+
         override func mouseUp(with event: NSEvent) {
+            pressedLine = nil
+            if seeking {
+                seeking = false
+                time.isHidden = true
+                onSeek?(line.through * length)
+                // Let go outside the window, which the pointer has left already.
+                if let window, !window.frame.contains(NSEvent.mouseLocation) { fade(to: 0) }
+                return
+            }
             guard resizing != nil else {
                 // Let go stretched past an edge: it springs back in, a
                 // little past where it stays, and settles.
@@ -1339,6 +1412,14 @@ enum Grounded {
         Store.settings.bool(forKey: prefix + host.lowercased())
     }
 
+    /// Respects a private tab's in-memory override before falling back to
+    /// the persisted host choice.
+    @MainActor static func holds(_ tab: Tab, host: String? = nil) -> Bool {
+        guard let h = host ?? tab.pageAddress?.host() else { return false }
+        if tab.shy, let override = tab.shyGround[h.lowercased()] { return override }
+        return holds(h)
+    }
+
     /// Off keeps nothing, as Autoplay's does.
     static func set(_ on: Bool, for host: String) {
         if on {
@@ -1352,35 +1433,62 @@ enum Grounded {
 extension Browser {
     /// The site the right-click line is about: any web page while something
     /// floats on its own, playing or not, so the line is there to switch back.
-    /// Not in a private tab, which remembers nothing.
+    /// Private tabs keep their choice in memory on the tab itself.
     private func groundHost(_ tab: Tab) -> String? {
-        guard !tab.shy, let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased()),
+        guard let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased()),
               prefs.floatsOnLeave || prefs.floatsAway || prefs.floatsScrolled || MeetPiP.applies(url) else { return nil }
         return url.host()
     }
 
     /// The right-click line as the site now stands, or nil for no line.
     func groundTitle(_ tab: Tab) -> String? {
-        groundHost(tab).map { (Grounded.holds($0) ? "Enable" : "Disable") + " Picture in Picture on This Site" }
+        groundHost(tab).map { (Grounded.holds(tab, host: $0) ? "Enable" : "Disable") + " Picture in Picture on This Site" }
     }
 
     /// The other way round for the tab's site. A video of that site out now,
-    /// from this tab or another, in any window, goes back in.
+    /// from this tab or another, in any window, goes back in. For private
+    /// tabs, the override stays in memory on that tab alone.
     func toggleGround(_ tab: Tab) {
         guard let host = groundHost(tab) else { return }
-        let on = !Grounded.holds(host)
+        setGround(!Grounded.holds(tab, host: host), for: tab, host: host)
+    }
+
+    /// Sets Picture in Picture disabled (`on == true`) or enabled (`on == false`)
+    /// for `tab`'s `host`, ignoring stale calls after navigation.
+    func setGround(_ on: Bool, for tab: Tab, host: String) {
+        let target = host.lowercased()
+        guard let current = groundHost(tab), current.lowercased() == target else { return }
+        if tab.shy {
+            tab.shyGround[target] = on
+            guard on else { return }
+            if floating == tab.id { land() }
+            if pictured == tab.id { unpicture() }
+            MeetPiPWindow.all.filter { $0.auto && $0.openerID == tab.id }.forEach { $0.close() }
+            return
+        }
         Grounded.set(on, for: host)
         guard on else { return }
-        let target = host.lowercased()
         let browsers = Browsers.all + (Browsers.all.contains { $0 === self } ? [] : [self])
         var same: Set<Tab.ID> = []
+        var excluded: Set<Tab.ID> = []
         for browser in browsers {
-            let matches = Set((browser.tabs + browser.parkedTabs).filter { $0.pageAddress?.host()?.lowercased() == target }.map(\.id))
+            let allTabs = browser.tabs + browser.parkedTabs
+            let matches = Set(allTabs.filter { candidate in
+                guard candidate.pageAddress?.host()?.lowercased() == target else { return false }
+                if candidate.shy && !Grounded.holds(candidate, host: target) {
+                    excluded.insert(candidate.id)
+                    return false
+                }
+                return true
+            }.map(\.id))
             same.formUnion(matches)
             if let floating = browser.floating, matches.contains(floating) { browser.land() }
             if let pictured = browser.pictured, matches.contains(pictured) { browser.unpicture() }
         }
-        MeetPiPWindow.all.filter { $0.auto && (same.contains($0.openerID) || $0.host.lowercased() == target) }.forEach { $0.close() }
+        MeetPiPWindow.all.filter { window in
+            window.auto && !excluded.contains(window.openerID)
+                && (same.contains(window.openerID) || window.host.lowercased() == target)
+        }.forEach { $0.close() }
     }
 }
 
@@ -2100,7 +2208,21 @@ enum Isolate {
         """
     }
 
-    /// Progress, playback and whether this video's ad can be skipped.
+    /// To a place in it, in seconds.
+    static func seek(to seconds: Double) -> String {
+        """
+        (function () {
+          var video = document.querySelector('[data-office-float]')
+            || document.querySelector('video');
+          if (!video) return false;
+          video.currentTime = \(max(0, seconds));
+          return true;
+        })();
+        """
+    }
+
+    /// Progress, playback, whether this video's ad can be skipped, and how
+    /// long it is: nought when it has no end, as a live stream.
     static func controls(skipAdHosts: [String]) -> String {
         let canSkip = skipAdHosts.isEmpty ? "false" : YouTubePiPSkip.floating(hosts: skipAdHosts)
         return """
@@ -2108,8 +2230,8 @@ enum Isolate {
           var video = document.querySelector('[data-office-float]')
             || document.querySelector('video');
           var canSkip = \(canSkip);
-          if (!video || !video.duration || !isFinite(video.duration)) return [0, true, canSkip];
-          return [video.currentTime / video.duration, !video.paused, canSkip];
+          if (!video || !video.duration || !isFinite(video.duration)) return [0, true, canSkip, 0];
+          return [video.currentTime / video.duration, !video.paused, canSkip, video.duration];
         })();
         """
     }

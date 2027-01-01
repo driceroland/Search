@@ -25,6 +25,8 @@ final class Links: NSObject, NSApplicationDelegate {
     /// Whether the app has finished launching: a link that comes before
     /// then is what launched it (see keepWindowsAway).
     private(set) static var launched = false
+    /// This launch was made for a link, or one came while it was under way.
+    @MainActor private(set) static var launchedByLink = false
     /// When the app was last shown after ⌘H, and last brought in front
     /// (see watchShowing).
     private static var shownAt: Date?
@@ -470,10 +472,10 @@ final class Links: NSObject, NSApplicationDelegate {
     /// Gives up waiting after a second or so and runs anyway — a launch
     /// started hidden has a window nobody can see yet.
     @MainActor
-    static func onceShown(_ then: @escaping () -> Void, tries: Int = 0) {
+    static func onceShown(_ then: @escaping @MainActor () -> Void, tries: Int = 0) {
         let shown = NSApp.windows.contains { $0.isVisible && $0.contentView != nil }
         if shown || tries > 40 {
-            DispatchQueue.main.async(execute: then)
+            DispatchQueue.main.async { then() }
         } else {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { onceShown(then, tries: tries + 1) }
         }
@@ -552,7 +554,7 @@ final class Links: NSObject, NSApplicationDelegate {
             }
             return
         }
-        if MainActor.assumeIsolated({ little(url, sender: sender, pid: pid) }) { return }
+        if MainActor.assumeIsolated({ if !launched { launchedByLink = true }; return little(url, sender: sender, pid: pid) }) { return }
         if let deliver {
             deliver(url)
         } else {

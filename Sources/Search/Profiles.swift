@@ -65,7 +65,7 @@ final class Profiles: ObservableObject {
 
     nonisolated static func read() -> [Profile] {
         var saved: [Profile] = []
-        if let data = try? Data(contentsOf: file) {
+        if let data = Store.bytes(of: file) {
             if let list = try? JSONDecoder().decode([Profile].self, from: data) {
                 saved = list
             } else {

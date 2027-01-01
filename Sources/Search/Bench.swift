@@ -224,7 +224,7 @@ final class Bench {
             unlink(path)
             return
         }
-        fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
+        _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
 
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
         source.setEventHandler { [weak self] in self?.accept() }
@@ -291,7 +291,7 @@ final class Bench {
             self.fd = fd
             self.handle = handle
             self.gone = gone
-            fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
+            _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
             source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
             source.setEventHandler { [weak self] in self?.read() }
             source.resume()
@@ -452,7 +452,9 @@ final class Bench {
         case "tabs":
             // A private tab is nobody's business but yours: a test run has none
             // of yours, so there every tab is listed.
-            answer(["tabs": browser.tabs.filter { Store.testing || !$0.shy }.map(describe)])
+            // Those of the spaces not on screen only in one, and asked for.
+            let parked = Store.testing && request["parked"] as? Bool == true ? browser.parkedTabs : []
+            answer(["tabs": (browser.tabs + parked).filter { Store.testing || !$0.shy }.map(describe)])
 
         case "open":
             guard let url = (request["url"] as? String).flatMap(Address.url(from:)) else {
@@ -1126,6 +1128,9 @@ final class Bench {
                     // "button": "middle" clicks with the middle button.
                     let middle = request["button"] as? String == "middle"
                     PageHands.click(view, at: point, held: held, middle: middle)
+                    // "touch": true: counted as your press too, which the monitor
+                    // would have seen (Extensions.watchTouches).
+                    if #available(macOS 15.4, *), request["touch"] as? Bool == true { Extensions.touch(view) }
                     answer(["ok": true, "at": point.map { Int($0) }])
                 }
             }
@@ -3255,7 +3260,7 @@ final class Bench {
                 let roots = browser.bookmarks.roots
                 let hidden = roots.filter { hiddenIDs.contains($0.id) }
                 let menu = BookmarkMenu.shared.overflow(hidden, title: "More Bookmarks")
-                func lines(_ items: [NSMenuItem], _ depth: Int) -> [[String: Any]] {
+                @MainActor func lines(_ items: [NSMenuItem], _ depth: Int) -> [[String: Any]] {
                     items.flatMap { item -> [[String: Any]] in
                         var out: [[String: Any]] = [["depth": depth, "title": item.title, "folder": item.submenu != nil]]
                         if let sub = item.submenu {
@@ -5508,7 +5513,8 @@ final class Bench {
                 let x = Int((f.minX - first.minX).rounded()), y = Int((f.minY - first.minY).rounded())
                 let shown = Int((f.intersection(first).width / f.width * 100).rounded())
                 let buttons = controls.subviews.compactMap { $0 as? NSButton }.filter { !$0.isHidden }.count
-                return ["x": x, "y": y, "width": Int(f.width), "height": Int(f.height), "screens": made, "shown": shown, "buttons": buttons]
+                let time = controls.subviews.compactMap { $0 as? NSTextField }.first { !$0.isHidden }?.stringValue ?? ""
+                return ["x": x, "y": y, "width": Int(f.width), "height": Int(f.height), "screens": made, "shown": shown, "buttons": buttons, "time": time]
             }
             // Where it goes on its way, every few milliseconds for a second
             // and a bit: how far out it swings, and where it comes to rest.
@@ -5601,6 +5607,29 @@ final class Bench {
                     if type == .leftMouseDown { controls.mouseDown(with: e) } else { controls.mouseUp(with: e) }
                 }
                 follow { answer($0) }
+            case "drag":
+                // The pointer over the window, then pressed at X, Y from its
+                // bottom left, pulled DX, DY and let go. `time` is the one
+                // shown just before that.
+                guard args.count == 4 else { answer(["error": "float drag X Y DX DY"]); return }
+                func press(_ type: NSEvent.EventType, _ n: Double) -> NSEvent? {
+                    NSEvent.mouseEvent(with: type, location: NSPoint(x: args[0] + args[2] * n, y: args[1] + args[3] * n), modifierFlags: [],
+                                       timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil,
+                                       eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)
+                }
+                guard let down = press(.leftMouseDown, 0), let half = press(.leftMouseDragged, 0.5),
+                      let whole = press(.leftMouseDragged, 1), let up = press(.leftMouseUp, 1)
+                else { answer(["error": "float drag made no events"]); return }
+                controls.mouseEntered(with: down)
+                // The page has said how long the video is by then.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    controls.mouseDown(with: down)
+                    controls.mouseDragged(with: half)
+                    controls.mouseDragged(with: whole)
+                    let shown = state()["time"] ?? ""
+                    controls.mouseUp(with: up)
+                    answer(state().merging(["time": shown]) { $1 })
+                }
             default:
                 answer(state())
             }
@@ -7666,7 +7695,7 @@ final class Bench {
                     "size": [Double(size.width), Double(size.height)],
                     "least": [Double(StylePanel.least.width), Double(StylePanel.least.height)]])
 
-        case "extensions", "ext-add", "ext-crx", "ext-fetches", "ext-folder", "ext-safari", "ext-press", "ext-remove", "ext-reload", "ext-page", "ext-popup", "ext-menu", "ext-pin", "ext-shot", "ext-answer", "ext-check", "ext-enable", "ext-private", "ext-sites", "capture", "capture-stop":
+        case "extensions", "ext-add", "ext-crx", "ext-fetches", "ext-folder", "ext-safari", "ext-press", "ext-remove", "ext-reload", "ext-page", "ext-popup", "ext-menu", "ext-pin", "ext-shot", "ext-answer", "ext-check", "ext-enable", "ext-touchid", "ext-private", "ext-sites", "capture", "capture-stop":
             guard #available(macOS 15.4, *) else {
                 answer(["error": "extensions need macOS 15.4"])
                 return
@@ -8326,6 +8355,21 @@ final class Bench {
             guard let id = request["id"] as? String else { answer(["error": "ext-press needs an id"]); return }
             extensions.press(id)
             answer(["pressed": true])
+        case "ext-touchid":
+            // The question an extension's passkey puts (ExtensionAuthenticator):
+            // its words while it is up, and how many passkeys are kept for
+            // the extension. "wait": true keeps the next one up, false lets
+            // `ui confirm` answer it. "rest": true, as though nothing had been
+            // pressed for a while.
+            guard Store.testing else { answer(["error": "only in a test run"]); return }
+            if let on = request["wait"] as? Bool { ExtensionAuthenticator.waits = on }
+            if request["rest"] as? Bool == true {
+                Extensions.clicked = [:]
+                Extensions.touched = [:]
+                extensions.pageTouched = nil
+            }
+            answer(["asking": ExtensionAuthenticator.words ?? "",
+                    "kept": (request["id"] as? String).map { ExtensionAuthenticator.credentials(of: $0, in: extensions.defaults).count } ?? 0])
         case "ext-enable":
             guard let id = request["id"] as? String else { answer(["error": "ext-enable needs an id"]); return }
             extensions.setEnabled(id, request["on"] as? Bool ?? true)
@@ -8471,7 +8515,10 @@ final class Bench {
     private func find(_ request: [String: Any], in browser: Browser) -> Tab? {
         guard let ref = (request["id"] as? String)?.lowercased(), !ref.isEmpty else { return nil }
         // A coding agent's tab is the agent's, and yours: never a script's.
-        return browser.tabs.first { (Store.testing || $0.bench) && !$0.agent && $0.id.uuidString.lowercased().hasPrefix(ref) }
+        func matches(_ tab: Tab) -> Bool {
+            (Store.testing || tab.bench) && !tab.agent && tab.id.uuidString.lowercased().hasPrefix(ref)
+        }
+        return browser.tabs.first(where: matches) ?? (Store.testing ? browser.parkedTabs.first(where: matches) : nil)
     }
 
     /// The tab a request names, or with "little": true the newest small

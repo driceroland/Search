@@ -59,7 +59,7 @@ enum ExtensionPageScript {
     /// Whether a manifest's web_accessible_resources let a page at `page`
     /// load `path` (normalized, relative). MV2's list of globs is for every
     /// page; MV3's entries each name the pages they are for.
-    nonisolated static func accessible(_ path: String, to page: URL, manifest: [String: Any]) -> Bool {
+    static func accessible(_ path: String, to page: URL, manifest: [String: Any]) -> Bool {
         let entries = manifest["web_accessible_resources"] as? [Any] ?? []
         for entry in entries {
             if let glob = entry as? String {
@@ -75,7 +75,7 @@ enum ExtensionPageScript {
     }
 
     /// Whether any of these match patterns takes the page.
-    nonisolated static func patterns(_ list: Any?, cover page: URL) -> Bool {
+    static func patterns(_ list: Any?, cover page: URL) -> Bool {
         for string in list as? [String] ?? [] {
             if string == "<all_urls>", ["http", "https"].contains(page.scheme?.lowercased() ?? "") { return true }
             if let pattern = try? WKWebExtension.MatchPattern(string: string), pattern.matches(page) { return true }
@@ -85,7 +85,7 @@ enum ExtensionPageScript {
 
     /// May the extension put a script in this page at all: with `scripting`,
     /// or by a content script its manifest names for the page.
-    nonisolated static func mayScript(_ page: URL, manifest: [String: Any], hasScripting: Bool) -> Bool {
+    static func mayScript(_ page: URL, manifest: [String: Any], hasScripting: Bool) -> Bool {
         if hasScripting { return true }
         for entry in manifest["content_scripts"] as? [[String: Any]] ?? [] {
             if patterns(entry["matches"], cover: page), !patterns(entry["exclude_matches"], cover: page) { return true }

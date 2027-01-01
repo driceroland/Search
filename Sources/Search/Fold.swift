@@ -730,6 +730,12 @@ struct Fold: View {
         return point.y > last.y
     }
 
+    /// Whether the pointer is still heading for the column's side.
+    static func outward(from last: NSPoint?, to point: NSPoint, right: Bool) -> Bool {
+        guard let last else { return false }
+        return right ? point.x > last.x : point.x < last.x
+    }
+
     /// In full screen the menu bar takes the very top from the window
     /// (#2718). A pointer resting against that edge still brings the strip.
     /// Once out, give it the way back across the menu bar to the tabs too.
@@ -955,16 +961,20 @@ struct Fold: View {
         .onChange(of: browser.bookmarksOpen) { _, open in
             if !open, !inside, browser.peeking { peek(false) }
         }
+        // And the downloads list by its button.
+        .onChange(of: browser.downloadsHanging) { _, open in
+            if !open, !inside, browser.peeking { peek(false) }
+        }
     }
 
-    /// Something opened from the column, still open: the bookmarks list, an
-    /// extension's menu, the site card, or any menu in the app — a tab's
+    /// Something opened from the column, still open: the bookmarks list, the
+    /// downloads list, an extension's menu, the site card, or any menu in the app — a tab's
     /// right-click menu, the column's own, or a menu opened from either.
     /// Folding the column would take it along, or leave a card hanging from
     /// a column that had gone, so it holds the column out wherever the
     /// pointer goes, on the way to a menu beside it included (#88).
     private var holding: Bool {
-        if browser.bookmarksOpen { return true }
+        if browser.bookmarksOpen || browser.downloadsHanging { return true }
         if #available(macOS 15.4, *), Extensions.of(browser.profileID).menuOpen { return true }
         if SiteCardPanel.isShown(in: browser.window) { return true }
         return OpenMenus.isOpen
@@ -1123,7 +1133,7 @@ struct Fold: View {
             // from the column holds it out even past its width.
             let top = NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: 0)
             let onWindow = frontColumn || top == window.windowNumber
-            let onOwnPanel = top != window.windowNumber && NSApp.windows.contains { $0.windowNumber == top }
+            let onOwnPanel = Fold.ownPanel(top, of: window)
             // Floating, the column stands a gap in from the edge, and its
             // edge to pull reaches half its width past it.
             let reach = prefs.sidebar ? prefs.columnWidth + (floating ? Metrics.cardGap + 5 : 0) : Metrics.strip + pointer.dropped - browser.revealPush
@@ -1156,6 +1166,11 @@ struct Fold: View {
             guard menuEdge || frontColumn || NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: 0) == window.windowNumber
             else { return pass() }
             if !prefs.sidebar, Fold.rising(from: last, to: point) { pass() }
+            // In the wide band of a column hidden for good, and still on its
+            // way out of the window: the wait starts again, so a pointer only
+            // crossing to the window beside doesn't bring the column.
+            if prefs.sidebar, prefs.sideHides, distance >= Fold.trueEdge,
+               Fold.outward(from: last, to: point, right: onRight) { pass() }
             // Off the very edge of a column hidden for good: ask the page
             // what is there before the dwell is out (idea 1308).
             if prefs.sidebar, prefs.sideHides, distance >= Fold.trueEdge { EdgeAsk.ask(window, at: point) }
@@ -1201,7 +1216,7 @@ struct Fold: View {
         let distance = onRight ? size.width - point.x : point.x
         let top = NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: 0)
         let front = Fold.frontColumn(sidebar: true, key: window.isKeyWindow, main: window.isMainWindow)
-        let onOwnPanel = top != window.windowNumber && NSApp.windows.contains { $0.windowNumber == top }
+        let onOwnPanel = Fold.ownPanel(top, of: window)
         // Not from the corner where full screen brings the window's buttons.
         let corner = window.styleMask.contains(.fullScreen) && size.height - point.y < Fold.fullScreenCorner
         let popup = if #available(macOS 15.4, *) { ExtensionPopup.shared.isUp } else { false }
@@ -1223,6 +1238,18 @@ struct Fold: View {
             leaving = going
             DispatchQueue.main.asyncAfter(deadline: .now() + Fold.grace, execute: going)
         }
+    }
+
+    /// Whether the window numbered `top`, the one under the pointer, is a
+    /// panel, popover or menu of Search's that may hang from `window`'s
+    /// column, and so holds it out. Not another browser window or a small
+    /// one, nor what hangs from those: with two windows side by side, the
+    /// column brought out by a pointer crossing to the other stayed out for
+    /// as long as the pointer was over there.
+    static func ownPanel(_ top: Int, of window: NSWindow) -> Bool {
+        guard top != window.windowNumber, var under = NSApp.windows.first(where: { $0.windowNumber == top }) else { return false }
+        while let parent = under.parent { under = parent }
+        return under === window || !(Browsers.browser(for: under) != nil || LittleWindow.owning(under) != nil)
     }
 
     static func frontColumn(sidebar: Bool, key: Bool, main: Bool) -> Bool {
@@ -1293,6 +1320,10 @@ struct Fold: View {
                 }
             }
             peek(true)
+            // Asked again shortly: a pointer gone on to another app's window
+            // meanwhile, its moves never heard, left the column out until it
+            // came back.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if browser.peeking { follow() } }
         }
         arriving = coming
         DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: coming)

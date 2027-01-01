@@ -838,9 +838,9 @@ final class ApplePasswords: ObservableObject {
         startingSince += 1
         connecting = false
         if state == .starting {
-            let mine = startingSince
+            let mine = startingSince, after = connectingAfter
             Task { [weak self] in
-                try? await Task.sleep(nanoseconds: UInt64(connectingAfter * 1_000_000_000))
+                try? await Task.sleep(nanoseconds: UInt64(after * 1_000_000_000))
                 guard let self, self.startingSince == mine, self.state == .starting else { return }
                 self.connecting = true
             }

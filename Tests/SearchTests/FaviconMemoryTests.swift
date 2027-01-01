@@ -36,6 +36,84 @@ final class FaviconMemoryTests: XCTestCase {
         XCTAssertNil(cachedImage(), "clearing history must empty the decoded image cache")
     }
 
+    func testClearingHistoryKeepsTheIconsOpenTabsWear() async throws {
+        _ = NSApplication.shared
+        let icons = Favicons()
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 16, pixelsHigh: 16,
+                                                 bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                                 isPlanar: false, colorSpaceName: .deviceRGB,
+                                                 bytesPerRow: 0, bitsPerPixel: 0))
+        let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+        await icons.adopt(png, for: "kept-open.example")
+        await icons.adopt(png, for: "gone-closed.example")
+        icons.forgetAll(keeping: [try XCTUnwrap(URL(string: "https://kept-open.example/inbox"))])
+        XCTAssertNotNil(icons.cached(for: URL(string: "https://kept-open.example/inbox")), "an open tab's icon stays")
+        XCTAssertNil(icons.cached("gone-closed.example"), "a site no tab is on loses its icon")
+        // As the next launch finds them on disk, quit at once after it: the
+        // files are gone before forgetAll returns.
+        let folder = Store.folder.appendingPathComponent("icons", isDirectory: true)
+        let names = Set(try FileManager.default.contentsOfDirectory(atPath: folder.path))
+        let kept = SHA256.hash(data: Data("adopted:kept-open.example".utf8))
+            .prefix(16).map { String(format: "%02x", $0) }.joined()
+        XCTAssertEqual(names, ["pages.json", kept + ".png"])
+        let index = try String(contentsOf: folder.appendingPathComponent("pages.json"), encoding: .utf8)
+        XCTAssertFalse(index.contains("gone-closed"))
+        let next = Favicons()
+        XCTAssertNotNil(next.cached(for: URL(string: "https://kept-open.example/inbox")))
+        XCTAssertNil(next.cached("gone-closed.example"))
+    }
+
+    /// What Clear History takes for open: never a private tab's page, nor
+    /// one closed a moment before, which the session file still names.
+    func testOpenPagesLeaveOutPrivateAndJustClosedTabs() throws {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        let browser = Browser(record: WindowRecord())
+        Browsers.register(browser)
+        defer {
+            browser.showRow([Search.Tab()], active: nil)
+            browser.leaveFiles()
+            browser.closeAll()
+            browser.record.rows = [:]
+        }
+        browser.takeFiles()
+        func tab(_ host: String, shy: Bool = false) -> Search.Tab {
+            let tab = Search.Tab(shy: shy)
+            tab.restore(url: URL(string: "https://\(host).example/page")!, title: host)
+            return tab
+        }
+        let open = tab("still-open"), closed = tab("just-closed"), secret = tab("private-tab", shy: true)
+        browser.showRow([open, closed, secret], active: open.id)
+        browser.writeSession(now: true)
+        browser.showRow([open, secret], active: open.id)
+        XCTAssertTrue(Session.read(space: browser.spaceID).tabs.contains { $0.url.contains("just-closed") }, "the file is behind")
+        let hosts = Set(Favicons.open.compactMap { $0.host() })
+        XCTAssertTrue(hosts.contains("still-open.example"))
+        XCTAssertFalse(hosts.contains("just-closed.example"))
+        XCTAssertFalse(hosts.contains("private-tab.example"))
+    }
+
+    /// The same icon index has a private tab's site from ordinary browsing
+    /// before: only a private tab is on it, so it goes.
+    func testASiteOpenOnlyPrivatelyLosesItsIcon() async throws {
+        _ = NSApplication.shared
+        let icons = Favicons()
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 16, pixelsHigh: 16,
+                                                 bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                                 isPlanar: false, colorSpaceName: .deviceRGB,
+                                                 bytesPerRow: 0, bitsPerPixel: 0))
+        let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+        let browser = Browser(record: WindowRecord(), privateWindow: true)
+        Browsers.register(browser)
+        defer { browser.closeAll() }
+        let secret = Search.Tab(shy: true)
+        secret.restore(url: URL(string: "https://only-private.example/page")!, title: "")
+        browser.showRow([secret], active: secret.id)
+        await icons.adopt(png, for: "only-private.example")
+        icons.forgetAll()
+        XCTAssertNil(icons.cached("only-private.example"))
+    }
+
     func testLargeAnswersAreStoppedWithAndWithoutALength() async throws {
         let large = String(repeating: "x", count: 10_000_000)
         let server = try LocalPageServer([
