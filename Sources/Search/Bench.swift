@@ -6413,6 +6413,11 @@ final class Bench {
             switch request["action"] as? String {
             case "check": updater.checkByHand()
             case "disk": updater.openDisk()
+            case "relaunch":
+                // Triggers Updater.relaunch() through NSApp.terminate(nil) and Relaunch.swift.
+                answer(["relaunching": true])
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { updater.relaunch() }
+                return
             case "stage":
                 // The notice's stage as told (UpdateNotice): "ready" or
                 // "waiting" with a build, or "none".
