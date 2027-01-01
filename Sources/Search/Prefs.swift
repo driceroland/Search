@@ -175,10 +175,10 @@ enum PinCorner: String, CaseIterable, Identifiable {
 }
 
 /// Where Downloads opens: a tab of its own, as it always has; the side
-/// panel's card floating by the downloads button; or the side panel,
-/// beside the page.
+/// panel's card floating by the downloads button; the side panel, beside
+/// the page; or a page of the column (ColumnPage).
 enum DownloadsOpening: String, CaseIterable, Identifiable {
-    case tab, popover, panel
+    case tab, popover, panel, column
 
     var id: String { rawValue }
 
@@ -187,6 +187,24 @@ enum DownloadsOpening: String, CaseIterable, Identifiable {
         case .tab: return "In a tab"
         case .popover: return "Floating by the button"
         case .panel: return "In the side panel"
+        case .column: return "In the column"
+        }
+    }
+}
+
+/// Where Bookmarks opens from its button: the list hanging under it, as it
+/// always has; the Bookmarks tab; or a page of the column
+/// (ColumnPage). The menu's Manage Bookmarks… is always the tab.
+enum BookmarksOpening: String, CaseIterable, Identifiable {
+    case button, tab, column
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .button: return "Under the button"
+        case .tab: return "In a tab"
+        case .column: return "In the column"
         }
     }
 }
@@ -1974,6 +1992,10 @@ final class Preferences: ObservableObject {
     @Published var sideBookmarksReuse: Bool {
         didSet { store.set(sideBookmarksReuse, forKey: "bookmarks.side.reuse") }
     }
+    /// Where the bookmark button opens Bookmarks. Under it unless asked.
+    @Published var bookmarksOpening: BookmarksOpening {
+        didSet { store.set(bookmarksOpening.rawValue, forKey: "bookmarks.open") }
+    }
     /// The bookmarks bar above the page only while the tab on screen is a
     /// new one, as Chrome's and Edge's "Only on new tab" (idea 1082). Off
     /// unless asked for.
@@ -2898,6 +2920,7 @@ final class Preferences: ObservableObject {
         bookmarksBar = store.bool(forKey: "bookmarks.bar")
         bookmarksInSidebar = store.bool(forKey: "bookmarks.side")
         sideBookmarksReuse = store.bool(forKey: "bookmarks.side.reuse")
+        bookmarksOpening = store.string(forKey: "bookmarks.open").flatMap(BookmarksOpening.init(rawValue:)) ?? .button
         bookmarksIconsOnly = store.bool(forKey: "bookmarks.iconsOnly")
         bookmarksNewTabOnly = store.bool(forKey: "bookmarks.newTabOnly")
         bookmarksFromMenu = store.bool(forKey: "bookmarks.fromMenu")

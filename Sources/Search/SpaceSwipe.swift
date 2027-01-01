@@ -195,6 +195,7 @@ final class SpaceSwipe {
               !browser.folded || browser.peeking, overTabs(event, in: browser), !overEditing(event) else { return false }
         self.browser = browser
         let here = shown(browser)
+        if columnPageStep(browser, step, from: here) { return true }
         let target = browser.spaceIndex(here, step: step)
         if let other = beyond(browser, target) {
             leave(browser, for: other, step: step)
@@ -202,6 +203,14 @@ final class SpaceSwipe {
             slide(browser, to: target, from: here, step: step)
         }
         return true
+    }
+
+    /// Bookmarks and Downloads before the first space (ColumnPage): a
+    /// step their way, or any step while one is up, is theirs. Before
+    /// another profile's space too, being nearer. Going round, past the
+    /// first is the last, and only their buttons bring them.
+    private func columnPageStep(_ browser: Browser, _ step: Int, from here: Int) -> Bool {
+        browser.columnPageStep(step, atFirstSpace: here == 0 && !browser.spacesWrap && !browser.makingSpace)
     }
 
     /// The furthest page a stroke or a notch can bring: the card for a new
@@ -621,6 +630,7 @@ final class SpaceSwipe {
             let step = wheel.feed(along, notched: !event.hasPreciseScrollingDeltas, pen: pen, at: CACurrentMediaTime())
             guard step != 0 else { return true }
             let here = shown(browser)
+            if columnPageStep(browser, step, from: here) { return true }
             let target = browser.spaceIndex(here, step: step)
             if let other = beyond(browser, target) {
                 leave(browser, for: other, step: step)
@@ -801,6 +811,12 @@ final class SpaceSwipe {
                 return true
             }
         }
+        // Bookmarks or Downloads on screen: the rows stay aside, and the
+        // stroke only says which way the pages go as it ends.
+        if browser.columnPage != nil {
+            holding = true
+            return true
+        }
         if !holding {
             holding = true
             // Scrolled since the map drew this space: drawn again, as the
@@ -852,6 +868,15 @@ final class SpaceSwipe {
             : abs(travel) >= SpaceSwipe.enough(for: browser) || flick
         // Fingers to the left, or up, bring what is next.
         let step = travel < 0 ? 1 : -1
+        if browser.columnPage != nil {
+            if far, !cancelled { _ = columnPageStep(browser, step, from: here) }
+            return
+        }
+        if far, !cancelled, columnPageStep(browser, step, from: here) {
+            // The rows, given a little past the first space, back in place.
+            if Motion.reduced { browser.spaceSwipe = 0 } else { SwipeGlide.start(browser, to: 0, speed: speed) }
+            return
+        }
         let target = cancelled || !far ? here : browser.spaceIndex(here, step: step)
         if target != here, let other = beyond(browser, target) {
             letGoSpeed = speed

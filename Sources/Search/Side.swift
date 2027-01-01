@@ -489,6 +489,7 @@ struct SideBar: View {
                 // coming in as this one goes, with nothing between them.
                 pages
                     .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { [browser] in browser.columnRows = $0 }
+                    .modifier(ColumnPagePush(browser: browser, width: width))
 
                 Spacer(minLength: 0)
             }
@@ -3067,6 +3068,11 @@ private struct SideFoot: View {
     /// as fit, the puzzle for the rest (SideBar.bare).
     var bare = false
 
+    /// The downloads button in the foot's row, facing the page.
+    private var sideFetchDoor: some View {
+        FetchDoor(browser: browser, gauge: gauge, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing, live: live)
+    }
+
     var body: some View {
         if bare {
             if !prefs.toolbar {
@@ -3114,10 +3120,13 @@ private struct SideFoot: View {
                 if prefs.showsProfileDoor { ProfileBadge(browser: browser) }
                 if browser.showsSpaces && !buttonsShown { SpaceDot(browser: browser) }
                 if !prefs.toolbar { ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, room: prefs.extensionsAtAddressShown ? 0 : room, puzzle: prefs.footPuzzle, live: live && !prefs.extensionsAtTopShown, rows: 2) }
+                // With its page in the column, in the pages' order:
+                // Downloads, Bookmarks, then the spaces (ColumnPage).
+                if prefs.downloadsOpening == .column { sideFetchDoor }
                 if !prefs.hidesBookmarksDoor { BookmarkDoor(browser: browser, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing) }
                 if buttonsShown { SpaceButtons(browser: browser, squeezes: true, plus: false, width: width) }
                 // Only while a download is running, and a moment after.
-                FetchDoor(browser: browser, gauge: gauge, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing, live: live)
+                if prefs.downloadsOpening != .column { sideFetchDoor }
                 // With a button per space the row is centred under the
                 // column: at one side, a row of spaces read as a toolbar
                 // that had slid off. Otherwise at the side, as it always was.

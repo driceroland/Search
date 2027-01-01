@@ -900,7 +900,7 @@ struct FetchDoor: View {
     /// hanging keeps it there: ⇧⌘J asks for the list with nothing coming in
     /// and the button otherwise away, and the list needs it to hang from.
     static func shows(_ gauge: FetchGauge, _ prefs: Preferences, hanging: Bool = false) -> Bool {
-        gauge.showing || gauge.listed || prefs.alwaysShowsDownloads || hanging
+        gauge.showing || gauge.listed || prefs.alwaysShowsDownloads || hanging || prefs.inColumn(.downloads)
     }
 
     private var wantsCheck: Bool { prefs.animatesDownloads && !Motion.reduced }
@@ -938,7 +938,7 @@ struct FetchDoor: View {
                     // A door's hover (Door), on any ground: an opaque grey
                     // stood darker than its neighbours' on glass (idea 1034).
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(hovering ? greys.hover : .clear)
+                        .fill(browser.columnPage == .downloads ? greys.wash : hovering ? greys.hover : .clear)
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }

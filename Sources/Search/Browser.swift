@@ -91,6 +91,9 @@ final class Browser: NSObject, ObservableObject {
                 DispatchQueue.main.async { held.forEach { $0.present() } }
             }
             guard oldValue != activeID else { return }
+            // Another tab in front, by a key, a link or a pick: the space
+            // comes back for it to be in sight (ColumnPage).
+            if columnPage != nil { showColumnPage(nil) }
             if prefs.usesTabGroups {
                 let folded = Set(tabGroups.filter(\.collapsed).map(\.id))
                 if !folded.isEmpty, tabs.contains(where: { tab in
@@ -434,7 +437,11 @@ final class Browser: NSObject, ObservableObject {
     }
 
     /// The button: the list, never a card left from before.
+    /// Wherever Settings › Appearance › Tabs › Bookmarks › Open Bookmarks
+    /// says; under the button where that place isn't there to have it.
     func toggleBookmarks() {
+        if hasColumnPage(.bookmarks) { return toggleColumnPage(.bookmarks) }
+        if prefs.bookmarksOpening == .tab { return bookmarking.toggle() }
         if !bookmarksOpen { bookmarkCard = nil }
         bookmarksOpen.toggle()
     }
@@ -552,6 +559,11 @@ final class Browser: NSObject, ObservableObject {
             if folded != oldValue, !isPopup { Browsers.saveSoon() }
         }
     }
+    /// The page of the column before its spaces on screen, if one is
+    /// (ColumnPages.swift).
+    @Published var columnPage: ColumnPage?
+    /// One on its way in or out: the spaces' rows are drawn while it moves.
+    @Published var columnPageMoving = false
     /// The window's pins left out of its column and its strip: a window of
     /// open tabs alone, as one a tab was dragged out to is in Arc (see
     /// Pinless.swift). Written down with the window, as the fold is.
@@ -2711,8 +2723,10 @@ final class Browser: NSObject, ObservableObject {
     func showDownloads(toggles: Bool = false) {
         // With the spaces out, beside the tray, whatever the setting says.
         if takenBySpread(.downloads) { return }
+        if hasColumnPage(.downloads) { return toggles ? toggleColumnPage(.downloads) : showColumnPage(.downloads) }
         switch prefs.downloadsOpening {
-        case .tab:
+        // In the column, but no column of titles to have it in: their tab.
+        case .tab, .column:
             hoarding = true
         case .popover:
             downloadsHanging = toggles ? !downloadsHanging : true
@@ -4085,7 +4099,11 @@ final class Browser: NSObject, ObservableObject {
     /// The profile this window is in, for its whole life: its spaces, its
     /// sign-ins, its history and bookmarks.
     let profileID: UUID
-    @Published var spaceID = Space.firstID
+    @Published var spaceID = Space.firstID {
+        // Another space, by its button, a key or a link: Bookmarks or
+        // Downloads give way (ColumnPages.swift).
+        didSet { if spaceID != oldValue, columnPage != nil { showColumnPage(nil) } }
+    }
     /// The space on its way in while its rows slide into place, before the
     /// column takes it (SpaceSwipe.bring): drawn in the place beside this one.
     var spaceComing: UUID?
@@ -5095,6 +5113,12 @@ final class Browser: NSObject, ObservableObject {
         // changes what they show has to be heard here.
         prefs.objectWillChange
             .sink { [weak self] in self?.objectWillChange.send() }
+            .store(in: &bag)
+        // Bookmarks or Downloads up in the column, and then no place there
+        // for it: the page goes, heard once the setting has changed.
+        prefs.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] in self?.dropColumnPageGone() }
             .store(in: &bag)
 
         // Settings › Auto-play: every tab's next page view follows.
@@ -9691,8 +9715,10 @@ final class Browser: NSObject, ObservableObject {
             ?? pins.first { Browser.samePage(url, $0.address) }
     }
 
-    func openBookmark(_ url: URL) {
-        if sendBookmark(url) { return }
+    /// True when it opened in front, false behind (⌘).
+    @discardableResult
+    func openBookmark(_ url: URL) -> Bool {
+        if sendBookmark(url) { return true }
         let behind = NSApp.currentEvent?.modifierFlags.contains(.command) ?? false
         if !behind, let active, active.isBlank || active.page?.kind == .bookmarks, active.pin == nil, !active.floating {
             active.go(to: url)
@@ -9701,6 +9727,7 @@ final class Browser: NSObject, ObservableObject {
         } else {
             open(url, foreground: !behind, from: active, mayWait: behind)
         }
+        return !behind
     }
 
     /// A folder's bookmarks, not those of the folders in it, each in a new
@@ -9716,20 +9743,20 @@ final class Browser: NSObject, ObservableObject {
     /// goes as the page starts: the list off the button used to stay open
     /// over the page it had just sent you to. A middle-click opens it in a
     /// new tab behind this one and leaves the list open for the next; with
-    /// ⇧ it goes to the new tab, and the list closes.
-    func pickBookmark(_ url: URL, inNewTab: Bool = false) {
-        if inNewTab, sendBookmark(url) { return }
+    /// ⇧ it goes to the new tab, and the list closes. True when it opened
+    /// in front.
+    @discardableResult
+    func pickBookmark(_ url: URL, inNewTab: Bool = false) -> Bool {
+        if inNewTab, sendBookmark(url) { return true }
         let foreground = !inNewTab || NSApp.currentEvent?.modifierFlags.contains(.shift) == true
         if foreground {
             // From the Bookmarks tab, the bookmark opens in it, as Chrome's
             // manager does; Back comes back to the list.
             bookmarksOpen = false
         }
-        if inNewTab {
-            open(url, foreground: foreground, from: active, mayWait: true)
-        } else {
-            openBookmark(url)
-        }
+        guard inNewTab else { return openBookmark(url) }
+        open(url, foreground: foreground, from: active, mayWait: true)
+        return foreground
     }
 
     /// Pages in a window of their own, in this window's space, the first in
