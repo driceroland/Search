@@ -48,16 +48,21 @@ extension Browser {
 
     /// The pinned rows as drawn, folders and all.
     func pinRowLines() -> [PinRowLine] {
-        Browser.pinRowLines(listedPins, folders: pinFolders, showing: activeID, keepsOpen: prefs.folderKeepsOpen)
+        Browser.pinRowLines(listedPins, folders: pinFolders, showing: activeID, keeps: prefs.folderKeeps)
     }
 
     /// `showing`: the tab in front, drawn even inside a folded folder.
-    /// `keepsOpen`: Settings › Spaces & Pins › Open pins stay under a folded
-    /// folder; the pins open there (Tab.keptInView) are drawn under its
-    /// heading too. Off, nothing is worked out for it.
-    static func pinRowLines(_ rows: [Tab], folders: [PinFolder], showing: Tab.ID?, keepsOpen: Bool = false) -> [PinRowLine] {
+    /// `keeps`: Settings › Spaces & Pins › Open pins stay under a folded
+    /// folder; the pins open there (Tab.keptInView), or only the one used
+    /// last, are drawn under its heading too. Off, nothing is worked out
+    /// for it.
+    static func pinRowLines(_ rows: [Tab], folders: [PinFolder], showing: Tab.ID?, keeps: FolderKeeps = .none) -> [PinRowLine] {
         let byID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let kept: Set<UUID> = keepsOpen ? Set(rows.filter(\.keptInView).map(\.id)) : []
+        var kept: Set<UUID> = keeps == .none ? [] : Set(rows.filter(\.keptInView).map(\.id))
+        if keeps == .last {
+            kept = PinTree.lastKept(kept, pins: rows.map { ($0.id, $0.everywhere ? nil : $0.pinFolder, $0.looked ? $0.touched : nil) },
+                                    folders: folders, showing: showing)
+        }
         return PinTree.lines(pins: rows.map { ($0.id, $0.everywhere ? nil : $0.pinFolder) },
                              folders: folders, showing: showing, kept: kept, pinID: { byID[$0]?.pinID ?? $0 })
             .compactMap { line -> PinRowLine? in
@@ -317,7 +322,7 @@ extension Browser {
         let squares = pins.filter { !$0.listed || $0.everywhere }
         let rows = pins.filter { $0.listed && !$0.everywhere }
         return squares.map { PinRowLine.pin($0, depth: 0) }
-            + Browser.pinRowLines(rows, folders: folders, showing: activeID, keepsOpen: prefs.folderKeepsOpen)
+            + Browser.pinRowLines(rows, folders: folders, showing: activeID, keeps: prefs.folderKeeps)
     }
 
     var offersPinFolders: Bool {

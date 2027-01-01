@@ -226,14 +226,14 @@ final class PinFoldersTests: XCTestCase {
         }
         let names = Dictionary(uniqueKeysWithValues: table.map { ($0.tab.id, $0.name) })
         let rows = table.map(\.tab)
-        let drawn = { (keepsOpen: Bool, showing: Search.Tab.ID?) -> [String] in
-            Browser.pinRowLines(rows, folders: [work], showing: showing, keepsOpen: keepsOpen).compactMap { line in
+        let drawn = { (keeps: FolderKeeps, showing: Search.Tab.ID?) -> [String] in
+            Browser.pinRowLines(rows, folders: [work], showing: showing, keeps: keeps).compactMap { line in
                 if case .pin(let tab, 1) = line { return names[tab.id] }
                 return nil
             }
         }
-        XCTAssertEqual(drawn(true, nil), ["open", "slept", "sleptByHand", "reopened"])
-        XCTAssertEqual(drawn(true, closed.id), ["open", "closed", "slept", "sleptByHand", "reopened"])
+        XCTAssertEqual(drawn(.all, nil), ["open", "slept", "sleptByHand", "reopened"])
+        XCTAssertEqual(drawn(.all, closed.id), ["open", "closed", "slept", "sleptByHand", "reopened"])
         XCTAssertFalse(Search.Tab.keptInView(asleep: true, restored: true, tucked: false))
         XCTAssertFalse(Search.Tab.keptInView(asleep: true, restored: false, tucked: true))
         XCTAssertTrue(Search.Tab.keptInView(asleep: true, restored: false, tucked: false))
@@ -268,10 +268,10 @@ final class PinFoldersTests: XCTestCase {
         }
         XCTAssertEqual(pins(nil), [])
         XCTAssertEqual(pins(tabs[1].id), [tabs[1].id])
-        XCTAssertEqual(Browser.pinRowLines(tabs, folders: [work], showing: nil, keepsOpen: false).count, 1, "the heading alone")
+        XCTAssertEqual(Browser.pinRowLines(tabs, folders: [work], showing: nil, keeps: .none).count, 1, "the heading alone")
         // The same rows with the switch on: all three, so it is the switch
         // alone that keeps them folded away.
-        let on = Browser.pinRowLines(tabs, folders: [work], showing: tabs[1].id, keepsOpen: true).compactMap { line -> UUID? in
+        let on = Browser.pinRowLines(tabs, folders: [work], showing: tabs[1].id, keeps: .all).compactMap { line -> UUID? in
             if case .pin(let tab, _) = line { return tab.id }
             return nil
         }
@@ -290,9 +290,47 @@ final class PinFoldersTests: XCTestCase {
         Preferences().folderKeepsOpen = true
         XCTAssertTrue(Preferences().folderKeepsOpen, "turned on, it stays on")
         let line = try XCTUnwrap(SettingsIndex.item(key))
-        XCTAssertEqual(line.keys, [key])
+        XCTAssertEqual(line.keys, [key, "pins.folderKeepsLast"])
         XCTAssertEqual(line.within, "pins.folders")
         XCTAssertTrue(SettingsIndex.find("open pins folded folder").contains { $0.id == key })
+    }
+
+    /// Only the last used (reported by email): one pin for each folded folder
+    /// in sight, subfolders counted with the one they are folded in; the page
+    /// in front is its folder's. The open folder's pins don't come into it.
+    func testOnlyTheLastUsedPinStaysInEachFoldedFolder() {
+        let work = folder("Work", collapsed: true), inner = folder("Inner", in: work.id)
+        let home = folder("Home", collapsed: true), open = folder("Open")
+        let a = UUID(), b = UUID(), c = UUID(), d = UUID(), e = UUID(), loose = UUID()
+        func at(_ seconds: Double) -> Date { Date(timeIntervalSinceReferenceDate: seconds) }
+        let pins: [(id: UUID, folder: UUID?, looked: Date?)] = [
+            (a, work.id, at(10)), (b, work.id, at(20)), (c, inner.id, at(30)), (d, home.id, at(5)), (e, open.id, at(99)), (loose, nil, at(100))]
+        let folders = [work, inner, home, open]
+        let all: Set<UUID> = [a, b, c, d, e, loose]
+        XCTAssertEqual(PinTree.lastKept(all, pins: pins, folders: folders), [c, d])
+        XCTAssertEqual(PinTree.lastKept([a, b, d], pins: pins, folders: folders), [d], "the last used of Work was closed: the one before it stays folded away")
+        XCTAssertEqual(PinTree.lastKept(all, pins: pins, folders: folders, showing: a), [a, d], "the page in front")
+        XCTAssertEqual(PinTree.lastKept([], pins: pins, folders: folders), [])
+    }
+
+    @MainActor
+    func testTheChoiceOfOpenPinsKeepsWhatWasChosenBefore() {
+        let keys = ["pins.folderKeepsOpen", "pins.folderKeepsLast"]
+        let saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
+        defer { for (key, value) in saved { Store.settings.set(value, forKey: key) } }
+        keys.forEach(Store.settings.removeObject(forKey:))
+        XCTAssertEqual(Preferences().folderKeeps, .none)
+        // Turned on by the switch it was until now: every open pin, still.
+        Store.settings.set(true, forKey: keys[0])
+        XCTAssertEqual(Preferences().folderKeeps, .all)
+        Preferences().folderKeeps = .last
+        XCTAssertEqual(Preferences().folderKeeps, .last)
+        XCTAssertTrue(Preferences().folderKeepsOpen)
+        Preferences().folderKeeps = .none
+        XCTAssertFalse(Preferences().folderKeepsOpen)
+        // What's New's switch turns the same one back on.
+        Preferences().folderKeepsOpen = true
+        XCTAssertEqual(Preferences().folderKeeps, .last)
     }
 
     func testAPinWhoseFolderIsGoneIsAtTheTop() {

@@ -268,6 +268,27 @@ enum PinTree {
         return out
     }
 
+    /// Of the pins `kept` in view under a folded folder, the one used last in
+    /// each folded folder in sight, as Arc leaves it, and no other. The
+    /// outermost folded folder counts: the headings inside it are out of
+    /// sight. None where the one used last isn't kept: closed with ⌘W, it
+    /// doesn't bring up the one before it. `showing`, the page in front, is
+    /// the last used of its own folder.
+    static func lastKept(_ kept: Set<UUID>, pins: [(id: UUID, folder: UUID?, looked: Date?)], folders: [PinFolder],
+                         showing: UUID? = nil) -> Set<UUID> {
+        guard !kept.isEmpty else { return [] }
+        let folders = sanitized(folders)
+        let folded = Set(folders.filter(\.collapsed).map(\.id))
+        var last: [UUID: (id: UUID, looked: Date)] = [:]
+        for pin in pins {
+            guard let id = pin.folder, let looked = pin.id == showing ? .distantFuture : pin.looked,
+                  let top = ([id] + ancestors(of: id, in: folders)).last(where: folded.contains) else { continue }
+            if let other = last[top], other.looked >= looked { continue }
+            last[top] = (pin.id, looked)
+        }
+        return Set(last.values.map(\.id)).intersection(kept)
+    }
+
     /// The pins in the order the lines draw them, for a row whose order on
     /// disk should match what is seen.
     static func ordered(_ pins: [PinDef], folders: [PinFolder]) -> [PinDef] {

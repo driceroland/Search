@@ -1440,7 +1440,7 @@ struct SettingsPanel: View {
         case "tabs.horizontalPinFolders": Switch(on: $prefs.horizontalPinFolders)
         case "pins.folderPeek": Switch(on: $prefs.pinFolderPeek)
         case "tabs.preview": Switch(on: $prefs.tabPreviews)
-        case "pins.folderKeepsOpen": Switch(on: $prefs.folderKeepsOpen)
+        case "pins.folderKeepsOpen": FolderKeepsPicker(prefs: prefs)
         case "pins.slash": Switch(on: $prefs.pinSlash)
         case "pins.commandNewTab": Switch(on: $prefs.pinCommandOpensTab)
         case "pins.linksNewTab": Switch(on: $prefs.pinLinksOpenTabs)
@@ -2794,6 +2794,21 @@ private struct MeetingCalendarsSheet: View {
                 prefs.skippedMeetingCalendars = skipped
             }
         )
+    }
+}
+
+/// Settings › Spaces & Pins › Open pins stay under a folded folder. A view
+/// of its own, as the one below is.
+private struct FolderKeepsPicker: View {
+    @ObservedObject var prefs: Preferences
+
+    var body: some View {
+        Picker("Open pins stay under a folded folder", selection: $prefs.folderKeeps) {
+            ForEach(FolderKeeps.allCases) { Text($0.title).tag($0) }
+        }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .fixedSize()
     }
 }
 

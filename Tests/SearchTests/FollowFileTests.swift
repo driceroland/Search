@@ -107,7 +107,7 @@ final class FollowFileTests: XCTestCase {
             // Bookmarks left out of the column of icons (#2926).
             "iconBookmarks",
             // Open pins under a folded pin folder (#1603).
-            "folderKeepsOpen",
+            "folderKeepsOpen", "folderKeepsLast",
             // Arc-style sidebar polish.
             "arcSidebar",
         ])

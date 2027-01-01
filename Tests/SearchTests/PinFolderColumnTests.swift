@@ -592,6 +592,36 @@ final class PinFolderColumnTests: XCTestCase {
         XCTAssertEqual(described(browser), ["folder 0 Work", "pin 0 four"])
     }
 
+    /// Only the last used: several pins viewed in an open folder, then the
+    /// folder folded, leave one, the one viewed last, and it stays when you
+    /// go elsewhere. The others are still open, and back with the folder.
+    func testAFoldedFolderKeepsOnlyThePinUsedLast() throws {
+        let browser = makeBrowser()
+        let (one, two, three, four) = try pinned(browser)
+        let work = try XCTUnwrap(browser.newPinFolder(named: "Work", holding: one, rename: false))
+        browser.movePin(two, into: work)
+        browser.movePin(three, into: work)
+        let was = (browser.prefs.folderKeepsOpen, browser.prefs.folderKeepsLast)
+        defer { (browser.prefs.folderKeepsOpen, browser.prefs.folderKeepsLast) = was }
+        browser.prefs.folderKeeps = .last
+        for tab in [one, three, two] { browser.select(tab) }
+        browser.setPinFolderFolded(work, true)
+        XCTAssertEqual(described(browser), ["folder 0 Work", "pin 1 two", "pin 0 four"], "on it")
+        browser.select(four)
+        XCTAssertEqual(described(browser), ["folder 0 Work", "pin 1 two", "pin 0 four"], "left: still there")
+        XCTAssertFalse(one.asleep)
+        // ⌘W on it: folded away, and the one before it doesn't come up.
+        browser.select(two)
+        browser.close(two)
+        browser.select(four)
+        XCTAssertEqual(described(browser), ["folder 0 Work", "pin 0 four"])
+        browser.select(three)
+        browser.select(four)
+        XCTAssertEqual(described(browser), ["folder 0 Work", "pin 1 three", "pin 0 four"], "another one used")
+        browser.prefs.folderKeeps = .all
+        XCTAssertEqual(described(browser), ["folder 0 Work", "pin 1 one", "pin 1 three", "pin 0 four"])
+    }
+
     /// ⌘W on a pin showing one of Search's own pages (History), with Pins
     /// stay on their site off: there is no page to let go of, but the pin
     /// goes back in its folded folder all the same, and comes out once

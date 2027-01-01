@@ -192,6 +192,22 @@ enum DownloadsOpening: String, CaseIterable, Identifiable {
     }
 }
 
+/// Which open pins stay listed under a folded pin folder: none but the page
+/// in front, every one, or in each folded folder the one used last.
+enum FolderKeeps: String, CaseIterable, Identifiable {
+    case none, all, last
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .none: return "Off"
+        case .all: return "All of them"
+        case .last: return "Only the last used"
+        }
+    }
+}
+
 /// Where Bookmarks opens from its button: the list hanging under it, as it
 /// always has; the Bookmarks tab; or a page of the column
 /// (ColumnPage). The menu's Manage Bookmarks… is always the tab.
@@ -2270,6 +2286,20 @@ final class Preferences: ObservableObject {
     @Published var folderKeepsOpen: Bool {
         didSet { store.set(folderKeepsOpen, forKey: "pins.folderKeepsOpen") }
     }
+    /// With that on, only the pin used last in each folded folder stays, as
+    /// Arc leaves it, rather than every open one (reported by email).
+    @Published var folderKeepsLast: Bool {
+        didSet { store.set(folderKeepsLast, forKey: "pins.folderKeepsLast") }
+    }
+    /// The two as the one choice Settings offers.
+    var folderKeeps: FolderKeeps {
+        get { !folderKeepsOpen ? .none : folderKeepsLast ? .last : .all }
+        set {
+            // Off leaves which pins as it was, for when it is back on.
+            if newValue != .none { folderKeepsLast = newValue == .last }
+            folderKeepsOpen = newValue != .none
+        }
+    }
     /// The card pins show on hover (pinPreviews) on every tab too: a row in
     /// the column, a tile in the column of icons, a page in a peek list.
     /// Off unless turned on: a card under the pointer on every tab is a
@@ -2813,6 +2843,7 @@ final class Preferences: ObservableObject {
         pinFolderPeek = store.bool(forKey: "pins.folderPeek")
         horizontalPinFolders = store.bool(forKey: "tabs.horizontalPinFolders")
         folderKeepsOpen = store.bool(forKey: "pins.folderKeepsOpen")
+        folderKeepsLast = store.bool(forKey: "pins.folderKeepsLast")
         tabPreviews = store.bool(forKey: "tabs.preview")
         pinCommandOpensTab = store.bool(forKey: "pins.commandNewTab")
         pinLinksOpenTabs = store.bool(forKey: "pins.linksNewTab")
@@ -3149,6 +3180,7 @@ final class Preferences: ObservableObject {
         take(\.bookmarksIconsOnly, store.bool(forKey: "bookmarks.iconsOnly"))
         take(\.bookmarksNewTabOnly, store.bool(forKey: "bookmarks.newTabOnly"))
         take(\.folderKeepsOpen, store.bool(forKey: "pins.folderKeepsOpen"))
+        take(\.folderKeepsLast, store.bool(forKey: "pins.folderKeepsLast"))
         take(\.alwaysShowsDownloads, store.bool(forKey: "downloads.button"))
     }
 
