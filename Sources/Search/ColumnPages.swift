@@ -7,8 +7,8 @@ import SwiftUI
 // aside for them and comes back after. The buttons bring them, and so do
 // two fingers past the first space (SpaceSwipe.columnPageStep).
 //
-// A page is made the first time it comes and kept out of sight after, so
-// coming again is a move and nothing more. Never shown, never made.
+// A page is made when it comes and let go once the spaces are back, so
+// nothing of it is drawn while they slide. Never shown, never made.
 
 /// The pages, in their order along the column.
 enum ColumnPage: CaseIterable {
@@ -100,6 +100,7 @@ private struct ColumnPageSheets: View {
     let order: [ColumnPage]
     let at: Int
     let width: CGFloat
+    let inSight: Bool
     @State private var made: Set<ColumnPage> = []
 
     var body: some View {
@@ -120,6 +121,9 @@ private struct ColumnPageSheets: View {
             guard let page, let to = order.firstIndex(of: page) else { return }
             // The pages passed on the way too: they go by in sight.
             made.formUnion(order[to...])
+        }
+        .onChange(of: inSight) { _, inSight in
+            if !inSight { made = [] }
         }
     }
 
@@ -169,7 +173,7 @@ struct ColumnPagePush: ViewModifier {
                 .overlay(alignment: .topLeading) {
                     // The rows' room stands 10 in from each edge of the column;
                     // the pages, as a space's, take its whole width.
-                    ColumnPageSheets(browser: browser, columnPage: columnPage, order: order, at: at, width: width)
+                    ColumnPageSheets(browser: browser, columnPage: columnPage, order: order, at: at, width: width, inSight: inSight)
                         .padding(.horizontal, -10)
                         // Out of sight once the spaces are back: the column
                         // isn't clipped then, and they would lie over the page.
