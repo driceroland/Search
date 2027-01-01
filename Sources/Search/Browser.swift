@@ -4088,7 +4088,11 @@ final class Browser: NSObject, ObservableObject {
     /// The profile this window is in, for its whole life: its spaces, its
     /// sign-ins, its history and bookmarks.
     let profileID: UUID
-    @Published var spaceID = Space.firstID
+    @Published var spaceID = Space.firstID {
+        // Another space, by its button, a key or a link: Bookmarks or
+        // Downloads give way (ColumnPages.swift).
+        didSet { if spaceID != oldValue, columnPage != nil { showColumnPage(nil) } }
+    }
     /// The space on its way in while its rows slide into place, before the
     /// column takes it (SpaceSwipe.bring): drawn in the place beside this one.
     var spaceComing: UUID?
@@ -9699,14 +9703,9 @@ final class Browser: NSObject, ObservableObject {
             ?? pins.first { Browser.samePage(url, $0.address) }
     }
 
-    /// Whether a bookmark picked now opens behind the tab in front: in a
-    /// new tab without Shift (pickBookmark), or with ⌘ (openBookmark).
-    static func opensBehind(inNewTab: Bool) -> Bool {
-        let keys = NSApp.currentEvent?.modifierFlags ?? []
-        return inNewTab ? !keys.contains(.shift) : keys.contains(.command)
-    }
-
-    func openBookmark(_ url: URL) {
+    /// True when it opened in front, false behind (⌘).
+    @discardableResult
+    func openBookmark(_ url: URL) -> Bool {
         let behind = NSApp.currentEvent?.modifierFlags.contains(.command) ?? false
         if !behind, let active, active.isBlank || active.page?.kind == .bookmarks, active.pin == nil, !active.floating {
             active.go(to: url)
@@ -9715,6 +9714,7 @@ final class Browser: NSObject, ObservableObject {
         } else {
             open(url, foreground: !behind, from: active, mayWait: behind)
         }
+        return !behind
     }
 
     /// A folder's bookmarks, not those of the folders in it, each in a new
@@ -9730,19 +9730,19 @@ final class Browser: NSObject, ObservableObject {
     /// goes as the page starts: the list off the button used to stay open
     /// over the page it had just sent you to. A middle-click opens it in a
     /// new tab behind this one and leaves the list open for the next; with
-    /// ⇧ it goes to the new tab, and the list closes.
-    func pickBookmark(_ url: URL, inNewTab: Bool = false) {
+    /// ⇧ it goes to the new tab, and the list closes. True when it opened
+    /// in front.
+    @discardableResult
+    func pickBookmark(_ url: URL, inNewTab: Bool = false) -> Bool {
         let foreground = !inNewTab || NSApp.currentEvent?.modifierFlags.contains(.shift) == true
         if foreground {
             // From the Bookmarks tab, the bookmark opens in it, as Chrome's
             // manager does; Back comes back to the list.
             bookmarksOpen = false
         }
-        if inNewTab {
-            open(url, foreground: foreground, from: active, mayWait: true)
-        } else {
-            openBookmark(url)
-        }
+        guard inNewTab else { return openBookmark(url) }
+        open(url, foreground: foreground, from: active, mayWait: true)
+        return foreground
     }
 
     /// Pages in a window of their own, in this window's space, the first in

@@ -141,7 +141,6 @@ struct ColumnPagePush: ViewModifier {
     let columnPage: ColumnPage?
     let moving: Bool
     let order: [ColumnPage]
-    let space: UUID
     let width: CGFloat
 
     @MainActor init(browser: Browser, width: CGFloat) {
@@ -151,7 +150,6 @@ struct ColumnPagePush: ViewModifier {
         // By the settings alone, not whether the column is in sight: a
         // folded column slid out and back must not lay its rows out anew.
         order = ColumnPage.allCases.filter(browser.prefs.inColumn)
-        space = browser.spaceID
         self.width = width
     }
 
@@ -177,8 +175,6 @@ struct ColumnPagePush: ViewModifier {
                         .opacity(inSight ? 1 : 0)
                 }
                 .clipShape(ColumnClip(open: !inSight))
-                // A space picked by its button or a key: the pages give way.
-                .onChange(of: space) { _, _ in browser.showColumnPage(nil) }
         }
     }
 }
@@ -383,8 +379,7 @@ extension BookmarksPage {
     /// A bookmark picked: the page goes, for the tab it opened in to be in
     /// sight. One opened behind (⌘-click) leaves it up, for the next.
     func open(_ url: URL, inNewTab: Bool) {
-        browser.pickBookmark(url, inNewTab: inNewTab)
-        if !Browser.opensBehind(inNewTab: inNewTab) { browser.showColumnPage(nil) }
+        if browser.pickBookmark(url, inNewTab: inNewTab) { browser.showColumnPage(nil) }
     }
 }
 
