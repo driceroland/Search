@@ -14,7 +14,7 @@ final class ColumnPagesTests: XCTestCase {
         super.setUp()
     }
 
-    private let keys = ["sidebar", "downloads.open", "bookmarks.open"]
+    private let keys = ["sidebar", "downloads.open", "bookmarks.open", "foot.bookmarks.hidden"]
     private var saved: [(String, Any?)] = []
 
     override func setUp() async throws {
@@ -34,6 +34,16 @@ final class ColumnPagesTests: XCTestCase {
         browser.prefs.downloadsOpening = downloads ? .column : .tab
         browser.prefs.bookmarksOpening = bookmarks ? .column : .button
         return browser
+    }
+
+    func testBookmarkButtonStaysWithItsPageInTheColumn() {
+        let prefs = browser(downloads: false, bookmarks: true).prefs
+        prefs.hidesBookmarksDoor = true
+        XCTAssertTrue(prefs.bookmarkDoorShown, "the swipe never brings a page with no button")
+        prefs.bookmarksOpening = .button
+        XCTAssertFalse(prefs.bookmarkDoorShown)
+        prefs.hidesBookmarksDoor = false
+        XCTAssertTrue(prefs.bookmarkDoorShown)
     }
 
     func testOffUnlessAskedFor() {

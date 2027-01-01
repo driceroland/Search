@@ -1185,8 +1185,9 @@ struct SettingsPanel: View {
         case "foot.shown":
             Ticks(items: [("New tab", Binding(get: { !prefs.hidesNewTabRow }, set: { on in withAnimation(Motion.glide) { prefs.hidesNewTabRow = !on } })),
                           ("Extensions", Binding(get: { !prefs.hidesExtensionsDoor }, set: { on in withAnimation(Motion.glide) { prefs.hidesExtensionsDoor = !on } })),
-                          ("Bookmarks", Binding(get: { !prefs.hidesBookmarksDoor }, set: { on in withAnimation(Motion.glide) { prefs.hidesBookmarksDoor = !on } })),
-                          ("Profile", Binding(get: { !prefs.hidesProfileDoor }, set: { on in withAnimation(Motion.glide) { prefs.hidesProfileDoor = !on } }))])
+                          ("Bookmarks", Binding(get: { prefs.bookmarkDoorShown }, set: { on in withAnimation(Motion.glide) { prefs.hidesBookmarksDoor = !on } })),
+                          ("Profile", Binding(get: { !prefs.hidesProfileDoor }, set: { on in withAnimation(Motion.glide) { prefs.hidesProfileDoor = !on } }))],
+                  held: prefs.inColumn(.bookmarks) ? ["Bookmarks"] : [])
         case "glyph": Segmented(options: Glyph.allCases.map { ($0, $0.title) }, selection: $prefs.glyph)
         case "tabs.highContrast": Switch(on: $prefs.highContrastText)
         case "bookmarks.bar": Switch(on: $prefs.bookmarksBar)
@@ -2403,6 +2404,8 @@ struct Segmented<Option: Hashable>: View {
 /// (Back, Forward, Reload…).
 struct Ticks: View {
     let items: [(String, Binding<Bool>)]
+    /// Those held ticked by another setting: greyed, not to be unticked.
+    var held: Set<String> = []
 
     var body: some View {
         HStack(spacing: 14) {
@@ -2410,6 +2413,7 @@ struct Ticks: View {
                 Toggle(items[index].0, isOn: items[index].1)
                     .toggleStyle(.checkbox)
                     .font(.system(size: 12.5))
+                    .disabled(held.contains(items[index].0))
             }
         }
     }
