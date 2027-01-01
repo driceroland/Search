@@ -91,6 +91,9 @@ final class Browser: NSObject, ObservableObject {
                 DispatchQueue.main.async { held.forEach { $0.present() } }
             }
             guard oldValue != activeID else { return }
+            // Another tab in front, by a key, a link or a pick: the space
+            // comes back for it to be in sight (ColumnLibrary).
+            if library != nil { showLibrary(nil) }
             if prefs.usesTabGroups {
                 let folded = Set(tabGroups.filter(\.collapsed).map(\.id))
                 if !folded.isEmpty, tabs.contains(where: { tab in
@@ -5095,6 +5098,12 @@ final class Browser: NSObject, ObservableObject {
         // changes what they show has to be heard here.
         prefs.objectWillChange
             .sink { [weak self] in self?.objectWillChange.send() }
+            .store(in: &bag)
+        // Bookmarks or Downloads up in the column, and then no place there
+        // for it: the page goes, heard once the setting has changed.
+        prefs.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] in self?.dropLibraryGone() }
             .store(in: &bag)
 
         // Settings › Auto-play: every tab's next page view follows.

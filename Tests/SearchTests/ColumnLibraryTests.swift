@@ -127,6 +127,64 @@ final class ColumnLibraryTests: XCTestCase {
         XCTAssertEqual(bookmarks.library, .bookmarks)
     }
 
+    func testGoesWhenNoLongerInTheColumn() {
+        let more = ["sidebar.icons"]
+        let kept = more.map { ($0, Store.settings.object(forKey: $0)) }
+        defer { for (key, value) in kept { Store.settings.set(value, forKey: key) } }
+        let browser = browser(downloads: true, bookmarks: true)
+        func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+
+        // Open Downloads back to a tab, Downloads up.
+        browser.showDownloads()
+        browser.prefs.downloadsOpening = .tab
+        settle()
+        XCTAssertNil(browser.library, "no rows left undrawn over an empty column")
+        browser.prefs.downloadsOpening = .column
+        settle()
+        XCTAssertNil(browser.library, "not back with the setting")
+
+        // The column to icons.
+        browser.toggleBookmarks()
+        browser.prefs.sideIcons = true
+        settle()
+        XCTAssertNil(browser.library)
+        browser.prefs.sideIcons = false
+
+        // The tabs to the top and back.
+        browser.toggleBookmarks()
+        browser.prefs.sidebar = false
+        settle()
+        XCTAssertNil(browser.library)
+        browser.prefs.sidebar = true
+        settle()
+        XCTAssertNil(browser.library)
+
+        // Another setting leaves it up.
+        browser.toggleBookmarks()
+        browser.prefs.bookmarksOpening = .column
+        browser.prefs.downloadsOpening = .popover
+        settle()
+        XCTAssertEqual(browser.library, .bookmarks)
+    }
+
+    func testAnotherTabBringsTheSpaceBack() throws {
+        let browser = browser(downloads: true, bookmarks: true)
+        let first = browser.newTab()
+        browser.activeID = first.id
+        browser.toggleBookmarks()
+        // A tab opened behind: the page stays, for the next.
+        browser.open(URL(string: "https://example.com/")!, foreground: false, from: first)
+        XCTAssertEqual(browser.library, .bookmarks)
+        XCTAssertEqual(browser.activeID, first.id)
+        // ⌘T, ⌘1–⌘9, ⌃Tab or a link from another app: another tab in front.
+        let other = try XCTUnwrap(browser.tabs.first { $0.id != first.id })
+        browser.activeID = other.id
+        XCTAssertNil(browser.library)
+        browser.showDownloads()
+        browser.open(URL(string: "https://example.org/")!, foreground: true, from: other)
+        XCTAssertNil(browser.library)
+    }
+
     /// Pictures of the column for a review: a space, then Bookmarks, then
     /// Downloads, light and dark, from made-up tabs, bookmarks and files.
     /// Only with SEARCH_LIBRARY_SHOTS naming a folder to put them in.

@@ -57,6 +57,15 @@ extension Browser {
         }
     }
 
+    /// The page on screen gone from the column: its setting off, the column
+    /// to icons or the tabs to the top. Nothing moves, as the column it was
+    /// in may be gone, and it isn't back when the column is.
+    func dropLibraryGone() {
+        guard let library, !prefs.inColumn(library) else { return }
+        self.library = nil
+        libraryMoving = false
+    }
+
     /// The pages in their order, those turned on.
     var libraryOrder: [ColumnLibrary] { ColumnLibrary.allCases.filter(libraryHas) }
 
