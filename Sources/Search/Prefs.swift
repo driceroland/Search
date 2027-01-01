@@ -1980,8 +1980,9 @@ final class Preferences: ObservableObject {
     @Published var bookmarksNewTabOnly: Bool {
         didSet { store.set(bookmarksNewTabOnly, forKey: "bookmarks.newTabOnly") }
     }
-    /// Bookmark This Tab in a tab's right-click menu, and Bookmark This Page
-    /// in the page's, beside ⇧⌘B. Off unless asked for.
+    /// Bookmark This Tab in a tab's right-click menu (Bookmark 3 Tabs… for
+    /// several picked), and Bookmark This Page in the page's, beside ⇧⌘B.
+    /// Off unless asked for.
     @Published var bookmarksFromMenu: Bool {
         didSet { store.set(bookmarksFromMenu, forKey: "bookmarks.fromMenu") }
     }

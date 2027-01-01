@@ -2666,8 +2666,12 @@ enum Ask {
     }
 
     static func bookmarkTabs(_ count: Int, _ roots: [Bookmark], _ then: @escaping (String, Bookmark.ID?) -> Void) {
+        bookmarkTabs(titled: "Bookmark All Tabs", count, roots, then)
+    }
+
+    static func bookmarkTabs(titled title: String, _ count: Int, _ roots: [Bookmark], _ then: @escaping (String, Bookmark.ID?) -> Void) {
         let alert = NSAlert()
-        alert.messageText = "Bookmark All Tabs"
+        alert.messageText = title
         alert.informativeText = count == 1 ? "Save 1 tab in a new folder." : "Save \(count) tabs in a new folder."
 
         let field = NSTextField(frame: NSRect(x: 0, y: 34, width: 260, height: 24))

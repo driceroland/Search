@@ -1599,7 +1599,7 @@ struct BookmarksDropdown: View {
             }
             Divider().overlay(Palette.hairline)
             VStack(spacing: 1) {
-                Foot(browser.pageKept ? "bookmark.fill" : "bookmark", browser.pageKept ? "Edit This Bookmark\u{2026}" : "Add This Page") {
+                Foot(browser.pageKept ? "bookmark.fill" : "bookmark", browser.pageKept ? "Edit This Bookmark\u{2026}" : "Save to Bookmarks") {
                     browser.bookmarkCurrent()
                 }
                 Foot(nil, "Manage Bookmarks…") { browser.bookmarking = true }
@@ -1613,7 +1613,7 @@ struct BookmarksDropdown: View {
     /// The list as tall as the rows it shows, up to 360 points: the popover
     /// follows it, growing as a folder opens and shrinking as one closes.
     /// It was once sized for the tree with every folder open, which left a
-    /// tall empty gap above Add This Page with them closed (#1309); and
+    /// tall empty gap above Save to Bookmarks with them closed (#1309); and
     /// before that by its rows as it opened, without following them, so a
     /// folder opened into a sliver.
     var listHeight: CGFloat { Self.listHeight(bookmarks.roots, open: expanded) }

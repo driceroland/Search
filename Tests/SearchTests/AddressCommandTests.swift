@@ -264,4 +264,15 @@ final class AddressCommandTests: XCTestCase {
         XCTAssertEqual(AddressCommand.near("give fee", in: browser), .feedback)
         XCTAssertEqual(AddressCommand.feedback.title, "Send Feedback")
     }
+
+    /// The tab in front kept as a bookmark, by the words other browsers use.
+    func testBookmarkingTheTabInFrontIsFoundByItsWords() throws {
+        _ = NSApplication.shared
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        browser.newTab().restore(url: try XCTUnwrap(URL(string: "https://example.com/")), title: "Home")
+        for typed in ["add to bookmarks", "save to bookm", "bookmark this tab", "bookmark tab"] {
+            XCTAssertEqual(AddressCommand.listed(typed, in: browser).first, .menu("bookmarks.add"), typed)
+        }
+    }
 }

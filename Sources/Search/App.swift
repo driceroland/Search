@@ -546,7 +546,7 @@ struct SearchApp: App {
                     .shortcut("tabs.mute")
             }
             CommandMenu("Bookmarks") {
-                Button(browser.pageKept ? "Edit Bookmark\u{2026}" : "Add This Page") { browser.bookmarkCurrent() }
+                Button(browser.pageKept ? "Edit Bookmark\u{2026}" : "Save to Bookmarks") { browser.bookmarkCurrent() }
                     .shortcut("bookmarks.add")
                     .disabled(!(browser.active?.isWeb ?? false))
                 Button("Bookmark All Tabs…") { browser.bookmarkAllTabs(asking: Ask.bookmarkTabs) }

@@ -2562,6 +2562,14 @@ struct TabMenu: View {
             }
         }
         Divider()
+        // Settings › Bookmarks from the right-click menu: all of them into
+        // a new folder, as Bookmark All Tabs… does for the window.
+        if browser.prefs.bookmarksFromMenu, picked.allSatisfy(Browser.keepsPage) {
+            let title = "Bookmark \(count) Tabs"
+            Button(title + "\u{2026}") {
+                browser.bookmark(picked) { Ask.bookmarkTabs(titled: title, $0, $1, $2) }
+            }
+        }
         Button("Copy Addresses") { browser.copySelectedTabLinks() }
             .disabled(browser.selectedTabLinkCount == 0)
         Button("Share…") { browser.share(picked, atPointer: true) }

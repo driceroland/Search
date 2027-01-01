@@ -1305,7 +1305,7 @@ enum SettingsIndex {
               keys: ["wheel.zoom"], words: ["zoom", "scroll", "mouse wheel", "command", "ctrl", "bigger", "smaller", "firefox"], advanced: true, within: "mouse.habits"),
         .init(id: "bookmarks.fromMenu", group: "mouse", icon: "contextualmenu.and.cursorarrow",
               title: "In the right-click menu", detail: "Bookmark, go to a selected address or open a link, tab or bookmark in another browser",
-              more: "Bookmark adds the page you right-clicked (⇧⌘B) or lets you edit its bookmark. Go to opens an address in selected text in a new tab. Open in another browser sends just the web address to the browser you pick. Private tabs never offer it.",
+              more: "Bookmark adds the page you right-clicked (⇧⌘B) or lets you edit its bookmark, and puts several selected tabs in a new folder. Go to opens an address in selected text in a new tab. Open in another browser sends just the web address to the browser you pick. Private tabs never offer it.",
               keys: ["bookmarks.fromMenu", "menu.goToSelection", "menu.otherBrowsers"],
               words: ["open in another browser", "safari", "chrome", "firefox", "add bookmark", "favorite", "context menu", "contextual menu", "right click", "save page", "tab menu",
                       "go to", "open address", "selected text", "selection", "url", "domain"],
