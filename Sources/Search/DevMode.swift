@@ -274,6 +274,8 @@ struct DevBar: View {
     /// The capsule's height, and the space around it.
     static let height: CGFloat = 34
     static let margin: CGFloat = 10
+    /// Where the </> mark ends, from the capsule's left.
+    private static let markEnd: CGFloat = 32
 
     private var slide: DevBarSlide { DevBarSlide(left: mode.barLeft, bar: barWidth, page: pageWidth) }
 
@@ -335,8 +337,7 @@ struct DevBar: View {
             }
             .padding(.horizontal, 4)
             .frame(height: Self.height)
-            // The bar's empty parts carry it; the tools keep their clicks.
-            .background { Capsule().fill(Palette.ground).contentShape(Capsule()).gesture(carry) }
+            .background { handle }
             .overlay(Capsule().strokeBorder(barHovered ? Palette.faint.opacity(0.75) : Palette.hairline,
                                             lineWidth: 1))
             .shadow(color: .black.opacity(0.08), radius: 12, y: 3)
@@ -399,6 +400,18 @@ struct DevBar: View {
         }
     }
 
+    /// The one thing that takes a drag: everything in the bar but its buttons lets presses through to it.
+    private var handle: some View {
+        Capsule()
+            .fill(Palette.ground)
+            .contentShape(Capsule())
+            .gesture(carry)
+            .onContinuousHover { phase in
+                // Over the mark, which has no hover of its own.
+                if case .active(let point) = phase { hover(.move, point.x < Self.markEnd) } else { hover(.move, false) }
+            }
+    }
+
     private var badge: some View {
         Image(systemName: "chevron.left.forwardslash.chevron.right")
             .font(.system(size: 10.5, weight: .semibold))
@@ -406,9 +419,8 @@ struct DevBar: View {
             .padding(.leading, 9)
             .padding(.trailing, 4)
             .frame(height: 26)
-            .contentShape(Rectangle())
-            .gesture(carry)
-            .onHover { inside in hover(.move, inside) }
+            // Not a gesture of its own: on macOS 26 a press on the mark never reached it.
+            .allowsHitTesting(false)
             .overlay(alignment: tipCorner) {
                 if tipShown, carried == 0, hoveredTool == .move {
                     DevTipAnchor {

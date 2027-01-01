@@ -186,6 +186,10 @@ final class DevModeTests: XCTestCase {
         XCTAssertFalse(mode.barLeft, "a short way goes back")
         try await drag(from: size.width - 70, 42, by: -700)
         XCTAssertTrue(mode.barLeft, "carried across by its empty part")
+        try await drag(from: 70, 42, by: 700)
+        XCTAssertFalse(mode.barLeft, "carried back by its empty part")
+        try await drag(from: size.width - 70, 42, by: -700)
+        XCTAssertTrue(mode.barLeft)
         // The </> mark, now at the page's left.
         try await drag(from: 32, 27, by: 60)
         XCTAssertTrue(mode.barLeft, "a short way goes back")
