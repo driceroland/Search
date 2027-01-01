@@ -1551,7 +1551,7 @@ final class Preferences: ObservableObject {
     /// its title says where (#1210).
     var actualSizeTitle: String {
         let percent = Int((pageZoom * 100).rounded())
-        return percent == 100 ? "Actual Size" : "Actual Size (\(percent)%)"
+        return percent == 100 ? String(localized: "Actual Size") : String(localized: "Actual Size (\(percent)%)")
     }
     /// The stops the setting steps through — every 5%, from as small as
     /// anyone reads to as big as a page is worth.

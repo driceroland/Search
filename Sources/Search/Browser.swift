@@ -7843,9 +7843,9 @@ final class Browser: NSObject, ObservableObject {
         guard let batch = ghost.batch else { return ghost.label }
         let count = ghosts.filter { $0.batch == batch }.count
         switch ghost.kind {
-        case .group: return "Closed Group"
-        case .clear: return count == 1 ? "Cleared Tab" : "\(count) Cleared Tabs"
-        case .tabs: return count == 1 ? "Closed Tab" : "\(count) Closed Tabs"
+        case .group: return String(localized: "Closed Group")
+        case .clear: return count == 1 ? String(localized: "Cleared Tab") : String(localized: "\(count) Cleared Tabs")
+        case .tabs: return count == 1 ? String(localized: "Closed Tab") : String(localized: "\(count) Closed Tabs")
         }
     }
 
@@ -7863,8 +7863,8 @@ final class Browser: NSObject, ObservableObject {
     /// What ⇧⌘T brings back: one bulk close, or the last tab or window.
     var reopenTitle: String {
         guard let last = ghosts.last, last.batch != nil,
-              (Browsers.lastClosedAt ?? .distantPast) <= last.at else { return "Reopen Closed Tab" }
-        return "Reopen \(closedTitle(for: last))"
+              (Browsers.lastClosedAt ?? .distantPast) <= last.at else { return String(localized: "Reopen Closed Tab") }
+        return String(localized: "Reopen \(closedTitle(for: last))")
     }
 
     /// Everything one bulk close closed, back as it was: each tab
