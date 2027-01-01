@@ -477,6 +477,12 @@ struct SiteCard: View {
                 .frame(height: MenuMetrics.row)
                 .help(tab.shy ? "Only in this private tab, until it closes. Uses more memory." : "Prevents sleep and automatic closure, even when memory is low. You can still close the tab.")
             }
+            if SiteDataReload.site(at: tab.siteDataReloadAddress) != nil {
+                Separator()
+                // Target the card's own tab rather than Browser.siteDataReloadTab so
+                // it always matches the site named at the top of the card.
+                Row(SiteDataReload.title, keys: ShortcutStore.shared.key(for: SiteDataReload.command)?.display ?? "") { after { tab.clearSiteAndReload() } }
+            }
         }
     }
 
