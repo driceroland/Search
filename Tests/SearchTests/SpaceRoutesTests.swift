@@ -150,12 +150,15 @@ final class SpaceRoutesTests: XCTestCase {
     }
 
     func testOffByDefaultFindableAndKeptBetweenRuns() {
-        let keys = [SpaceRoutes.key, SpaceRoutes.rulesKey, SpaceRoutes.otherKey]
+        let keys = [SpaceRoutes.key, SpaceRoutes.rulesKey, SpaceRoutes.otherKey, SpaceRoutes.bookmarksKey]
         let saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
         defer { for (key, value) in saved { Store.settings.set(value, forKey: key) } }
         keys.forEach(Store.settings.removeObject(forKey:))
         let prefs = Preferences()
         XCTAssertFalse(prefs.sendsLinksToSpaces)
+        XCTAssertFalse(prefs.sendsBookmarksToSpaces)
+        prefs.sendsBookmarksToSpaces = true
+        XCTAssertTrue(Preferences().sendsBookmarksToSpaces)
         XCTAssertTrue(prefs.spaceRoutes.isEmpty)
         prefs.spaceRoutes = [SpaceRoute(site: "figma.com", space: work.id)]
         XCTAssertEqual(Preferences().spaceRoutes, prefs.spaceRoutes)
@@ -167,5 +170,8 @@ final class SpaceRoutesTests: XCTestCase {
         }
         XCTAssertEqual(SettingsIndex.item("spaces.links")?.page, .spaces)
         XCTAssertEqual(SettingsIndex.item("spaces.links")?.parent, "spaces")
+        // A line under the switch it needs (#2938).
+        XCTAssertEqual(SettingsIndex.item("spaces.links.bookmarks")?.within, "spaces.links")
+        XCTAssertTrue(SettingsIndex.find("bookmarks open in space").contains { $0.id == "spaces.links.bookmarks" })
     }
 }

@@ -19,6 +19,11 @@ import SwiftUI
 // they are. So does a link whose rule names a space that has gone: the rule
 // is passed over, and the link opens as it always did.
 //
+// And, if chosen, a bookmark: from the bar, the list under the bookmark
+// button, the Bookmarks page, the sidebar or a new tab's tiles. It opens in
+// front, as a page's new-tab link does. Only by the rules: one no rule names,
+// or opened from a private tab, opens where it always did.
+//
 // Everything else, if chosen: a web link from another app that no rule
 // names opens in that one space, the way Arc sends everything else to one.
 // Only links from other apps: a page's new-tab links with no rule stay in
@@ -52,6 +57,7 @@ enum SpaceRoutes {
     static let key = "spaces.links"
     static let rulesKey = "spaces.links.rules"
     static let otherKey = "spaces.links.other"
+    static let bookmarksKey = "spaces.links.bookmarks"
 
     // MARK: - sites
 
@@ -215,8 +221,27 @@ extension Browser {
         let here = parked.first { $0.value.tabs.contains { $0 === source } }?.key
             ?? LittleWindow.holding(source.id)?.chosenSpace ?? spaceID
         guard space.id != here, let target = SpaceRoutes.window(for: space, from: self) else { return false }
+        openInFront(url, in: target)
+        return true
+    }
+
+    /// `url` in a new tab in front in `target`, brought forward if it isn't this window.
+    private func openInFront(_ url: URL, in target: Browser) {
         target.open(url, foreground: true)
         if target !== self { Browsers.show(target) }
+    }
+
+    /// A bookmark, opened in front in the space a rule sends it to, when
+    /// bookmarks follow the rules. False to open it here as always.
+    func sendBookmark(_ url: URL) -> Bool {
+        guard prefs.sendsBookmarksToSpaces, !isPopup, active?.shy != true,
+              let space = SpaceRoutes.space(for: url), space.id != spaceID,
+              let target = SpaceRoutes.window(for: space, from: self)
+        else { return false }
+        editing = false
+        typed = ""
+        bookmarksOpen = false
+        openInFront(url, in: target)
         return true
     }
 
@@ -237,8 +262,7 @@ extension Browser {
             if Spaces.known[space] == nil { LinkChooserPanel.shared.ask(url, sender: nil) }
             return true
         }
-        target.open(url, foreground: true)
-        if target !== self { Browsers.show(target) }
+        openInFront(url, in: target)
         return true
     }
 }

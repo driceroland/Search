@@ -249,6 +249,54 @@ final class OpenTabTests: XCTestCase {
         }
     }
 
+    /// A bookmark to a site a rule sends to a space opens there once
+    /// bookmarks follow the rules, and where you are before.
+    /// Everything else is only for links from other apps.
+    func testABookmarkFollowsTheRulesOnlyWhenAskedTo() {
+        let page = address("https://example.com/doc")
+        withWindow { browser in
+            let prefs = browser.prefs
+            let saved = (prefs.usesSpaces, prefs.sendsLinksToSpaces, prefs.sendsBookmarksToSpaces,
+                         prefs.spaceRoutes, prefs.spaceForOtherLinks)
+            defer {
+                (prefs.usesSpaces, prefs.sendsLinksToSpaces, prefs.sendsBookmarksToSpaces,
+                 prefs.spaceRoutes, prefs.spaceForOtherLinks) = saved
+            }
+            prefs.usesSpaces = true
+            prefs.sendsLinksToSpaces = true
+            prefs.sendsBookmarksToSpaces = false
+
+            let home = browser.spaceID
+            browser.addSpace(named: "Work \(UUID().uuidString.prefix(4))")
+            let work = browser.spaceID
+            guard work != home else { return XCTFail("addSpace didn't go to the new space") }
+            defer { browser.switchSpace(to: home); browser.deleteSpace(work) }
+            prefs.spaceRoutes = [SpaceRoute(site: "example.com", space: work)]
+            prefs.spaceForOtherLinks = work
+            browser.switchSpace(to: home)
+            browser.newTab().restore(url: address("https://other.example.org/"), title: "Here")
+
+            browser.openBookmark(page)
+            XCTAssertEqual(browser.spaceID, home, "off: where you are, as before")
+
+            prefs.sendsBookmarksToSpaces = true
+            browser.openBookmark(address("https://example.net/"))
+            XCTAssertEqual(browser.spaceID, home, "no rule: Everything else is for other apps' links")
+
+            browser.select(browser.newShyTab())
+            browser.openBookmark(page)
+            XCTAssertEqual(browser.spaceID, home, "from a private tab: stays")
+
+            // A new tab from a private one is private too: one from the rest.
+            browser.select(browser.tabs.first { !$0.shy && !$0.bench && $0.pin == nil }!)
+            let here = browser.newTab()
+            browser.select(here)
+            browser.pickBookmark(page, inNewTab: true)
+            XCTAssertEqual(browser.spaceID, work)
+            XCTAssertFalse(browser.active === here, "in front")
+        }
+    }
+
     func testASidebarBookmarkGoesToItsTabAtItsSection() {
         withWindow { browser in
             let prefs = browser.prefs

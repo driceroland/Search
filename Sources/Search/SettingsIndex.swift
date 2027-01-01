@@ -990,6 +990,12 @@ enum SettingsIndex {
               keys: [SpaceRoutes.key, SpaceRoutes.rulesKey, SpaceRoutes.otherKey],
               words: ["arc", "air traffic control", "route", "routing", "rules", "domain", "site", "open in space", "default space", "default profile", "everything else", "links from other apps"],
               parent: "spaces"),
+        .init(id: "spaces.links.bookmarks", group: "spaces", icon: "bookmark",
+              title: "Bookmarks too", detail: "A bookmark to a site you chose opens in its space",
+              more: "From the bookmarks bar, the list under the bookmark button, the Bookmarks page and the sidebar. Everything else is only for links from other apps, so a bookmark no site matches opens where you are. So does one opened from a private tab.",
+              keys: [SpaceRoutes.bookmarksKey],
+              words: ["bookmarks", "bookmarks bar", "route", "open in space", "air traffic control"],
+              within: "spaces.links"),
         .init(id: "links.ask", group: "spaces", icon: "questionmark.square.dashed",
               title: "Ask which space for links from other apps",
               detail: "Choose the space a link from another app opens in, before it loads",
@@ -1572,6 +1578,7 @@ enum SettingsIndex {
             return false
         case "profiles.oneWindow": return Profiles.shared.several
         case "spaces.collapse": return prefs.usesSpaces && prefs.spaceHeading
+        case "spaces.links.bookmarks": return prefs.usesSpaces && prefs.sendsLinksToSpaces
         case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading", "pins.sameTab", "signins.manage": return prefs.usesSpaces
         case "spaces.dots", "spaces.plus": return prefs.showsSpaceButtons
         case "spaces.buttons.everyProfile": return prefs.showsSpaceButtons && prefs.profilesInOneWindow && Profiles.shared.several
@@ -1661,6 +1668,7 @@ enum SettingsIndex {
         case "profiles.oneWindow": return "Only with more than one profile"
         case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading", "pins.sameTab", "signins.manage": return "Only with Spaces on"
         case "spaces.collapse": return "Only with Space name above the tabs on"
+        case "spaces.links.bookmarks": return "Only with Send links to a space on"
         case "spaces.dots", "spaces.plus": return "Only with One button per space on"
         case "spaces.buttons.everyProfile": return "Only with One button per space and Profiles in one window on"
         case "spaces.spreadPages": return "Only with Every space side by side on"

@@ -1843,6 +1843,11 @@ final class Preferences: ObservableObject {
     @Published var sendsLinksToSpaces: Bool {
         didSet { store.set(sendsLinksToSpaces, forKey: SpaceRoutes.key) }
     }
+    /// Bookmarks follow those rules too (Browser.sendBookmark). Off unless
+    /// asked for: a bookmark opened in the space you are in, as it did.
+    @Published var sendsBookmarksToSpaces: Bool {
+        didSet { store.set(sendsBookmarksToSpaces, forKey: SpaceRoutes.bookmarksKey) }
+    }
     /// Every space as a button of its own beside the bookmarks, centred at
     /// the column's foot, in place of the one dot and its menu (see
     /// SpaceButtons). Off unless asked for, and only with spaces on.
@@ -2869,6 +2874,7 @@ final class Preferences: ObservableObject {
         linksFindTabs = store.bool(forKey: "links.little.tabs")
         webmail = store.string(forKey: "mail.webmail").flatMap(Webmail.init(rawValue:)) ?? .none
         sendsLinksToSpaces = store.bool(forKey: SpaceRoutes.key)
+        sendsBookmarksToSpaces = store.bool(forKey: SpaceRoutes.bookmarksKey)
         spaceButtons = store.bool(forKey: Preferences.spaceButtonsKey)
         spaceDots = store.bool(forKey: Preferences.spaceDotsKey)
         spacePlus = store.object(forKey: Preferences.spacePlusKey) as? Bool ?? true
