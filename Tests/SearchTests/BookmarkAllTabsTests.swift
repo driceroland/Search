@@ -80,4 +80,29 @@ final class BookmarkAllTabsTests: XCTestCase {
         XCTAssertTrue(asked)
         XCTAssertEqual(browser.bookmarks.roots, before)
     }
+
+    func testSavesOnlyThePickedTabsInTheirOrder() throws {
+        _ = NSApplication.shared
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        let one = try XCTUnwrap(URL(string: "https://example.com/one"))
+        let two = try XCTUnwrap(URL(string: "https://example.com/two"))
+        let three = try XCTUnwrap(URL(string: "https://example.com/three"))
+        let first = browser.newTab(); first.restore(url: one, title: "One")
+        browser.newTab().restore(url: two, title: "Two")
+        let third = browser.newTab(); third.restore(url: three, title: "Three")
+        browser.select(first)
+        browser.extendTabSelection(to: third, modifiers: .command)
+        XCTAssertTrue(browser.pickedTabs.allSatisfy(Browser.keepsPage))
+
+        var save: ((String, Bookmark.ID?) -> Void)?
+        browser.bookmark(browser.pickedTabs) { count, _, confirmed in
+            XCTAssertEqual(count, 2)
+            save = confirmed
+        }
+        try XCTUnwrap(save)("Picked", nil)
+        let folder = try XCTUnwrap(browser.bookmarks.roots.last)
+        XCTAssertEqual(folder.title, "Picked")
+        XCTAssertEqual(folder.children?.compactMap(\.address), [one, three])
+    }
 }

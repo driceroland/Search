@@ -12,6 +12,7 @@ in [ROADMAP.md](ROADMAP.md).
 ## Unreleased
 
 ### Added
+- Right-click several selected tabs for **Bookmark 3 Tabs…**, which saves them in a new folder, as Bookmark All Tabs… does. It shows with Settings › Keyboard & Mouse › Advanced › Mouse and key habits › In the right-click menu › **Bookmark**.
 - **Disable Picture in Picture on This Site** and Don't Float Videos Here work in a private tab too, for that tab only: the choice stays in memory and goes with the tab, nothing is written down. `swift test --filter GroundedMenuTests` Thanks [@ZahinTapadar](https://github.com/ZahinTapadar) ([#2923](https://github.com/driceroland/Search/pull/2923))
 - Settings › Spaces & Pins › Advanced › More for spaces › **Fold pins under the space's name**, off unless turned on, and only with **Space name above the tabs**: a small chevron beside the name folds that space's sidebar bookmarks, pins and pin folders away, and opens them again. Each space keeps its own fold, on this Mac only; the tabs stay. `swift test --filter 'SpaceCollapseTests|RowCarryTests|SettingsIndexTests'` Thanks [@petty](https://github.com/petty) ([#2946](https://github.com/driceroland/Search/pull/2946))
 - View › **Extensions** goes down its list like Arc's: hold ⌘ (or whatever its key has) and press the key again and again, and the extension you stop on opens as you let go. One press still opens the list and leaves it up. `swift test --filter ExtensionsCommandTests`

@@ -377,8 +377,19 @@ final class Browser: NSObject, ObservableObject {
     /// Take the window's row and profile before asking, so the folder
     /// holds the same pages even if a tab changes while the sheet is open.
     func bookmarkAllTabs(asking: @MainActor (Int, [Bookmark], @escaping (String, Bookmark.ID?) -> Void) -> Void) {
+        bookmark(tabs, asking: asking)
+    }
+
+    /// A tab whose page goes in a folder of tabs: not private, not benched.
+    static func keepsPage(_ tab: Tab) -> Bool {
+        !tab.shy && !tab.bench && tab.address != nil
+    }
+
+    /// These tabs' pages into a new folder, as Bookmark All Tabs does for
+    /// the window (the tab menu's Bookmark 3 Tabs… for the picked ones).
+    func bookmark(_ tabs: [Tab], asking: @MainActor (Int, [Bookmark], @escaping (String, Bookmark.ID?) -> Void) -> Void) {
         let pages = tabs.compactMap { tab -> Bookmark? in
-            guard !tab.shy, !tab.bench, let url = tab.address else { return nil }
+            guard Self.keepsPage(tab), let url = tab.address else { return nil }
             return .site(tab.title, url)
         }
         guard !pages.isEmpty else { return }
