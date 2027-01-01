@@ -234,7 +234,7 @@ extension Browser {
     /// A bookmark, opened in front in the space a rule sends it to, when
     /// bookmarks follow the rules. False to open it here as always.
     func sendBookmark(_ url: URL) -> Bool {
-        guard prefs.sendsBookmarksToSpaces, !isPopup, active?.shy != true,
+        guard prefs.sendsBookmarksToSpaces, !isPopup, !privateWindow, active?.shy != true,
               let space = SpaceRoutes.space(for: url), space.id != spaceID,
               let target = SpaceRoutes.window(for: space, from: self)
         else { return false }
