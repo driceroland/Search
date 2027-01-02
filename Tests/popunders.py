@@ -60,6 +60,8 @@ ASKED = {
     "address": f'<div>Go to: <span id=address>{OTHER}/opened-address</span></div>',
     "centre": '<button id=centre style="position:absolute;left:150px;top:60px;width:200px;height:80px">Open wallet</button>',
     "submit": '<input id=submit type=button value="Visit site">',
+    "slotted": '<div id=slotted style="width:200px">Open console</div><script>'
+               'document.getElementById("slotted").attachShadow({mode: "open"}).innerHTML = "<button style=width:200px;height:60px><slot></slot></button>"</script>',
 }
 AD = {
     "sheet": '<div id=sheet role=button style="position:fixed;inset:0;height:auto;z-index:9">Play</div>',
@@ -70,6 +72,14 @@ AD = {
     "unseen": '<button id=unseen style="opacity:0;width:200px;height:60px">Play</button>',
     "ownlink": f'<a id=ownlink href="{SITE}/episode-2">Next</a>',
     "box": '<div id=box>Watch</div>',
+    "faint": '<button id=faint style="opacity:0.02;width:200px;height:60px">Play</button>',
+    "clear": '<button id=clear style="color:transparent;background:none;border:0;width:200px;height:60px">Play</button>',
+    "aria": '<button id=aria aria-label="Play" style="width:60px;height:60px"></button>',
+    "reader": '<button id=reader style="background:none;border:0;width:200px;height:60px">'
+              '<span style="position:absolute;width:1px;height:1px;overflow:hidden">Play</span></button>',
+    "stretched": '<style>#stretched>button{position:absolute;left:0;top:0}#stretched>button::after{content:"";position:fixed;inset:0}</style>'
+                 '<div id=stretched style="height:300px"><button>Play</button></div>',
+    "address-glass": f'<div id=address-glass style="position:fixed;inset:0;color:transparent">{OTHER}/opened-x</div>',
 }
 
 

@@ -191,6 +191,50 @@ final class PopupGestureRelay: NSObject, WKScriptMessageHandler {
     (() => {
       const keys = new Set();
       const roles = ['button', 'link', 'menuitem', 'option'];
+      // Drawn for a person to see: faint is as good as hidden.
+      function shown(n) {
+        if (!n.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false;
+        let ink = 1;
+        for (let p = n; p; p = p.parentElement || p.getRootNode().host) ink *= Number(getComputedStyle(p).opacity);
+        return ink >= 0.3;
+      }
+      // The press is inside its own box, the size of a button: not on a sheet
+      // of glass, its own or a child's, laid over the page.
+      function under(e, n) {
+        const b = n.getBoundingClientRect();
+        return b.width * b.height <= 90000 && e.clientX >= b.left - 1 && e.clientX <= b.right + 1
+          && e.clientY >= b.top - 1 && e.clientY <= b.bottom + 1 && shown(n);
+      }
+      // Letters of a size and a colour that can be read.
+      function inked(n) {
+        const s = getComputedStyle(n), fill = s.webkitTextFillColor || s.color;
+        const clear = /^rgba\\(.*,\\s*([\\d.]+)\\)$/.exec(fill) || /\\/\\s*([\\d.]+)\\)$/.exec(fill);
+        const drawn = (s.webkitBackgroundClip || s.backgroundClip || '').includes('text');
+        return parseFloat(s.fontSize) >= 8 && (drawn || !clear || Number(clear[1]) >= 0.3);
+      }
+      // Words, or a named picture, that show within the control, through a
+      // component's slots; not words kept for screen readers.
+      function reads(n, control, budget) {
+        if (budget.left-- <= 0) return false;
+        const within = (r) => {
+          const b = control.getBoundingClientRect();
+          return r.width >= 2 && r.height >= 6 && r.right > b.left && r.left < b.right && r.bottom > b.top && r.top < b.bottom;
+        };
+        if (n.nodeType === 3) {
+          const on = n.parentElement || n.getRootNode().host;
+          if (!n.data.trim() || !on || !shown(on) || !inked(on)) return false;
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          return [...range.getClientRects()].some(within);
+        }
+        if (n.nodeType !== 1) return false;
+        const box = n.getBoundingClientRect();
+        if ((box.width <= 2 || box.height <= 2) && !['visible', ''].includes(getComputedStyle(n).overflowX)) return false;
+        if (n.localName === 'img') return !!n.alt.trim() && n.naturalWidth !== 1 && within(box) && shown(n);
+        const given = n.localName === 'slot' ? n.assignedNodes({ flatten: true }) : [];
+        const inside = given.length ? given : n.shadowRoot ? n.shadowRoot.childNodes : n.childNodes;
+        return [...inside].some((k) => reads(k, control, budget));
+      }
       // What was pressed, when it isn't a link to another page. Read on the
       // press itself, before the page's own listeners run.
       function pressed(e, href) {
@@ -206,32 +250,26 @@ final class PopupGestureRelay: NSObject, WKScriptMessageHandler {
         const words = path[0] && path[0].childElementCount === 0 ? (path[0].textContent || '').trim() : '';
         if (words.length < 2000 && /^https?:\\/\\/[^\\s\\/]+\\S*$/i.test(words)) to = words;
         else if (/^www\\.[^\\s\\/]+\\S*$/i.test(words) && words.length < 2000) to = 'https://' + words;
+        if (to && !(under(e, path[0]) && reads(path[0], path[0], { left: 20 }))) to = '';
         const control = path.find((n) => {
           const tag = n.localName;
           return tag === 'button' || tag === 'a' || (tag === 'input' && ['submit', 'button', 'image'].includes(n.type))
             || roles.includes((n.getAttribute('role') || '').toLowerCase());
         });
         if (!control) return { button: false, href: to };
-        if (!to && control.form && ['submit', 'image'].includes(control.type)) {
+        const seen = under(e, control) && (control.localName === 'input'
+          ? !!(control.value || control.alt || '').trim() && inked(control) : reads(control, control, { left: 400 }));
+        if (!to && seen && control.form && ['submit', 'image'].includes(control.type)) {
           const into = control.getAttribute('formtarget') || control.form.getAttribute('target') || '';
           if (into && into !== '_self' && typeof control.formAction === 'string') to = control.formAction;
         }
-        // Seen, with words or a named picture on it, and the size of a
-        // button: not a sheet of glass laid over the page.
-        const box = control.getBoundingClientRect();
-        const seen = control.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
-        const named = (control.localName === 'input' ? control.value || control.alt : control.innerText) || '';
-        const pictured = [...control.querySelectorAll('img[alt]')].some((i) => i.alt.trim());
         // Nor a player's own button, over its video or its frame.
         const player = [...document.querySelectorAll('video, iframe, embed, object')].some((v) => {
           const b = v.getBoundingClientRect();
           return b.width > 0 && b.height > 0 && e.clientX >= b.left && e.clientX <= b.right
             && e.clientY >= b.top && e.clientY <= b.bottom;
         });
-        return {
-          button: seen && box.width * box.height <= 90000 && (!!named.trim() || pictured) && !player,
-          href: to,
-        };
+        return { button: seen && !player, href: to };
       }
       function note(e) {
         if (!e.isTrusted) return;
