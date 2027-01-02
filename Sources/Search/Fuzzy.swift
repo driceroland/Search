@@ -101,6 +101,23 @@ enum Fuzzy {
         }
     }
 
+    /// With one edit, everything after the first difference must match.
+    /// The word can continue past the prefix the user has typed.
+    private static func oneEdit<Letter: Equatable>(_ typed: [Letter], _ word: UnsafeBufferPointer<Letter>) -> Bool {
+        for i in typed.indices {
+            if i == word.count { return true } // Only the last letter is missing.
+            if typed[i] == word[i] { continue }
+            // A missing, replaced or extra letter, then a swap.
+            let rest = typed[(i + 1)...]
+            if word[i...].starts(with: rest) || word[(i + 1)...].starts(with: rest) { return true }
+            if word[(i + 1)...].starts(with: typed[i...]) { return true }
+            return i + 1 < typed.count && i + 1 < word.count
+                && typed[i] == word[i + 1] && typed[i + 1] == word[i]
+                && word[(i + 2)...].starts(with: typed[(i + 2)...])
+        }
+        return true
+    }
+
     private static func nearly<Letter: Equatable>(_ typed: [Letter], in text: UnsafeBufferPointer<Letter>,
                                                    inWord: (Letter) -> Bool) -> Bool {
         let allowed = typed.count < 4 ? 0 : typed.count < 8 ? 1 : 2
@@ -125,6 +142,10 @@ enum Fuzzy {
             guard word.count >= 2, word.count >= typed.count - allowed,
                   word[0] == typed[0] || (word[0] == typed[1] && word[1] == typed[0])
             else { continue }
+            if allowed == 1 {
+                if oneEdit(typed, word) { return true }
+                continue
+            }
             if row.isEmpty {
                 before = [Int](repeating: 0, count: width)
                 above = before
