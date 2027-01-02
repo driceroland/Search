@@ -127,6 +127,15 @@ struct LinkBubble: View {
     /// the window's edge, the column folded away (DownloadFlight.swift).
     var leadingRoom: CGFloat = 0
     var trailingRoom: CGFloat = 0
+    /// The page's tab: in Developer Mode, its bar may be in the same corner.
+    var tab: Tab? = nil
+    @ObservedObject private var mode = DevMode.shared
+
+    /// Above the Developer Mode bar when that is in this corner (DevMode.swift).
+    private var lift: CGFloat {
+        guard let tab, mode.barStands(onRight: status.onRight, of: tab.restAddress, shy: tab.shy) else { return 0 }
+        return DevBar.height + 6
+    }
 
     var body: some View {
         GeometryReader { space in
@@ -151,7 +160,7 @@ struct LinkBubble: View {
                     }
                     .padding(.leading, 10 + leadingRoom)
                     .padding(.trailing, 10 + trailingRoom)
-                    .padding(.bottom, 10)
+                    .padding(.bottom, 10 + lift)
                 }
                 .transition(.opacity)
             }

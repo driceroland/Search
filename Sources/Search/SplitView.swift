@@ -357,7 +357,7 @@ private struct PaneLayers: View {
                 let room = browser.downloadsEdge ? DownloadFlight.edgeRoom : 0
                 let right = browser.prefs.sidebar && browser.prefs.sidePosition == .right
                 LinkBubble(status: browser.linkStatus, page: paired ? tab.built : nil,
-                           leadingRoom: right ? 0 : room, trailingRoom: right ? room : 0)
+                           leadingRoom: right ? 0 : room, trailingRoom: right ? room : 0, tab: tab)
             }
         }
         // The accounts under a sign-in box are the stage's (PaneStage.showAccounts):
@@ -368,7 +368,11 @@ private struct PaneLayers: View {
         // (DevMode.swift). With Split View on, which it is by default, every
         // page — one or two — is drawn on this stage, not on the single-page
         // stage in App.swift, so the bar has to be drawn here too.
-        .overlay(alignment: .bottomTrailing) { DevBar(browser: browser, tab: tab) }
+        .overlay {
+            let room = browser.downloadsEdge ? DownloadFlight.edgeRoom : 0
+            let right = browser.prefs.sidebar && browser.prefs.sidePosition == .right
+            DevBar(browser: browser, tab: tab, leadingRoom: right ? 0 : room, trailingRoom: right ? room : 0)
+        }
         .animation(Motion.quick, value: hovered)
         .background { SplitDropZone(browser: browser, tab: tab, kind: .stage) }
         .accessibilityElement(children: .contain)
