@@ -413,7 +413,7 @@ enum SettingsIndex {
               more: "Where a site, or an extension's styles, leaves its own background out, the glass shows through the page. Most sites paint their own background and look the same.",
               keys: ["window.glass.pages"], words: ["glass", "transparent", "see through", "page", "background", "zen internet", "extension"], within: "window.glass"),
         .init(id: "window.glass.dark", group: "window", icon: "circle.bottomhalf.filled",
-              title: "Dark layer", detail: "Black over the glass, so text reads over a bright desktop",
+              title: "Dark layer", detail: "In dark mode, black over the glass, so text reads over a bright desktop",
               keys: ["window.glass.dark"], words: ["dark", "darker", "dim", "black", "contrast", "readable", "opacity", "glass"], within: "window.glass"),
         .init(id: "window.glass.style", group: "window", icon: "drop",
               title: "Glass style", detail: "Frosted, or the Mac's Liquid Glass",

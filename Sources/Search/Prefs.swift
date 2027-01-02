@@ -931,7 +931,7 @@ final class Preferences: ObservableObject {
         didSet { store.set(glassPages, forKey: "window.glass.pages") }
     }
     /// How much black lies on the glass, nought (none) to one, so text
-    /// still reads over a bright desktop.
+    /// still reads over a bright desktop. Drawn only in dark mode.
     @Published var glassDark: Double {
         didSet { store.set(glassDark, forKey: "window.glass.dark") }
     }
