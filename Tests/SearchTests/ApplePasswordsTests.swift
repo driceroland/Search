@@ -30,6 +30,21 @@ final class ApplePasswordsTests: XCTestCase {
 
     // MARK: - numbers
 
+    /// A company's own page: a name with no dot, an address, a port of its
+    /// own are asked about and offered like any other site. Plain http never.
+    func testAnIntranetsPageIsOfferedItsAccounts() {
+        for (page, kept) in [("https://vault/unlock", "vault"), ("https://vault:8443/unlock", "vault"),
+                             ("https://10.0.0.12:8443/", "10.0.0.12"), ("https://vault.corp.example/", "vault.corp.example"),
+                             ("https://vault.firma.local/", "vault.firma.local")] {
+            let host = ApplePasswords.offers(on: URL(string: page), privateTab: false)
+            XCTAssertEqual(host, kept, page)
+            let found = [AppleLogin(user: "someone", sites: [kept])]
+            XCTAssertEqual(ApplePasswords.offered(found, to: host ?? "", besides: []), found, page)
+        }
+        XCTAssertNil(ApplePasswords.offers(on: URL(string: "http://vault/unlock"), privateTab: false))
+        XCTAssertNil(ApplePasswords.offers(on: URL(string: "https://vault/unlock"), privateTab: true))
+    }
+
     func testGroupIsRFC5054() {
         XCTAssertEqual(SRPClient.group.bitLength, 3072)
         XCTAssertEqual(SRPClient.group.bytes.count, 384)

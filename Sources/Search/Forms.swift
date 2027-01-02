@@ -914,15 +914,28 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // Without it, use the field's own words, never its length or the
       // surrounding form. For a password autocomplete hint, require the
       // user-facing label or placeholder, not just an internal field name.
+      // A company's own page often marks its password box one-time-code
+      // alone, to keep browsers from filling it: one that calls itself a
+      // password, and says no word of a code, is a password's.
+      // "Anmeldepasswort" and "Sicherheitskennwort" are a login's password
+      // and a security password in German, not codes as "Anmeldecode" is.
+      var ownPassword = /(anmelde|sicherheits)[\\s_\\-]?(kennwort|passwort)/g;
+      var passwordWords = /passwor[dt]|passwd|passphrase|(^|[^a-z])pwd([^a-z]|$)|kennwort|mot de passe|contrase|wachtwoord|senha|parola chiave|has\\u0142o|l\\u00f6senord|adgangskode|salasana/;
+      function unfillable(el) {
+        if (el.type !== 'password' || tokens(el).join(' ') !== 'one-time-code') return false;
+        var said = words(el).replace(ownPassword, 'password');
+        return passwordWords.test(said) && !codeWords.test(said) && !saysCodeAbroad(said) && !plainCode.test(said) &&
+          !/(^|[^a-z])(sms|pin|tan|token|temporary|digits?)([^a-z]|$)/.test(said) && !digitsOnly(el);
+      }
       function verificationSecret(el) {
-        if (saysCode(el)) return true;
+        if (saysCode(el)) return !unfillable(el);
         if (!passwordBox(el)) return false;
         var hints = tokens(el);
         if (hints.some(function (t) { return t.indexOf('cc-') === 0; })) return false;
-        var said = words(el);
+        var said = words(el).replace(ownPassword, 'password');
         if (otherCode.test(said)) return false;
         if (hints.indexOf('current-password') >= 0 || hints.indexOf('new-password') >= 0)
-          said = [labels(el), el.getAttribute('aria-label'), el.placeholder].join(' ').toLowerCase();
+          said = [labels(el), el.getAttribute('aria-label'), el.placeholder].join(' ').toLowerCase().replace(ownPassword, 'password');
         return saysCodeAbroad(said) ||
           /(^|[^a-z])([th]?otp([^a-z]|$)|one[\\s_-]*time|(?:sms|verification|authentication)[\\s_-]*code)/.test(said);
       }

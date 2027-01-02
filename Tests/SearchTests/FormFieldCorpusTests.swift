@@ -300,6 +300,43 @@ final class FormFieldCorpusTests: XCTestCase {
         }
     }
 
+    /// A page that asks for a password alone, to open a company's vault: the
+    /// accounts, wherever the box sits and however it says password. Since
+    /// codes were offered in masked boxes (1.0.30), "Anmeldepasswort" and a
+    /// box marked one-time-code to keep browsers out got nothing.
+    func testAPasswordAskedForAloneIsOfferedItsAccounts() async throws {
+        let plain = "document.body.innerHTML = '<form>' + label + box + '<button>OK</button></form>'; return root(document);"
+        let shadow = "const host = document.createElement('div'); document.body.replaceChildren(host);"
+            + " host.attachShadow({ mode: 'open' }).innerHTML = label + box; return root(host.shadowRoot);"
+        let again = "document.body.innerHTML = label + box; root(document); document.body.innerHTML = label + box; return root(document);"
+        let off = "autocomplete=\"one-time-code\""
+        var wrong: [String] = []
+        for (place, build) in [("page", plain), ("shadow", shadow), ("drawn again", again)] {
+            for (said, attributes, code) in [
+                ("Password", "", false), ("Passwort", "", false), ("Password", "autocomplete=\"off\"", false),
+                ("Password", "autocomplete=\"current-password\"", false), ("", "name=\"password\"", false),
+                ("Anmeldepasswort", "", false), ("Anmelde-Passwort", "autocomplete=\"current-password\"", false),
+                ("Anmeldekennwort", "", false), ("Sicherheitspasswort", "", false),
+                ("Password", off, false), ("Passwort", off, false), ("", "name=\"password\" " + off, false), ("Anmeldepasswort", off, false),
+                // Codes in a masked box stay codes.
+                ("Einmalpasswort", "", true), ("Einmalkennwort", off, true), ("Anmeldecode", "", true), ("Sicherheitscode", "", true),
+                ("One-time password", "", true), ("One-time password", off, true), ("SMS code", off, true), ("", off, true),
+                ("Password", off + " maxlength=\"6\"", true), ("Password", off + " inputmode=\"numeric\"", true),
+                ("SMS password", off, true), ("Password", "autocomplete=\"current-password one-time-code\"", true),
+            ] {
+                let web = try await load("norma-password-only")
+                let got = try await call(web, """
+                const label = '<label for="only">\(said)</label>', box = '<input type="password" id="only" \(attributes)>';
+                const root = (r) => { const b = r.getElementById('only'); b.focus();
+                  return { code: !!window.__officeForms.coded(b), password: !!window.__officeForms.verdict(b) }; };
+                \(build)
+                """) as? [String: Any]
+                if got?["code"] as? Bool != code || got?["password"] as? Bool == code { wrong.append("\(place): \(said) \(attributes)") }
+            }
+        }
+        XCTAssertEqual(wrong, [])
+    }
+
     /// A real code's box that mentions a user name is still offered codes,
     /// never the name, alone in its form for digits as such a step is.
     func testACodeBoxThatMentionsTheUserNameStaysOne() async throws {
