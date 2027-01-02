@@ -70,6 +70,117 @@ final class MediaKeysKeeperTests: XCTestCase {
         XCTAssertEqual(tab.handed, 1)
     }
 
+    func testPauseThenSystemSleepSurvivesDarkWakeAndRecentResignation() throws {
+        let (keeper, flip) = keeper(active: true)
+        let tab = FakeTab()
+        _ = keeper.paused(tab)
+        // Lock may resign Search before the system sleep notification.
+        flip()
+        keeper.resigned()
+        let beforeSleep = try XCTUnwrap(keeper.grace)
+        keeper.willSleep()
+        XCTAssertFalse(beforeSleep.isValid)
+        // Tab's ten-second quiet timer can fire during a maintenance wake.
+        keeper.didWake(screenAwake: false)
+        XCTAssertFalse(keeper.handsBack(tab))
+        XCTAssertTrue(keeper.keeping)
+        keeper.resigned()
+        beforeSleep.fire()
+        XCTAssertNil(keeper.grace)
+        XCTAssertNil(keeper.left())
+        XCTAssertEqual(tab.handed, 0)
+        // Reopening the lid starts a fresh, once-only grace until Search
+        // becomes active again. No media state is changed on wake.
+        keeper.didWake(screenAwake: true)
+        let afterWake = try XCTUnwrap(keeper.grace)
+        keeper.didWake(screenAwake: true)
+        XCTAssertTrue(keeper.grace === afterWake)
+        flip()
+        keeper.cancelGrace()
+        afterWake.fire()
+        XCTAssertEqual(tab.handed, 0)
+        XCTAssertTrue(keeper.keeping)
+        // The F8 resume is delivered by WebKit, not simulated by the keeper.
+        keeper.played(tab)
+        XCTAssertFalse(keeper.keeping)
+        XCTAssertNil(keeper.left())
+    }
+
+    func testSystemSleepDoesNotReleaseAnOldPauseUntilInteractiveWake() throws {
+        let (keeper, flip) = keeper(active: true)
+        let tab = FakeTab()
+        _ = keeper.paused(tab)
+        XCTAssertFalse(keeper.handsBack(tab))
+        // The inverse ordering: the willSleep notification comes first.
+        keeper.willSleep()
+        flip()
+        keeper.resigned()
+        keeper.didWake(screenAwake: false)
+        XCTAssertNil(keeper.grace)
+        keeper.settingChanged()
+        XCTAssertEqual(tab.handed, 0)
+        // A second maintenance sleep/wake pair still isn't an app switch.
+        keeper.willSleep()
+        keeper.didWake(screenAwake: false)
+        XCTAssertNil(keeper.left())
+        keeper.didWake(screenAwake: true)
+        let grace = try XCTUnwrap(keeper.grace)
+        // Stay in a different, awake app: the usual hand-back still happens.
+        grace.fire()
+        XCTAssertEqual(tab.handed, 1)
+        XCTAssertFalse(keeper.keeping)
+        XCTAssertNil(keeper.left())
+    }
+
+    func testPauseDuringSleepAndNewerPlayerKeepOrdinaryOwnershipRules() {
+        let (keeper, flip) = keeper(active: true)
+        let first = FakeTab(), second = FakeTab()
+        keeper.willSleep()
+        flip()
+        keeper.resigned()
+        // The sleeping browser pauses a previously sounding tab.
+        XCTAssertNil(keeper.paused(first))
+        XCTAssertFalse(keeper.handsBack(first))
+        keeper.didWake(screenAwake: false)
+        flip()
+        keeper.didWake(screenAwake: true)
+        XCTAssertTrue(keeper.keeping)
+        XCTAssertEqual(first.handed, 0)
+        XCTAssertNil(keeper.grace)
+        // A tab paused later in another window takes over as before.
+        XCTAssertTrue(keeper.paused(second) === first)
+        XCTAssertFalse(keeper.handsBack(second))
+        keeper.played(second)
+        XCTAssertNil(keeper.left())
+    }
+
+    func testSleepDoesNotReclaimKeysAlreadyHandedToOtherApps() {
+        let (keeper, _) = keeper(active: false)
+        let tab = FakeTab()
+        _ = keeper.paused(tab)
+        XCTAssertTrue(keeper.handsBack(tab))
+        keeper.willSleep()
+        XCTAssertTrue(keeper.handsBack(tab))
+        keeper.didWake(screenAwake: false)
+        keeper.didWake(screenAwake: true)
+        XCTAssertNil(keeper.grace)
+        XCTAssertFalse(keeper.keeping)
+    }
+
+    func testDisplayOnlyWakeDoesNotRenewBackgroundGrace() throws {
+        let (keeper, flip) = keeper(active: true)
+        let tab = FakeTab()
+        _ = keeper.paused(tab)
+        XCTAssertFalse(keeper.handsBack(tab))
+        flip()
+        keeper.resigned()
+        let grace = try XCTUnwrap(keeper.grace)
+        keeper.didWake(screenAwake: true)
+        XCTAssertTrue(keeper.grace === grace)
+        grace.fire()
+        XCTAssertEqual(tab.handed, 1)
+    }
+
     func testResumingOrPausingAnotherWindowCancelsPendingRelease() throws {
         let (keeper, flip) = keeper(active: true)
         let first = FakeTab(), second = FakeTab()

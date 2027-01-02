@@ -1172,7 +1172,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     private let images = ImageRelay()
     private let selections = SelectionRelay()
     private let media = MediaKeys()
-    var mediaFrames: [WKFrameInfo] { media.frames }
+    var mediaFrames: ArraySlice<WKFrameInfo> { media.frames }
+    var sleepMediaFrames: [WKFrameInfo] { media.sleepFrames }
     /// Counting down once the page's sound stops, to give the media keys
     /// back (see MediaKeys.swift). One at most.
     private var quiet: Timer?
