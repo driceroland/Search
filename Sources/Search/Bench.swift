@@ -192,7 +192,7 @@ final class Bench {
         let token = Store.testing ? nil : Bench.makeToken()
         guard Store.testing || token != nil else { return }
         self.browser = browser
-        if Store.testing { Bench.watchScreens() }
+        if Store.testing, !Store.onScreen { Bench.watchScreens() }
         // Nor App Nap, which a test run behind other windows falls into.
         if Store.testing, !Store.measuring, awake == nil {
             awake = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Bench")
@@ -8696,7 +8696,7 @@ final class Bench {
     /// titled window back onto one as it comes in. `pages on` again puts
     /// every window away before it shows the app.
     static func keepOff(_ window: NSWindow) {
-        guard Store.testing, pagesShown else { return }
+        guard Store.testing, !Store.onScreen, pagesShown else { return }
         NSApp.hide(nil)
         pagesShown = false
     }

@@ -57,6 +57,12 @@ hidden test world of its own and never touches the Search you use. Counts
 and instructions say more than milliseconds, which move with whatever else
 the Mac is doing.
 
+`Tests/switch_energy.py --on-screen` measures the energy of switching tabs,
+which needs pages drawn on a screen: its test world's window shows behind
+your others, never in front. Without `--on-screen` it does nothing. Keep part
+of it uncovered, the display on and the screen unlocked. `SWITCH_APP=` points
+it at the other build.
+
 ## Reporting a bug
 
 Open an issue with: what you did, what you expected, what happened instead, and your macOS version. A crash log, if there is one, lives at `~/Library/Application Support/Search/crash.log` — it only ever stays on your Mac unless you paste it into the issue yourself.
