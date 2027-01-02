@@ -67,6 +67,16 @@ final class FuzzyTests: XCTestCase {
         XCTAssertFalse(nearly("hello", "world wide web"))
     }
 
+    func testOneSlipAtTheEndOfAPrefix() {
+        XCTAssertFalse(nearly("githu", "git"))
+        XCTAssertTrue(nearly("githu", "gith"))
+        XCTAssertTrue(nearly("githu", "githx.com"))
+        XCTAssertTrue(nearly("githu", "gituh.com"))
+        XCTAssertTrue(nearly("githu", "gitxhub.com"))
+        XCTAssertFalse(nearly("githu", "gitxy.com"))
+        XCTAssertFalse(nearly("githu", "gixtyhu.com"))
+    }
+
     func testSlipsAtTheEdgesOfTheDistanceBand() {
         XCTAssertTrue(nearly("abcdefgh", "abefgh"), "two letters left out")
         XCTAssertTrue(nearly("abcdefgh", "a12bcdefgh"), "two extra letters")
