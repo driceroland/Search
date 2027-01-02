@@ -339,7 +339,10 @@ struct DevBar: View {
             .frame(height: Self.height)
             .background { handle }
             .overlay(Capsule().strokeBorder(barHovered ? Palette.faint.opacity(0.75) : Palette.hairline,
-                                            lineWidth: 1))
+                                            lineWidth: 1)
+                // On macOS 26 a press at mid-height, where the </> mark is,
+                // counts as on this outline: it must let it through.
+                .allowsHitTesting(false))
             .shadow(color: .black.opacity(0.08), radius: 12, y: 3)
             .padding(Self.margin)
             .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { barWidth = $0 }
