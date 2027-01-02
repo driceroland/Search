@@ -1172,7 +1172,10 @@ struct ContentView: View {
     /// them to the window's top (Preferences.panelToolbarBeside), as each
     /// page of a split has its own row (PaneToolbar).
     private var panelBeside: Bool {
+        // On the left, the panel has no room for the window's buttons at its
+        // top: the row, which holds them there, runs on over it.
         panelUp && browser.prefs.panelToolbarBeside && toolbarShown
+            && !(sideOnRight && browser.lightsInToolbar)
     }
 
     /// What the rows above the page leave free at the panel's side.
@@ -1629,6 +1632,11 @@ struct ContentView: View {
             // The stacked lights' band is a gap taller while the folded
             // column is a card, once as it starts and once as it docks.
             .onChange(of: browser.columnFloats) { _, _ in Lights.refresh(window) }
+            // From the column to the row above the page, or back.
+            .onChange(of: browser.lightsInToolbar) { _, _ in
+                Lights.refresh(window)
+                DispatchQueue.main.async { measureLights() }
+            }
             // On the right, the lights sit in the column's corner, which
             // moves with its edge.
             .onChange(of: edges.side) { _, _ in
@@ -2023,11 +2031,11 @@ struct ContentView: View {
         // its three doors sit on the lights' line.
         let edges = self.edges
         Lights.keep(window, centreX: { window in
-            browser.prefs.sidebar && browser.prefs.sidePosition == .right
+            browser.prefs.sidebar && browser.prefs.sidePosition == .right && !browser.lightsInToolbar
                 ? window.frame.width - (edges.side ?? browser.prefs.columnWidth) + Lights.centre.x
                 : Lights.centre.x
-        }, vertical: { _ in browser.prefs.iconColumn }, drop: { _ in
-            browser.columnFloats ? Metrics.cardGap : 0
+        }, vertical: { _ in browser.prefs.iconColumn && !browser.lightsInToolbar }, drop: { _ in
+            browser.columnFloats && !browser.lightsInToolbar ? Metrics.cardGap : 0
         }) { measureLights() }
         DispatchQueue.main.async { measureLights() }
 

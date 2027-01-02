@@ -860,6 +860,13 @@ final class Preferences: ObservableObject {
     @Published var panelToolbarBeside: Bool {
         didSet { store.set(panelToolbarBeside, forKey: "address.panelBeside") }
     }
+    /// With the address above the page, the window's buttons stay at the
+    /// window's top left, before the address, while the column is hidden or
+    /// on the right, rather than going with it (Browser.lightsInToolbar).
+    /// Off unless chosen.
+    @Published var lightsAtLeft: Bool {
+        didSet { store.set(lightsAtLeft, forKey: "address.lights") }
+    }
     /// With the row stopping at the Side Panel, the panel has a toolbar of
     /// its own at the same height: back, forward and reload for its page,
     /// and its address (SidePanelToolbar). Off unless chosen.
@@ -2671,6 +2678,7 @@ final class Preferences: ObservableObject {
         pageColourAddress = store.bool(forKey: "address.pageColour")
         paneToolbars = store.bool(forKey: "address.paneToolbars")
         panelToolbarBeside = store.bool(forKey: "address.panelBeside")
+        lightsAtLeft = store.bool(forKey: "address.lights")
         panelToolbar = store.bool(forKey: "address.panelToolbar")
         floatingAddressOnCommand = store.bool(forKey: "address.floatingOnCommand")
         floatingAddressOnClick = store.bool(forKey: "address.floatingOnClick")
@@ -3167,6 +3175,7 @@ final class Preferences: ObservableObject {
         take(\.pageColourAddress, store.bool(forKey: "address.pageColour"))
         take(\.paneToolbars, store.bool(forKey: "address.paneToolbars"))
         take(\.panelToolbarBeside, store.bool(forKey: "address.panelBeside"))
+        take(\.lightsAtLeft, store.bool(forKey: "address.lights"))
         take(\.keepsPanelSite, store.bool(forKey: "panel.keeps"))
         take(\.panelToolbar, store.bool(forKey: "address.panelToolbar"))
         take(\.floatingAddressOnCommand, store.bool(forKey: "address.floatingOnCommand"))

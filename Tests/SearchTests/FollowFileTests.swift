@@ -89,7 +89,7 @@ final class FollowFileTests: XCTestCase {
             // The address bar in the page's colour with the whole address.
             "pageColourAddress",
             // The toolbar beside the Side Panel, and the panel's own.
-            "panelToolbarBeside", "panelToolbar",
+            "panelToolbarBeside", "panelToolbar", "lightsAtLeft",
             // The side panel's website kept when it closes.
             "keepsPanelSite",
             // Back, forward and reload spaced out in their own row (#2335).

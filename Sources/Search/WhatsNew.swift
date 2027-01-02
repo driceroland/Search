@@ -91,6 +91,9 @@ enum WhatsNew {
                since: "1.0.27", get: { $0.newTabAfterCurrent }, set: { $0.newTabAfterCurrent = $1 },
                shown: { $0.newTabPlace == .next }, settingsID: "tabs.newAfterCurrent"),
 
+        Toggle(title: "Window buttons always at the top left", detail: "Before the address, with the sidebar hidden or on the right.",
+               since: "1.0.33", get: { $0.lightsAtLeft }, set: { $0.lightsAtLeft = $1 },
+               shown: { $0.toolbar }, settingsID: "address.lights"),
         Toggle(title: "Window buttons beside the tabs in full screen", detail: "Close and leave full screen without the pointer going to the top.",
                since: "1.0.25", get: { $0.lightsInFullScreen }, set: { $0.lightsInFullScreen = $1 }, settingsID: "window.lightsFullScreen"),
 

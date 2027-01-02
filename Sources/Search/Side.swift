@@ -382,12 +382,12 @@ struct SideBar: View {
             if icons {
                 DragStrip(menu: columnMenu)
                     .frame(height: lightsBand)
-                    .overlay { if browser.ownLights { FullScreenLights(vertical: true) } }
+                    .overlay { if browser.ownLights, !browser.lightsInToolbar { FullScreenLights(vertical: true) } }
             } else {
                 HStack(spacing: 0) {
                     DragStrip(menu: columnMenu)
                         .frame(width: 10 + lights)
-                        .overlay { if browser.ownLights { FullScreenLights(vertical: false) } }
+                        .overlay { if browser.ownLights, !browser.lightsInToolbar { FullScreenLights(vertical: false) } }
                     // Back, forward and reload's, as tall as they are: above
                     // and below them the band is still title bar.
                     DragStrip(reserved: SideBar.foldDoor(fold) + rowHelm, band: 30, menu: columnMenu)

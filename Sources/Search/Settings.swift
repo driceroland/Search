@@ -1100,6 +1100,7 @@ struct SettingsPanel: View {
         case "address.pageColour": Switch(on: $prefs.pageColourAddress)
         case "address.paneToolbars": Switch(on: $prefs.paneToolbars)
         case "address.panelBeside": Switch(on: $prefs.panelToolbarBeside)
+        case "address.lights": Switch(on: $prefs.lightsAtLeft)
         case "address.panelToolbar": Switch(on: $prefs.panelToolbar)
         case "address.floatingOnCommand": Switch(on: $prefs.floatingAddressOnCommand)
         case "address.floatingOnClick": Switch(on: $prefs.floatingAddressOnClick)

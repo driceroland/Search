@@ -84,6 +84,7 @@ struct SettingsTransfer: Codable, Equatable {
             "siteOnlyAddress": ("Show only the site in the address bar", \.siteOnlyAddress),
             "pageColourAddress": ("Page colour in the address bar", \.pageColourAddress),
             "paneToolbars": ("Toolbar on each split page", \.paneToolbars),
+            "lightsAtLeft": ("Window buttons at the top left", \.lightsAtLeft),
             "panelToolbarBeside": ("Toolbar beside the Side Panel", \.panelToolbarBeside),
             "panelToolbar": ("Side Panel toolbar", \.panelToolbar),
             "floatingAddressOnCommand": ("Floating address field on ⌘L", \.floatingAddressOnCommand),

@@ -372,6 +372,11 @@ enum SettingsIndex {
               more: "As in Arc: each page of a split has its own row, its own address and a button to close it, rather than one row for the page you clicked last.",
               keys: ["address.paneToolbars"], words: ["split", "split view", "toolbar", "address bar", "pane", "arc", "each page"],
               parent: "address.shown", within: "address.shown"),
+        .init(id: "address.lights", group: "window", icon: "circle.grid.3x3.circle",
+              title: "Window buttons always at the top left", detail: "With the address bar above the page, and the sidebar hidden or on the right",
+              more: "Close, minimize and zoom stay in the window's corner rather than going with the sidebar. A hidden sidebar comes out under the address bar.",
+              keys: ["address.lights"], words: ["traffic lights", "window buttons", "close", "minimize", "zoom", "red yellow green", "corner", "sidebar on the right", "hidden sidebar", "toolbar", "zen"],
+              parent: "address.shown", within: "address.shown"),
         .init(id: "address.panelBeside", group: "window", icon: "sidebar.right",
               title: "A toolbar for the page beside the Side Panel", detail: "With the address bar above the page: the Side Panel reaches the window's top",
               more: "As with a toolbar on each page in Split View: the row above the page is the page's alone, rather than running on over the Side Panel too.",
@@ -1586,7 +1591,7 @@ enum SettingsIndex {
             return false
         case "toolbar.left", "tabs.compact": return !prefs.sidebar
         case "address.paneToolbars": return prefs.toolbar && prefs.splitView
-        case "address.panelBeside": return prefs.toolbar
+        case "address.panelBeside", "address.lights": return prefs.toolbar
         case "address.panelToolbar": return prefs.toolbar && prefs.panelToolbarBeside
         case "profiles.extensions":
             if #available(macOS 15.4, *) { return Profiles.shared.several }
@@ -1667,7 +1672,7 @@ enum SettingsIndex {
         case "address.floatingOnCommand", "address.floatingOnClick": return "Only with Always show the address bar on"
         case "tabs.livePages": return "Only with Same tabs in every window on"
         case "address.paneToolbars": return "Only with Split View on and the address bar above the page"
-        case "address.panelBeside": return "Only with the address bar above the page"
+        case "address.panelBeside", "address.lights": return "Only with the address bar above the page"
         case "address.panelToolbar": return "Only with A toolbar for the page beside the Side Panel on"
         case "tabs.liquid": return LiquidTab.available ? "Only with titles in the column, or the tabs across the top" : "Liquid Glass needs macOS 26"
         case "window.glass.style": return GlassStyle.liquidAvailable ? "Only with Glass on" : "Liquid Glass needs macOS 26"

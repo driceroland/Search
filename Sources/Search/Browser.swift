@@ -556,6 +556,7 @@ final class Browser: NSObject, ObservableObject {
     @Published var folded = false {
         didSet {
             if !folded { floatingSidebarHeld = false }
+            placeUnderRow()
             if folded != oldValue, !isPopup { Browsers.saveSoon() }
         }
     }
@@ -579,9 +580,34 @@ final class Browser: NSObject, ObservableObject {
         // slides, and the page under it hears nothing until it has gone
         // (see covers).
         didSet {
-            guard !peeking else { return }
+            guard !peeking else { return placeUnderRow() }
             floatingSidebarHeld = false
             if oldValue { columnGoneAt = ProcessInfo.processInfo.systemUptime + Motion.columnAway }
+        }
+    }
+    /// The folded column, once out of sight, waits under the row above the
+    /// page, which has the window's buttons (lightsInToolbar): out over the
+    /// page, it leaves them and the address clear (#2330).
+    @Published private(set) var columnUnderRow = false
+    /// ⌘S keeping a column that is out: it is seen to rise to the window's
+    /// top. Otherwise it changes height off the window, unseen.
+    var columnRises = false
+
+    /// Under the row once it has slid away, or as it is about to come out;
+    /// back to the window's top as it unfolds.
+    private func placeUnderRow() {
+        guard folded, lightsInToolbar, prefs.sidePosition == .left else {
+            if columnUnderRow { columnUnderRow = false }
+            return
+        }
+        guard !columnUnderRow else { return }
+        if peeking {
+            columnUnderRow = true
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.columnAway + 0.05) { [weak self] in
+            guard let self, self.folded, !self.peeking, self.lightsInToolbar, !self.columnUnderRow else { return }
+            self.columnUnderRow = self.prefs.sidePosition == .left
         }
     }
     /// A keyboard reveal stays out when the pointer leaves the column.
@@ -4311,7 +4337,20 @@ final class Browser: NSObject, ObservableObject {
     /// The room kept at the top for the window's buttons is let go: in full
     /// screen, unless Settings keeps the buttons beside the tabs there, drawn
     /// by Search itself (FullScreenLights, idea 1679).
-    var lightsAway: Bool { fullScreen && !prefs.lightsInFullScreen }
+    /// Gone too from a column whose buttons are in the row above the page.
+    var lightsAway: Bool {
+        fullScreen && !prefs.lightsInFullScreen
+            || lightsInToolbar && (prefs.sidePosition == .right || columnUnderRow)
+    }
+    /// The window's buttons are at the start of the row above the page, in
+    /// the window's top left, rather than going with the column: with
+    /// Settings asking, and the column folded away or on the right (idea
+    /// 1736). Not while a page fills the window, nor with a row on each page
+    /// of a split, where there is no one row to hold them.
+    var lightsInToolbar: Bool {
+        prefs.lightsAtLeft && prefs.toolbar && (folded || prefs.sidePosition == .right)
+            && !isPopup && !frontFillsHere && !paneToolbarsShown
+    }
     /// The window's buttons are Search's own, in the room macOS's leave.
     var ownLights: Bool { fullScreen && prefs.lightsInFullScreen }
     /// Native macOS always-on-top mode for this window (#1974): raises

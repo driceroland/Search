@@ -107,12 +107,14 @@ extension Browser {
         // had been, the window's buttons over it — and slid out again.
         if folded, peeking {
             foldTicket += 1
+            columnRises = true
             moveColumn(out: true) {
                 self.peeking = false
                 self.folded = false
             }
             return
         }
+        columnRises = false
         // Only if it was out: set at all, every row of the column is built
         // again, 30 of them with 30 tabs, before the slide starts.
         if peeking { peeking = false }
@@ -858,6 +860,11 @@ struct Fold: View {
                         // clear of the window's edges, its corners round.
                         .padding(onRight ? .trailing : .leading, floating ? Metrics.cardGap : 0)
                         .padding(.vertical, floating ? Metrics.cardGap : 0)
+                        // Under the row above the page while that has the
+                        // window's buttons (Browser.columnUnderRow).
+                        .animation(browser.columnRises ? Motion.glide : nil) { column in
+                            column.padding(.top, browser.columnUnderRow ? Toolbar.rowHeight(browser) : 0)
+                        }
                         // Faded rather than slid under Reduce Motion with
                         // Slide the column in and out on (Browser.moveColumn).
                         .animation(Motion.fadesColumn ? .easeInOut(duration: Motion.fade) : nil) { column in
@@ -867,7 +874,7 @@ struct Fold: View {
                         // The window's buttons ride the column's own frames:
                         // on an animation of Core Animation's they ran ahead
                         // of it by a frame or two each way (see LightsRide).
-                        .modifier(LightsRide(offset: columnOffset, inset: lightsInset, away: columnAway, rides: ridesLights))
+                        .modifier(LightsRide(offset: lightsOffset, inset: lightsInset, away: columnAway, rides: ridesLights))
                         .allowsHitTesting(!lightsOff)
                         .transition(.move(edge: onRight ? .trailing : .leading))
                 }
@@ -896,14 +903,14 @@ struct Fold: View {
             // Not a window a trade (Browsers.rehost) has given the other
             // browser since: its buttons and pointer are that one's.
             if Browsers.tradedAway(window, from: browser) { return }
-            window.standardWindowButton(.closeButton)?.superview?.isHidden = lightsOff && !window.styleMask.contains(.fullScreen)
+            window.standardWindowButton(.closeButton)?.superview?.isHidden = lightsGone && !window.styleMask.contains(.fullScreen)
             pointer.window = window
             watch()
         })
         // Slid with the column, they are placed frame by frame there
         // (LightsRide): placed here as well, they stood at the slide's end
         // for its first frame.
-        .onChange(of: lightsOff ? nil : lightsInset) { _, _ in if !ridesLights { hideLights() } }
+        .onChange(of: lightsGone ? nil : lightsInset) { _, _ in if !ridesLights { hideLights() } }
         .onChange(of: browser.stripDrop) { _, _ in if !prefs.sidebar, !inFullScreen { hideLights() } }
         // Into full screen, the buttons are given back to macOS; out of it,
         // they go the way the fold says again.
@@ -939,7 +946,7 @@ struct Fold: View {
             // hideLights); hidden here, they were missing from the bar that
             // comes down with the menu bar until the column next came out.
             if let window = browser.window, let bar = window.standardWindowButton(.closeButton)?.superview {
-                Fold.reset(bar, hidden: lightsOff && !window.styleMask.contains(.fullScreen))
+                Fold.reset(bar, hidden: lightsGone && !window.styleMask.contains(.fullScreen))
             }
         }
         .onChange(of: prefs.columnWidth) { _, _ in
@@ -995,6 +1002,11 @@ struct Fold: View {
         browser.folded && !browser.peeking
     }
 
+    /// The window's buttons themselves: with the column, unless they stay
+    /// in the row above the page (Browser.lightsInToolbar).
+    private var lightsGone: Bool { lightsOff && !browser.lightsInToolbar }
+    private var lightsOffset: CGFloat { browser.lightsInToolbar ? 0 : columnOffset }
+
     /// The column out over the page as a floating card (see body).
     private var floating: Bool {
         browser.columnFloats
@@ -1007,7 +1019,7 @@ struct Fold: View {
     }
 
     private var lightsInset: CGSize {
-        Fold.lightsInset(floating: prefs.sidebar && floating, right: onRight, gap: Metrics.cardGap)
+        Fold.lightsInset(floating: prefs.sidebar && floating && !browser.lightsInToolbar, right: onRight, gap: Metrics.cardGap)
     }
 
     /// How far the column is slid off the window's edge: all of it, the
@@ -1375,9 +1387,9 @@ struct Fold: View {
         if prefs.sidebar {
             // Ridden frame by frame with the column (LightsRide), unless it fades.
             if Motion.fadesColumn {
-                Fold.slide(bar, off: lightsOff, by: prefs.columnWidth, right: onRight, inset: lightsInset)
+                Fold.slide(bar, off: lightsGone, by: prefs.columnWidth, right: onRight, inset: lightsInset)
             } else {
-                LightsRide.place(bar, offset: columnOffset, inset: lightsInset, hidden: lightsOff)
+                LightsRide.place(bar, offset: lightsOffset, inset: lightsInset, hidden: lightsGone)
             }
         } else {
             let drop = browser.stripDrop

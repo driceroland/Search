@@ -51,8 +51,29 @@ struct Toolbar: View {
     static func keepsFoldDoor(_ prefs: Preferences, folded: Bool) -> Bool { prefs.foldButton && folded }
     private var right: Bool { prefs.sidePosition == .right }
 
+    /// Where the row starts from the window's left edge: a gap in, beside or
+    /// inside a card.
+    private var start: CGFloat { (ground == .own ? 0 : Metrics.cardGap) + air }
+    /// The window's buttons at the row's start (Browser.lightsInToolbar),
+    /// with the room the tabs across the top leave them. In full screen only
+    /// where Search draws its own.
+    private var holdsLights: Bool { Toolbar.holdsLights(browser) }
+    static func holdsLights(_ browser: Browser) -> Bool {
+        browser.lightsInToolbar && (!browser.fullScreen || browser.ownLights)
+    }
+
     var body: some View {
         HStack(spacing: 8) {
+            if holdsLights {
+                // Title bar around the buttons, as in the column's corner.
+                DragStrip()
+                    .frame(width: Metrics.lights - 8 - start)
+                    .overlay(alignment: .leading) {
+                        if browser.ownLights {
+                            FullScreenLights(vertical: false).frame(width: Metrics.lights - 8).offset(x: -start)
+                        }
+                    }
+            }
             // The column folded away (⌘S) takes its Sidebar button with it:
             // the row keeps one at its start to bring it back, as Arc's does.
             if foldDoor && !right { FoldDoor(browser: browser, right: false) }
