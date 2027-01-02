@@ -1961,6 +1961,11 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       var moving = false;
       function moved() {
         if (moving) return;
+        // A scroll over the page itself has no field to follow. Leave
+        // frames, shadow roots and editable pages to the usual check.
+        var body = document.body;
+        if (said === 'false' && body && judged.el === body && document.activeElement === body
+            && !body.shadowRoot && !editable(body)) return;
         moving = true;
         requestAnimationFrame(function () { moving = false; caret(true); });
       }
