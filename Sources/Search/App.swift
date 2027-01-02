@@ -619,7 +619,7 @@ struct SearchApp: App {
                     }
                 }
                 Divider()
-                Button("Show History…") { browser.recalling = true }
+                Button("Show History…") { browser.showHistory(toggles: true) }
                     .shortcut("history.show")
                 Button("Downloads…") { browser.showDownloads() }
                     .shortcut("history.downloads")
@@ -1027,11 +1027,15 @@ struct ContentView: View {
                         // Beside the downloads tab at the window's edge, not under it.
                         let room = browser.downloadsEdge ? DownloadFlight.edgeRoom : 0
                         LinkBubble(status: browser.linkStatus,
-                                   leadingRoom: sideOnRight ? 0 : room, trailingRoom: sideOnRight ? room : 0)
+                                   leadingRoom: sideOnRight ? 0 : room, trailingRoom: sideOnRight ? room : 0, tab: tab)
                     }
                 }
                 // Developer Mode's bar, for a site in it (DevMode.swift).
-                .overlay(alignment: .bottomTrailing) { DevBar(browser: browser, tab: tab) }
+                .overlay {
+                    let room = browser.downloadsEdge ? DownloadFlight.edgeRoom : 0
+                    DevBar(browser: browser, tab: tab,
+                           leadingRoom: sideOnRight ? 0 : room, trailingRoom: sideOnRight ? room : 0)
+                }
                 .overlay(alignment: .topTrailing) {
                     if browser.finding, !browser.peekInFront {
                         FindBar(browser: browser)
@@ -2904,8 +2908,9 @@ struct ContentView: View {
             browser.newShyTab()
         // Shown, or brought forward if open: never a second one, and never
         // closed by the key that opened it — ⌘W does that, as for any tab.
+        // In the column, the key takes it away again (showHistory).
         case "y" where !shifted:
-            browser.recalling = true
+            browser.showHistory(toggles: true)
         case "j" where shifted:
             browser.showDownloads()
         case "v" where !shifted:

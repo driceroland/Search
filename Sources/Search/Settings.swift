@@ -1185,8 +1185,10 @@ struct SettingsPanel: View {
         case "foot.shown":
             Ticks(items: [("New tab", Binding(get: { !prefs.hidesNewTabRow }, set: { on in withAnimation(Motion.glide) { prefs.hidesNewTabRow = !on } })),
                           ("Extensions", Binding(get: { !prefs.hidesExtensionsDoor }, set: { on in withAnimation(Motion.glide) { prefs.hidesExtensionsDoor = !on } })),
-                          ("Bookmarks", Binding(get: { !prefs.hidesBookmarksDoor }, set: { on in withAnimation(Motion.glide) { prefs.hidesBookmarksDoor = !on } })),
-                          ("Profile", Binding(get: { !prefs.hidesProfileDoor }, set: { on in withAnimation(Motion.glide) { prefs.hidesProfileDoor = !on } }))])
+                          ("Bookmarks", Binding(get: { prefs.bookmarkDoorShown }, set: { on in withAnimation(Motion.glide) { prefs.hidesBookmarksDoor = !on } })),
+                          ("History", Binding(get: { prefs.historyDoorShown }, set: { on in withAnimation(Motion.glide) { prefs.showsHistoryDoor = on } })),
+                          ("Profile", Binding(get: { !prefs.hidesProfileDoor }, set: { on in withAnimation(Motion.glide) { prefs.hidesProfileDoor = !on } }))],
+                  held: Set((prefs.inColumn(.bookmarks) ? ["Bookmarks"] : []) + (prefs.inColumn(.history) ? ["History"] : [])))
         case "glyph": Segmented(options: Glyph.allCases.map { ($0, $0.title) }, selection: $prefs.glyph)
         case "tabs.highContrast": Switch(on: $prefs.highContrastText)
         case "bookmarks.bar": Switch(on: $prefs.bookmarksBar)
@@ -1200,6 +1202,7 @@ struct SettingsPanel: View {
         case "sidebar.icons.bookmarks": Switch(on: $prefs.iconBookmarks)
         case "bookmarks.side.reuse": Switch(on: $prefs.sideBookmarksReuse)
         case "bookmarks.open": BookmarksOpeningPicker(prefs: prefs)
+        case "history.open": HistoryOpeningPicker(prefs: prefs)
         case "motion.instant": Switch(on: $prefs.instantMotion)
         case "motion.downloads": Switch(on: $prefs.animatesDownloads)
         case "motion.snappySpaces": Switch(on: $prefs.snappySpaces)
@@ -2403,6 +2406,8 @@ struct Segmented<Option: Hashable>: View {
 /// (Back, Forward, Reload…).
 struct Ticks: View {
     let items: [(String, Binding<Bool>)]
+    /// Those held ticked by another setting: greyed, not to be unticked.
+    var held: Set<String> = []
 
     var body: some View {
         HStack(spacing: 14) {
@@ -2410,6 +2415,7 @@ struct Ticks: View {
                 Toggle(items[index].0, isOn: items[index].1)
                     .toggleStyle(.checkbox)
                     .font(.system(size: 12.5))
+                    .disabled(held.contains(items[index].0))
             }
         }
     }
@@ -2805,6 +2811,20 @@ private struct FolderKeepsPicker: View {
     var body: some View {
         Picker("Open pins stay under a folded folder", selection: $prefs.folderKeeps) {
             ForEach(FolderKeeps.allCases) { Text($0.title).tag($0) }
+        }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .fixedSize()
+    }
+}
+
+/// Settings › Appearance › Tabs › Open History, as Open Bookmarks' menu is.
+private struct HistoryOpeningPicker: View {
+    @ObservedObject var prefs: Preferences
+
+    var body: some View {
+        Picker("Open History", selection: $prefs.historyOpening) {
+            ForEach(HistoryOpening.allCases) { Text($0.title).tag($0) }
         }
         .labelsHidden()
         .pickerStyle(.menu)

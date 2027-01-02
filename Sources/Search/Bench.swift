@@ -192,7 +192,7 @@ final class Bench {
         let token = Store.testing ? nil : Bench.makeToken()
         guard Store.testing || token != nil else { return }
         self.browser = browser
-        if Store.testing { Bench.watchScreens() }
+        if Store.testing, !Store.onScreen { Bench.watchScreens() }
         // Nor App Nap, which a test run behind other windows falls into.
         if Store.testing, !Store.measuring, awake == nil {
             awake = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Bench")
@@ -997,7 +997,8 @@ final class Bench {
             // Developer Mode (DevMode.swift) for a tab's site, as its site
             // card's switch and ⇧⌥⌘I set it: "set" true/false, "cache"
             // true/false for its cache off, "reload" true reloads as ⌘R
-            // does. Test runs only.
+            // does; "left" true/false puts the bar in that corner. Test runs
+            // only.
             guard Store.testing else { answer(["error": "devmode only works on a --test run"]); return }
             guard let tab = find(request, in: browser) else { answer(missing(request)); return }
             let mode = DevMode.shared
@@ -1008,8 +1009,9 @@ final class Bench {
             }
             if let off = request["cache"] as? Bool { mode.setSkipsCache(off, for: tab.pageAddress) }
             if let on = request["reach"] as? Bool { mode.setReachesLocal(on, for: tab) }
+            if let left = request["left"] as? Bool { mode.moveBar(toLeft: left) }
             if request["reload"] as? Bool == true { tab.reload() }
-            answer(["on": mode.isOn(tab), "local": mode.local, "reach": mode.reachesLocal(tab.pageAddress, shy: tab.shy), "cacheOff": mode.skipsCache(tab.pageAddress),
+            answer(["on": mode.isOn(tab), "left": mode.barLeft, "local": mode.local, "reach": mode.reachesLocal(tab.pageAddress, shy: tab.shy), "cacheOff": mode.skipsCache(tab.pageAddress),
                     "sites": mode.sites, "address": tab.pageAddress?.absoluteString ?? "",
                     "command": Command.named("view.developerMode") != nil])
 
@@ -8694,7 +8696,7 @@ final class Bench {
     /// titled window back onto one as it comes in. `pages on` again puts
     /// every window away before it shows the app.
     static func keepOff(_ window: NSWindow) {
-        guard Store.testing, pagesShown else { return }
+        guard Store.testing, !Store.onScreen, pagesShown else { return }
         NSApp.hide(nil)
         pagesShown = false
     }

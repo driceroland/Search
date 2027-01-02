@@ -296,20 +296,30 @@ struct HistoryPanel: View {
 
     private func refresh() {
         traces = browser.history.everything(matching: browser.recallHunt)
-        let calendar = Calendar.current
-        let grouped = Dictionary(grouping: traces) { calendar.startOfDay(for: $0.last) }
-        var made: [Listed] = []
-        for day in grouped.keys.sorted(by: >) {
-            let rows = grouped[day]!.sorted { $0.last > $1.last }
-            made.append(Listed(id: "day " + day.description, kind: .day(When.day(day))))
-            for (index, trace) in rows.enumerated() {
-                made.append(Listed(id: trace.id, kind: .trace(trace, first: index == 0, last: index == rows.count - 1)))
-            }
-        }
-        lines = made
+        lines = Self.listed(traces)
         if !picked.isEmpty {
             picked = picked.intersection(Set(traces.map(\.key)))
         }
+    }
+
+    /// Each day's name, then its pages. `traces` newest first, as
+    /// History.everything gives them: one pass, nothing sorted again.
+    static func listed(_ traces: [History.Trace]) -> [Listed] {
+        let calendar = Calendar.current
+        var made: [Listed] = []
+        made.reserveCapacity(traces.count + 32)
+        var index = 0
+        while index < traces.count {
+            let day = calendar.startOfDay(for: traces[index].last)
+            var end = index + 1
+            while end < traces.count, calendar.startOfDay(for: traces[end].last) == day { end += 1 }
+            made.append(Listed(id: "day " + day.description, kind: .day(When.day(day))))
+            for at in index..<end {
+                made.append(Listed(id: traces[at].id, kind: .trace(traces[at], first: at == index, last: at == end - 1)))
+            }
+            index = end
+        }
+        return made
     }
 
     /// One line of the list: a day's name, or a page under it.

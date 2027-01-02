@@ -698,7 +698,10 @@ private struct Inline {
     /// The parts that are already HTML — code, links, tags — stand aside as
     /// placeholders while emphasis is worked out over what is left, so that
     /// an asterisk inside a URL or a code span is never read as one.
-    func render(_ text: String, depth: Int = 0, bounded: Bool = false) -> String {
+    /// `linked`: the text of a link, where an address, bare or in angle
+    /// brackets, stays text. A link of its own there would close the one it
+    /// is in, and the words would go to the address they spell out.
+    func render(_ text: String, depth: Int = 0, bounded: Bool = false, linked: Bool = false) -> String {
         if depth >= 32 || (bounded && text.utf8.count > Markdown.LocalRendering.maxInlineBytes) {
             return Markdown.escape(text)
         }
@@ -711,6 +714,8 @@ private struct Inline {
         var scanner = Scanner(Array(text), bounded: bounded)
         var out = ""
         var pending = ""
+        // Inside a link written as a tag, whose text is a link's text too.
+        var tagged = false
         func flush() {
             out += Markdown.escape(pending)
             pending = ""
@@ -767,7 +772,7 @@ private struct Inline {
                 let save = scanner.position
                 if let (label, address, title) = link(&scanner) {
                     flush()
-                    let inner = render(label, depth: depth + 1, bounded: bounded)
+                    let inner = render(label, depth: depth + 1, bounded: bounded, linked: true)
                     if let target = Markdown.address(address, base: base) {
                         let caption = title.map { " title=\"\(Markdown.escape($0))\"" } ?? ""
                         out += keep("<a href=\"\(Markdown.escape(target))\"\(caption)>\(inner)</a>")
@@ -779,10 +784,15 @@ private struct Inline {
                     pending.append("[")
                 }
             case "<":
-                if let (html, length) = angle(Array(scanner.rest.prefix(2000))) {
+                if let (html, length) = angle(Array(scanner.rest.prefix(2000)), linked: linked || tagged) {
                     flush()
                     out += keep(html)
                     scanner.position += length
+                    if html == "</a>" {
+                        tagged = false
+                    } else if html.hasPrefix("<a href="), !html.hasSuffix("</a>") {
+                        tagged = true
+                    }
                 } else {
                     pending.append("<")
                     scanner.advance()
@@ -790,7 +800,7 @@ private struct Inline {
             case "h", "w":
                 let apart = pending.last.map { !$0.isLetter && !$0.isNumber } ?? true
                 let looks = scanner.rest.starts(with: "http") || scanner.rest.starts(with: "www.")
-                if apart, looks, let (html, length) = bare(Array(scanner.rest.prefix(2000))) {
+                if !linked, !tagged, apart, looks, let (html, length) = bare(Array(scanner.rest.prefix(2000))) {
                     flush()
                     out += keep(html)
                     scanner.position += length
@@ -930,15 +940,17 @@ private struct Inline {
     }
 
     /// Something in angle brackets: an autolink, a comment, or a tag.
-    private func angle(_ rest: [Character]) -> (String, Int)? {
+    /// In a link's text an autolink is only the address it spells out.
+    private func angle(_ rest: [Character], linked: Bool) -> (String, Int)? {
         let text = String(rest.prefix(2000))
         if let range = text.range(of: #"^<([A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*)>"#, options: .regularExpression) {
             let inner = String(text[range].dropFirst().dropLast())
-            guard let target = Markdown.address(inner, base: base) else { return (Markdown.escape(inner), text[range].count) }
+            guard !linked, let target = Markdown.address(inner, base: base) else { return (Markdown.escape(inner), text[range].count) }
             return ("<a href=\"\(Markdown.escape(target))\">\(Markdown.escape(inner))</a>", text[range].count)
         }
         if let range = text.range(of: #"^<[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+>"#, options: .regularExpression) {
             let inner = String(text[range].dropFirst().dropLast())
+            if linked { return (Markdown.escape(inner), text[range].count) }
             return ("<a href=\"mailto:\(Markdown.escape(inner))\">\(Markdown.escape(inner))</a>", text[range].count)
         }
         if text.hasPrefix("<!--"), let end = text.range(of: "-->") {

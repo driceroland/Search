@@ -330,9 +330,10 @@ struct TabBar: View {
                         if !browser.prefs.navigationLeft, browser.prefs.helmDoors > 0 {
                             Helm(browser: browser).padding(.trailing, 8)
                         }
-                        if !browser.prefs.hidesBookmarksDoor {
+                        if browser.prefs.bookmarkDoorShown {
                             BookmarkDoor(browser: browser, arrowEdge: .bottom)
                         }
+                        if browser.prefs.historyDoorShown { HistoryDoor(browser: browser) }
                         SpaceButtons(browser: browser)
                     }
                     .background {

@@ -114,6 +114,28 @@ final class MarkdownTests: XCTestCase {
         XCTAssertTrue(out.contains("<a href=\"https://www.example.test\">www.example.test</a>!"))
     }
 
+    func testAnAddressWrittenAsALinksTextIsNotALinkOfItsOwn() {
+        XCTAssertEqual(html("See [www.example.test](https://www.example.test/docs/install)."),
+                       "<p>See <a href=\"https://www.example.test/docs/install\">www.example.test</a>.</p>")
+        XCTAssertEqual(html("See [https://x.example.test/a][r].\n\n[r]: https://y.example.test/b"),
+                       "<p>See <a href=\"https://y.example.test/b\">https://x.example.test/a</a>.</p>")
+    }
+
+    func testAnAddressInAngleBracketsAsALinksTextIsNotALinkOfItsOwn() {
+        XCTAssertEqual(html("See [<https://x.example.test/a>](https://y.example.test/b) or <https://z.example.test/c>."),
+                       "<p>See <a href=\"https://y.example.test/b\">https://x.example.test/a</a> or <a href=\"https://z.example.test/c\">https://z.example.test/c</a>.</p>")
+        XCTAssertEqual(html("Write to [<me@example.test>](https://y.example.test/b)."),
+                       "<p>Write to <a href=\"https://y.example.test/b\">me@example.test</a>.</p>")
+    }
+
+    func testAnAddressInsideALinkWrittenAsATagIsNotALinkOfItsOwn() {
+        XCTAssertEqual(html("See <a href=\"https://y.example.test/b\">https://x.example.test/a</a> or https://z.example.test/c."),
+                       "<p>See <a href=\"https://y.example.test/b\">https://x.example.test/a</a> or <a href=\"https://z.example.test/c\">https://z.example.test/c</a>.</p>")
+        // An anchor that goes nowhere is not a link to protect.
+        XCTAssertEqual(html("See <a id=\"top\"></a>https://z.example.test/c."),
+                       "<p>See <a></a><a href=\"https://z.example.test/c\">https://z.example.test/c</a>.</p>")
+    }
+
     // MARK: - inline
 
     func testEmphasis() {
