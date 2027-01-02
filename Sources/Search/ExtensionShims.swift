@@ -5938,15 +5938,18 @@ enum ExtensionShims {
         };
         const create = menus.create.bind(menus), update = menus.update.bind(menus);
         // A manifest can load with invalid size keys that would make WebKit reject the entire menu action.
+        // Its paths start at the extension's root; WebKit reads a menu icon's from the calling page's own folder.
+        const rooted = (path) => "/" + path.trim().replace(/^\/+/, "");
         const menuIcons = () => {
           const manifest = runtime.getManifest();
           for (const source of [manifest.icons, manifest.action?.default_icon, manifest.browser_action?.default_icon]) {
             if (typeof source === "string" && source.trim()) {
-              return source;
+              return rooted(source);
             }
             if (source && typeof source === "object" && !Array.isArray(source)) {
               const entries = Object.entries(source).filter(([size, path]) =>
-                /^[1-9]\d*$/.test(size) && Number.isSafeInteger(Number(size)) && typeof path === "string" && path.trim());
+                /^[1-9]\d*$/.test(size) && Number.isSafeInteger(Number(size)) && typeof path === "string" && path.trim())
+                .map(([size, path]) => [size, rooted(path)]);
               if (entries.length) {
                 return Object.fromEntries(entries);
               }

@@ -46,10 +46,29 @@ extension NSMenu {
     private var sharedActionIcon: NSImage? {
         let actions = items.filter { !$0.isSeparatorItem }
         guard actions.count > 1, let first = actions.first?.image,
-              let data = first.tiffRepresentation,
-              actions.dropFirst().allSatisfy({ $0.image?.tiffRepresentation == data }) else {
+              let drawn = first.asDrawnInMenu,
+              actions.dropFirst().allSatisfy({ $0.image === first || $0.image?.asDrawnInMenu == drawn }) else {
             return nil
         }
         return first
+    }
+}
+
+private extension NSImage {
+    // What it looks like at a menu's size. An extension's picture can be
+    // thousands of pixels wide, tens of megabytes each when written out whole,
+    // and this runs before the menu comes up.
+    var asDrawnInMenu: Data? {
+        let side = 32
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: side * 4, bitsPerPixel: 32),
+            let context = NSGraphicsContext(bitmapImageRep: rep), let pixels = rep.bitmapData else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = context
+        draw(in: NSRect(x: 0, y: 0, width: side, height: side))
+        context.flushGraphics()
+        return Data(bytes: pixels, count: rep.bytesPerRow * side)
     }
 }

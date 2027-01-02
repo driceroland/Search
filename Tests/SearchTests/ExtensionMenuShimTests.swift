@@ -18,7 +18,7 @@ final class ExtensionMenuShimTests: XCTestCase {
         globalThis.registered = [];
         chrome.contextMenus = {
           create(props, callback) {
-            if (props.icons?.[16] === "rejected.png") throw new Error("Unsupported icon");
+            if (props.icons?.[16] === "/rejected.png") throw new Error("Unsupported icon");
             registered.push(props);
             if (callback) callback();
             return props.id;
@@ -54,6 +54,20 @@ final class ExtensionMenuShimTests: XCTestCase {
         """#)
         XCTAssertNil(js.exception)
         XCTAssertEqual(js.evaluateScript("JSON.stringify(registered.map(p => p.icons?.[16]))")?.toString(),
-                       #"["own.png",null,null,"default.png"]"#)
+                       #"["own.png",null,null,"/default.png"]"#)
+    }
+
+    func testManifestPathsStartAtTheExtensionsRoot() throws {
+        let js = try page()
+        js.evaluateScript(#"""
+        for (const [icons, action] of [[{16: "img/a.png", 32: "/img/b.png", bogus: "c.png", 48: " "}],
+                                       [undefined, "toolbar.png"], [undefined, {19: "//t.png"}], [{}, undefined]]) {
+            manifest = { icons, action: { default_icon: action } };
+            chrome.contextMenus.create({title: "Save"});
+        }
+        """#)
+        XCTAssertNil(js.exception)
+        XCTAssertEqual(js.evaluateScript("JSON.stringify(registered.map(p => p.icons ?? null))")?.toString(),
+                       #"[{"16":"/img/a.png","32":"/img/b.png"},"/toolbar.png",{"19":"/t.png"},null]"#)
     }
 }
