@@ -140,7 +140,9 @@ struct GlassGround: View {
             // down to the glass alone.
             material
             // Under the colour, so a space keeps its hue on the darker glass.
-            if prefs.glassDark > 0 {
+            // Only in dark mode: in light mode the text is black, and would be
+            // lost on it.
+            if scheme == .dark, prefs.glassDark > 0 {
                 Color.black.opacity(prefs.glassDark)
             }
             Group {
