@@ -83,6 +83,12 @@ final class AdWallsTests: XCTestCase {
     func testOtherSitesGetNothing() {
         XCTAssertNil(AdWalls.site(for: "example.com"))
         XCTAssertNil(AdWalls.site(for: "notyoumath.it"))
+        for lookalike in ["eltiempo.com.evil.test", "noteltiempo.com", "eltiempo.com.co", "eltiempo.co"] {
+            XCTAssertNil(AdWalls.site(for: lookalike), lookalike)
+            let c = context(host: lookalike)
+            c.evaluateScript(AdWalls.page(AdWalls.site(for: "eltiempo.com")!))
+            XCTAssertEqual(run(c, "typeof blockAdBlock").toString(), "undefined", lookalike)
+        }
         XCTAssertNil(AdWalls.site(for: nil))
         XCTAssertNotNil(AdWalls.site(for: "youmath.it"))
         XCTAssertNotNil(AdWalls.site(for: "www.youmath.it"))
@@ -105,7 +111,7 @@ final class AdWallsTests: XCTestCase {
             let before = Set(run(c, "Object.getOwnPropertyNames(this)").toArray().compactMap { $0 as? String })
             c.evaluateScript(AdWalls.page(site))
             let after = Set(run(c, "Object.getOwnPropertyNames(this)").toArray().compactMap { $0 as? String })
-            XCTAssertEqual(after.subtracting(before), 
+            XCTAssertEqual(after.subtracting(before),
                            site.google ? ["googletag", "adsbygoogle"] : ["blockAdBlock"], host)
             let source = AdWalls.page(site)
             for word in ["eval", "Function(", "webkit", "postMessage"] { XCTAssertFalse(source.contains(word), word) }
