@@ -1,3 +1,4 @@
+import CoreGraphics
 import WebKit
 
 // A paused tab gives the media keys back (#512).
@@ -65,6 +66,11 @@ final class MediaKeysKeeper {
     private(set) var keeping = false
     private var leaving: NSObjectProtocol?
     private var returning: NSObjectProtocol?
+    private let workspace = NSWorkspace.shared.notificationCenter
+    private var sleepObservers: [NSObjectProtocol] = []
+    /// Losing focus to the lock screen during system sleep is not a switch
+    /// to another app. Even a maintenance wake can let a quiet timer run.
+    private var sleeping = false
     private(set) var grace: Timer?
 
     init(watching: Bool = true) {
@@ -75,8 +81,38 @@ final class MediaKeysKeeper {
         }
         returning = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
                                                            object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.cancelGrace() }
+            MainActor.assumeIsolated {
+                self?.didWake(screenAwake: CGDisplayIsActive(CGMainDisplayID()) != 0)
+                self?.cancelGrace()
+            }
         }
+        sleepObservers = [
+            workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.willSleep() }
+            },
+            workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.didWake(screenAwake: CGDisplayIsActive(CGMainDisplayID()) != 0) }
+            },
+            workspace.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.didWake(screenAwake: true) }
+            }
+        ]
+    }
+
+    deinit { for observer in sleepObservers { workspace.removeObserver(observer) } }
+
+    func willSleep() {
+        sleeping = true
+        cancelGrace()
+    }
+
+    /// The display may still be asleep on didWake, or wake afterward. Start
+    /// the ordinary background grace once, on an interactive wake, not a
+    /// dark wake or a display-only wake with no preceding system sleep.
+    func didWake(screenAwake: Bool) {
+        guard sleeping, screenAwake else { return }
+        sleeping = false
+        if !active() { resigned() }
     }
 
     func cancelGrace() {
@@ -88,7 +124,7 @@ final class MediaKeysKeeper {
     // this interval. Only release once both timers have elapsed.
     func resigned() {
         cancelGrace()
-        guard last != nil, !keepsInBackground() else { return }
+        guard !sleeping, last != nil, !keepsInBackground() else { return }
         grace = Timer.scheduledTimer(withTimeInterval: MediaKeys.wait, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.grace = nil
@@ -121,7 +157,7 @@ final class MediaKeysKeeper {
     /// the media keys on a paused tab is turned on (#1989).
     func handsBack(_ tab: HandsKeysBack) -> Bool {
         guard last === tab else { return true }
-        guard active() || grace != nil || keepsInBackground() else {
+        guard sleeping || active() || grace != nil || keepsInBackground() else {
             last = nil
             return true
         }
@@ -132,8 +168,7 @@ final class MediaKeysKeeper {
     /// After the background grace period: the tab that kept the keys, if any.
     /// Left alone while keeping media keys on a paused tab is turned on.
     func left() -> HandsKeysBack? {
-        guard !keepsInBackground() else { return nil }
-        guard keeping else { return nil }
+        guard !sleeping, !keepsInBackground(), keeping else { return nil }
         defer {
             keeping = false
             last = nil
@@ -161,9 +196,10 @@ final class MediaKeys: NSObject, WKScriptMessageHandler {
     /// How long a tab that played sound has to be quiet.
     static let wait: TimeInterval = 10
 
-    /// The frames below the page's own that have played something: looked
-    /// in too, an embedded player being a player. The newest few.
-    private(set) var frames: [WKFrameInfo] = []
+    /// A one-off system sleep reaches more embedded players. Frequent media
+    /// operations keep their existing bound of the newest eight frames.
+    var frames: ArraySlice<WKFrameInfo> { sleepFrames.suffix(8) }
+    private(set) var sleepFrames: [WKFrameInfo] = []
     private var playingFrames: Set<String> = []
 
     /// Every frame, in Search's world: the page never sees it, and it sees
@@ -174,6 +210,7 @@ final class MediaKeys: NSObject, WKScriptMessageHandler {
       // Played here at some point: only these were ever the Now Playing one.
       // Held: muted here, to be unmuted when they play.
       var played = new WeakSet(), held = new WeakSet(), watched = new WeakSet(), told = false;
+      window.__searchMediaPlayed = el => played.has(el);
       function plays(e) {
         // Only the element's own play counts: a page's synthetic 'play'
         // event neither marks it as played nor unmutes what Search holds.
@@ -298,14 +335,14 @@ final class MediaKeys: NSObject, WKScriptMessageHandler {
             }
             guard !frame.isMainFrame else { return }
             // Each frame's document says it once.
-            frames.append(frame)
-            if frames.count > 8 { frames.removeFirst(frames.count - 8) }
+            sleepFrames.append(frame)
+            if sleepFrames.count > 64 { sleepFrames.removeFirst(sleepFrames.count - 64) }
         }
     }
 
     /// The page went: its frames with it.
     func forget() {
-        frames = []
+        sleepFrames = []
         playingFrames.removeAll()
     }
 }

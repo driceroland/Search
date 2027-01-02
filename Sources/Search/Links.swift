@@ -224,6 +224,7 @@ final class Links: NSObject, NSApplicationDelegate {
             LiveFolders.start()
             // Back to a page's full screen after ⌘Tab (FullScreenReturn.swift).
             FullScreenReturn.start()
+            SleepPlayback.start()
             // The Mac's screenshots in Downloads, once asked for (Screenshots.swift).
             if Shared.prefs.screenshotsInDownloads { Screenshots.shared.watch(true) }
             // The pairing with Apple Passwords the last Search kept, picked
