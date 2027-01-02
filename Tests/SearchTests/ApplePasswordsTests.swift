@@ -2149,6 +2149,57 @@ final class ApplePairingTests: XCTestCase {
         override var isKeyWindow: Bool { true }
     }
 
+    /// A page that asks for a password alone every few minutes, in a dialog
+    /// made anew each time: Apple Passwords' accounts hang from it, a pick
+    /// fills it, and the next dialog gets them again. With none kept for the
+    /// site, "Open Passwords App" still shows, so a paired Mac showing
+    /// nothing at all means the box wasn't taken for a password's.
+    func testADialogAskingForThePasswordAgainGetsTheAccountsEachTime() async throws {
+        guard #available(macOS 15.4, *) else { return }
+        let browser = Browser(record: WindowRecord())
+        let prefs = browser.prefs, saved = (prefs.fillsPasswords, prefs.applePasswords)
+        defer { (prefs.fillsPasswords, prefs.applePasswords) = saved; browser.closeAll() }
+        prefs.fillsPasswords = true
+        prefs.applePasswords = true
+        let fake = FakeHelper(code: "246810")
+        fake.loginUsers = ["ada@example.test"]
+        browser.applePasswords = ApplePasswords(makeLink: { fake })
+        await browser.applePasswords.connect()
+        await browser.applePasswords.enter(fake.code)
+        let tab = browser.newTab(), web = tab.web
+        web.frame = CGRect(x: 0, y: 0, width: 800, height: 600)
+        let window = FormWindow(contentRect: web.frame, styleMask: .titled, backing: .buffered, defer: false)
+        window.contentView = web
+        defer { window.contentView = nil }
+        web.loadHTMLString("<!doctype html><p>page</p>", baseURL: URL(string: "https://example.test"))
+        try await settle { !web.isLoading }
+        func ask(_ attributes: String) async throws {
+            _ = try await web.callAsyncJavaScript("""
+            document.querySelector('[role=dialog]')?.remove();
+            const d = document.createElement('div'); d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+            d.innerHTML = '<h2>Open your protected data</h2><label>Your password</label><input type=password id="input-1" \(attributes)><button>Open</button>';
+            document.body.append(d); d.querySelector('input').focus();
+            """, arguments: [:], in: nil, contentWorld: Web.world)
+        }
+        for attributes in ["", "autocomplete=off", "autocomplete=one-time-code", "autocomplete=one-time-code"] {
+            try await ask(attributes)
+            try await settle { browser.suggestionShown?.apple.count == 1 }
+            let list = try XCTUnwrap(browser.suggestionShown)
+            let index = try XCTUnwrap(list.choices.firstIndex(of: .apple(list.apple[0])))
+            for _ in 0...index { XCTAssertTrue(browser.moveChoice(by: 1)) }
+            XCTAssertTrue(browser.takeLitChoice())
+            var value: Any?
+            for _ in 0..<100 where (value as? String ?? "").isEmpty {
+                try await Task.sleep(nanoseconds: 10_000_000)
+                value = try await web.callAsyncJavaScript("return document.getElementById('input-1').value", arguments: [:], in: nil, contentWorld: Web.world)
+            }
+            XCTAssertEqual(value as? String, "made-up-secret", attributes)
+        }
+        fake.status = 3
+        try await ask("")
+        try await settle { browser.suggestionShown?.choices == [.openApp] }
+    }
+
     private enum PasswordFlow { case signup, change, choose, autofill, enterNew, enterExisting }
 
     private func checkStrongPassword(_ flow: PasswordFlow) async throws {

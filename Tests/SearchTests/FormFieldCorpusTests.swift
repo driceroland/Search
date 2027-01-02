@@ -621,7 +621,7 @@ final class FormFieldCorpusTests: XCTestCase {
             dialog.className = 'dialog';
             dialog.setAttribute('role', 'dialog');
             dialog.style.cssText = 'position:fixed;left:200px;top:200px;width:430px;opacity:\(wait == 0 ? 1 : 0)';
-            dialog.innerHTML = '<h2>Sichere Informationen entsperren</h2><div><label for=":r1:">Dein pers\u{f6}nliches Tresor-Passwort</label>'
+            dialog.innerHTML = '<h2>Gesch\u{fc}tzte Daten \u{f6}ffnen</h2><div><label for=":r1:">Mein eigenes Safe-Passwort</label>'
               + '<div><input id=":r1:" type="password" \(attributes)><button type="button" aria-label="toggle password visibility">o</button></div></div>'
               + '<button type="button">Abbrechen</button><button type="button">Entsperren</button>';
             document.body.append(dialog);
@@ -632,7 +632,7 @@ final class FormFieldCorpusTests: XCTestCase {
             """)
         }
         let page = Fixture(file: "vault", url: URL(string: "https://intranet.example.com/vault")!, expect: "wide", name: nil, code: false,
-                           html: "<!doctype html><body><button>Tresor</button><p>Vault</p></body>")
+                           html: "<!doctype html><body><button>Safe</button><p>Vault</p></body>")
         for attributes in ["", "autocomplete=\"off\"", "autocomplete=\"current-password\"", "name=\"vaultPassword\""] {
             let web = try await load(page)
             for wait in [0, 225, 225] {
@@ -677,6 +677,55 @@ final class FormFieldCorpusTests: XCTestCase {
             let looks = try await call(web, "return window.looks;") as? [Int]
             // WebKit takes the caret out of a box with visibility:hidden.
             XCTAssertEqual(looks, hiding == "visibility:hidden" ? [] : [80, 160, 300, 600, 1200], "\(hiding): five more looks, then never")
+        }
+    }
+
+    /// A dialog's floating label that isn't tied to its box, and a name that
+    /// says nothing: what is written around the box says password, or code.
+    func testALabelNotTiedToABoxMarkedACodeStillCounts() async throws {
+        let web = try await load("norma-password-only")
+        for (title, label, code) in [("Open your protected data", "Your safe's password", false),
+                                     ("Gesch\u{fc}tzte Daten \u{f6}ffnen", "Mein Safe-Passwort", false),
+                                     ("We sent a code to your phone", "Password", true), ("Sign in", "One-time password", true),
+                                     ("Anmelden", "Einmalpasswort", true), ("Open your protected data", "", true)] {
+            for labelFirst in [true, false] {
+                let got = try await call(web, """
+                const title = \(String(reflecting: title)), said = \(String(reflecting: label)), first = \(labelFirst);
+                const box = '<input type=password id="input-123" autocomplete="one-time-code">';
+                const named = '<label>' + said + '</label>';
+                document.body.innerHTML = '<p>page</p><input type=text><div role=dialog aria-modal=true><h2>' + title + '</h2><div>'
+                  + (first ? named + box : box + named) + '<button>eye</button></div><button>Cancel</button><button>Open</button></div>';
+                const b = document.getElementById('input-123');
+                return { code: !!window.__officeForms.coded(b), password: !!window.__officeForms.verdict(b) };
+                """) as? [String: Any]
+                XCTAssertEqual(got?["code"] as? Bool, code, "\(title) / \(label)")
+                XCTAssertEqual(got?["password"] as? Bool, !code, "\(title) / \(label)")
+            }
+        }
+    }
+
+    /// A real code's box in a dialog that also says password stays one,
+    /// whatever lies between: a checkbox, a long text, a title about a reset.
+    func testACodesDialogThatSaysPasswordStaysACodes() async throws {
+        let web = try await load("norma-password-only")
+        let long = String(repeating: "Keep this page open while you wait. ", count: 12)
+        for (title, text, label, more) in [
+            ("Reset your password", "Enter the numbers from your app.", "", ""),
+            ("Reset your password", "Check your inbox.", "", "<input type=checkbox>"),
+            ("Sign in", "We texted you. Never share your password.", "", ""),
+            ("Sign in", "Open your authenticator app. " + long, "Password", "<input type=checkbox>"),
+            ("Two-factor sign-in", long, "Password", "<input type=checkbox>"),
+            ("Passwort zur\u{fc}cksetzen", "Siehe deine App.", "", ""),
+            ("Contrase\u{f1}a", "Te hemos enviado un SMS. " + long, "Contrase\u{f1}a", ""),
+        ] {
+            let got = try await call(web, """
+            document.body.innerHTML = '<div role=dialog><h2>' + \(String(reflecting: title)) + '</h2><p>' + \(String(reflecting: text)) + '</p><div><span>'
+              + \(String(reflecting: label)) + '</span><input type=password id="input-123" autocomplete="one-time-code"></div>\(more)<button>OK</button></div>';
+            const b = document.getElementById('input-123');
+            return { code: !!window.__officeForms.coded(b), password: !!window.__officeForms.verdict(b) };
+            """) as? [String: Any]
+            XCTAssertEqual(got?["code"] as? Bool, true, "\(title) / \(text.prefix(40))")
+            XCTAssertEqual(got?["password"] as? Bool, false, "\(title) / \(text.prefix(40))")
         }
     }
 

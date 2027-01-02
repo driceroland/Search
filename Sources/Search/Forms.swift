@@ -926,13 +926,39 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       var singleUse = /einmal|eenmalig|engangs|eng\\u00e5ngs|kertak|kertasal|jednor[a\\u00e1]z|(un|una|de) (solo|s\\u00f3lo|sol) uso?([^a-z]|$)|uso [u\\u00fa]nico|[u\\u00fa]nico uso|monouso|usa e getta|usage unique/;
       var shortLived = /tempor|provis[oi\\u00f3]|tijdelijk|tillf\\u00e4llig|midlertidig|tymczas|v\\u00e4liaik|dynami|din[a\\u00e1\\u00e2]mi|(verification|authentication)[\\s_\\-]+password/;
       function plainly(said) { return singleUse.test(said) ? said : said.replace(ownPassword, 'passwort'); }
+      // A dialog's floating label is often not tied to its box (a name such
+      // as "input-123"): what is written around a box alone in its dialog or
+      // field says it then, and a word of a code there keeps it a code's.
+      function around(el) {
+        var said = '';
+        for (var up = el.parentElement, i = 0; up && i < 8 && up !== document.body; up = up.parentElement, i++) {
+          if (up.querySelectorAll('input, select, textarea').length > 1) break;
+          var text = (up.innerText || '').replace(/\\s+/g, ' ').trim();
+          if (text.length > 300) break;
+          said = text;
+        }
+        return ' ' + said.toLowerCase();
+      }
+      // All its dialog or form says, other boxes and long texts included: a
+      // word of a code anywhere there keeps it a code's.
+      function holderSays(el) {
+        var host = el.getRootNode().host, holds = 'dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"], form';
+        var all = el.closest(holds) || (host && host.closest(holds));
+        return all ? ' ' + (all.innerText || '').slice(0, 4000).replace(/\\s+/g, ' ').toLowerCase() : '';
+      }
+      function saysAnyCode(said) {
+        return singleUse.test(said) || codeWords.test(said) || saysCodeAbroad(said) || plainCode.test(said) || sentCode.test(said) ||
+          /(^|[^a-z])(pin|tan|token)([^a-z]|$)/.test(said);
+      }
+      // Near a box that says nothing itself, a password may only be what the
+      // code is for: to reset it, or to check who asks.
+      var otherReason = /(^|[^a-z])reset|verif|e-?mailed|phone|mobile|numbers?([^a-z]|$)|zur\\u00fccksetz|r[e\\u00e9]initialis|restablec|reimpost|redefin|opnieuw instel/;
       function unfillable(el) {
-        if (el.type !== 'password' || tokens(el).join(' ') !== 'one-time-code') return false;
-        var said = plainly(words(el)), above = plainly(caption(el));
-        if (el.maxLength === 1 || singleUse.test(said) || shortLived.test(said) || sentCode.test(said)) return false;
-        if (singleUse.test(above) || codeWords.test(above) || saysCodeAbroad(above) || plainCode.test(above) || sentCode.test(above)) return false;
-        return passwordWords.test(said) && !codeWords.test(said) && !saysCodeAbroad(said) && !plainCode.test(said) &&
-          !/(^|[^a-z])(sms|pin|tan|token|temporary|digits?)([^a-z]|$)/.test(said) && !digitsOnly(el);
+        if (el.type !== 'password' || tokens(el).join(' ') !== 'one-time-code' || digitsOnly(el) || el.maxLength === 1) return false;
+        var own = plainly(words(el)), near = plainly(around(el));
+        if (saysAnyCode(own + ' ' + near) || saysAnyCode(plainly(caption(el))) || saysAnyCode(plainly(holderSays(el)))) return false;
+        if (shortLived.test(own + ' ' + near)) return false;
+        return passwordWords.test(own) || (passwordWords.test(near) && !otherReason.test(holderSays(el) + near));
       }
       function verificationSecret(el) {
         if (saysCode(el)) return !unfillable(el);
