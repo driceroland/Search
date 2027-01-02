@@ -116,6 +116,22 @@ final class MenuImagesTests: XCTestCase {
         XCTAssertNil(unrelated.image)
     }
 
+    func testPastTheDeadlineAGroupGoesWithoutItsSharedIcon() {
+        let menu = NSMenu()
+        let group = menu.addItem(withTitle: "Example", action: nil, keyEquivalent: "")
+        group.target = group
+        let submenu = NSMenu()
+        group.submenu = submenu
+        for title in ["First", "Second"] {
+            let item = submenu.addItem(withTitle: title, action: nil, keyEquivalent: "")
+            item.target = item
+            item.image = icon(.blue)
+        }
+        menu.showExtensionIcons(until: .distantPast)
+        XCTAssertNil(group.image)
+        XCTAssertTrue(submenu.items.allSatisfy(\.drawsImage))
+    }
+
     func testDifferentOrMissingIconsDoNotIdentifyTheGroup() {
         let menu = NSMenu()
         let group = menu.addItem(withTitle: "Example", action: nil, keyEquivalent: "")

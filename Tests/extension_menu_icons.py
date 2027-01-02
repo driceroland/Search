@@ -1,4 +1,7 @@
-"""Run after ./build.sh debug to exercise WebKit's page menu in an isolated profile."""
+"""Run after ./build.sh debug to exercise WebKit's page menu in an isolated profile.
+
+It opens real right-click menus on the screen (linkmenu): not for a run that must stay hidden.
+"""
 import json
 import tempfile
 import time

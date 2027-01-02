@@ -25,15 +25,18 @@ extension NSMenuItem {
 }
 
 extension NSMenu {
+    /// The menu waits for this, and an extension can list hundreds of actions
+    /// with a huge picture each: past the deadline, one for the whole menu,
+    /// groups go without a shared icon.
     @MainActor
-    func showExtensionIcons() {
+    func showExtensionIcons(until deadline: Date = Date(timeIntervalSinceNow: 0.1)) {
         // WebKit extension actions target themselves. Leave the browser's own commands alone.
         for item in items where item.target === item {
             if let submenu = item.submenu {
                 if item.image == nil {
-                    item.image = submenu.sharedActionIcon
+                    item.image = submenu.sharedActionIcon(until: deadline)
                 }
-                submenu.showExtensionIcons()
+                submenu.showExtensionIcons(until: deadline)
             }
             if item.image != nil {
                 item.showImageAlways()
@@ -43,11 +46,11 @@ extension NSMenu {
 
     // WebKit groups multiple actions without an icon. A submenu title can belong to
     // another extension, so only reuse an icon the actions themselves agree on.
-    private var sharedActionIcon: NSImage? {
+    private func sharedActionIcon(until deadline: Date) -> NSImage? {
         let actions = items.filter { !$0.isSeparatorItem }
-        guard actions.count > 1, let first = actions.first?.image,
+        guard actions.count > 1, let first = actions.first?.image, Date() < deadline,
               let drawn = first.asDrawnInMenu,
-              actions.dropFirst().allSatisfy({ $0.image === first || $0.image?.asDrawnInMenu == drawn }) else {
+              actions.dropFirst().allSatisfy({ $0.image === first || (Date() < deadline && $0.image?.asDrawnInMenu == drawn) }) else {
             return nil
         }
         return first

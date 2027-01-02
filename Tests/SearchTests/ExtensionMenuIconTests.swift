@@ -11,7 +11,7 @@ import XCTest
 final class ExtensionMenuIconTests: XCTestCase {
     private final class TabStandIn: NSObject, WKWebExtensionTab {}
 
-    private func menu(icon pixels: Int) async throws -> NSMenu {
+    private func menu(icon pixels: Int, actions: [String] = ["First", "Second"]) async throws -> NSMenu {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("menu-icons-\(UUID())")
         defer { try? FileManager.default.removeItem(at: folder) }
         let pages = folder.appendingPathComponent("pages")
@@ -30,7 +30,8 @@ final class ExtensionMenuIconTests: XCTestCase {
             .write(to: pages.appendingPathComponent("background.html"))
         try Data(ExtensionShims.script.replacingOccurrences(of: "__SEARCH_WORKER_GENERATION__", with: "0").utf8)
             .write(to: pages.appendingPathComponent("shims.js"))
-        try Data("for (const id of ['First', 'Second']) chrome.contextMenus.create({id, title: id, contexts: ['tab']});".utf8)
+        let titles = String(decoding: try JSONSerialization.data(withJSONObject: actions), as: UTF8.self)
+        try Data("for (const id of \(titles)) chrome.contextMenus.create({id, title: id, contexts: ['tab']});".utf8)
             .write(to: pages.appendingPathComponent("background.js"))
 
         let context = WKWebExtensionContext(for: try await WKWebExtension(resourceBaseURL: folder))
@@ -43,7 +44,7 @@ final class ExtensionMenuIconTests: XCTestCase {
         var items: [NSMenuItem] = []
         for _ in 0..<100 {
             items = context.menuItems(for: tab)
-            if items.first?.submenu?.items.count == 2 { break }
+            if items.first?.submenu?.items.count == actions.count { break }
             try await Task.sleep(for: .milliseconds(50))
         }
         let menu = NSMenu()
@@ -70,5 +71,16 @@ final class ExtensionMenuIconTests: XCTestCase {
         print("huge icon: \(Date().timeIntervalSince(began)) s")
         XCTAssertLessThan(Date().timeIntervalSince(began), 1)
         XCTAssertEqual(menu.items.first?.drawsImage, true)
+    }
+
+    func testHundredsOfHugeIconsDoNotHoldUpTheMenu() async throws {
+        let menu = try await menu(icon: 3000, actions: (0..<200).map { "Action \($0)" })
+        let actions = try XCTUnwrap(menu.items.first?.submenu?.items)
+        XCTAssertEqual(actions.count, 200)
+        let began = Date()
+        menu.showExtensionIcons()
+        print("200 huge icons: \(Date().timeIntervalSince(began)) s")
+        XCTAssertLessThan(Date().timeIntervalSince(began), 1)
+        XCTAssertTrue(actions.allSatisfy(\.drawsImage))
     }
 }
