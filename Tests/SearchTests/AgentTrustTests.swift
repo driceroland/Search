@@ -197,6 +197,14 @@ final class AgentTrustTests: XCTestCase {
         XCTAssertEqual(trust.remembered.count, 4)
         trust.withdraw(me)
         XCTAssertEqual(trust.remembered.map(\.process), [other], "another running agent keeps its own")
+
+        // Stop is by the name on the card too: none under it comes back.
+        allowed(me, in: trust)
+        allowed(me, in: trust, as: "Claude Code")
+        trust.withdraw(other, client: "Codex")
+        XCTAssertEqual(trust.remembered.map(\.client), ["Claude Code"])
+        trust.withdraw(nil, client: "Claude Code")
+        XCTAssertTrue(trust.remembered.isEmpty, "a program that couldn't be read, by its name")
     }
 
     func testForgotten() throws {
@@ -244,7 +252,7 @@ final class AgentTrustTests: XCTestCase {
     func testWhatAgentControlDoesWithIt() throws {
         let control = try source("AgentControl.swift")
         XCTAssertTrue(control.contains("session.consent.answer(allow: true, seesTabs: false)"))
-        XCTAssertTrue(control.contains(#"if why.hasPrefix("stopped"), was == .allowed { AgentTrust.shared.withdraw(session.process) }"#))
+        XCTAssertTrue(control.contains(#"if why.hasPrefix("stopped"), was == .allowed { AgentTrust.shared.withdraw(session.process, client: session.client) }"#))
         XCTAssertTrue(control.contains("if one == nil { AgentTrust.shared.forgetAll() }"))
         // Announced, never brought forward, and never by asking macOS for leave.
         XCTAssertFalse(control.contains("requestAuthorization"))

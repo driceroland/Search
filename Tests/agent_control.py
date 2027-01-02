@@ -715,11 +715,11 @@ def main():
             t.ok("keep: two running programs, each its own", kept() == [("Claude Code", os.getpid()), ("Claude Code", j.p.pid)],
                  agents().get("kept"))
 
-            # Stop takes back that one's yes alone.
+            # Stop takes back that one's yes, and any under its name.
             agents("stop", client="Claude Code")
             x, err = j.tool("list_tabs")
             t.ok("keep: stopped, and it hears so", err and code(x) == "stopped", x)
-            t.ok("keep: Stop takes back its yes, and only its own", kept() == [("Claude Code", os.getpid())], agents().get("kept"))
+            t.ok("keep: Stop takes back its yes, and the others under its name", kept() == [], agents().get("kept"))
             time.sleep(11)
             n = call(j)
             t.ok("keep: after Stop it is asked", asked(), agents())
@@ -743,6 +743,12 @@ def main():
             # A space of another profile: asked, nothing moves; told no, the
             # yes for this profile goes too.
             time.sleep(11)
+            n = call(f)
+            t.ok("keep: after that Stop, this one is asked too", asked(), agents())
+            agents("allow", keep=True)
+            said("list_tabs", {}, f.answer(n))
+            f.tool("disconnect")
+            t.ok("keep: and kept again", kept() == [("Claude Code", os.getpid())], agents().get("kept"))
             sv.cmd({"do": "profile", "action": "new", "name": "Other"}); time.sleep(0.8)
             here = sv.cmd({"do": "profile"}).get("window")
             q = Client("claude-code", flags=["--profile", "Other"]); clients.append(q)

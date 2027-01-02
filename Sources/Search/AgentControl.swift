@@ -952,8 +952,8 @@ final class AgentControl: ObservableObject {
         guard has(session) else { return }
         let was = session.consent.state
         // Stopped, let in without asking or not: a yes until it quits goes
-        // with it, and it is asked about next time.
-        if why.hasPrefix("stopped"), was == .allowed { AgentTrust.shared.withdraw(session.process) }
+        // with it, and any other under its name; asked about next time.
+        if why.hasPrefix("stopped"), was == .allowed { AgentTrust.shared.withdraw(session.process, client: session.client) }
         if was == .asking { hushQuestion() }
         session.hello?(AgentRefusal(code: "stopped", message: "Stopped in Search").said)
         session.hello = nil
@@ -1024,6 +1024,7 @@ final class AgentControl: ObservableObject {
             MainActor.assumeIsolated {
                 guard let self, let session, session === self.asking else { return }
                 self.hushQuestion()
+                self.seen(session)
                 self.uncover(session)
             }
         }
@@ -1065,7 +1066,8 @@ final class AgentControl: ObservableObject {
 
     /// The notification clicked: the question's window, with Search.
     func showQuestion() {
-        guard let browser = asking?.browser else { return }
+        guard let session = asking, let browser = session.browser else { return }
+        seen(session)
         Browsers.show(browser)
         if let window = browser.window, window.isMiniaturized { window.deminiaturize(nil) }
     }
@@ -1073,6 +1075,13 @@ final class AgentControl: ObservableObject {
     /// The question goes up, its first half second ignored by the buttons.
     private func question(_ session: AgentSession) {
         session.consent.hello()
+        seen(session)
+    }
+
+    /// In front of you from now: the half second counts again when its
+    /// window comes forward, so a click meant for what it covered isn't an
+    /// answer.
+    private func seen(_ session: AgentSession) {
         session.asked = Date()
         session.askedUptime = ProcessInfo.processInfo.systemUptime
     }
@@ -1196,7 +1205,7 @@ final class AgentControl: ObservableObject {
         } else {
             // A no is for whatever it was allowed before, too: another
             // profile's yes, say.
-            AgentTrust.shared.withdraw(session.process)
+            refused(session)
             hello?(AgentRefusal(code: "not_allowed", message: "You were not allowed to use Search").said)
             // Nobody new for a few seconds, so the same program can't put
             // the question straight back up. Don't Allow All: every one
@@ -1207,7 +1216,7 @@ final class AgentControl: ObservableObject {
                 let rest = sessions.filter { $0 !== session && $0.consent.state == .connected }
                 for other in rest { other.waiting = false }
                 for other in rest {
-                    AgentTrust.shared.withdraw(other.process)
+                    refused(other)
                     other.hello?(AgentRefusal(code: "not_allowed", message: "You were not allowed to use Search").said)
                     other.hello = nil
                     end(other, "not allowed, with the rest")
@@ -1218,6 +1227,12 @@ final class AgentControl: ObservableObject {
                 if let self, let session { self.end(session, "not allowed") }
             }
         }
+    }
+
+    /// Told no: what its program had goes; one that couldn't be read is
+    /// known by its name alone.
+    private func refused(_ session: AgentSession) {
+        AgentTrust.shared.withdraw(session.process, client: session.process == nil ? session.client : nil)
     }
 
     /// The profile of the window the agent works in, said in hello's
@@ -1365,6 +1380,8 @@ final class AgentControl: ObservableObject {
     /// Allowed: Stop goes up in its window's chrome, kept honest about
     /// whether it is working.
     private func began(_ session: AgentSession) {
+        // Hung up as it was being answered: no card for nobody.
+        guard has(session) else { return }
         session.stirred = Date()
         session.busy = true
         allowed.append(session)

@@ -193,10 +193,14 @@ final class AgentTrust: ObservableObject {
     }
 
     /// Stopped, or told no: every yes that running program had, whatever
-    /// the name or the profile.
-    func withdraw(_ process: AgentProcess?) {
-        guard let process, remembered.contains(where: { $0.process == process }) else { return }
-        remembered.removeAll { $0.process == process }
+    /// the name or the profile. With `client`, every yes under that name
+    /// too, whichever program it was for: Stop on "Claude Code" means none
+    /// comes back unasked, and a program that couldn't be read is known by
+    /// nothing else.
+    func withdraw(_ process: AgentProcess?, client: String? = nil) {
+        let left = remembered.filter { $0.process != process && $0.client != client }
+        guard left.count != remembered.count else { return }
+        remembered = left
         AgentIdentity.log.notice("asked about again from now on")
     }
 

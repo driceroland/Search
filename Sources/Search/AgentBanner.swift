@@ -385,9 +385,9 @@ struct AgentQuestion: View {
 
     /// What each yes means, said before either is pressed.
     static func choices(keep: Bool) -> String {
-        "Allow Once asks again when it reconnects, or after 5 minutes with nothing to do."
-            + (keep ? " Allow Until It Quits lets it back in without asking, in this profile and without your open tabs, "
-                + "until you press Stop, or it or Search quits." : "")
+        "Allow Once: asked again next time, or after 5 idle minutes."
+            + (keep ? " Allow Until It Quits: the program that started it can connect again under this name without asking, "
+                + "in this profile and without your open tabs, until you press Stop, or it or Search quits." : "")
     }
 
     /// The name is the program's own word for itself; this is macOS's.
@@ -400,7 +400,7 @@ struct AgentQuestion: View {
         let from = program.isEmpty ? "" : "From \(program) on this Mac. "
         let place = askedFor.map { "It asked to work in \($0). " }
             ?? "It didn't say where to work, so it works in this window's space and profile. "
-        return from + place + "It works in tabs of its own while you watch, until you press Stop. "
+        return from + place + "It works in tabs of its own, until you press Stop. "
             + "It never sees passwords, card numbers, private tabs or Settings."
     }
 }
