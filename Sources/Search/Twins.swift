@@ -48,6 +48,10 @@ enum Twins {
     private static var rows: [UUID: [TwinDef]] = [:]
     /// The groups holding them, by space.
     private static var groupsBy: [UUID: [TabGroup]] = [:]
+    /// Of those groups, the ones folded in the window that spoke last, by
+    /// space: what a window without them yet starts from. Folding stays each
+    /// window's own, so a change here is told to no one.
+    private static var foldedBy: [UUID: Set<UUID>] = [:]
     /// Every twin a window has said this run (see plan).
     private(set) static var known: Set<UUID> = []
     /// Whether the rows here are this run's since the switch last came on.
@@ -57,7 +61,16 @@ enum Twins {
     static let changed = Notification.Name("SearchTwinsChanged")
 
     static func row(_ space: UUID) -> [TwinDef]? { rows[space] }
-    static func groups(_ space: UUID) -> [TabGroup] { groupsBy[space] ?? [] }
+    /// Each folded as it was last said to be: only a window that hasn't the
+    /// group yet goes by it (see merge).
+    static func groups(_ space: UUID) -> [TabGroup] {
+        let folded = foldedBy[space] ?? []
+        return (groupsBy[space] ?? []).map { group in
+            var out = group
+            out.collapsed = folded.contains(group.id)
+            return out
+        }
+    }
 
     /// The switch on, or the first window of a launch with it on: what was
     /// said before it went off is nothing to go by.
@@ -66,6 +79,7 @@ enum Twins {
         live = true
         rows = [:]
         groupsBy = [:]
+        foldedBy = [:]
         known = []
     }
 
@@ -76,6 +90,7 @@ enum Twins {
     static func forget(_ space: UUID) {
         rows[space] = nil
         groupsBy[space] = nil
+        foldedBy[space] = nil
     }
 
     /// A window's row for a space as it now is, passed to the other windows
@@ -86,6 +101,11 @@ enum Twins {
     static func set(_ space: UUID, _ defs: [TwinDef], groups: [TabGroup], from browser: Browser?) {
         known.formUnion(defs.map(\.id))
         let shared = sharedGroups(defs, given: groups, before: groupsBy[space] ?? [])
+        // A group not given keeps the fold it had, as it keeps the rest.
+        let given = Set(groups.map(\.id))
+        foldedBy[space] = Set(groups.filter(\.collapsed).map(\.id))
+            .union((foldedBy[space] ?? []).subtracting(given))
+            .intersection(shared.map(\.id))
         guard rows[space] != defs || groupsBy[space] != shared else { return }
         rows[space] = defs
         groupsBy[space] = shared

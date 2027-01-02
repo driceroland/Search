@@ -99,6 +99,69 @@ final class TwinsTests: XCTestCase {
         XCTAssertEqual(shared.map(\.collapsed), [false, false])
     }
 
+    func testANewWindowHasTheGroupsFoldedAsTheLastOneSaid() {
+        let space = UUID(), g = UUID(), h = UUID()
+        defer { Twins.forget(space) }
+        let defs = [def(a, "a", group: g), def(b, "b", group: h)]
+        func group(_ id: UUID, _ folded: Bool) -> TabGroup { TabGroup(id: id, name: "Work", collapsed: folded) }
+        var told = 0
+        let ear = NotificationCenter.default.addObserver(forName: Twins.changed, object: nil, queue: nil) { note in
+            if note.userInfo?["space"] as? UUID == space { told += 1 }
+        }
+        defer { NotificationCenter.default.removeObserver(ear) }
+
+        Twins.set(space, defs, groups: [group(g, false), group(h, false)], from: nil)
+        XCTAssertEqual(told, 1)
+        Twins.set(space, defs, groups: [group(g, true), group(h, false)], from: nil)
+        XCTAssertEqual(told, 1, "a fold alone is told to no other window")
+
+        // A window that has neither starts as the other is.
+        XCTAssertEqual(Twins.merge(Twins.groups(space), into: [], holding: []).map(\.collapsed), [true, false])
+        // One that has them keeps its own.
+        let own = Twins.merge(Twins.groups(space), into: [group(g, false), group(h, true)], holding: [])
+        XCTAssertEqual(own.map(\.collapsed), [false, true])
+        // Not given, a group keeps its fold; given open, it is open.
+        Twins.set(space, defs, groups: [group(h, false)], from: nil)
+        XCTAssertEqual(Set(Twins.groups(space).filter(\.collapsed).map(\.id)), [g])
+        Twins.set(space, defs, groups: [group(g, false), group(h, false)], from: nil)
+        XCTAssertTrue(Twins.groups(space).allSatisfy { !$0.collapsed })
+    }
+
+    func testAWindowOpenedBesideAnotherKeepsItsGroupsFolded() throws {
+        let first = Browser(record: WindowRecord())
+        defer { first.closeAll() }
+        let was = first.prefs.mirrorsTabs, grouped = first.prefs.usesTabGroups
+        first.prefs.mirrorsTabs = true
+        first.prefs.usesTabGroups = true
+        // Nothing of it stays for the next test: the tab closed, the row forgotten.
+        defer {
+            for tab in first.tabs where tab.address?.host == "folded.example" { first.close(tab) }
+            first.publishTwins()
+            first.leaveTwins()
+            Twins.forget(first.spaceID)
+            first.prefs.mirrorsTabs = was
+            first.prefs.usesTabGroups = grouped
+        }
+        first.joinTwins()
+        first.newTab()
+        let tab = try XCTUnwrap(first.tabs.last)
+        tab.restore(url: try XCTUnwrap(URL(string: "https://folded.example/")), title: "Folded")
+        let group = TabGroup(id: UUID(), name: "Work", collapsed: false)
+        first.tabGroups.append(group)
+        first.move(tab, toGroup: group.id)
+        first.toggleTabGroup(group.id)
+        first.publishTwins()
+
+        let second = Browser(record: WindowRecord())
+        defer { second.closeAll() }
+        second.joinTwins()
+        XCTAssertEqual(second.spaceID, first.spaceID)
+        XCTAssertEqual(second.tabGroups.first { $0.id == group.id }?.collapsed, true)
+        second.toggleTabGroup(group.id)
+        second.publishTwins()
+        XCTAssertEqual(first.tabGroups.first { $0.id == group.id }?.collapsed, true, "folding is each window's own")
+    }
+
     // MARK: - a row read from its file
 
     private func entry(_ path: String, twin: UUID? = nil, pin: String? = nil, group: UUID? = nil) -> Session.Entry {
