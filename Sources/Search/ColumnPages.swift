@@ -25,6 +25,10 @@ extension Preferences {
         case .bookmarks: return bookmarksOpening == .column
         }
     }
+
+    /// The Bookmarks button: always with its page in the column, as Downloads'
+    /// is, so the swipe never brings a page with no button. Otherwise as ticked.
+    var bookmarkDoorShown: Bool { !hidesBookmarksDoor || inColumn(.bookmarks) }
 }
 
 extension Motion {

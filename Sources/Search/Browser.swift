@@ -412,7 +412,7 @@ final class Browser: NSObject, ObservableObject {
 
     private func bookmark(_ url: URL, title: String) {
         guard let (id, said) = file(url, title: title) else { return }
-        guard !folded, !prefs.hidesBookmarksDoor else { return announce(said) }
+        guard !folded, prefs.bookmarkDoorShown else { return announce(said) }
         bookmarkCard = id
         bookmarksOpen = true
     }
