@@ -921,9 +921,16 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // and a security password in German, not codes as "Anmeldecode" is.
       var ownPassword = /(anmelde|sicherheits)[\\s_\\-]?(kennwort|passwort)/g;
       var passwordWords = /passwor[dt]|passwd|passphrase|(^|[^a-z])pwd([^a-z]|$)|kennwort|mot de passe|contrase|wachtwoord|senha|parola chiave|has\\u0142o|l\\u00f6senord|adgangskode|salasana/;
+      // A password for one use is a code in every language, whatever else the
+      // box says; one for a while, or sent, is not the account's either.
+      var singleUse = /einmal|eenmalig|engangs|eng\\u00e5ngs|kertak|kertasal|jednor[a\\u00e1]z|(un|una|de) (solo|s\\u00f3lo|sol) uso?([^a-z]|$)|uso [u\\u00fa]nico|[u\\u00fa]nico uso|monouso|usa e getta|usage unique/;
+      var shortLived = /tempor|provis[oi\\u00f3]|tijdelijk|tillf\\u00e4llig|midlertidig|tymczas|v\\u00e4liaik|dynami|din[a\\u00e1\\u00e2]mi|(verification|authentication)[\\s_\\-]+password/;
+      function plainly(said) { return singleUse.test(said) ? said : said.replace(ownPassword, 'passwort'); }
       function unfillable(el) {
         if (el.type !== 'password' || tokens(el).join(' ') !== 'one-time-code') return false;
-        var said = words(el).replace(ownPassword, 'password');
+        var said = plainly(words(el)), above = caption(el);
+        if (el.maxLength === 1 || singleUse.test(said) || shortLived.test(said) || sentCode.test(said)) return false;
+        if (singleUse.test(above) || codeWords.test(above) || saysCodeAbroad(above) || plainCode.test(above) || sentCode.test(above)) return false;
         return passwordWords.test(said) && !codeWords.test(said) && !saysCodeAbroad(said) && !plainCode.test(said) &&
           !/(^|[^a-z])(sms|pin|tan|token|temporary|digits?)([^a-z]|$)/.test(said) && !digitsOnly(el);
       }
@@ -932,11 +939,11 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         if (!passwordBox(el)) return false;
         var hints = tokens(el);
         if (hints.some(function (t) { return t.indexOf('cc-') === 0; })) return false;
-        var said = words(el).replace(ownPassword, 'password');
+        var said = plainly(words(el));
         if (otherCode.test(said)) return false;
         if (hints.indexOf('current-password') >= 0 || hints.indexOf('new-password') >= 0)
-          said = [labels(el), el.getAttribute('aria-label'), el.placeholder].join(' ').toLowerCase().replace(ownPassword, 'password');
-        return saysCodeAbroad(said) ||
+          said = plainly([labels(el), el.getAttribute('aria-label'), el.placeholder].join(' ').toLowerCase());
+        return singleUse.test(said) || saysCodeAbroad(said) ||
           /(^|[^a-z])([th]?otp([^a-z]|$)|one[\\s_-]*time|(?:sms|verification|authentication)[\\s_-]*code)/.test(said);
       }
       // A box whose own name, label or placeholder says it is a second

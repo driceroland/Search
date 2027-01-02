@@ -323,6 +323,14 @@ final class FormFieldCorpusTests: XCTestCase {
                 ("One-time password", "", true), ("One-time password", off, true), ("SMS code", off, true), ("", off, true),
                 ("Password", off + " maxlength=\"6\"", true), ("Password", off + " inputmode=\"numeric\"", true),
                 ("SMS password", off, true), ("Password", "autocomplete=\"current-password one-time-code\"", true),
+                // A password for one use, or sent, in other languages.
+                ("Einmaliges Passwort", off, true), ("Einmal-Anmeldepasswort", "", true), ("Eenmalig wachtwoord", off, true),
+                ("Contraseña de un solo uso", off, true), ("Contraseña de un solo uso", "", true), ("Senha de uso único", off, true),
+                ("Mot de passe à usage unique", off, true), ("Mot de passe temporaire", off, true), ("Password usa e getta", off, true),
+                ("Engangsadgangskode", off, true), ("Engångslösenord", off, true), ("Hasło jednorazowe", off, true),
+                ("Kertakäyttöinen salasana", off, true), ("Dynamic password", off, true), ("Password we sent to your phone", off, true),
+                ("Password", off + " maxlength=\"1\"", true),
+                ("Contraseña", off, false), ("Mot de passe", off, false), ("Wachtwoord", off, false), ("Hasło", off, false),
             ] {
                 let web = try await load("norma-password-only")
                 let got = try await call(web, """
