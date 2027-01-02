@@ -6322,8 +6322,30 @@ final class Browser: NSObject, ObservableObject {
     /// split puts it away, as ⌘T, ⌘L and ⌘K each put away what they raised
     /// (#912). It used to go to the right-hand page, which ⌃⌘→ already does.
     func splitKey() {
-        if pickedSplit == nil, activeSplit != nil, let tab = active { return detachSplit(tab) }
+        if pickedSplit == nil, let pair = activeSplit, let tab = active { return putAwaySplit(pair, from: tab) }
         startSplit()
+    }
+
+    /// The split taken apart by the key that made it. A page of it still
+    /// empty, as ⌥⌘N left it, closes with it: kept as a tab, each press
+    /// after the first two left one more empty tab in the row.
+    private func putAwaySplit(_ pair: TabSplit, from tab: Tab) {
+        let pages = pair.tabs.compactMap { id in tabs.first { $0.id == id } }
+        let empty = pages.filter(isUntouchedPane)
+        guard !empty.isEmpty, let kept = pages.first(where: { page in !empty.contains { $0 === page } }) else {
+            return detachSplit(tab)
+        }
+        for page in empty { close(page) }
+        if split(for: kept) != nil { detachSplit(kept) }
+        select(empty.contains { $0 === tab } ? kept : tab)
+        editing = false
+        typed = ""
+    }
+
+    /// An empty page nothing was typed in: no pin, no address, no draft in
+    /// its field or in the one on screen.
+    private func isUntouchedPane(_ tab: Tab) -> Bool {
+        tab.pin == nil && tab.isBlank && tab.draft.isEmpty && (tab.id != activeID || typed.isEmpty)
     }
 
     func startSplit() {

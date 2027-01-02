@@ -42,6 +42,47 @@ final class SplitKeyTests: XCTestCase {
             press(browser)
             XCTAssertNil(browser.activeSplit, "the second press takes the split away")
             XCTAssertEqual(browser.activeID, tabs[0].id)
+            XCTAssertEqual(browser.tabs.map(\.id), tabs.map(\.id), "and the empty page it raised")
+        }
+    }
+
+    // Pressed over and over, no empty tab is left behind each time.
+    func testPressedOverAndOverLeavesNoEmptyTabs() throws {
+        try withBrowser { browser, tabs in
+            browser.select(tabs[0])
+            for _ in 0..<3 {
+                press(browser)
+                XCTAssertTrue(browser.active?.isBlank == true)
+                press(browser)
+                XCTAssertNil(browser.activeSplit)
+                XCTAssertEqual(browser.activeID, tabs[0].id, "back on the page it started from")
+            }
+            XCTAssertEqual(browser.tabs.map(\.id), tabs.map(\.id))
+        }
+    }
+
+    func testAnEmptyPageWithSomethingTypedStays() throws {
+        try withBrowser { browser, tabs in
+            browser.select(tabs[0])
+            press(browser)
+            let typedIn = try XCTUnwrap(browser.active)
+            browser.typed = "half a search"
+            press(browser)
+            XCTAssertNil(browser.activeSplit)
+            XCTAssertTrue(browser.tabs.contains { $0 === typedIn }, "what was typed isn't lost")
+        }
+    }
+
+    func testAPageThatWentSomewhereStays() throws {
+        try withBrowser { browser, tabs in
+            browser.select(tabs[0])
+            press(browser)
+            let right = try XCTUnwrap(browser.active)
+            right.restore(url: URL(string: "about:blank#5")!, title: "Tab 5")
+            press(browser)
+            XCTAssertNil(browser.activeSplit)
+            XCTAssertEqual(browser.tabs.count, tabs.count + 1, "both pages stay")
+            XCTAssertEqual(browser.activeID, right.id)
         }
     }
 
