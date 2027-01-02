@@ -46,6 +46,14 @@ enum Store {
         testing && getenv("SEARCH_MEASURE") != nil
     }
 
+    /// A measurement that needs the window on a screen, as people have it
+    /// (Tests/switch_energy.py): SEARCH_MEASURE=visible. Its window shows
+    /// without the app coming forward, and the probe's watch that hides
+    /// anything on a screen stays off.
+    static var onScreen: Bool {
+        measuring && getenv("SEARCH_MEASURE").map { String(cString: $0) } == "visible"
+    }
+
     /// Cookies, sign-ins, caches. WebKit keeps its default store per bundle,
     /// not per folder, so a test run got every site already signed in — and
     /// "sign out of everything" in a test run signed the real browser out.
