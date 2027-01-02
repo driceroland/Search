@@ -3134,6 +3134,7 @@ private struct SideFoot: View {
                 FetchDoor(browser: browser, gauge: gauge, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing, live: live)
                 if !prefs.toolbar { ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, puzzle: prefs.footPuzzle, live: live && !prefs.extensionsAtTopShown, vertical: true) }
                 if prefs.bookmarkDoorShown { BookmarkDoor(browser: browser, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing) }
+                if prefs.historyDoorShown { HistoryDoor(browser: browser) }
                 SpaceButtons(browser: browser, vertical: true)
                 if browser.showsSpaces && !prefs.showsSpaceButtons { SpaceDot(browser: browser) }
                 if prefs.showsProfileDoor { ProfileBadge(browser: browser) }
@@ -3151,6 +3152,7 @@ private struct SideFoot: View {
                 if browser.showsSpaces && !prefs.showsSpaceButtons { SpaceDot(browser: browser, names: false) }
                 FetchDoor(browser: browser, gauge: gauge, arrowEdge: .bottom, live: live)
                 if prefs.bookmarkDoorShown { BookmarkDoor(browser: browser, arrowEdge: .bottom) }
+                if prefs.historyDoorShown { HistoryDoor(browser: browser) }
                 SpaceButtons(browser: browser)
                 if !prefs.toolbar { ExtensionSlot(browser: browser, edge: .bottom, room: prefs.extensionsAtAddressShown ? 0 : room, puzzle: prefs.footPuzzle, live: live && !prefs.extensionsAtTopShown) }
             }
@@ -3164,9 +3166,10 @@ private struct SideFoot: View {
                 if browser.showsSpaces && !buttonsShown { SpaceDot(browser: browser) }
                 if !prefs.toolbar { ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, room: prefs.extensionsAtAddressShown ? 0 : room, puzzle: prefs.footPuzzle, live: live && !prefs.extensionsAtTopShown, rows: 2) }
                 // With its page in the column, in the pages' order:
-                // Downloads, Bookmarks, then the spaces (ColumnPage).
+                // Downloads, Bookmarks, History, then the spaces (ColumnPage).
                 if prefs.downloadsOpening == .column { sideFetchDoor }
                 if prefs.bookmarkDoorShown { BookmarkDoor(browser: browser, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing) }
+                if prefs.historyDoorShown { HistoryDoor(browser: browser) }
                 if buttonsShown { SpaceButtons(browser: browser, squeezes: true, plus: false, width: width) }
                 // Only while a download is running, and a moment after.
                 if prefs.downloadsOpening != .column { sideFetchDoor }
@@ -3195,6 +3198,7 @@ private struct SideFoot: View {
         var kept = spaces  // a button per space (SpaceButtons)
         if prefs.footPuzzle { kept += 1 }  // the puzzle
         if prefs.bookmarkDoorShown { kept += 1 }
+        if prefs.historyDoorShown { kept += 1 }
         if dot && prefs.usesSpaces && !prefs.showsSpaceButtons { kept += 1 }  // the dot
         if dot && prefs.showsSpreadDoor { kept += 1 }  // every space side by side
         if prefs.showsProfileDoor { kept += 1 }
@@ -3208,6 +3212,7 @@ private struct SideFoot: View {
         var kept = 1 + spaces  // downloads and a button per space
         if prefs.footPuzzle { kept += 1 }  // the puzzle
         if prefs.bookmarkDoorShown { kept += 1 }
+        if prefs.historyDoorShown { kept += 1 }
         if dot && prefs.usesSpaces && !prefs.showsSpaceButtons { kept += 1 }  // the dot
         if prefs.showsProfileDoor { kept += 1 }
         return CGFloat(kept) * (26 + 2) - 2
@@ -3232,6 +3237,7 @@ private struct SideFoot: View {
         var doors = 0
         if puzzleDrawn { doors += 1 }
         if prefs.bookmarkDoorShown { doors += 1 }
+        if prefs.historyDoorShown { doors += 1 }
         if browser.showsSpaces && prefs.showsSpreadDoor { doors += 1 }  // every space side by side
         if prefs.showsProfileDoor { doors += 1 }
         if FetchDoor.shows(gauge, prefs, hanging: browser.downloadsHanging) { doors += 1 }
@@ -3264,6 +3270,7 @@ private struct SideFoot: View {
         var kept = buttonsShown ? SpaceButtons.count(for: browser) : 0  // the spaces' buttons
         if prefs.footPuzzle { kept += 1 }  // the puzzle
         if prefs.bookmarkDoorShown { kept += 1 }
+        if prefs.historyDoorShown { kept += 1 }
         if browser.showsSpaces && !buttonsShown { kept += 1 }  // the dot
         if !up && browser.showsSpaces && prefs.showsSpreadDoor { kept += 1 }  // every space side by side
         if prefs.showsProfileDoor { kept += 1 }

@@ -2704,6 +2704,15 @@ final class Browser: NSObject, ObservableObject {
             }
         }
     }
+    /// History, wherever Settings › Appearance › Tabs › Open History says;
+    /// its tab where the column isn't in sight to have it in, as Downloads.
+    /// `toggles`: ⌘Y and the menu, which in the column take the page away
+    /// again, the only key that leaves it. The tab only ever comes.
+    func showHistory(toggles: Bool = false) {
+        if takenBySpread(.history) { return }
+        if hasColumnPage(.history) { return toggles ? toggleColumnPage(.history) : showColumnPage(.history) }
+        recalling = true
+    }
     /// Downloads, in a tab.
     var hoarding: Bool {
         get { pageTab(.downloads) != nil }

@@ -619,7 +619,7 @@ struct SearchApp: App {
                     }
                 }
                 Divider()
-                Button("Show History…") { browser.recalling = true }
+                Button("Show History…") { browser.showHistory(toggles: true) }
                     .shortcut("history.show")
                 Button("Downloads…") { browser.showDownloads() }
                     .shortcut("history.downloads")
@@ -2904,8 +2904,9 @@ struct ContentView: View {
             browser.newShyTab()
         // Shown, or brought forward if open: never a second one, and never
         // closed by the key that opened it — ⌘W does that, as for any tab.
+        // In the column, the key takes it away again (showHistory).
         case "y" where !shifted:
-            browser.recalling = true
+            browser.showHistory(toggles: true)
         case "j" where shifted:
             browser.showDownloads()
         case "v" where !shifted:

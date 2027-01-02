@@ -413,7 +413,7 @@ struct Command: Identifiable {
             withAnimation(Motion.glide) { browser.prefs.bookmarksBar.toggle() }
         },
 
-        Command("history.show", "Show History…", .history, KeyCombo("y")) { $0.recalling = true },
+        Command("history.show", "Show History…", .history, KeyCombo("y")) { $0.showHistory(toggles: true) },
         Command("history.downloads", "Downloads…", .history, KeyCombo("j", shift: true)) { $0.showDownloads() },
         Command(Command.downloadsPanel, "Toggle Downloads Side Panel", .history, nil) { browser in
             guard !browser.isPopup else { return }

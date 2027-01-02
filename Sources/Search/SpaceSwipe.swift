@@ -205,7 +205,7 @@ final class SpaceSwipe {
         return true
     }
 
-    /// Bookmarks and Downloads before the first space (ColumnPage): a
+    /// Bookmarks, Downloads and History before the first space (ColumnPage): a
     /// step their way, or any step while one is up, is theirs. Before
     /// another profile's space too, being nearer. Going round, past the
     /// first is the last, and only their buttons bring them.

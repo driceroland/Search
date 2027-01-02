@@ -94,6 +94,7 @@ struct SettingsTransfer: Codable, Equatable {
             "hidesExtensionsDoor": ("Hide the extensions button", \.hidesExtensionsDoor),
             "hidesBookmarksDoor": ("Hide the bookmarks button", \.hidesBookmarksDoor),
             "hidesProfileDoor": ("Hide the profile button", \.hidesProfileDoor),
+            "showsHistoryDoor": ("Show the history button", \.showsHistoryDoor),
             "hidesNewTabRow": ("Hide the new tab row", \.hidesNewTabRow),
             "newTabRowOnTop": ("New tab row at the top", \.newTabRowOnTop),
 

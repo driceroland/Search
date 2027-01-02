@@ -1,18 +1,19 @@
 import SwiftUI
 
-// Bookmarks and Downloads in the column (Open Bookmarks and Open Downloads ›
-// In the column, in Settings), each on its own: pages of the column before
-// the first space, Downloads furthest out, in the order of their buttons in
-// the foot. They belong to no space, so whichever space is on screen moves
-// aside for them and comes back after. The buttons bring them, and so do
-// two fingers past the first space (SpaceSwipe.columnPageStep).
+// Bookmarks, Downloads and History in the column (Open Bookmarks, Open
+// Downloads and Open History › In the column, in Settings), each on its
+// own: pages of the column before the first space, Downloads furthest out,
+// Bookmarks in the order of their buttons in the foot, History nearest the
+// spaces. They belong to no space, so whichever space is on screen moves
+// aside for them and comes back after. The buttons bring them, ⌘Y History,
+// and so do two fingers past the first space (SpaceSwipe.columnPageStep).
 //
 // A page is made when it comes and let go once the spaces are back, so
 // nothing of it is drawn while they slide. Never shown, never made.
 
 /// The pages, in their order along the column.
 enum ColumnPage: CaseIterable {
-    case downloads, bookmarks
+    case downloads, bookmarks, history
 }
 
 extension Preferences {
@@ -23,12 +24,17 @@ extension Preferences {
         switch page {
         case .downloads: return downloadsOpening == .column
         case .bookmarks: return bookmarksOpening == .column
+        case .history: return historyOpening == .column
         }
     }
 
     /// The Bookmarks button: always with its page in the column, as Downloads'
     /// is, so the swipe never brings a page with no button. Otherwise as ticked.
     var bookmarkDoorShown: Bool { !hidesBookmarksDoor || inColumn(.bookmarks) }
+
+    /// The History button: always with its page in the column, as Downloads'
+    /// is, so the swipe never brings a page with no button. Ticked, in a tab.
+    var historyDoorShown: Bool { showsHistoryDoor || inColumn(.history) }
 }
 
 extension Motion {
@@ -45,8 +51,10 @@ extension Browser {
     /// place or slid out over the page while folded (Fold.swift), as it
     /// always is with the column hidden until the pointer is at its edge.
     /// Never in a site's pop-up, which has no column: ⇧⌘J there did nothing.
+    /// Nor History in a private window, which keeps none: its tab opens in a
+    /// regular window, as before.
     func hasColumnPage(_ page: ColumnPage) -> Bool {
-        !isPopup && (!folded || peeking) && prefs.inColumn(page)
+        !isPopup && (!folded || peeking) && prefs.inColumn(page) && !(page == .history && privateWindow)
     }
 
     func showColumnPage(_ page: ColumnPage?) {
@@ -79,7 +87,7 @@ extension Browser {
         showColumnPage(columnPage == page ? nil : page)
     }
 
-    /// One step along Downloads, Bookmarks and the spaces, from a page or
+    /// One step along Downloads, Bookmarks, History and the spaces, from a page or
     /// from the first space; `step` 1 toward the spaces, -1 away. False
     /// when the step is not the pages' to take.
     func columnPageStep(_ step: Int, atFirstSpace: Bool) -> Bool {
@@ -111,7 +119,7 @@ private struct ColumnPageSheets: View {
         ZStack(alignment: .topLeading) {
             ForEach(Array(order.enumerated()), id: \.element) { index, which in
                 if made.contains(which) {
-                    page(which)
+                    page(which, shown: columnPage == which)
                         .padding(.horizontal, 10)
                         .frame(width: width, alignment: .topLeading)
                         .frame(maxHeight: .infinity, alignment: .top)
@@ -132,10 +140,11 @@ private struct ColumnPageSheets: View {
     }
 
     @ViewBuilder
-    private func page(_ which: ColumnPage) -> some View {
+    private func page(_ which: ColumnPage, shown: Bool) -> some View {
         switch which {
         case .downloads: DownloadsPage(browser: browser, prefs: browser.prefs, fetches: browser.fetches, loot: browser.loot)
         case .bookmarks: BookmarksPage(browser: browser, prefs: browser.prefs)
+        case .history: HistoryPage(browser: browser, prefs: browser.prefs, history: browser.history, shown: shown)
         }
     }
 }
@@ -400,5 +409,141 @@ private struct KeepDoor: View {
     var body: some View {
         Door(icon: browser.pageKept ? "bookmark.fill" : "plus",
              help: browser.pageKept ? "Edit This Bookmark" : "Save to Bookmarks") { browser.bookmarkCurrent() }
+    }
+}
+
+/// History, as its tab lists it: each day's name, then its pages, newest
+/// first. Worked out only while it is the page on screen, as it comes and as
+/// the history changes: another page may be up with this one still made
+/// (ColumnPageSheets), and every visit changes the history.
+private struct HistoryPage: View {
+    let browser: Browser
+    @ObservedObject var prefs: Preferences
+    let history: History
+    let shown: Bool
+    @State private var lines: [HistoryPanel.Listed] = []
+    /// A change heard and its refresh not yet made: one for several.
+    @State private var owed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PageHeading(symbol: "clock", name: "History", size: prefs.sideTitle) {
+                // The tab, for searching, clearing, exporting and picking several.
+                Door(icon: "arrow.up.forward.square", help: "Open History in a Tab") { browser.recalling = true }
+            }
+            if lines.isEmpty {
+                PageNote(text: "Nowhere yet", prefs: prefs)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(lines) { line in
+                            switch line.kind {
+                            case .day(let day):
+                                // At the end, over the times of day.
+                                Text(day)
+                                    .font(.system(size: prefs.sideTitle - 2, weight: .semibold))
+                                    .foregroundStyle(Palette.muted)
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
+                                    .padding(.trailing, PageRow<EmptyView, EmptyView>.trailing + 4)
+                                    .padding(.top, line.id == lines.first?.id ? 2 : 10)
+                                    .padding(.bottom, 2)
+                            case .trace(let trace, _, _):
+                                TraceRow(trace: trace, prefs: prefs) { behind in
+                                    open(trace.url, behind: behind)
+                                } forget: {
+                                    history.forget(trace.key)
+                                }
+                            }
+                        }
+                    }
+                }
+                .scrollIndicators(.never)
+            }
+        }
+        .onChange(of: shown, initial: true) { _, shown in
+            if shown { refresh() }
+        }
+        // Heard before the change is made: the refresh comes after it.
+        .onReceive(history.objectWillChange) { _ in
+            guard shown, !owed else { return }
+            owed = true
+            DispatchQueue.main.async {
+                owed = false
+                refresh()
+            }
+        }
+    }
+
+    private func refresh() {
+        guard shown else { return }
+        lines = HistoryPanel.listed(history.everything())
+    }
+
+    /// A page picked: in the tab in front when that is a new one, else in a
+    /// new tab, and the page goes for it to be in sight. Behind (⌘ or the
+    /// middle button), the page stays up for the next.
+    private func open(_ url: URL, behind: Bool) {
+        if behind {
+            browser.open(url, foreground: false, from: browser.active, mayWait: true)
+            return
+        }
+        if let active = browser.active, active.isBlank, active.pin == nil, !active.floating {
+            active.go(to: url)
+        } else {
+            browser.open(url, foreground: true, from: browser.active)
+        }
+        browser.showColumnPage(nil)
+    }
+}
+
+/// A visited page: its site's icon, its title, and the time of day at the
+/// end, Remove in its place under the pointer.
+private struct TraceRow: View {
+    let trace: History.Trace
+    let prefs: Preferences
+    let open: (_ behind: Bool) -> Void
+    let forget: () -> Void
+
+    var body: some View {
+        let address = Address.withoutWWW(trace.address)
+        PageRow(name: trace.title.isEmpty ? address : trace.title, height: prefs.sideRow, size: prefs.sideTitle) {
+            Mark(icon: Favicons.shared.cached(for: trace.url),
+                 letter: trace.address.first.map { String($0).uppercased() } ?? "•", size: 16)
+        } end: { hovering in
+            if hovering {
+                Door(icon: "xmark", help: "Remove from History", act: forget)
+            } else {
+                Text(When.clock(trace.last))
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(Palette.muted)
+                    .padding(.trailing, 4)
+            }
+        } act: {
+            open(NSApp.currentEvent?.modifierFlags.contains(.command) == true)
+        }
+        .overlay { MiddleClick { open(true) } }
+        .help(address)
+        .contextMenu {
+            Button("Open") { open(false) }
+            Button("Open in New Tab") { open(true) }
+            Button("Copy Address") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(trace.url.absoluteString, forType: .string)
+            }
+            Divider()
+            Button("Remove from History", action: forget)
+        }
+    }
+}
+
+/// The History button, beside the bookmarks one when asked for: what ⌘Y
+/// does, lit while its page is up in the column.
+struct HistoryDoor: View {
+    @ObservedObject var browser: Browser
+
+    var body: some View {
+        Door(icon: "clock", on: browser.columnPage == .history, help: "History", shortcut: "history.show") {
+            browser.showHistory(toggles: true)
+        }
     }
 }
