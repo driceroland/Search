@@ -357,6 +357,101 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         await shared.save(key)
     }
 
+    /// Returns `saved` keeping only cookies whose domain satisfies `keep`, or
+    /// nil when no cookies remain so the file should be removed.
+    nonisolated static func filtered(_ saved: SavedCookies, keeping keep: (String) -> Bool) -> SavedCookies? {
+        let kept = saved.cookies.filter { keep($0.domain) }
+        guard !kept.isEmpty else { return nil }
+        return SavedCookies(saved: saved.saved, cookies: kept)
+    }
+
+    /// Filters saved session cookies for a persistent store while running
+    /// `clear`, without invoking `SharedSignIns.read` afterwards so cleared
+    /// cookies cannot be restored or mirrored back.
+    static func clearing(in store: WKWebsiteDataStore, keeping keep: (String) -> Bool,
+                         clear: () async -> Void) async {
+        let key = Self.key(store)
+        if store.isPersistent {
+            if shared.watched[key] != nil {
+                while shared.restores.busy(key) {
+                    await withCheckedContinuation { (ready: CheckedContinuation<Void, Never>) in
+                        shared.afterRestore[key, default: []].append { ready.resume() }
+                    }
+                }
+            }
+            shared.clearingSites.insert(key)
+            shared.generation[key, default: 0] += 1
+            shared.waiting[key]?.cancel()
+            shared.waiting[key] = nil
+            shared.retrying[key]?.cancel()
+            shared.retrying[key] = nil
+            shared.filterSaved(key: key, keeping: keep)
+        }
+        await clear()
+        if store.isPersistent {
+            shared.clearingSites.remove(key)
+        }
+    }
+
+    /// Filters a saved session-cookie file by store identifier, including for
+    /// a store that has not been opened in this run.
+    static func filterSaved(identifier: UUID, keeping keep: (String) -> Bool) {
+        filterSaved(storeKey: identifier.uuidString.lowercased(), keeping: keep)
+    }
+
+    /// Filters a saved session-cookie file by raw store key (`"default"` or a
+    /// lowercased UUID), cancelling pending writes/retries for that key.
+    static func filterSaved(storeKey key: String, keeping keep: (String) -> Bool) {
+        shared.generation[key, default: 0] += 1
+        shared.waiting[key]?.cancel()
+        shared.waiting[key] = nil
+        shared.retrying[key]?.cancel()
+        shared.retrying[key] = nil
+        shared.filterSaved(key: key, keeping: keep)
+    }
+
+    /// Stops background polling, pending saves, and retries once exit cleanup
+    /// has finished clearing cookies so nothing overwrites the cleaned state.
+    static func stopForQuit() {
+        shared.quitSave = true
+        shared.polling?.cancel()
+        shared.polling = nil
+        for task in shared.waiting.values { task.cancel() }
+        shared.waiting.removeAll()
+        for task in shared.retrying.values { task.cancel() }
+        shared.retrying.removeAll()
+    }
+
+    /// Lists store keys for all `session-cookies-*.json` files currently on disk.
+    nonisolated static func savedStoreKeys(in folder: URL = Store.folder) -> [String] {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return [] }
+        let prefix = "session-cookies-"
+        let suffix = ".json"
+        return names.compactMap { name in
+            guard name.hasPrefix(prefix), name.hasSuffix(suffix) else { return nil }
+            let key = String(name.dropFirst(prefix.count).dropLast(suffix.count)).lowercased()
+            return key.isEmpty ? nil : key
+        }.sorted()
+    }
+
+    /// Resets quit-save state after a unit test exercises `stopForQuit()`.
+    static func resetQuitSaveForTesting() {
+        guard Store.testing else { return }
+        shared.quitSave = false
+    }
+
+    private func filterSaved(key: String, keeping keep: (String) -> Bool) {
+        guard let saved = written[key] ?? Self.read(key) else { return }
+        if let rest = Self.filtered(saved, keeping: keep) {
+            if rest.cookies.count != saved.cookies.count {
+                written[key] = Self.write(rest, key) ? rest : nil
+            }
+        } else {
+            Self.remove(key)
+            written[key] = nil
+        }
+    }
+
     /// A shared site being separated: its cookies leave this store's saved
     /// session-cookie file too, so a relaunch can't bring them back into a
     /// space that was just signed out. The live cookies are the caller's to

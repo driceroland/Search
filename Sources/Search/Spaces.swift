@@ -305,6 +305,17 @@ enum Spaces {
         stores.first { $0.value === store }?.key
     }
 
+    /// Returns an already-instantiated store of a signed-out space without
+    /// creating one or triggering session-cookie restoration.
+    @MainActor static func existingStore(_ id: UUID) -> WKWebsiteDataStore? {
+        stores[id]
+    }
+
+    /// Returns an already-instantiated history of a signed-out space.
+    @MainActor static func existingHistory(_ id: UUID) -> History? {
+        histories[id]
+    }
+
     /// The stores of a profile's spaces signed out of the others, made so
     /// far: the ones a shared site's cookies are copied into. A store never
     /// opened this run isn't made here; it is seeded when its first page
@@ -354,7 +365,7 @@ enum Spaces {
         for history in histories.values { history.flush() }
     }
 
-    private static func historyFile(_ id: UUID) -> String { "history-space-\(id.uuidString).json" }
+    static func historyFile(_ id: UUID) -> String { "history-space-\(id.uuidString).json" }
 
     /// The shared store and every space's own made so far. Not a private
     /// tab's: each has a store of its own, out of this list on purpose, so

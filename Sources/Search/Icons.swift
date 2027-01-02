@@ -114,6 +114,18 @@ final class Favicons {
             guard light != nil || dark != nil else { continue }
             kept[site, default: [:]][page] = Page(light: light, dark: dark == light ? nil : dark, seen: now)
         }
+        applyRetention(kept)
+    }
+
+    /// Retains favicon entries whose host matches `keepList` (even when no tab
+    /// is currently open) and deletes all other entries and icon files.
+    func forgetAll(keepingSites keepList: ExitKeepList) {
+        load()
+        let kept = pages.filter { keepList.matchesHost(Favicons.host(fromSiteKey: $0.key)) }
+        applyRetention(kept)
+    }
+
+    private func applyRetention(_ kept: [String: [String: Page]]) {
         let keep = Set(kept.values.flatMap { $0.values.flatMap { [$0.light, $0.dark].compactMap { $0 } } })
         let names = Set(keep.flatMap { [$0 + ".png", $0 + ".svg"] })
         let folder = Favicons.folder
@@ -217,6 +229,21 @@ final class Favicons {
         let scheme = url.scheme?.lowercased()
         guard let port = url.port, !(scheme == "http" && port == 80), !(scheme == "https" && port == 443) else { return host }
         return "\(host):\(port)"
+    }
+
+    /// Extracts the hostname from a `pages` dictionary key (`host`, `host:port`,
+    /// `::1`, or `[::1]:8080`) for domain matching.
+    nonisolated static func host(fromSiteKey key: String) -> String {
+        if key.hasPrefix("["), let close = key.firstIndex(of: "]") {
+            return String(key[...close])
+        }
+        if let colon = key.firstIndex(of: ":"), colon == key.lastIndex(of: ":") {
+            let port = key[key.index(after: colon)...]
+            if !port.isEmpty, port.allSatisfy({ $0.isASCII && $0.isNumber }) {
+                return String(key[..<colon])
+            }
+        }
+        return key
     }
 
     /// Which page of its site an address is: its path. The query and the

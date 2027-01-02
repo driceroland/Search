@@ -35,6 +35,10 @@ final class Links: NSObject, NSApplicationDelegate {
     /// A first quit waits for an import worker to remove its temporary files.
     /// AppKit calls us again when that cleanup has finished.
     private var terminationPending = false
+    /// Prevents repeated or concurrent exit-cleanup runs during termination.
+    private var exitCleanupRunning = false
+    private var exitCleanupDone = false
+    private var exitCleanupClearedHistory = false
 
     @MainActor private static var askingToQuit = false
 
@@ -83,23 +87,11 @@ final class Links: NSObject, NSApplicationDelegate {
         let waiting = MainActor.assumeIsolated { Browser.cancelAllFileImports() }
         guard waiting else {
             terminationPending = false
-            // Session cookies a page's fetch set since the last look, which
-            // WebKit announced to nobody: read once more, three seconds at most,
-            // and the quit asked for again (a few ms measured). Not
-            // .terminateLater, whose wait runs no MainActor work nor
-            // WebKit's reply, so the read never ended. A logout, restart or
-            // shutdown isn't held up: cancelled, it would be cancelled too;
-            // the stores are read every few seconds while in use anyway.
-            if !Links.systemQuit {
-                let saving = MainActor.assumeIsolated {
-                    SessionCookies.saveBeforeQuit { sender.terminate(nil) }
+            return MainActor.assumeIsolated {
+                handleTermination(systemQuit: Links.systemQuit, prefs: Shared.prefs) {
+                    sender.terminate(nil)
                 }
-                if saving { return .terminateCancel }
             }
-            // Only once the quit goes ahead: while it waits on an import,
-            // a window closed is closed for good.
-            MainActor.assumeIsolated { Browsers.quitting = true }
-            return .terminateNow
         }
         if !terminationPending {
             terminationPending = true
@@ -119,6 +111,83 @@ final class Links: NSObject, NSApplicationDelegate {
         return .terminateCancel
     }
 
+    /// Coordinates exit cleanup and session-cookie saving during quit.
+    /// Shared by normal quits, AppleScript quits, and `Updater.relaunch()`.
+    @MainActor
+    func handleTermination(
+        systemQuit: Bool,
+        prefs: Preferences,
+        runner: (@MainActor () async -> ExitCleanup.Result)? = nil,
+        markerURL: URL = ExitCleanup.pendingMarkerURL,
+        triggerQuit: @escaping @MainActor () -> Void
+    ) -> NSApplication.TerminateReply {
+        if exitCleanupDone {
+            Browsers.quitting = true
+            return .terminateNow
+        }
+        if exitCleanupRunning {
+            return .terminateCancel
+        }
+
+        if prefs.clearOnExit {
+            // Persist a marker before cleanup begins so a crash, timeout, or
+            // system shutdown finishes recovery on the next launch.
+            ExitCleanup.writePendingMarker(
+                ExitCleanup.PendingMarker(createdAt: Date(), attempts: 0, lastIssueCount: 0, lastReason: "quit-in-progress"),
+                at: markerURL
+            )
+            if systemQuit {
+                // Do not block macOS logout, restart, or shutdown; startup
+                // recovery processes the pending marker on the next launch.
+                Browsers.quitting = true
+                return .terminateNow
+            }
+            exitCleanupRunning = true
+            Task { @MainActor [weak self] in
+                if !prefs.clearOnExitCookies {
+                    await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+                        if !SessionCookies.saveBeforeQuit(then: { done.resume() }) {
+                            done.resume()
+                        }
+                    }
+                }
+                let result: ExitCleanup.Result
+                if let runner {
+                    result = await runner()
+                } else {
+                    result = await ExitCleanup.runAll(prefs: prefs, forQuit: true)
+                }
+                if result.succeeded {
+                    ExitCleanup.removePendingMarker(at: markerURL)
+                } else {
+                    ExitCleanup.writePendingMarker(
+                        ExitCleanup.PendingMarker(
+                            createdAt: Date(),
+                            attempts: 0,
+                            lastIssueCount: result.issues.count,
+                            lastReason: result.timedOut ? "timeout" : "quit-cleanup-failed"
+                        ),
+                        at: markerURL
+                    )
+                }
+                guard let self else { return }
+                self.exitCleanupRunning = false
+                self.exitCleanupDone = true
+                self.exitCleanupClearedHistory = prefs.clearOnExitHistory
+                triggerQuit()
+            }
+            return .terminateCancel
+        }
+
+        // Feature disabled: preserve existing session-cookie save behavior.
+        if !systemQuit {
+            let saving = SessionCookies.saveBeforeQuit { triggerQuit() }
+            if saving { return .terminateCancel }
+        }
+        Browsers.quitting = true
+        return .terminateNow
+    }
+
     /// A quit sent by macOS for a logout, restart or shutdown: its Apple
     /// Event says why ('why?'), one from a menu, ⌘Q or a script doesn't.
     static var systemQuit: Bool {
@@ -133,6 +202,12 @@ final class Links: NSObject, NSApplicationDelegate {
         // And the bookmarks or downloads list saved a moment ago, still on
         // their way to the disk.
         Disk.drain()
+        // Browsers.flush() writes session/windows files, which re-creates
+        // Backups/ after exit cleanup already wiped it. Re-wipe when this
+        // quit cleared history so no tab-address backup survives on disk.
+        if exitCleanupClearedHistory {
+            Backups.wipe()
+        }
         // No app an extension started stays running once Search has gone,
         // as with Chrome (idea 1549).
         if #available(macOS 15.4, *) { ExtensionNative.stopAll() }

@@ -116,6 +116,11 @@ final class SharedSignIns {
     }
 
     private var slots: [Slot: State] = [:]
+    /// Active pause tokens used during selective cookie clearing so mirroring
+    /// cannot reintroduce cleared domains and timed-out callers can release
+    /// their pause idempotently.
+    private var nextPauseToken = 0
+    private var activePauseTokens: Set<Int> = []
     /// Sites being turned on (`copySite`), by profile and site: until the
     /// first sign-in found is in the profile's store, no store's read of the
     /// site is taken as a change, nor a store seeded from it, or a closed
@@ -265,7 +270,33 @@ final class SharedSignIns {
         shared.consider(all, in: store)
     }
 
+    static var isMirroringPaused: Bool { !shared.activePauseTokens.isEmpty }
+
+    /// Begins a mirroring pause and returns an idempotent token to release it.
+    static func beginMirrorPause() -> Int {
+        shared.nextPauseToken &+= 1
+        let token = shared.nextPauseToken
+        shared.activePauseTokens.insert(token)
+        return token
+    }
+
+    /// Releases a pause acquired with `beginMirrorPause()`. Calling it more
+    /// than once with the same token is a no-op.
+    static func endMirrorPause(_ token: Int) {
+        shared.activePauseTokens.remove(token)
+    }
+
+    /// Suspends cookie mirroring and cancels in-flight publishes for the
+    /// duration of `body`, without altering the profile's shared-site list or
+    /// any Space's independent sign-ins.
+    static func withMirroringPaused<T>(_ body: () async -> T) async -> T {
+        let token = beginMirrorPause()
+        defer { endMirrorPause(token) }
+        return await body()
+    }
+
     private func consider(_ all: [HTTPCookie], in store: WKWebsiteDataStore) {
+        guard activePauseTokens.isEmpty else { return }
         guard let key = Self.storeKey(store) else { return }
         let profile = Self.profile(of: key)
         let sharedSites = Self.sites(of: profile)
@@ -328,7 +359,7 @@ final class SharedSignIns {
         slots[Slot(store: source, site: site)] = mine
 
         Task { @MainActor in
-            let still: @MainActor () -> Bool = { Self.isShared(site, of: profile) }
+            let still: @MainActor () -> Bool = { Self.shared.activePauseTokens.isEmpty && Self.isShared(site, of: profile) }
             guard still() else { return }
             for (key, target) in targets {
                 guard still() else { return }
@@ -638,6 +669,41 @@ final class SharedSignIns {
     }
 
     // MARK: - forgetting
+
+    /// Prunes cached mirror state for `store`, keeping only cookies allowed by
+    /// `keepList` so cleared domains cannot be re-seeded when mirroring resumes.
+    /// Leaves the profile's shared-site configuration intact.
+    static func pruneSlots(in store: WKWebsiteDataStore, keeping keepList: ExitKeepList) {
+        guard let key = Self.storeKey(store) else { return }
+        shared.pruneSlots(matching: { $0 == key }, keeping: keepList)
+    }
+
+    /// Prunes cached mirror state for a store identifier (opened or not).
+    static func pruneSlots(identifier: UUID, keeping keepList: ExitKeepList) {
+        shared.pruneSlots(matching: { storeKey in
+            switch storeKey {
+            case .profile(let id), .space(let id): return id == identifier
+            }
+        }, keeping: keepList)
+    }
+
+    private func pruneSlots(matching: (StoreKey) -> Bool, keeping keepList: ExitKeepList) {
+        var next: [Slot: State] = [:]
+        for (slot, var state) in slots {
+            guard matching(slot.store) else {
+                next[slot] = state
+                continue
+            }
+            let keptCookies = state.known.filter { keepList.matchesHost($0.id.domain) }
+            if keptCookies.isEmpty && !keepList.matchesRecord(slot.site) {
+                continue
+            }
+            state.known = keptCookies
+            state.syncing = false
+            next[slot] = state
+        }
+        slots = next
+    }
 
     /// A space's or profile's store erased or emptied, by its id: nothing to
     /// compare with when it is used again. By id, not by the store: a space's
