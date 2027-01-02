@@ -55,6 +55,31 @@ final class AdWallsTests: XCTestCase {
         XCTAssertEqual(run(real, "(adsbygoogle = window.adsbygoogle || []).push({}); adsbygoogle.length").toInt32(), 1)
     }
 
+    /// Piano's test, as npttech.com/advertising.js goes about it: a checker of
+    /// its own if there is none, told what to do either way, then asked.
+    func testPianosTestFindsNoBlocker() throws {
+        let site = try XCTUnwrap(AdWalls.site(for: "www.eltiempo.com"))
+        let piano = """
+        var cookie = '';
+        (function (t) {
+          function found() { cookie = '__adblocker=true'; } function none() { cookie = '__adblocker=false'; }
+          function Checker() { this.events = []; }
+          Checker.prototype = { onDetected: function (f) { this.events.push(f); return this; }, onNotDetected: function () { return this; },
+                                setOptions: function () { return this; }, check: function () { this.events.forEach(function (f) { f(); }); } };
+          t.BlockAdBlock = new Checker();
+          if (t.blockAdBlock === undefined) t.blockAdBlock = new Checker();
+          if (typeof blockAdBlock === 'undefined') { found(); } else { blockAdBlock.onDetected(found); blockAdBlock.onNotDetected(none); }
+          blockAdBlock.setOptions({ baitClass: 'ad' }); blockAdBlock.check();
+        })(window);
+        cookie
+        """
+        XCTAssertEqual(run(context(host: "www.eltiempo.com"), piano).toString(), "__adblocker=true")
+        let c = context(host: "www.eltiempo.com")
+        c.evaluateScript(AdWalls.page(site))
+        XCTAssertEqual(run(c, piano).toString(), "__adblocker=false")
+        XCTAssertEqual(run(c, "typeof googletag").toString(), "undefined")
+    }
+
     func testOtherSitesGetNothing() {
         XCTAssertNil(AdWalls.site(for: "example.com"))
         XCTAssertNil(AdWalls.site(for: "notyoumath.it"))
@@ -80,7 +105,8 @@ final class AdWallsTests: XCTestCase {
             let before = Set(run(c, "Object.getOwnPropertyNames(this)").toArray().compactMap { $0 as? String })
             c.evaluateScript(AdWalls.page(site))
             let after = Set(run(c, "Object.getOwnPropertyNames(this)").toArray().compactMap { $0 as? String })
-            XCTAssertEqual(after.subtracting(before), ["googletag", "adsbygoogle"], host)
+            XCTAssertEqual(after.subtracting(before), 
+                           site.google ? ["googletag", "adsbygoogle"] : ["blockAdBlock"], host)
             let source = AdWalls.page(site)
             for word in ["eval", "Function(", "webkit", "postMessage"] { XCTAssertFalse(source.contains(word), word) }
         }

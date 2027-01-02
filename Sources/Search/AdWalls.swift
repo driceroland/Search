@@ -29,6 +29,12 @@ import WebKit
 //   googletag.getVersion isn't a function, or adsbygoogle.js's tag is there
 //   but adsbygoogle is undefined, replaces the page with "Sembra che tu stia
 //   usando un adblocker".
+// eltiempo.com — Piano's test (2 Jan 2027): npttech.com/advertising.js, which
+//   Shield lets through, adds an empty box with ad class names and, as the
+//   slots Shield hides hide it, writes the cookie __adblocker=true, which
+//   Piano reads before it covers an article with "Notamos que tu navegador
+//   bloquea los anuncios". The script makes its checker, blockAdBlock, only
+//   if there is none yet: it finds one whose every check says no blocker.
 //
 // Written for Search from what these pages do; no code is taken from
 // another blocker. Like YouTubeAds' page script, it carries no handler, no
@@ -44,6 +50,8 @@ enum AdWalls {
         /// googletag.getVersion and adsbygoogle, as the blocked scripts
         /// would have left them.
         let google: Bool
+        /// Piano's blockAdBlock, finding no blocker.
+        var piano = false
     }
 
     static let sites: [Site] = [
@@ -55,6 +63,7 @@ enum AdWalls {
              ],
              google: true),
         Site(hosts: ["chimica-online.it"], answered: [], google: true),
+        Site(hosts: ["eltiempo.com"], answered: [], google: false, piano: true),
     ]
 
     /// Test runs can make a local host one of the listed sites, with every
@@ -154,6 +163,21 @@ enum AdWalls {
             } catch (e) {}
             // adsbygoogle as an empty queue: pushed to, never read.
             try { if (window.adsbygoogle === undefined) window.adsbygoogle = []; } catch (e) {}
+          }
+          if (\(site.piano ? "true" : "false")) {
+            try {
+              if (window.blockAdBlock === undefined) {
+                var clear = [];
+                window.blockAdBlock = {
+                  setOptions: function () { return this; },
+                  log: function () {},
+                  on: function (detected, f) { if (!detected) clear.push(f); return this; },
+                  onDetected: function () { return this; },
+                  onNotDetected: function (f) { clear.push(f); return this; },
+                  check: function () { clear.forEach(function (f) { if (typeof f === 'function') f(); }); return true; }
+                };
+              }
+            } catch (e) {}
           }
         })();
         """
