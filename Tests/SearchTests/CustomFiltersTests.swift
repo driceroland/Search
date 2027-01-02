@@ -1,10 +1,64 @@
 import CryptoKit
+import SwiftUI
 import WebKit
 import XCTest
 @testable import Search
 
 @MainActor
 final class CustomFiltersTests: XCTestCase {
+    func testMenuOffersValidSubscriptionsAndOneLocalList() {
+        let common = FilterListMenu.lists(for: "en-US")
+        XCTAssertEqual(common.map(\.name), ["EasyList", "EasyPrivacy", "EasyList Cookie", "Fanboy's Annoyances"])
+        XCTAssertEqual(FilterListMenu.lists(for: "fr-CA").last?.name, "Liste FR")
+        for language in ["fr", "de", "es", "it", "nl", "pl", "pt", "zh-Hans", "cs", "sk", "lt",
+                         "he", "ko", "ar", "lv", "id", "vi", "bg", "da", "nb", "fi", "hi", "ro", "ru", "uk"] {
+            let lists = FilterListMenu.lists(for: language)
+            XCTAssertEqual(lists.count, 5, language)
+            XCTAssertEqual(Set(lists.map(\.url)).count, lists.count)
+            for list in lists {
+                XCTAssertEqual(CustomFilters.subscriptionURL(list.url.absoluteString), list.url)
+            }
+        }
+    }
+
+    func testShowingTheMenuFetchesNothingAndPickingOneAddsOnlyThatList() async throws {
+        _ = NSApplication.shared
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let suite = "shield-custom-\(UUID())"
+        let settings = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { settings.removePersistentDomain(forName: suite) }
+        let store = try XCTUnwrap(WKContentRuleListStore(url: directory))
+        let shield = Shield(store: store, settings: settings)
+        var downloads: [URL] = []
+        let filters = CustomFilters(settings: settings, cache: directory.appendingPathComponent("filters"),
+                                    store: store, shield: shield, fetch: { url in
+            downloads.append(url)
+            return Data("subscription-pixel.js".utf8)
+        })
+        defer { filters.setEnabled(false) }
+        filters.setEnabled(true)
+        let menu = NSHostingView(rootView: FilterListMenu(custom: filters))
+        menu.frame.size = menu.fittingSize
+        menu.layoutSubtreeIfNeeded()
+        await Task.yield()
+        XCTAssertTrue(filters.lists.isEmpty)
+        XCTAssertTrue(downloads.isEmpty)
+
+        let item = try XCTUnwrap(menu.rootView.items.first)
+        let url = item.url
+        XCTAssertFalse(item.disabled)
+        item.action()
+        item.action()
+        XCTAssertTrue(try XCTUnwrap(menu.rootView.items.first).disabled)
+        try await wait { filters.ruleCount == 1 && !filters.refreshing }
+        XCTAssertEqual(filters.lists, [url.absoluteString])
+        XCTAssertEqual(downloads, [url])
+        filters.remove(url.absoluteString)
+        XCTAssertFalse(try XCTUnwrap(menu.rootView.items.first).disabled)
+    }
+
     func testOnlyAcceptsHTTPSSubscriptionURLs() {
         XCTAssertEqual(CustomFilters.subscriptionURL(" HTTPS://EXAMPLE.COM:443/a?b=1#part ")?.absoluteString,
                        "https://example.com/a?b=1")
