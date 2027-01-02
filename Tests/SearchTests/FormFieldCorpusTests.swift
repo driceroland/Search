@@ -181,6 +181,30 @@ final class FormFieldCorpusTests: XCTestCase {
         XCTAssertEqual(answer?["heard"] as? Int, 1)
     }
 
+    func testScrollingOnlyFollowsAFieldWhenThereIsOne() async throws {
+        let web = try await load("urssaf-login-password")
+        let calls = try await call(web, """
+            const frame = window.requestAnimationFrame;
+            let count = 0;
+            window.requestAnimationFrame = function (callback) {
+                count++;
+                return frame.call(window, callback);
+            };
+            try {
+                const box = document.querySelector('[data-probe]');
+                box.blur();
+                document.dispatchEvent(new Event('focusin'));
+                window.dispatchEvent(new Event('scroll'));
+                const plain = count;
+                box.focus();
+                window.dispatchEvent(new Event('scroll'));
+                window.dispatchEvent(new Event('scroll'));
+                return [plain, count];
+            } finally { window.requestAnimationFrame = frame; }
+            """)
+        XCTAssertEqual(calls as? [Int], [0, 1])
+    }
+
     func testRemovingAFocusedFormDismissesItsSuggestions() async throws {
         let web = try await load("urssaf-login-password")
         _ = try await call(web, "document.querySelector('[data-probe]').focus(); return true;")
