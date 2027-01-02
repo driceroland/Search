@@ -8360,7 +8360,8 @@ enum ExtensionShims {
                 return node(hit.node, parent: hit.parent, index: hit.index, deep: false)
             }
         case "bookmarks.getRecent":
-            let count = (first as? Int) ?? 10
+            // Never below none: suffix() stops the app on a negative length.
+            let count = max(0, (first as? Int) ?? 10)
             return flat(browser.bookmarks.roots).filter { !$0.node.isFolder }.suffix(count).reversed()
                 .map { node($0.node, parent: $0.parent, index: $0.index, deep: false) }
         case "bookmarks.search":
@@ -9120,7 +9121,8 @@ enum ExtensionShims {
 
         // MARK: sessions — the tabs you closed
         case "sessions.getRecentlyClosed":
-            let limit = (first as? [String: Any])?["maxResults"] as? Int ?? 25
+            // Never below none: prefix() stops the app on a negative length.
+            let limit = max(0, (first as? [String: Any])?["maxResults"] as? Int ?? 25)
             return browser.ghosts.reversed().prefix(limit).map { ghost in
                 ["lastModified": Int(Date().timeIntervalSince1970),
                  "tab": ["sessionId": ghost.id.uuidString, "url": ghost.url.absoluteString, "title": ghost.title,
