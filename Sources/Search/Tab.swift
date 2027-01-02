@@ -4375,6 +4375,9 @@ final class PageView: WKWebView, NSTextContent {
     /// page in it itself; Search adding them again showed each one twice.
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
+        if #available(macOS 15.4, *), configuration.webExtensionController != nil {
+            menu.showExtensionIcons()
+        }
         let link = menuLink
         menuLink = nil
         // Over a picture (ImageRelay, told just before this menu, for this
@@ -4528,6 +4531,7 @@ final class PageView: WKWebView, NSTextContent {
         // comes up, the way a hand would choose it, and the menu goes.
         if Store.testing, let title = PageView.picking {
             PageView.picking = nil
+            PageView.lastMenuIcons = menu.items.filter(\.drawsImage).map(\.title)
             PageView.lastMenu = menu.items.filter { !$0.isSeparatorItem }.map { item in
                 item.submenu.map { sub in item.title + " › " + sub.items.filter { !$0.isSeparatorItem }.map(\.title).joined(separator: " | ") } ?? item.title
             }
@@ -4581,6 +4585,7 @@ final class PageView: WKWebView, NSTextContent {
     static var picking: String?
     /// The titles of the last menu the bench's linkmenu opened.
     static var lastMenu: [String] = []
+    static var lastMenuIcons: [String] = []
     var searchName: (() -> String?)?
     var onSearch: ((String) -> Void)?
     private var selection: String?
