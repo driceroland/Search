@@ -33,13 +33,11 @@ final class SpaceSwipe {
     /// A mouse's wheel over the tabs, as steps between spaces: each notch
     /// one, however quickly they come (SpaceWheel.swift).
     private var wheel = WheelSteps()
-    /// Until when a new gesture is let go by: the hand that just brought a
-    /// space is often still moving, and its next stroke would take one more.
+    /// The rest window after taking a space; a short counter-stroke may
+    /// be the hand coming back rather than another intended swipe.
     private var resting = Date.distantPast
-    /// A gesture let go by while resting, kept whole, glide included.
-    private var ignoring = false
-    /// A gesture begun while resting: let go by only once it shows it goes
-    /// back the way the last space came (see moved).
+    /// A gesture begun while resting: a short return of the hand is
+    /// kept, but a full stroke back can take the rows again (see moved).
     private var early = false
     /// Which way the last space came: 1 the next, -1 the one before.
     private var lastStep = 0
@@ -80,9 +78,8 @@ final class SpaceSwipe {
 
     /// How long after a space comes before another can.
     static let rest: TimeInterval = 0.4
-    /// How long after a stroke a stroke the other way is the hand coming
-    /// back, let go by (began): for all of `rest`, a quick stroke back to
-    /// the space just left often did nothing.
+    /// How long after a stroke a short stroke back might be the hand
+    /// coming back rather than another intended swipe.
     static let back: TimeInterval = 0.2
 
     /// How far the fingers have to go for the next space to come: 50
@@ -653,7 +650,6 @@ final class SpaceSwipe {
         case .began:
             fingersDown = true
             gliding = false
-            ignoring = false
             // Only a gesture that starts over the tabs, and not over a field
             // being typed in: there it moves along the text (RoomyField).
             guard overTabs(event, in: browser), !overEditing(event) else {
@@ -661,21 +657,14 @@ final class SpaceSwipe {
                 return false
             }
             began()
-            if ignoring { return true }
             return moved(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY)
         case .changed:
-            if ignoring { return true }
             guard tracking else { return false }
             return moved(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY)
         case .ended, .cancelled:
             fingersDown = false
             // Fingers lifted without going anywhere: the space can come.
-            if !tracking, SwipeGlide.idle { landSoon(browser) }
-            if ignoring {
-                ignoring = false
-                gliding = true
-                return true
-            }
+            if !tracking || !holding, SwipeGlide.idle { landSoon(browser) }
             guard tracking else { return false }
             let taken = axis == .across
             ended(cancelled: event.phase == .cancelled)
@@ -697,12 +686,9 @@ final class SpaceSwipe {
         axis = .undecided
         gathered = .zero
         trail = []
-        // Just after a space came, the hand's next stroke is let go by if
-        // it goes back the way it came (moved): that is the hand coming back.
-        // On the same way it is the next space, quickly — every stroke let
-        // go by for 0.4 s, a quick run across the spaces stalled at each.
+        // Just after a space came, wait for a full stroke before taking
+        // the rows back; the next stroke in the same direction is immediate.
         early = now <= resting.addingTimeInterval(SpaceSwipe.back - SpaceSwipe.rest)
-        ignoring = false
         tracking = true
         dropRing()
         // Another profile's space past either end, drawn for the fingers to
@@ -802,14 +788,11 @@ final class SpaceSwipe {
         }
         guard axis == .across else { return false }
         if early {
-            early = false
-            // Fingers to the left bring the next space (ended).
+            // A short return of the hand and its momentum are consumed
+            // without interrupting the glide; a full stroke can reverse it.
             let step = gathered.width < 0 ? 1 : -1
-            if step != lastStep {
-                ignoring = true
-                tracking = false
-                return true
-            }
+            guard step == lastStep || abs(gathered.width) >= SpaceSwipe.enough(for: browser) else { return true }
+            early = false
         }
         // Bookmarks or Downloads on screen: the rows stay aside, and the
         // stroke only says which way the pages go as it ends.
