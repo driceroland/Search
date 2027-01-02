@@ -1560,6 +1560,8 @@ final class Bench {
             let web = tab.web
             let inView = NSPoint(x: x, y: web.isFlipped ? y : web.bounds.height - y)
             let point = web.convert(inView, to: nil)
+            PageView.lastMenu = []
+            PageView.lastMenuIcons = []
             PageView.picking = pick
             for type in [NSEvent.EventType.rightMouseDown, .rightMouseUp] {
                 guard let event = NSEvent.mouseEvent(
@@ -1576,6 +1578,7 @@ final class Bench {
                     "urls": browser.tabs.map { $0.address?.absoluteString ?? "" },
                     "active": browser.activeID.flatMap { id in browser.tabs.first { $0.id == id } }.map { Bench.short($0) } ?? "",
                     "menu": PageView.lastMenu,
+                    "icons": PageView.lastMenuIcons,
                 ])
             }
 
