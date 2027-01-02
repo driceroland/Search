@@ -114,6 +114,13 @@ final class MarkdownTests: XCTestCase {
         XCTAssertTrue(out.contains("<a href=\"https://www.example.test\">www.example.test</a>!"))
     }
 
+    func testAnAddressWrittenAsALinksTextIsNotALinkOfItsOwn() {
+        XCTAssertEqual(html("See [www.example.test](https://www.example.test/docs/install)."),
+                       "<p>See <a href=\"https://www.example.test/docs/install\">www.example.test</a>.</p>")
+        XCTAssertEqual(html("See [https://x.example.test/a][r].\n\n[r]: https://y.example.test/b"),
+                       "<p>See <a href=\"https://y.example.test/b\">https://x.example.test/a</a>.</p>")
+    }
+
     // MARK: - inline
 
     func testEmphasis() {

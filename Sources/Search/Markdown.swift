@@ -698,7 +698,10 @@ private struct Inline {
     /// The parts that are already HTML — code, links, tags — stand aside as
     /// placeholders while emphasis is worked out over what is left, so that
     /// an asterisk inside a URL or a code span is never read as one.
-    func render(_ text: String, depth: Int = 0, bounded: Bool = false) -> String {
+    /// `linked`: the text of a link, where an address written out bare stays
+    /// text, as on GitHub. A link of its own there would close the one it is
+    /// in, and the words would go to the address they spell out.
+    func render(_ text: String, depth: Int = 0, bounded: Bool = false, linked: Bool = false) -> String {
         if depth >= 32 || (bounded && text.utf8.count > Markdown.LocalRendering.maxInlineBytes) {
             return Markdown.escape(text)
         }
@@ -767,7 +770,7 @@ private struct Inline {
                 let save = scanner.position
                 if let (label, address, title) = link(&scanner) {
                     flush()
-                    let inner = render(label, depth: depth + 1, bounded: bounded)
+                    let inner = render(label, depth: depth + 1, bounded: bounded, linked: true)
                     if let target = Markdown.address(address, base: base) {
                         let caption = title.map { " title=\"\(Markdown.escape($0))\"" } ?? ""
                         out += keep("<a href=\"\(Markdown.escape(target))\"\(caption)>\(inner)</a>")
@@ -790,7 +793,7 @@ private struct Inline {
             case "h", "w":
                 let apart = pending.last.map { !$0.isLetter && !$0.isNumber } ?? true
                 let looks = scanner.rest.starts(with: "http") || scanner.rest.starts(with: "www.")
-                if apart, looks, let (html, length) = bare(Array(scanner.rest.prefix(2000))) {
+                if !linked, apart, looks, let (html, length) = bare(Array(scanner.rest.prefix(2000))) {
                     flush()
                     out += keep(html)
                     scanner.position += length
