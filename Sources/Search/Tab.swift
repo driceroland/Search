@@ -1194,6 +1194,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// most: the quiet sign beside its title offers them (BlockedPopups.swift).
     /// Gone with the page.
     @Published var blockedPopups: [BlockedPopup] = []
+    /// The sites whose pages tried a pop-under in this tab, from a press on
+    /// no button (see PopUnders). In memory, gone with the tab.
+    var popUnderSites: Set<String> = []
     /// A private tab's own Always Allow: only for as long as the tab, never
     /// written anywhere, as its Keep This Site Awake.
     var popupSites: Set<String> = []

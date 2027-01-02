@@ -6,7 +6,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../Sources/Search/PopupGesture.swift'), 'utf8');
-const script = source.match(/static let script = """\n([\s\S]*?)\n    """/)[1];
+const script = source.match(/static let script = """\n([\s\S]*?)\n    """/)[1]
+  // As Swift reads it: a backslash is written twice there.
+  .replaceAll('\\\\', '\\');
 const listeners = new Map();
 const sent = [];
 vm.runInNewContext(script, {
@@ -35,11 +37,11 @@ event('keyup', { key: 'Enter' });
 event('mousedown');
 event('click', { detail: 0 });
 event('contextmenu');
-assert.deepEqual(sent, ['input', 'input', 'click', 'menu']);
+assert.deepEqual(sent, ['input', 'input+mouse', 'click', 'menu+mouse']);
 event('mousedown', { button: 1 });
-assert.equal(sent.at(-1), 'middle');
+assert.equal(sent.at(-1), 'middle+mouse');
 event('mousedown', { button: 0 });
-assert.equal(sent.at(-1), 'input');
+assert.equal(sent.at(-1), 'input+mouse');
 event('keydown', { key: ' ', repeat: false });
 assert.equal(sent.at(-1), 'input');
 console.log('Popup gesture listener: trusted input accepted; synthetic, repeated and modifier keys refused.');

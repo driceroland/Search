@@ -12973,8 +12973,13 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
            PopUnders.refuses(target: action.request.url, page: opener.committed ?? webView.url,
                              frameScheme: action.sourceFrame.securityOrigin.protocol,
                              frameHost: action.sourceFrame.securityOrigin.host,
-                             link: opener.popupGesture.link, sized: popup),
+                             link: opener.popupGesture.link, sized: popup,
+                             button: opener.popupGesture.control,
+                             tried: opener.popUnderSites.contains(BlockedPopups.site(of: opener.committed ?? webView.url) ?? "")),
            !popupsAllowed(opener, from: action.sourceFrame, top: opener.committed ?? webView.url) {
+            if !opener.popupGesture.control, let site = BlockedPopups.site(of: opener.committed ?? webView.url) {
+                opener.popUnderSites.insert(site)
+            }
             opener.noteBlocked(action.request.url)
             return nil
         }

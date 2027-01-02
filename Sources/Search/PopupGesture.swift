@@ -31,13 +31,16 @@ struct PopupGesture {
     /// the link it was on, if any (see PopUnders).
     private(set) var pointer = false
     private(set) var link: URL?
+    /// The press was on a button the page shows as one, with words on it:
+    /// what it opens is what was asked for (see PopUnders).
+    private(set) var control = false
     /// Which interaction this is, kept across clear(), and the tab the
     /// page's own window for it became (see opened(_:) and claim()).
     private var serial = 0
     private var made: (serial: Int, tab: UUID)?
 
     mutating func record(origin: String?, kind: String, mainFrame: Bool = false, command: Bool = false, shift: Bool = false,
-                         pointer: Bool = false, link: URL? = nil,
+                         pointer: Bool = false, link: URL? = nil, control: Bool = false,
                          now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         // A press of the middle button is an input like any other; it only
         // says where the window it grants goes.
@@ -47,7 +50,7 @@ struct PopupGesture {
         // grant a second window after the first event already opened one,
         // even when the button was held for most of the activation window.
         if kind != "input", input, self.origin == origin, now >= time, now - time <= 5 {
-            if kind == "menu" { menu = true; self.pointer = false }
+            if kind == "menu" { menu = true; self.pointer = false; self.control = false }
             if self.link == nil { self.link = link }
             return
         }
@@ -65,6 +68,7 @@ struct PopupGesture {
         self.shift = shift
         self.pointer = pointer && kind != "menu"
         self.link = link
+        self.control = control && self.pointer
     }
 
     mutating func take(origin: String?, mainFrame: Bool = false, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
@@ -186,6 +190,49 @@ final class PopupGestureRelay: NSObject, WKScriptMessageHandler {
     static let script = """
     (() => {
       const keys = new Set();
+      const roles = ['button', 'link', 'menuitem', 'option'];
+      // What was pressed, when it isn't a link to another page. Read on the
+      // press itself, before the page's own listeners run.
+      function pressed(e, href) {
+        const path = e.composedPath().filter((n) => n.nodeType === 1);
+        const here = location.href.split('#')[0];
+        // href="#" and javascript: are a button's, not a link's.
+        if (href && !/^javascript:/i.test(href) && !(href.includes('#') && href.split('#')[0] === here)) {
+          return { button: false, href: '' };
+        }
+        let to = '';
+        // An address written out as the thing to press, as Gmail's
+        // "Go to link:" is.
+        const words = path[0] && path[0].childElementCount === 0 ? (path[0].textContent || '').trim() : '';
+        if (words.length < 2000 && /^https?:\\/\\/[^\\s\\/]+\\S*$/i.test(words)) to = words;
+        else if (/^www\\.[^\\s\\/]+\\S*$/i.test(words) && words.length < 2000) to = 'https://' + words;
+        const control = path.find((n) => {
+          const tag = n.localName;
+          return tag === 'button' || tag === 'a' || (tag === 'input' && ['submit', 'button', 'image'].includes(n.type))
+            || roles.includes((n.getAttribute('role') || '').toLowerCase());
+        });
+        if (!control) return { button: false, href: to };
+        if (!to && control.form && ['submit', 'image'].includes(control.type)) {
+          const into = control.getAttribute('formtarget') || control.form.getAttribute('target') || '';
+          if (into && into !== '_self' && typeof control.formAction === 'string') to = control.formAction;
+        }
+        // Seen, with words or a named picture on it, and the size of a
+        // button: not a sheet of glass laid over the page.
+        const box = control.getBoundingClientRect();
+        const seen = control.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+        const named = (control.localName === 'input' ? control.value || control.alt : control.innerText) || '';
+        const pictured = [...control.querySelectorAll('img[alt]')].some((i) => i.alt.trim());
+        // Nor a player's own button, over its video or its frame.
+        const player = [...document.querySelectorAll('video, iframe, embed, object')].some((v) => {
+          const b = v.getBoundingClientRect();
+          return b.width > 0 && b.height > 0 && e.clientX >= b.left && e.clientX <= b.right
+            && e.clientY >= b.top && e.clientY <= b.bottom;
+        });
+        return {
+          button: seen && box.width * box.height <= 90000 && (!!named.trim() || pictured) && !player,
+          href: to,
+        };
+      }
       function note(e) {
         if (!e.isTrusted) return;
         if (e.type === 'keydown' && (e.key === 'Escape' ||
@@ -210,6 +257,16 @@ final class PopupGestureRelay: NSObject, WKScriptMessageHandler {
             break;
           }
         }
+        // A button, or what the page uses as one, says so with '+button', and
+        // names where its form goes or the address it shows (see PopUnders).
+        let button = false;
+        if (mouse && e.type !== 'contextmenu') {
+          try {
+            const on = pressed(e, href);
+            button = on.button;
+            if (on.href) href = on.href;
+          } catch (x) {}
+        }
         // A menu can open the link in another browser. Never offer an
         // address cut off at the relay's limit.
         if (e.type === 'contextmenu' && href.length > 2000) href = '';
@@ -217,6 +274,7 @@ final class PopupGestureRelay: NSObject, WKScriptMessageHandler {
           (e.type === 'click' ? 'click' : e.type === 'contextmenu' ? 'menu'
             : e.type === 'mousedown' && e.button === 1 ? 'middle' : 'input')
           + (e.metaKey ? '+cmd' : '') + (e.shiftKey ? '+shift' : '') + (mouse ? '+mouse' : '')
+          + (button ? '+button' : '')
           + (href ? '\\n' + href.slice(0, 2000) : ''));
       }
       addEventListener('mousedown', note, true);
@@ -243,14 +301,15 @@ final class PopupGestureRelay: NSObject, WKScriptMessageHandler {
     }
 
     /// "input", or "input+cmd+shift" with the keys held (#1888), "+mouse"
-    /// for a press of the mouse, and the link it was on after a line break.
-    nonisolated static func read(_ body: String) -> (kind: String, command: Bool, shift: Bool, mouse: Bool, link: URL?)? {
+    /// for a press of the mouse, "+button" for one on a button, and the link
+    /// it was on after a line break.
+    nonisolated static func read(_ body: String) -> (kind: String, command: Bool, shift: Bool, mouse: Bool, button: Bool, link: URL?)? {
         let lines = body.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
         let parts = (lines.first.map(String.init) ?? "").split(separator: "+").map(String.init)
         guard let kind = parts.first, ["input", "middle", "click", "menu"].contains(kind),
-              Set(parts.dropFirst()).isSubset(of: ["cmd", "shift", "mouse"]) else { return nil }
+              Set(parts.dropFirst()).isSubset(of: ["cmd", "shift", "mouse", "button"]) else { return nil }
         let link = lines.count > 1 ? URL(string: String(lines[1])) : nil
-        return (kind, parts.contains("cmd"), parts.contains("shift"), parts.contains("mouse"), link)
+        return (kind, parts.contains("cmd"), parts.contains("shift"), parts.contains("mouse"), parts.contains("button"), link)
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -263,7 +322,7 @@ final class PopupGestureRelay: NSObject, WKScriptMessageHandler {
             tab.popupGesture.record(origin: PopupGesture.origin(message.frameInfo), kind: press.kind,
                                      mainFrame: message.frameInfo.isMainFrame,
                                      command: press.command, shift: press.shift,
-                                     pointer: press.mouse, link: press.link)
+                                     pointer: press.mouse, link: press.link, control: press.button)
         }
     }
 }

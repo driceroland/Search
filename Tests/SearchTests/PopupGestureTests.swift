@@ -303,6 +303,38 @@ final class PopupGestureTests: XCTestCase {
         XCTAssertFalse(refuses("about:blank"))
     }
 
+    /// A button's press opens what it likes, until its site tried a
+    /// pop-under from a press on none (ideas 2503, 2227).
+    func testAButtonsTabIsNotAPopUnderUntilItsSiteTriedOne() {
+        func refuses(button: Bool, tried: Bool) -> Bool {
+            PopUnders.refuses(target: URL(string: "https://bank.example/pay"), page: URL(string: "https://bills.example/"),
+                              frameScheme: "https", frameHost: "bills.example", link: nil, sized: false,
+                              button: button, tried: tried)
+        }
+        XCTAssertFalse(refuses(button: true, tried: false))
+        XCTAssertTrue(refuses(button: true, tried: true))
+        XCTAssertTrue(refuses(button: false, tried: false))
+        XCTAssertEqual(PopupGestureRelay.read("input+mouse+button")?.button, true)
+        XCTAssertEqual(PopupGestureRelay.read("input+mouse")?.button, false)
+    }
+
+    /// The button is the press's, not the click's that follows it, nor an
+    /// earlier press's; a menu or a key has none.
+    func testTheButtonIsThePresss() {
+        var gesture = PopupGesture()
+        gesture.record(origin: "a", kind: "input", pointer: true, control: true, now: 1)
+        gesture.record(origin: "a", kind: "click", pointer: true, now: 1.1)
+        XCTAssertTrue(gesture.control)
+        gesture.record(origin: "a", kind: "input", pointer: true, now: 2)
+        gesture.record(origin: "a", kind: "click", pointer: true, control: true, now: 2.1)
+        XCTAssertFalse(gesture.control)
+        gesture.record(origin: "a", kind: "input", pointer: true, control: true, now: 3)
+        gesture.record(origin: "a", kind: "menu", now: 3.1)
+        XCTAssertFalse(gesture.control)
+        gesture.record(origin: "a", kind: "input", control: true, now: 4)
+        XCTAssertFalse(gesture.control)
+    }
+
     func testRelaySaysWhichKeysWereHeld() throws {
         let context = try XCTUnwrap(JSContext())
         context.evaluateScript("""
