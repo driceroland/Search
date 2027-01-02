@@ -405,10 +405,33 @@ enum Spaces {
     /// The history a signed-out space keeps alone, for the same space under
     /// the id it has in another profile (MoveProfile.swift): the file, as it
     /// now is, before anything there reads it.
-    @MainActor static func copyHistoryOfItsOwn(from id: UUID, to other: UUID) {
+    /// False when there is one and it couldn't be copied.
+    @MainActor static func copyHistoryOfItsOwn(from id: UUID, to other: UUID) -> Bool {
         histories[id]?.flush()
         Disk.drain()
-        try? FileManager.default.copyItem(at: Store.file(historyFile(id)), to: Store.file(historyFile(other)))
+        let from = Store.file(historyFile(id))
+        guard FileManager.default.fileExists(atPath: from.path) else { return true }
+        return (try? FileManager.default.copyItem(at: from, to: Store.file(historyFile(other)))) != nil
+    }
+
+    /// A space about to go, said before the write that takes it out of the
+    /// list: a quit right after that write still has what it kept alone
+    /// erased, at the next launch. One still in the list then stays (sweep).
+    @MainActor static func willErase(_ id: UUID) {
+        let pending = Set(Store.settings.stringArray(forKey: "spaces.erasing") ?? []).union([id.uuidString])
+        Store.settings.set(pending.sorted(), forKey: "spaces.erasing")
+    }
+
+    /// At launch, for a run that ended between the two: a deleted space's
+    /// saved session cookies, history, tabs and pins, then its store.
+    @MainActor static func finishErasing() {
+        for id in (Store.settings.stringArray(forKey: "spaces.erasing") ?? []).compactMap(UUID.init) where known[id] == nil {
+            SessionCookies.forget(identifier: id)
+            forgetHistoryOfItsOwn(id)
+            Session.erase(space: id, .byYou)
+            Pins.forget(id)
+        }
+        sweep()
     }
 
     /// A store made by identifier, emptied now and removed once WebKit lets
@@ -431,8 +454,7 @@ enum Spaces {
                 store.removeData(ofTypes: everything, modifiedSince: .distantPast) {}
             }
         }
-        let pending = Set(Store.settings.stringArray(forKey: "spaces.erasing") ?? []).union([id.uuidString])
-        Store.settings.set(pending.sorted(), forKey: "spaces.erasing")
+        willErase(id)
         sweep()
         for delay in [3.0, 15.0] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { sweep() }
@@ -441,7 +463,14 @@ enum Spaces {
 
     /// Every store of a deleted space that is still there, tried again.
     @MainActor static func sweep() {
-        let pending = Store.settings.stringArray(forKey: "spaces.erasing") ?? []
+        var pending = Store.settings.stringArray(forKey: "spaces.erasing") ?? []
+        // Never a space that is there: one whose move didn't happen, or that
+        // another Mac brought back.
+        let back = pending.filter { UUID(uuidString: $0).map { known[$0] != nil } == true }
+        if !back.isEmpty {
+            pending.removeAll(where: back.contains)
+            Store.settings.set(pending, forKey: "spaces.erasing")
+        }
         guard !pending.isEmpty else { return }
         // WebKit's removal answers on its main run loop, which only its own
         // objects set up: asked first thing in a run — a deleted profile's

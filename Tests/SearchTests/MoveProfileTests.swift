@@ -236,11 +236,106 @@ final class MoveProfileTests: XCTestCase {
     }
 
     func testWhatIsSaid() {
-        let shared = Browser.spaceMoveDetail(profile: "Job", own: false, unsaved: false, iCloud: false, folder: false)
-        XCTAssertTrue(shared.contains("sign in again"))
-        XCTAssertTrue(shared.contains("History and bookmarks stay here"))
-        XCTAssertTrue(Browser.spaceMoveDetail(profile: "Job", own: true, unsaved: false, iCloud: false, folder: false).contains("erased"))
-        XCTAssertTrue(Browser.spaceMoveDetail(profile: "Job", own: false, unsaved: false, iCloud: true, folder: false).contains("iPhone"))
+        func said(own: Bool = false, unsaved: Bool = false, iCloud: Bool = false, folder: Bool = false) -> String {
+            Browser.spaceMoveDetail(from: "Personal", profile: "Job", own: own, unsaved: unsaved, iCloud: iCloud, folder: folder)
+        }
+        XCTAssertTrue(said().contains("sign in again"))
+        XCTAssertTrue(said().contains("history and bookmarks stay in “Personal”"))
+        XCTAssertFalse(said().contains("erased"))
+        XCTAssertTrue(said(own: true).contains("sign-ins are erased, and that can't be undone"))
+        XCTAssertTrue(said(iCloud: true).contains("deleted from your iPhone"))
+        XCTAssertTrue(said(folder: true).contains("“Job” profile"))
+    }
+
+    /// A folder in a file's place: every write of that file fails, as on a
+    /// full disk, and nothing says so.
+    private func blocking(_ name: String, _ body: () throws -> Void) throws {
+        let file = Store.file(name), aside = Store.file(name + ".aside")
+        Disk.drain()
+        let had = FileManager.default.fileExists(atPath: file.path)
+        if had { try FileManager.default.moveItem(at: file, to: aside) }
+        try FileManager.default.createDirectory(at: file.appendingPathComponent("x"), withIntermediateDirectories: true)
+        defer {
+            Disk.drain()
+            try? FileManager.default.removeItem(at: file)
+            if had { try? FileManager.default.moveItem(at: aside, to: file) }
+        }
+        try body()
+    }
+
+    func testPinsThatCantBeWrittenKeepTheSpaceWhereItIs() throws {
+        for name in ["pins.json", "pin-folders.json"] {
+            let work = filled()
+            let pins = Pins.defs(work.id), row = urls(work.id)
+            let browser = window(at: Space.firstID)
+            try blocking(name) { XCTAssertNil(browser.move(space: work.id, toProfile: other.id), name) }
+            XCTAssertTrue(Spaces.read(profile: Profile.personalID).contains { $0.id == work.id }, name)
+            XCTAssertEqual(Spaces.read().filter { $0.name == "Work" }.count, 1, name)
+            XCTAssertEqual(Pins.defs(work.id), pins, name)
+            XCTAssertEqual(urls(work.id), row, name)
+            browser.deleteSpace(work.id)
+        }
+    }
+
+    func testTabsThatCantBeSavedThereStayHere() throws {
+        let work = filled()
+        let browser = window(at: work.id)
+        _ = window(at: other.home)
+        let moving = browser.tabs.filter { $0.title == "loose" }
+        try blocking("session-\(other.home.uuidString).json") {
+            XCTAssertFalse(browser.move(moving, toSpace: other.home, ofProfile: other.id))
+        }
+        XCTAssertTrue(browser.tabs.contains { $0 === moving.first })
+    }
+
+    /// A quit right after spaces.json: the next launch erases what the old
+    /// space kept alone; one before it erases nothing.
+    func testAQuitAroundTheMoveErasesOnlyWhatMoved() throws {
+        func pending() -> [String] { Store.settings.stringArray(forKey: "spaces.erasing") ?? [] }
+        let alone = filled("Alone", shares: false)
+        let history = Store.file("history-space-\(alone.id.uuidString).json")
+        try Data("{}".utf8).write(to: history)
+        Spaces.willErase(alone.id)
+        Spaces.finishErasing()
+        Disk.drain()
+        XCTAssertFalse(pending().contains(alone.id.uuidString), "still in the list: it stays")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: history.path))
+        XCTAssertEqual(Pins.defs(alone.id).count, 2)
+        XCTAssertEqual(urls(alone.id).count, 5)
+        Spaces.willErase(alone.id)
+        Spaces.write(Spaces.read().filter { $0.id != alone.id })
+        Spaces.finishErasing()
+        Disk.drain()
+        XCTAssertTrue(pending().contains(alone.id.uuidString))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: history.path))
+        XCTAssertTrue(Pins.defs(alone.id).isEmpty)
+        XCTAssertFalse(Session.holds(alone.id))
+    }
+
+    func testThereAndBackKeepsIt() throws {
+        let work = filled()
+        let rows = urls(work.id), pins = Pins.defs(work.id)
+        let there = try XCTUnwrap(window(at: Space.firstID).move(space: work.id, toProfile: other.id))
+        let back = try XCTUnwrap(window(at: other.home).move(space: there, toProfile: Profile.personalID))
+        XCTAssertEqual(urls(back), rows)
+        XCTAssertEqual(Pins.defs(back), pins)
+        XCTAssertEqual(Pins.onDisk(back), pins.map(\.id))
+        XCTAssertEqual(Spaces.read().filter { $0.name == "Work" }.map(\.id), [back])
+        XCTAssertNil(browsers[0].move(space: work.id, toProfile: other.id), "the old id moves nothing twice")
+    }
+
+    func testSameTabsInEveryWindowGoOnce() throws {
+        Shared.prefs.mirrorsTabs = true
+        let work = filled()
+        let first = window(at: work.id), second = window(at: work.id)
+        first.joinTwins()
+        second.joinTwins()
+        let before = urls(work.id).sorted()
+        XCTAssertEqual(second.tabs.filter { $0.pin == nil && $0.title == "loose" }.count, 1)
+        let id = try XCTUnwrap(second.move(space: work.id, toProfile: other.id))
+        XCTAssertEqual(urls(id).sorted(), before)
+        XCTAssertTrue(Session.read(space: id).tabs.allSatisfy { $0.twinID == nil })
+        XCTAssertFalse([first, second].contains { $0.spaceID == work.id || $0.parked[work.id] != nil })
     }
 
     /// Another Mac on the same folder: the space goes from the one profile's

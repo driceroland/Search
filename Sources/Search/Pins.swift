@@ -80,6 +80,11 @@ enum Pins {
         return bySpace[space] ?? []
     }
 
+    /// The pins pins.json itself says a space has: what a launch would find.
+    static func onDisk(_ space: UUID) -> [UUID] {
+        ((try? Data(contentsOf: file)).flatMap(decode)?.bySpace[space] ?? []).map(\.id)
+    }
+
     /// The pins every space of a profile shows, in their order.
     static func shared(_ profile: UUID) -> [PinDef] {
         load()

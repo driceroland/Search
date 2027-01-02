@@ -625,6 +625,11 @@ enum PinFolders {
         NotificationCenter.default.post(name: Pins.changed, object: browser, userInfo: ["space": space])
     }
 
+    /// The folders the file itself says a space has.
+    static func onDisk(_ space: UUID) -> [UUID] {
+        ((try? Data(contentsOf: file)).map(decode)?[space] ?? []).map(\.id)
+    }
+
     /// A space deleted: its folders go with it.
     static func forget(_ space: UUID) {
         load()

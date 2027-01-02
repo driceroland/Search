@@ -51,6 +51,7 @@ extension Browser {
         Browser.unsaved(among: pages) { [weak self] unsaved in
             Ask.sure("Move “\(space.name)” to “\(profile.name)”?",
                      detail: Browser.spaceMoveDetail(
+                        from: Profiles.shared.profile(self?.profileID ?? Profile.personalID).name,
                         profile: profile.name, own: own, unsaved: unsaved,
                         iCloud: ICloudSync.shared.on && (self?.profileID == Profile.personalID),
                         folder: Sync.shared.on),
@@ -60,16 +61,17 @@ extension Browser {
         }
     }
 
-    nonisolated static func spaceMoveDetail(profile: String, own: Bool, unsaved: Bool, iCloud: Bool, folder: Bool) -> String {
+    nonisolated static func spaceMoveDetail(from: String, profile: String, own: Bool, unsaved: Bool, iCloud: Bool, folder: Bool) -> String {
         var said = own
-            ? "Its tabs and pins open again there signed out, so you'll need to sign in again: the cookies and sign-ins it kept alone are erased from this Mac. Its own history goes with it."
-            : "Its tabs and pins open again there with the sign-ins of “\(profile)”, so you may need to sign in again. History and bookmarks stay here."
-        if unsaved { said += " Text typed in a page and not sent may be lost." }
+            ? "You'll be signed out of every site in this space: its sign-ins are erased, and that can't be undone. Its tabs, pins and history move."
+            : "Its tabs and pins move and use the sign-ins of “\(profile)”, so you may need to sign in again. Your sign-ins, history and bookmarks stay in “\(from)”."
+        if unsaved { said += " Text you typed in a page and didn't send may be lost." }
         // Only Personal goes to iCloud: out of it, the space is deleted there.
         if iCloud {
-            said += " It leaves your iPhone and other Macs too: only “\(Profile.personalNow)” syncs with iCloud."
+            said += " The space is deleted from your iPhone and other Macs: only “\(from)” syncs with iCloud."
         } else if folder {
-            said += " On your other Macs, the tabs open in it close."
+            // Another Mac without that profile has nowhere to show it.
+            said += " On your other Macs it closes, and comes back only where there is a “\(profile)” profile synced from this Mac."
         }
         return said
     }
@@ -81,10 +83,10 @@ extension Browser {
     func move(space id: UUID, toProfile target: UUID) -> UUID? {
         guard canMoveToProfile(id), target != profileID,
               Profiles.shared.list.contains(where: { $0.id == target }),
-              let was = spaces.first(where: { $0.id == id }) else { return nil }
+              let was = Spaces.read(profile: profileID).first(where: { $0.id == id }) else { return nil }
         let own = Spaces.ownsStore(id)
         let home = homeSpaceID
-        guard let next = spaces.first(where: { $0.id != id })?.id else { return nil }
+        guard let next = Spaces.read(profile: profileID).first(where: { $0.id != id })?.id else { return nil }
 
         // No window is left on it. Its row is parked as it goes, which is
         // where it is read from below.
@@ -106,9 +108,13 @@ extension Browser {
         Session.write(now: true, space: made.id, row.leaving(pins: Set(pins.map(\.id))))
         PinFolders.set(made.id, PinFolders.folders(id), from: self)
         Pins.set(made.id, pins, from: self)
-        if own { Spaces.copyHistoryOfItsOwn(from: id, to: made.id) }
+        let history = !own || Spaces.copyHistoryOfItsOwn(from: id, to: made.id)
         Disk.drain()
-        guard Session.holds(made.id) else {
+        // Read back from the files, not from memory: a full disk says nothing.
+        guard history, Session.holds(made.id), Session.read(space: made.id).tabs.count == row.leaving(pins: Set(pins.map(\.id))).tabs.count,
+              Pins.onDisk(made.id) == pins.map(\.id),
+              PinFolders.onDisk(made.id) == PinFolders.folders(made.id).map(\.id),
+              PinFolders.folders(made.id).count == PinFolders.folders(id).count else {
             forgetCopy(made.id)
             announce("“\(was.name)” couldn't be moved")
             return nil
@@ -118,16 +124,30 @@ extension Browser {
         // space that stays, as Delete Space does, with the sign-ins it had.
         var all = Spaces.read()
         if id == home {
-            if let at = all.firstIndex(where: { $0.id == next }), all[at].sharesSignIns == nil {
-                all[at].sharesSignIns = !Spaces.ownsStore(next)
-                Spaces.write(all)
+            // Both said outright: unsaid, which one shares the profile's
+            // sign-ins goes by which is the home, and a quit before the
+            // write below would sign this one out.
+            let (ownNext, ownHome) = (Spaces.ownsStore(next), own)
+            for at in all.indices where all[at].sharesSignIns == nil {
+                if all[at].id == next { all[at].sharesSignIns = !ownNext }
+                if all[at].id == id { all[at].sharesSignIns = !ownHome }
             }
+            Spaces.write(all)
             Profiles.shared.rehome(profileID, to: next)
+            guard Profiles.read().first(where: { $0.id == profileID })?.home == next else {
+                Profiles.shared.rehome(profileID, to: home)
+                forgetCopy(made.id)
+                announce("“\(was.name)” couldn't be moved")
+                return nil
+            }
         }
+        if own { Spaces.willErase(id) }
         Spaces.write(all.filter { $0.id != id } + [made])
         guard Spaces.read().contains(where: { $0.id == made.id }) else {
             if id == home { Profiles.shared.rehome(profileID, to: home) }
             Spaces.write(all)
+            // Back in the list: no longer to be erased.
+            Spaces.sweep()
             forgetCopy(made.id)
             announce("“\(was.name)” couldn't be moved")
             return nil
@@ -238,13 +258,14 @@ extension Browser {
             addPins(pins, to: id)
             Disk.drain()
             Session.write(now: true, space: id, saved)
-            // Read back: one that isn't there stays here.
-            guard Session.read(space: id).tabs.count == saved.tabs.count else {
-                announce("Couldn't move to \(space.name)")
-                return false
-            }
         }
         Disk.drain()
+        // Read back from the files: what isn't there stays open here too.
+        let there = Session.read(space: id).tabs, kept = Set(there.map(\.url)), pinned = Set(Pins.onDisk(id))
+        guard row.tabs.allSatisfy({ kept.contains($0.url) }), pins.allSatisfy({ pinned.contains($0.id) }) else {
+            announce("Couldn't save to \(space.name): kept here too")
+            return false
+        }
         letGo(going)
         clearTabSelection()
         writeSession(now: true)
@@ -315,11 +336,6 @@ extension Browser {
         }
         asked.notify(queue: .main) { done(unsaved) }
     }
-}
-
-extension Profile {
-    /// Personal's name, as it was last written.
-    static var personalNow: String { Profiles.read().first(where: \.isPersonal)?.name ?? personal.name }
 }
 
 extension Session.Shape {
