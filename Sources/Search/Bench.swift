@@ -7185,6 +7185,22 @@ final class Bench {
                 // Sign-ins › Signed In with Your Other Spaces / Signed Out,
                 // with Its Own Cookies, as the space's menu chooses them.
                 if let shared = request["shared"] as? Bool { browser.setSpaceSignIns(browser.spaceID, to: shared) }
+            case "toprofile":
+                // Move to Profile, as the menu asks it (`ui confirm` answers):
+                // the space on screen, or with `urls`, its tabs showing those
+                // into the space named `to` there.
+                guard let profile = Profiles.shared.list.first(where: { $0.name == request["profile"] as? String }) else {
+                    answer(["error": "no such profile"]); return
+                }
+                if let urls = request["urls"] as? [String] {
+                    guard let to = Spaces.read(profile: profile.id).first(where: { $0.name == request["to"] as? String }) else {
+                        answer(["error": "no such space there"]); return
+                    }
+                    let picked = browser.tabs.filter { tab in urls.contains((tab.pending ?? tab.address)?.absoluteString ?? "") }
+                    browser.askMove(picked, toSpace: to.id, ofProfile: profile.id)
+                } else {
+                    browser.askMove(space: browser.spaceID, toProfile: profile.id)
+                }
             case "colour":
                 // The space on screen's colour, by index into Spaces.colours.
                 browser.setSpaceColour(browser.spaceID, to: request["colour"] as? Int ?? 0)

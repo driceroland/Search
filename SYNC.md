@@ -20,7 +20,9 @@ take part.
   every build sees the same data. (The schema is created in Development
   once, then deployed to Production in the CloudKit Console.)
 - On the Mac, only the **Personal** profile syncs. Other profiles stay on
-  that Mac.
+  that Mac. A space moved out of Personal leaves `spaces` as a deleted
+  one does, and one moved into it arrives as a new one: a moved space is
+  given a new id.
 
 ## Records
 

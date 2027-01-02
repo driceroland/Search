@@ -2569,6 +2569,9 @@ struct TabMenu: View {
                         Label(space.name, systemImage: space.symbol)
                     }
                 }
+                if picked.allSatisfy(browser.canLeaveProfile) {
+                    SpacesElsewhere(browser: browser) { browser.askMove(picked, toSpace: $0, ofProfile: $1) }
+                }
                 if browser.spaces.count > 1 { Divider() }
                 Button("New Space…") {
                     browser.askForSpace { space in
@@ -2745,6 +2748,9 @@ struct TabMenu: View {
                     } label: {
                         Label(space.name, systemImage: space.symbol)
                     }
+                }
+                if browser.canLeaveProfile(tab) {
+                    SpacesElsewhere(browser: browser) { browser.askMove([tab], toSpace: $0, ofProfile: $1) }
                 }
                 if browser.spaces.count > 1 { Divider() }
                 Button("New Space…") {

@@ -8596,6 +8596,56 @@ final class Browser: NSObject, ObservableObject {
         return true
     }
 
+    /// Tabs on their way to another profile (MoveProfile.swift), as they are
+    /// written down, and those of them that are pins. Out of any split or
+    /// folder, which stay, and of their group unless all of it is going.
+    func carried(_ going: [Tab], group: TabGroup?) -> (row: Session.Shape, pins: [PinDef]) {
+        var row = session(going, active: nil, groups: group.map { [$0] })
+        for index in row.tabs.indices {
+            row.tabs[index].twinID = nil
+            if row.tabs[index].groupID != group?.id { row.tabs[index].groupID = nil }
+        }
+        let pins = pinDefs(going).map { pin in
+            var pin = pin
+            pin.folder = nil
+            pin.pair = nil
+            pin.shape = nil
+            return pin
+        }
+        return (row, pins)
+    }
+
+    /// Tabs at the end of the row on screen, none brought to the front.
+    func join(_ arriving: [Tab]) { tabs += arriving }
+
+    /// Tabs that are written down somewhere else now: closed here, and not
+    /// for ⇧⌘T to bring back a second time.
+    func letGo(_ going: [Tab]) {
+        let ids = Set(going.map(\.id))
+        // The nearest one staying comes to the front, not each of those
+        // going in turn.
+        if let activeID, ids.contains(activeID) {
+            let at = tabs.firstIndex { $0.id == activeID } ?? 0
+            let after = tabs[at...].first { !ids.contains($0.id) && standsInRow($0) }
+            let before = tabs[..<at].last { !ids.contains($0.id) && standsInRow($0) }
+            if let next = after ?? before { select(next, floatPrevious: false) }
+        }
+        for tab in going {
+            if let web = tab.built { cancelDisplay(for: web) }
+            closePeek(for: tab)
+            leaveSplit(tab)
+            if floating == tab.id { land() }
+            if pictured == tab.id { pictured = nil }
+            if editingTab == tab.id { cancelTabEdit() }
+            if activeID == tab.id { activeID = nil }
+            tabs.removeAll { $0 === tab }
+            removeEmptyGroup(tab.groupID)
+            tab.close()
+        }
+        if tabs.isEmpty { adopt(Tab(configuration: Web.configuration(space: spaceID))) }
+        if activeID == nil { activeID = (tabs.first { $0.pin == nil } ?? tabs.first)?.id }
+    }
+
     /// Personal's home moved to another space while spaces are off (iCloud
     /// sync taking the first space the other devices show, idea 1457): this
     /// window, showing the old home, goes to the new one, and the tabs open

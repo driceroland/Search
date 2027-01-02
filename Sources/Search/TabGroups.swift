@@ -350,13 +350,20 @@ struct GroupHeadingShared: ViewModifier {
                 Button("Colour…") { choosingColour = true }
                 // The whole group into another space, still a group there: Arc's
                 // folders came in wherever Arc had them.
-                if browser.prefs.usesSpaces, browser.spaces.count > 1 {
+                if browser.prefs.usesSpaces, browser.spaces.count > 1 || !browser.spacesElsewhere.isEmpty {
                     Menu("Move Group to Space") {
                         ForEach(browser.spaces.filter { $0.id != browser.spaceID }) { space in
                             Button {
                                 browser.move(group: group.id, toSpace: space.id)
                             } label: {
                                 Label(space.name, systemImage: space.symbol)
+                            }
+                        }
+                        // Only the whole group: with a private tab in it, none of it.
+                        let members = browser.tabs.filter { $0.groupID == group.id }
+                        if !members.isEmpty, members.allSatisfy(browser.canLeaveProfile) {
+                            SpacesElsewhere(browser: browser) {
+                                browser.askMove(members, group: group, toSpace: $0, ofProfile: $1)
                             }
                         }
                     }

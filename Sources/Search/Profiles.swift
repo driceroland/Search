@@ -7,8 +7,9 @@ import WebKit
 // its own cookies, sign-ins and site storage, its own history and its own
 // bookmarks. A window belongs to one profile for its whole life, as in
 // Chrome and Safari: its column shows that profile's spaces and nothing of
-// any other's — not their dots, not ⌃1–⌃9, not ⌃Tab, not Move to Space,
-// not the history the field offers. With Settings › Profiles in one window
+// any other's — not their dots, not ⌃1–⌃9, not ⌃Tab, not the history
+// the field offers; only the menus that move a space or tabs to another
+// profile name its spaces (MoveProfile.swift). With Settings › Profiles in one window
 // on, the windows of several profiles take turns in one place instead, and
 // the space's menu, ⌃1–⌃9 and the swipe reach every profile's spaces (see
 // OneWindow.swift); each window still holds its own profile's alone.

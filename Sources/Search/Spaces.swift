@@ -402,6 +402,15 @@ enum Spaces {
         }
     }
 
+    /// The history a signed-out space keeps alone, for the same space under
+    /// the id it has in another profile (MoveProfile.swift): the file, as it
+    /// now is, before anything there reads it.
+    @MainActor static func copyHistoryOfItsOwn(from id: UUID, to other: UUID) {
+        histories[id]?.flush()
+        Disk.drain()
+        try? FileManager.default.copyItem(at: Store.file(historyFile(id)), to: Store.file(historyFile(other)))
+    }
+
     /// A store made by identifier, emptied now and removed once WebKit lets
     /// it go: a space's own, or a profile's (see Profiles.delete).
     /// `store`: nil for one never opened this run, removed by its id alone.
@@ -2584,6 +2593,22 @@ enum SpaceMenu {
             } else if browser.profileBeyond(1) != nil {
                 menu.addItem(item("Move Right") { Profiles.shared.move(browser.profileID, by: 1) })
             }
+        }
+        // Once there is another profile (MoveProfile.swift). The last space
+        // of one stays: a profile always has a space.
+        if !browser.spacesElsewhere.isEmpty {
+            let holder = NSMenuItem(title: "Move to Profile", action: nil, keyEquivalent: "")
+            if browser.canMoveToProfile(here.id) {
+                let profiles = NSMenu()
+                for (profile, _) in browser.spacesElsewhere {
+                    profiles.addItem(item(profile.name + "…") { browser.askMove(space: here.id, toProfile: profile.id) })
+                }
+                holder.submenu = profiles
+            } else {
+                holder.isEnabled = false
+                holder.toolTip = "A profile keeps at least one space"
+            }
+            menu.addItem(holder)
         }
         // Every group of this space, folded or opened at once, as in Arc.
         if browser.prefs.usesTabGroups, !browser.tabGroups.isEmpty {
