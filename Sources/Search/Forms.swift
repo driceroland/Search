@@ -928,7 +928,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       function plainly(said) { return singleUse.test(said) ? said : said.replace(ownPassword, 'passwort'); }
       function unfillable(el) {
         if (el.type !== 'password' || tokens(el).join(' ') !== 'one-time-code') return false;
-        var said = plainly(words(el)), above = caption(el);
+        var said = plainly(words(el)), above = plainly(caption(el));
         if (el.maxLength === 1 || singleUse.test(said) || shortLived.test(said) || sentCode.test(said)) return false;
         if (singleUse.test(above) || codeWords.test(above) || saysCodeAbroad(above) || plainCode.test(above) || sentCode.test(above)) return false;
         return passwordWords.test(said) && !codeWords.test(said) && !saysCodeAbroad(said) && !plainCode.test(said) &&
