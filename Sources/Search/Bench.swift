@@ -884,20 +884,10 @@ final class Bench {
             guard Store.testing else { answer(["error": "agents only works on a --test run"]); return }
             let agents = AgentControl.shared
             switch request["action"] as? String ?? "state" {
-            case "allow": agents.answerForTest(allow: true, seesTabs: request["tabs"] as? Bool ?? false,
-                                               always: request["always"] as? Bool ?? false,
-                                               simulate: request["simulate"] as? Bool ?? false)
-            // Remembered agents (AgentTrust), in this world's own keychain
-            // item: listed; one remembered by a requirement given here, for
-            // a launcher a harness can't have signed; forgotten.
-            case "trusted": break
-            case "trust":
-                // "agedDays": granted that many days ago, to see it run out.
-                let added = Date().addingTimeInterval(-86_400 * (request["agedDays"] as? Double ?? 0))
-                let ok = AgentTrust.shared.rememberSimulated(client: request["client"] as? String ?? "",
-                                                             requirement: request["requirement"] as? String ?? "",
-                                                             added: added)
-                guard ok else { answer(["error": "nothing remembered: this build has nowhere safe to keep it"]); return }
+            // "keep": Allow Until It Quits.
+            case "allow": agents.answerForTest(allow: true, keep: request["keep"] as? Bool ?? false,
+                                               seesTabs: request["tabs"] as? Bool ?? false)
+            // Ask Again, in Settings.
             case "forget":
                 if let client = request["client"] as? String {
                     for entry in AgentTrust.shared.remembered where entry.client == client { AgentTrust.shared.forget(entry.id) }
@@ -914,7 +904,7 @@ final class Bench {
             // Accessibility would press it: ignored.
             case "press": if let session = agents.asking { agents.answer(session, allow: true, event: nil) }
             // A click made on one of the question's controls ("allow",
-            // "deny", "tabs"), or beside it, now or stamped from before the
+            // "keep", "deny", "denyAll", "tabs"), or beside it, now or stamped from before the
             // question was up: only a fresh one on the control counts.
             // A hidden probe's window is laid out on demand: the question
             // drawn, so its controls are there to be clicked.
@@ -926,8 +916,8 @@ final class Bench {
                 guard let made, let session = agents.asking else { answer(["error": "the question isn't drawn"]); return }
                 switch which {
                 case "tabs": agents.toggleTabs(event: made)
-                case "always": agents.toggleAlways(event: made)
-                default: agents.answer(session, allow: which == "allow", all: which == "denyAll", event: made)
+                default: agents.answer(session, allow: ["allow", "keep"].contains(which), keep: which == "keep",
+                                       all: which == "denyAll", event: made)
                 }
             // Every agent's Stop, as File › Stop Agent; with "client", that
             // one's alone, as its card's.
@@ -945,11 +935,8 @@ final class Bench {
             default: break
             }
             var out = agents.state
-            out["usable"] = AgentTrust.shared.usable
-            out["trusted"] = AgentTrust.shared.remembered.map { ["client": $0.client, "requirement": $0.requirement,
-                                                                 "team": $0.team, "suspended": $0.suspended ?? false,
-                                                                 "expires": $0.expires.timeIntervalSince1970,
-                                                                 "used": $0.used.timeIntervalSince1970] }
+            out["kept"] = AgentTrust.shared.remembered.map { ["client": $0.client, "process": Int($0.process.pid),
+                                                              "profile": Profiles.shared.profile($0.profile).name] }
             answer(out)
 
         case "agent":

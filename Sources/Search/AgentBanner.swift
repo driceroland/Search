@@ -71,7 +71,7 @@ struct AgentStatus: View {
     }
 
     /// The card's height in the column: a row's, and a line more for
-    /// "Always allowed".
+    /// "Allowed earlier".
     static func cardHeight(row: CGFloat, auto: Bool) -> CGFloat { row + (auto ? 12 : 0) }
 }
 
@@ -116,8 +116,8 @@ private struct AgentStatusFace: View {
     }
 
     /// Let in without asking: always said, said out loud for a few seconds.
-    private var always: some View {
-        Text("Always allowed")
+    private var earlier: some View {
+        Text("Allowed earlier")
             .font(.system(size: 10, weight: session.justAdmitted ? .medium : .regular))
             .foregroundStyle(session.justAdmitted ? Palette.ink : Palette.muted.opacity(0.8))
             .lineLimit(1)
@@ -166,7 +166,7 @@ private struct AgentStatusFace: View {
                 .font(.system(size: prefs.sideTitle))
                 .lineLimit(1)
                 .foregroundStyle(hovering ? Palette.ink.opacity(0.7) : Palette.muted)
-            if session.auto { always }
+            if session.auto { earlier }
         }
     }
 
@@ -181,7 +181,7 @@ private struct AgentStatusFace: View {
                 .foregroundStyle(hovering ? Palette.ink : Palette.ink.opacity(0.75))
             if session.auto {
                 Text("·").font(.system(size: 11)).foregroundStyle(Palette.muted)
-                always
+                earlier
             }
             stop.padding(.leading, 2)
         }
@@ -279,20 +279,15 @@ enum AgentWords {
         session.busy ? "\(session.displayName) is using Search" : "\(session.displayName), idle"
     }
 
-    /// Said for a few seconds once let in without asking.
-    @MainActor
-    static func admitted(_ session: AgentSession) -> String {
-        "\(session.displayName) let in automatically"
-    }
-
     /// In the strip, where there is room for one short line.
     @MainActor
     static func short(_ session: AgentSession) -> String {
-        session.auto ? "\(line(session)) · Allowed automatically" : line(session)
+        session.auto ? "\(line(session)) · Allowed earlier, until it quits" : line(session)
     }
 }
 
-/// "Claude Code wants to use Search", Allow or Don't Allow.
+/// "Claude Code wants to use Search": Allow Once, Allow Until It Quits, or
+/// Don't Allow. The same for every agent.
 struct AgentQuestion: View {
     @ObservedObject var session: AgentSession
 
@@ -322,25 +317,39 @@ struct AgentQuestion: View {
                 .font(.system(size: 12))
                 .foregroundStyle(Palette.ink)
                 .padding(.leading, 23)
-            // Offered only for a program its signature names (AgentTrust);
-            // otherwise, why not.
-            if let why = session.noAlways {
-                Text("Can't be remembered: \(why).")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(Palette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 23)
-            } else {
-                Toggle("Always allow \(session.client)", isOn: Binding(
-                    get: { session.wantsAlways },
-                    set: { _ in AgentControl.shared.toggleAlways(event: NSApp.currentEvent) }))
-                    .toggleStyle(.checkbox)
-                    .background(ClickSpot { AgentControl.shared.alwaysBox = $0 })
-                    .font(.system(size: 12))
-                    .foregroundStyle(Palette.ink)
-                    .padding(.leading, 23)
-                    .help(alwaysHelp)
+            Text(AgentQuestion.choices(keep: session.process != nil))
+                .font(.system(size: 11))
+                .foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, 23)
+            // The two that allow on a line of their own: four don't fit on
+            // one, and a no is never beside the longer yes.
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                if session.process != nil {
+                    Button { AgentControl.shared.answer(session, allow: true, keep: true, event: NSApp.currentEvent) } label: {
+                        Text("Allow Until It Quits")
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
+                            .contentShape(Capsule())
+                            .background(ClickSpot { AgentControl.shared.keepButton = $0 })
+                    }
+                    .help("Covers the program that started it, as it is running now\(session.program.isEmpty ? "" : " (\(session.program))"): "
+                        + "whatever that program starts and calls “\(session.client)” is let in. Opened again, it is asked again.")
+                }
+                Button { AgentControl.shared.answer(session, allow: true, event: NSApp.currentEvent) } label: {
+                    Text("Allow Once")
+                        .foregroundStyle(Palette.ground)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Palette.ink, in: Capsule())
+                        .background(ClickSpot { AgentControl.shared.allowButton = $0 })
+                }
             }
+            .font(.system(size: 12))
+            .foregroundStyle(Palette.ink)
+            .buttonStyle(.plain)
             HStack(spacing: 12) {
                 Spacer(minLength: 8)
                 // This one and every agent waiting its turn, and nobody new
@@ -361,14 +370,6 @@ struct AgentQuestion: View {
                         .contentShape(Rectangle())
                         .background(ClickSpot { AgentControl.shared.refuseButton = $0 })
                 }
-                Button { AgentControl.shared.answer(session, allow: true, event: NSApp.currentEvent) } label: {
-                    Text("Allow")
-                        .foregroundStyle(Palette.ground)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Palette.ink, in: Capsule())
-                        .background(ClickSpot { AgentControl.shared.allowButton = $0 })
-                }
             }
             .font(.system(size: 12))
             .foregroundStyle(Palette.ink)
@@ -382,11 +383,11 @@ struct AgentQuestion: View {
         .padding(.horizontal, 16)
     }
 
-    private var alwaysHelp: String {
-        guard let launcher = session.launcher else { return "" }
-        return "Next time, if it is started by \(launcher.name), signed by \(launcher.who), and calls itself “\(session.client)”, "
-            + "it is let in without asking, for 30 days at most and 7 after it was last used, seeing only its own tabs. "
-            + "Stop shows as ever, and stopping it asks again next time. Forget it in Settings › About › Developer."
+    /// What each yes means, said before either is pressed.
+    static func choices(keep: Bool) -> String {
+        "Allow Once asks again when it reconnects, or after 5 minutes with nothing to do."
+            + (keep ? " Allow Until It Quits lets it back in without asking, in this profile and without your open tabs, "
+                + "until you press Stop, or it or Search quits." : "")
     }
 
     /// The name is the program's own word for itself; this is macOS's.

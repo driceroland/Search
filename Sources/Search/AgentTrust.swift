@@ -2,109 +2,78 @@ import Foundation
 import OSLog
 import Security
 
-// "Always allow": an agent remembered, so its question isn't asked again.
+// "Allow Until It Quits": an agent's yes that outlives its connection, so
+// one that connects again — after five idle minutes, or for its next task —
+// isn't asked about each time. The same choice for every agent, whoever
+// makes it and however it is signed.
 //
-// What is remembered is never the name a client gives itself, which is its
-// own word. It is the program that started the client — Claude Code's
-// `claude`, which runs ./search-mcp under Python — as its code signature
-// says: the designated requirement macOS checks it against (for `claude`,
-// its identifier and Anthropic's Developer ID team), with the name the
-// client gave beside it. Python itself is never enough: anything can run it.
+// What the yes covers is a running program, not a name and not a kind of
+// program: the very process that started the client (Claude Code, Codex, an
+// app that hosts several agents), as the kernel knows it. The client is
+// named by the audit token of its socket (LOCAL_PEERTOKEN), its parent is
+// read from the kernel, and that parent's own pid and pid version are what
+// is kept. The version is new for every process and every exec, so neither
+// a pid given to someone else, nor the same program opened again, nor
+// another program run in its place is the one you said yes to. A client
+// whose parent is gone, or can't be read, is covered alone.
 //
-// How the program is found: the client's audit token, from the socket
-// (LOCAL_PEERTOKEN), names the very process that connected, never a pid
-// some other process has since been given. Its parent is looked up by pid,
-// which has no token to be had; the chain is read again once the parent's
-// signature has been checked: the client still alive by its token, its
-// parent the same pid, started at the same moment. A parent that died
-// leaves its children to launchd, so a pid given to someone else no longer
-// reads as the parent.
+// With it, the name the client gives (its own word: never enough, only one
+// more thing that must match) and the profile it was let into.
 //
-// Offered only for a parent on a short list of agents' own programs, each
-// signed by its maker's team (AgentLauncher.allowed: Claude Code's
-// `claude`) — never a terminal, an editor, an interpreter or a shell, which
-// run whatever they are given. Checked again on every connection: the
-// parent must pass the requirement remembered, and the client give the same
-// name; anything else and the question is asked. Stop suspends it (asked
-// again until you tick "Always allow" again), and it runs out by itself 30
-// days after it was granted or 7 days after it was last used. It never
-// carries "Let it see my open tabs": let in without asking, an agent sees
-// only its own tabs.
+// What this can't tell: which of the things that running program starts is
+// the agent's client. Anything it starts directly, giving the same name, is
+// let in as it would be. For an agent in a terminal that is the agent's own
+// doing; for an app that runs others' code, an editor with extensions, it is
+// whatever that app starts. Nor can it tell what goes on inside that
+// program, or who asked it to do something. That is why the yes ends with
+// that process, is for one profile, never carries "Let it see my open
+// tabs", and is gone at the first Stop or Don't Allow.
 //
-// Kept in the keychain's data protection half, under Search's own access
-// group, as the switch's mark is (SwitchMark): only an app signed as Search
-// with its profile reads or writes it, so another program writing the
-// defaults, or a file, adds nobody. A copy of Search built without the
-// profile has nowhere safe to keep it, and doesn't offer it. Turning the
-// setting off — or on — forgets everyone.
+// Kept in memory and nowhere else: Search quitting forgets everyone, and
+// nothing another program writes, in the defaults or a file, adds anybody.
+// Turning the setting off, or on, forgets everyone too.
 //
-// Even remembered, it is the same connection: Stop shows for
-// as long as it is there ("allowed automatically"), it works in tabs of its
-// own, and every limit in AgentControl holds.
+// Let in this way it is the same connection as any: its card with Stop is
+// there for as long as it is, it works in tabs of its own, and every limit
+// in AgentControl holds.
 
-/// The program that started an agent's client, as its code signature says.
-struct AgentLauncher: Equatable {
-    /// Its executable, as it ran.
-    var path = ""
-    var identifier = ""
-    var team = ""
-    /// Who signed it, from its certificate: "Developer ID Application: Anthropic PBC (Q6L2SF6YDW)".
-    var signer = ""
-    /// Its designated requirement, as text.
-    var requirement = ""
-    var adhoc = false
-    var signed = false
-    /// Why it can't be remembered, or nil when it can (AgentLauncher.refusal).
-    var unrememberable: String?
+/// One running process, as the kernel names it: its pid, and the version
+/// that tells it from any other that has had that pid, or that program.
+struct AgentProcess: Equatable, Hashable {
+    let pid: pid_t
+    let version: UInt32
 
-    var name: String { (path as NSString).lastPathComponent }
-
-    /// The signer as a person would say it: "Anthropic PBC".
-    var who: String {
-        var text = signer
-        for prefix in ["Developer ID Application: ", "Apple Development: ", "Apple Distribution: ", "Mac Developer: "]
-        where text.hasPrefix(prefix) { text.removeFirst(prefix.count) }
-        if let open = text.range(of: " (", options: .backwards), text.hasSuffix(")") { text = String(text[..<open.lowerBound]) }
-        return text.isEmpty ? team : text
+    init(pid: pid_t, version: UInt32) {
+        self.pid = pid
+        self.version = version
     }
 
-    /// The only programs an agent can be remembered as started by: their
-    /// signing identifier, and the team that must have signed it. Not a list
-    /// of what to keep out — terminals, editors, Electron helpers, tmux,
-    /// interpreters and shells all run anything they are given — but of what
-    /// to let in: agents' own command-line programs, each signed by its
-    /// maker. Codex's CLI isn't here: it ships unsigned through npm and
-    /// Homebrew, so there is no signature to remember it by.
-    static let allowed: [String: String] = [
-        "com.anthropic.claude-code": "Q6L2SF6YDW",
-    ]
+    init(_ token: audit_token_t) {
+        self.init(pid: pid_t(bitPattern: token.val.5), version: token.val.7)
+    }
 
-    /// What each of them is checked against, and what is remembered: written
-    /// here, never the program's own designated requirement, which is the
-    /// program's word. Claude Code's: its identifier, a Developer ID
-    /// certificate from Apple, Anthropic's team.
-    static let requirements: [String: String] = [
-        "com.anthropic.claude-code": #"identifier "com.anthropic.claude-code" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "Q6L2SF6YDW""#,
-    ]
-
-    /// The requirement this launcher is remembered by: the allowlist's own
-    /// for its identifier, once it has passed it (AgentIdentity.describe).
-    var allowlisted: String? { unrememberable == nil ? Self.requirements[identifier] : nil }
-
-    /// Why a launcher can't be remembered, or nil when it can.
-    static func refusal(signed: Bool, adhoc: Bool, team: String, identifier: String, path: String) -> String? {
-        let name = (path as NSString).lastPathComponent
-        let called = name.isEmpty ? "the program that started it" : name
-        guard signed else { return "\(called), which started it, isn't signed" }
-        guard !adhoc, !team.isEmpty else { return "\(called), which started it, isn't signed by a named developer" }
-        guard let expected = allowed[identifier], expected == team else {
-            return "it was started by \(called), which isn't an agent's own program Search knows"
+    /// The process that has this pid now; nil when there is none, or it
+    /// isn't this user's to ask about.
+    static func running(_ pid: pid_t) -> AgentProcess? {
+        var port = mach_port_name_t(MACH_PORT_NULL)
+        guard pid > 0, task_name_for_pid(mach_task_self_, pid, &port) == KERN_SUCCESS else { return nil }
+        defer { mach_port_deallocate(mach_task_self_, port) }
+        var token = audit_token_t()
+        let words = MemoryLayout<audit_token_t>.size / MemoryLayout<integer_t>.size
+        var count = mach_msg_type_number_t(words)
+        let status = withUnsafeMutablePointer(to: &token) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: words) {
+                task_info(port, task_flavor_t(TASK_AUDIT_TOKEN), $0, &count)
+            }
         }
-        return nil
+        guard status == KERN_SUCCESS, Int(count) == words else { return nil }
+        let found = AgentProcess(token)
+        return found.pid == pid ? found : nil
     }
-}
 
-// MARK: - the signature
+    /// Still running, and still the same program.
+    var alive: Bool { AgentProcess.running(pid) == self }
+}
 
 enum AgentIdentity {
     static let log = Logger(subsystem: "com.officecommun.search", category: "Agent")
@@ -119,30 +88,13 @@ enum AgentIdentity {
         return token
     }
 
-    static func pid(_ token: audit_token_t) -> pid_t { pid_t(bitPattern: token.val.5) }
-
-    /// A running process's code: by its audit token, or by pid.
+    /// A running process's code, by its audit token.
     static func code(token: audit_token_t) -> SecCode? {
         var token = token
         let data = Data(bytes: &token, count: MemoryLayout<audit_token_t>.size)
-        return guest([kSecGuestAttributeAudit: data])
-    }
-
-    static func code(pid: pid_t) -> SecCode? { guest([kSecGuestAttributePid: NSNumber(value: pid)]) }
-
-    private static func guest(_ attributes: [CFString: Any]) -> SecCode? {
         var code: SecCode?
-        guard SecCodeCopyGuestWithAttributes(nil, attributes as CFDictionary, [], &code) == errSecSuccess else { return nil }
+        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit: data] as CFDictionary, [], &code) == errSecSuccess else { return nil }
         return code
-    }
-
-    /// A process's parent and the moment it started.
-    static func process(_ pid: pid_t) -> (parent: pid_t, started: timeval)? {
-        var info = kinfo_proc()
-        var size = MemoryLayout<kinfo_proc>.stride
-        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
-        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0, info.kp_proc.p_pid == pid else { return nil }
-        return (info.kp_eproc.e_ppid, info.kp_proc.p_starttime)
     }
 
     /// Whether running code passes a requirement written as text: its
@@ -155,122 +107,35 @@ enum AgentIdentity {
         return SecCodeCheckValidity(code, [], made) == errSecSuccess
     }
 
-    /// What a running process's signature says.
-    static func describe(_ code: SecCode) -> AgentLauncher {
-        var out = AgentLauncher()
-        out.signed = SecCodeCheckValidity(code, [], nil) == errSecSuccess
-        var staticCode: SecStaticCode?
-        if SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode {
-            var path: CFURL?
-            if SecCodeCopyPath(staticCode, [], &path) == errSecSuccess, let path { out.path = (path as URL).path }
-            var info: CFDictionary?
-            if SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
-               let info = info as? [String: Any] {
-                out.identifier = info[kSecCodeInfoIdentifier as String] as? String ?? ""
-                out.team = info[kSecCodeInfoTeamIdentifier as String] as? String ?? ""
-                let flags = (info[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
-                out.adhoc = flags & SecCodeSignatureFlags.adhoc.rawValue != 0
-                if let leaf = (info[kSecCodeInfoCertificates as String] as? [SecCertificate])?.first {
-                    out.signer = SecCertificateCopySubjectSummary(leaf) as String? ?? ""
-                }
-            }
-            var requirement: SecRequirement?
-            var text: CFString?
-            if SecCodeCopyDesignatedRequirement(staticCode, [], &requirement) == errSecSuccess, let requirement,
-               SecRequirementCopyString(requirement, [], &text) == errSecSuccess, let text {
-                out.requirement = text as String
-            }
-        }
-        if out.requirement.isEmpty { out.signed = false }
-        out.unrememberable = AgentLauncher.refusal(signed: out.signed, adhoc: out.adhoc, team: out.team,
-                                                   identifier: out.identifier, path: out.path)
-        // What it says it is, checked against what Search says that is.
-        if out.unrememberable == nil,
-           !(AgentLauncher.requirements[out.identifier].map { passes(code, $0) } ?? false) {
-            out.unrememberable = "\(out.name), which started it, isn't signed as \(out.identifier) must be"
-        }
-        return out
+    private static func parent(of pid: pid_t) -> pid_t? {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0, info.kp_proc.p_pid == pid else { return nil }
+        return info.kp_eproc.e_ppid
     }
 
-    /// The program that started the client at the other end of `token`, and
-    /// which of `requirements` it passes — or nil when the chain can't be
-    /// read, or changed while it was being read. Slow (the signature is
-    /// checked on disk): never on the main thread.
-    static func examine(_ token: audit_token_t, against requirements: [String]) -> (launcher: AgentLauncher, passed: Set<String>)? {
-        let peer = pid(token)
-        // The client by its token: alive, and the very process that connected.
-        guard peer > 0, code(token: token) != nil, let before = process(peer), before.parent > 1,
-              let parentBefore = process(before.parent), let parent = code(pid: before.parent) else { return nil }
-        let launcher = describe(parent)
-        let passed = Set(requirements.filter { passes(parent, $0) })
-        // The same chain afterwards: the client still the one that
-        // connected, its parent the same pid, started at the same moment.
-        guard code(token: token) != nil, let after = process(peer), after.parent == before.parent,
-              let parentAfter = process(before.parent),
-              parentAfter.started.tv_sec == parentBefore.started.tv_sec,
-              parentAfter.started.tv_usec == parentBefore.started.tv_usec else {
-            log.notice("the program that started an agent changed while it was being checked")
-            return nil
-        }
-        return (launcher, passed)
+    /// The running program a yes to this client covers: the process that
+    /// started it, or the client alone when that one is gone or can't be
+    /// read. Nil once the client itself is gone.
+    static func covered(_ token: audit_token_t) -> AgentProcess? {
+        let client = AgentProcess(token)
+        guard client.alive, let before = parent(of: client.pid) else { return nil }
+        // 1 is launchd, which takes in every orphan: nobody's agent.
+        let starter = before > 1 ? AgentProcess.running(before) : nil
+        // Read again: a parent that died in between left the client to
+        // launchd, and its pid may be someone else's by now.
+        let after = parent(of: client.pid)
+        guard client.alive else { return nil }
+        return after == before ? starter ?? client : client
     }
 }
 
-// MARK: - what is remembered
-
-/// One agent you said to always allow.
-struct RememberedAgent: Codable, Equatable, Identifiable {
-    /// The name it gave itself, as shown ("Claude Code").
-    var client: String
-    /// The designated requirement the program that started it passed.
-    var requirement: String
-    var team: String
-    var identifier: String
-    /// "Anthropic PBC".
-    var signer: String
-    /// Where that program was, the last time: shown, not checked — an update
-    /// moves it (~/.local/share/claude/versions/<version>).
-    var path: String
-    var added: Date
-    var used: Date
-    /// Stopped: asked again, until you tick "Always allow" for it
-    /// again in the question.
-    var suspended: Bool?
-    /// Put there by the bench in a probe's world (`agents trust`), for a
-    /// program that couldn't otherwise be remembered. Never honoured outside
-    /// a test run.
-    var simulated: Bool?
-
-    var id: String { client + "\n" + requirement }
-
-    /// Remembered for this long after it was granted…
-    static let lasts: TimeInterval = 30 * 86_400
-    /// …and for this long after it was last let in, whichever ends first.
-    static let idleLasts: TimeInterval = 7 * 86_400
-
-    /// When it is forgotten by itself.
-    var expires: Date { min(added.addingTimeInterval(Self.lasts), used.addingTimeInterval(Self.idleLasts)) }
-    func expired(at now: Date) -> Bool { now >= expires }
-}
-
-/// Where the remembered agents are kept.
-protocol AgentVault {
-    /// There is somewhere safe to keep them.
-    var usable: Bool { get }
-    func read() -> Data?
-    @discardableResult func write(_ data: Data) -> Bool
-    func erase()
-}
-
-/// The keychain's data protection half, under Search's own access group: what
-/// SwitchMark keeps the switch's mark in.
-struct KeychainVault: AgentVault {
-    let service: String
-    let account: String
-
-    /// Search's own access group, named outright: the application identifier
-    /// this copy is signed with (TEAM.com.officecommun.search), from its own
-    /// entitlements. A copy without one has no group, and nowhere to keep this.
+/// Search's own access group in the keychain's data protection half.
+enum KeychainVault {
+    /// Named outright: the application identifier this copy is signed with
+    /// (TEAM.com.officecommun.search), from its own entitlements. A copy
+    /// without one has no group, and keeps nothing there.
     static let group: String? = {
         guard let task = SecTaskCreateFromSelf(nil),
               let value = SecTaskCopyValueForEntitlement(task, "com.apple.application-identifier" as CFString, nil)
@@ -278,188 +143,78 @@ struct KeychainVault: AgentVault {
         return value as? String
     }()
 
-    static let agents = KeychainVault(service: "com.officecommun.search.agents.trusted",
-                                      account: Store.world.map { "trusted (\($0))" } ?? "trusted")
-
-    private var query: [String: Any] {
-        var out: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                  kSecUseDataProtectionKeychain as String: true,
-                                  kSecAttrService as String: service,
-                                  kSecAttrAccount as String: account]
-        if let group = Self.group { out[kSecAttrAccessGroup as String] = group }
-        return out
-    }
-
-    /// A copy built without Search's profile has no access group: no.
-    var usable: Bool {
-        guard Self.group != nil else { return false }
-        var asked = query
-        asked[kSecReturnAttributes as String] = true
-        let status = SecItemCopyMatching(asked as CFDictionary, nil)
-        return status == errSecSuccess || status == errSecItemNotFound
-    }
-
-    func read() -> Data? {
-        var asked = query
-        asked[kSecReturnData as String] = true
-        var found: CFTypeRef?
-        guard SecItemCopyMatching(asked as CFDictionary, &found) == errSecSuccess else { return nil }
-        return found as? Data
-    }
-
-    func write(_ data: Data) -> Bool {
-        let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        if status == errSecSuccess { return true }
-        guard status == errSecItemNotFound else { return false }
-        var item = query
-        item[kSecValueData as String] = data
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
-    }
-
-    func erase() {
-        SecItemDelete(query as CFDictionary)
+    /// Earlier versions kept the agents you always allowed here. Nobody is
+    /// kept on disk now: what they left is taken away.
+    static func clearKeptAgents() {
+        guard let group else { return }
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword,
+                       kSecUseDataProtectionKeychain as String: true,
+                       kSecAttrService as String: "com.officecommun.search.agents.trusted",
+                       kSecAttrAccount as String: Store.world.map { "trusted (\($0))" } ?? "trusted",
+                       kSecAttrAccessGroup as String: group] as CFDictionary)
     }
 }
 
-/// For the tests: somewhere in memory.
-final class MemoryVault: AgentVault {
-    var data: Data?
-    var usable = true
-    /// Every write fails, as a keychain might.
-    var refuses = false
-    init(_ data: Data? = nil) { self.data = data }
-    func read() -> Data? { usable ? data : nil }
-    func write(_ data: Data) -> Bool {
-        guard usable, !refuses else { return false }
-        self.data = data
-        return true
-    }
-    func erase() { data = nil }
+// MARK: - what is remembered
+
+/// One agent you allowed until it quits.
+struct RememberedAgent: Equatable, Identifiable {
+    let id = UUID()
+    /// The name it gave itself, as shown ("Claude Code").
+    let client: String
+    /// The running program the yes is for (AgentIdentity.covered).
+    let process: AgentProcess
+    /// The profile it was let into, and the only one it is let back into.
+    let profile: UUID
+    /// "python3, started by claude": shown, never checked.
+    let program: String
+    /// When it was last let in.
+    var used: Date
 }
 
 @MainActor
 final class AgentTrust: ObservableObject {
-    static let shared = AgentTrust(vault: KeychainVault.agents)
+    static let shared = AgentTrust()
 
     @Published private(set) var remembered: [RememberedAgent] = []
-    private let vault: AgentVault
-    /// Whether this copy can keep anyone, asked once.
-    let usable: Bool
 
-    init(vault: AgentVault, now: Date = Date()) {
-        self.vault = vault
-        usable = vault.usable
-        if usable, let data = vault.read(),
-           let found = try? JSONDecoder().decode([RememberedAgent].self, from: data) {
-            remembered = found
-            // What has run out is forgotten for good.
-            if found.contains(where: { $0.expired(at: now) }) { _ = save(found.filter { !$0.expired(at: now) }) }
-        }
+    /// Allowed until it quits, from now on.
+    func remember(client: String, process: AgentProcess, profile: UUID, program: String, now: Date = Date()) {
+        prune()
+        remembered.removeAll { $0.client == client && $0.process == process && $0.profile == profile }
+        remembered.append(RememberedAgent(client: client, process: process, profile: profile, program: program, used: now))
     }
 
-    /// Remembered as allowed, from now on: the client by its name, the
-    /// program that started it by its signature. Only a launcher that can be.
-    @discardableResult
-    func remember(client: String, launcher: AgentLauncher, now: Date = Date()) -> Bool {
-        guard usable, let requirement = launcher.allowlisted else { return false }
-        let entry = RememberedAgent(client: client, requirement: requirement, team: launcher.team,
-                                    identifier: launcher.identifier, signer: launcher.who, path: launcher.path,
-                                    added: now, used: now)
-        return keep(entry)
+    /// The yes that lets a connection in without asking, if there is one:
+    /// the same running program, the same name, the same profile.
+    func match(client: String, process: AgentProcess?, profile: UUID) -> RememberedAgent? {
+        guard let process, process.alive else { return nil }
+        return remembered.first { $0.process == process && $0.client == client && $0.profile == profile }
     }
 
-    /// Stopped: asked again from now on, until you tick "Always allow" for
-    /// it again in the question. Every entry under the name it gave, and the
-    /// one that let it in if another. Fails closed: if the keychain won't
-    /// take it, it holds here until Search quits.
-    func suspend(client: String, also id: RememberedAgent.ID? = nil) {
-        let next = remembered.map { entry in
-            var entry = entry
-            if entry.client == client || entry.id == id { entry.suspended = true }
-            return entry
-        }
-        guard next != remembered else { return }
-        if !save(next) {
-            remembered = next
-            AgentIdentity.log.error("a stopped agent's suspension couldn't be kept in the keychain; it holds until Search quits")
-        }
+    /// Stopped, or told no: every yes that running program had, whatever
+    /// the name or the profile.
+    func withdraw(_ process: AgentProcess?) {
+        guard let process, remembered.contains(where: { $0.process == process }) else { return }
+        remembered.removeAll { $0.process == process }
+        AgentIdentity.log.notice("asked about again from now on")
     }
 
-    /// "Always allow" ticked again in the question: what was suspended
-    /// under that name is let in again next time.
-    func resume(client: String) {
-        guard remembered.contains(where: { $0.client == client && $0.suspended == true }) else { return }
-        _ = save(remembered.map { entry in
-            var entry = entry
-            if entry.client == client { entry.suspended = nil }
-            return entry
-        })
-    }
+    /// Asked again from now on: one line in Settings.
+    func forget(_ id: RememberedAgent.ID) { remembered.removeAll { $0.id == id } }
 
-    /// The bench's, in a probe's world only: a requirement remembered for a
-    /// launcher that couldn't otherwise be — a test harness's own.
-    @discardableResult
-    func rememberSimulated(client: String, requirement: String, added: Date = Date()) -> Bool {
-        guard Store.testing, usable else { return false }
-        return keep(RememberedAgent(client: client, requirement: requirement, team: "TESTTEAM", identifier: "probe",
-                                    signer: "a probe", path: "", added: added, used: added, simulated: true))
-    }
-
-    private func keep(_ entry: RememberedAgent) -> Bool {
-        var next = remembered.filter { $0.id != entry.id }
-        next.append(entry)
-        return save(next)
-    }
-
-    /// Asked again from now on.
-    func forget(_ id: RememberedAgent.ID) {
-        _ = save(remembered.filter { $0.id != id })
-    }
-
-    func forgetAll() {
-        vault.erase()
-        remembered = []
-    }
+    func forgetAll() { if !remembered.isEmpty { remembered = [] } }
 
     /// Last let in now.
-    func used(_ entry: RememberedAgent, now: Date = Date()) {
-        guard let index = remembered.firstIndex(where: { $0.id == entry.id }) else { return }
-        var next = remembered
-        next[index].used = now
-        next[index].path = entry.path
-        _ = save(next)
+    func used(_ id: RememberedAgent.ID, now: Date = Date()) {
+        guard let index = remembered.firstIndex(where: { $0.id == id }) else { return }
+        remembered[index].used = now
     }
 
-    private func save(_ next: [RememberedAgent]) -> Bool {
-        guard usable, let data = try? JSONEncoder().encode(next) else { return false }
-        if next.isEmpty {
-            vault.erase()
-        } else if !vault.write(data) {
-            return false
-        }
-        remembered = next
-        return true
-    }
-
-    /// The requirements to check a client by, before it is let in: those
-    /// remembered under the name it gave.
-    func requirements(for client: String, now: Date = Date()) -> [String] {
-        remembered.filter { $0.client == client && $0.suspended != true && !$0.expired(at: now) }.map(\.requirement)
-    }
-
-    /// The entry that lets a connection in without asking, if one does: the
-    /// same name, and the program that started it passing that entry's
-    /// requirement (`passed`, from AgentIdentity.examine) and still one that
-    /// could be remembered. Nothing read, nothing let in.
-    static func match(client: String, launcher: AgentLauncher?, passed: Set<String>,
-                      among remembered: [RememberedAgent], testing: Bool = Store.testing, now: Date = Date()) -> RememberedAgent? {
-        guard let launcher else { return nil }
-        return remembered.first { entry in
-            guard entry.client == client, passed.contains(entry.requirement),
-                  entry.suspended != true, !entry.expired(at: now) else { return false }
-            if entry.simulated == true { return testing }
-            return launcher.unrememberable == nil
-        }
+    /// Those whose program has quit go from the list. They could let nobody
+    /// in any more: their process never comes back.
+    func prune() {
+        let left = remembered.filter(\.process.alive)
+        if left.count != remembered.count { remembered = left }
     }
 }

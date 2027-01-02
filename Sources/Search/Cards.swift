@@ -382,8 +382,7 @@ final class MemoryShelf: CardShelf {
     }
 }
 
-/// The data-protection keychain, as AgentTrust and the proxy password keep
-/// theirs: Search's own access group, "when unlocked, this device only",
+/// The data-protection keychain, as the proxy password keeps its own: Search's own access group, "when unlocked, this device only",
 /// never synchronised. A card's item also wants the Mac's owner (user
 /// presence) before it gives its data, so nothing in Search reads a number
 /// without Touch ID or the Mac's password, even by mistake.

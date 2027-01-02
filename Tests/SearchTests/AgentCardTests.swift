@@ -73,6 +73,9 @@ final class AgentCardTests: XCTestCase {
             let name = ("Claude Code" as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: size)]).width
             let room = 176 - 20 - 10 - 6 - 8 - stop
             XCTAssertLessThan(name, room, "\(size) pt: \(name) wide in \(room)")
+            // The line under it, for one let back in.
+            let earlier = ("Allowed earlier" as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 10, weight: .medium)]).width
+            XCTAssertLessThan(earlier, room, "\(earlier) wide in \(room)")
         }
         let least = Metrics.sideMin - 20 - 10 - 6 - 8 - stop
         XCTAssertGreaterThanOrEqual(least, 16, "the icon fits beside Stop in the narrowest column")
@@ -121,7 +124,7 @@ final class AgentCardTests: XCTestCase {
                     agents.showForTest("Claude Code", in: browser, busy: false)
                     _ = try await picture(column, "\(name)-agent-idle")
                     agents.showForTest("Claude Code", in: browser, auto: true)
-                    _ = try await picture(column, "\(name)-agent-always")
+                    _ = try await picture(column, "\(name)-agent-earlier")
                     agents.showForTest("Claude Code", in: browser)
                     updater.setStageForTest(.ready(release(700)))
                     let both = try await picture(column, "\(name)-both")
@@ -141,8 +144,32 @@ final class AgentCardTests: XCTestCase {
                 updater.setStageForTest(.ready(release(700)))
                 _ = try await picture(strip, "strip-both-\(look)")
                 agents.showForTest("Claude Code", in: browser, auto: true)
-                _ = try await picture(strip, "strip-both-always-\(look)")
+                _ = try await picture(strip, "strip-both-earlier-\(look)")
                 close(strip)
+            }
+        }
+    }
+
+    /// The question, in a wide window and a narrow one: both yeses drawn
+    /// whole and apart, in light and dark.
+    func testTheQuestion() async throws {
+        _ = NSApplication.shared
+        let browser = Browser(record: WindowRecord())
+        browsers.append(browser)
+        browser.welcoming = false
+        let agents = AgentControl.shared
+        agents.askForTest("Claude Code", program: "python3, started by claude", in: browser)
+        let session = try XCTUnwrap(agents.asking)
+        for dark in [false, true] {
+            for width in [CGFloat(480), 360] {
+                let host = try show(AgentQuestion(session: session).frame(width: width), width: width, height: 330, dark: dark)
+                _ = try await picture(host, "question-\(Int(width))-\(dark ? "dark" : "light")")
+                let keep = try XCTUnwrap(agents.keepButton), once = try XCTUnwrap(agents.allowButton)
+                let a = keep.convert(keep.bounds, to: nil), b = once.convert(once.bounds, to: nil)
+                XCTAssertFalse(a.intersects(b), "\(width)")
+                XCTAssertLessThan(max(a.height, b.height), 32, "\(width): on one line each")
+                XCTAssertTrue(host.bounds.contains(host.convert(a, from: nil)) && host.bounds.contains(host.convert(b, from: nil)), "\(width)")
+                close(host)
             }
         }
     }

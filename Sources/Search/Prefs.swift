@@ -470,7 +470,7 @@ final class Preferences: ObservableObject {
         didSet {
             store.set(agents, forKey: "agents")
             agents ? Preferences.agentsMark.grant() : Preferences.agentsMark.revoke()
-            // Turned off, or on afresh: nobody is remembered (AgentTrust).
+            // Turned off, or on afresh: nobody stays allowed (AgentTrust).
             if agents != oldValue { AgentTrust.shared.forgetAll() }
         }
     }
